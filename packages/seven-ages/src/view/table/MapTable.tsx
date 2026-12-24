@@ -12,7 +12,9 @@
 // panel can move — to a dock, floating over the map, or popped out into a
 // second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
 // Political, Range, Religion, Contents, and History: the map as it was,
-// ./WorldHistory.tsx) and layers colour it for the question at hand;
+// ./WorldHistory.tsx) and layers colour it for the question at hand, on
+// whichever view of it is picked (outlined, grid, or the globe,
+// ../globe/GlobeMap.tsx);
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
 // The mode bar folds away to one button (▸) to clear the map, and the map has
@@ -23,7 +25,7 @@
 // two small buttons in the map's bottom corners — MobileTable.
 
 import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
@@ -78,6 +80,9 @@ import { AreaSearch } from './AreaSearch.tsx'
 import { withVacantCleared } from '../vacantAreas.ts'
 
 const GAME_TYPE = 'seven-ages'
+
+/** The globe comes with its own large outline data, so it is only fetched when first picked. */
+const GlobeMap = lazy(() => import('../globe/GlobeMap.tsx'))
 
 type Props = GameViewProps<GameData, GameOptions, GameAction>
 
@@ -504,9 +509,10 @@ const VIEWS: { id: MapView; label: string; title: string }[] = [
   { id: 'map', label: 'Map', title: 'The printed map' },
   { id: 'grid', label: 'Grid', title: 'Every land area an equal tile, kept where it lies: easier to tap and read' },
   { id: 'oldGrid', label: 'Old grid', title: 'The grid in its earlier shapes: squares with cut corners' },
+  { id: 'globe', label: 'Globe', title: 'The world as a globe: drag to turn it, two fingers or the wheel to zoom' },
 ]
 
-/** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). Contents is always on a grid. */
+/** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). Contents needs a grid or the globe. */
 function mapViewOf(t: Table, api: TableLayoutApi): MapView {
   if (!hasGrid(t.g.map.id)) return 'map'
   const view = api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
@@ -708,9 +714,15 @@ function ReligionsIcon() {
   )
 }
 
-/** The outlined map, or the same props drawn as the grid (`oldGrid`: in its earlier shapes). */
-function MapOrGrid({ grid, oldGrid, ...props }: Parameters<typeof MapSvg>[0] & { grid: boolean; oldGrid: boolean }) {
-  return grid ? <GridMap {...props} old={oldGrid} /> : <MapSvg {...props} />
+/** The map in the view picked: outlined, the grid (`oldGrid`: in its earlier shapes) or the globe, all from the same props. */
+function MapInView({ view, ...props }: Parameters<typeof MapSvg>[0] & { view: MapView }) {
+  if (view === 'globe')
+    return (
+      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-neutral-400">Loading the globe…</div>}>
+        <GlobeMap {...props} />
+      </Suspense>
+    )
+  return view === 'map' ? <MapSvg {...props} /> : <GridMap {...props} old={view === 'oldGrid'} />
 }
 
 /** A tooltip that follows the pointer over the stage: only it re-renders on a mouse move, not the map under it. */
@@ -825,9 +837,8 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         onMouseMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
         onMouseLeave={() => setHover(null)}
       >
-        <MapOrGrid
-          oldGrid={mapViewOf(t, api) === 'oldGrid'}
-          grid={mapViewOf(t, api) !== 'map'}
+        <MapInView
+          view={mapViewOf(t, api)}
           contents={t.mode === 'contents'}
           fill
           noZoomButtons

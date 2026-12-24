@@ -4,7 +4,7 @@
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
-//   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
+//   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so

@@ -88,11 +88,11 @@ export interface TableLayout {
   layers: Layers
   /** Keep my stacks fanned out on the map. */
   openStacks: boolean
-  /** The outlined map or the grid (../grid/GridMap.tsx), in its present shapes or its old ones; left out, the phone shows the grid and a desktop the map. */
+  /** The outlined map, the grid (../grid/GridMap.tsx) in its present shapes or its old ones, or the globe (../globe/GlobeMap.tsx); left out, the phone shows the grid and a desktop the map. */
   mapView?: MapView
 }
 
-export type MapView = 'map' | 'grid' | 'oldGrid'
+export type MapView = 'map' | 'grid' | 'oldGrid' | 'globe'
 
 // v2: the tabs moved from the right dock to the left; an older saved layout
 // is left behind, so everyone starts from the new default.

@@ -134,6 +134,14 @@ Chinese for the endgame.
   no step changes it (on a map without a grid the markers step still switches
   to Political and the trade partner step to Range).
 
+- **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
+  desktop and a phone. Drag: the ground stays under the finger, a flick keeps
+  turning and slows down, a touch stops it. Two fingers or the wheel zoom about
+  the point they are at. A tap selects the area under it, small islands too.
+  Every mode colours it like the flat map; a thick dark line between two seas
+  means they touch here but are no neighbours in the game. Turning stays smooth,
+  and it comes back after switching apps.
+
 - **History:** switch to History (UX harness `?scene=history`): the timeline
   reads the game, then stands at Now. Play from the beginning, drag, step, hover
   an area in the past (its card shows it as it was then). Clicking the map never

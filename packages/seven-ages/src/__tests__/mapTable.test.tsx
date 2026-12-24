@@ -17,6 +17,7 @@ import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { gridFor, scalePath } from '../view/grid/gridLayout.ts'
+import { DESTINATION_COLOUR } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
@@ -665,6 +666,10 @@ describe('map table', () => {
       fireEvent.click(within(box).getByRole('button', { name: new RegExp(`^From ${name(a)}: `) }))
       fireEvent.click(within(box).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
     }
+    // The map tells the destination from the areas units come from (Lior, 24 Dec 2026).
+    const lit = (a: string) => document.querySelector(`circle[data-ring="${a}"]`)?.getAttribute('stroke')
+    expect(lit(target)).toBe(DESTINATION_COLOUR)
+    for (const a of starts) expect(lit(a)).toBe('#fbbf24')
     fireEvent.click(screen.getByRole('button', { name: /^Submit 2 moves$/ }))
     expect(sent).toHaveLength(1)
     const mv = sent[0]

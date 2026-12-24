@@ -27,7 +27,7 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef,
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -635,7 +635,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 /** From one line of a name to the next, as a share of the font size. */
 const NAME_LINE = 1.02
 
-function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, tiles, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -689,8 +689,8 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highl
     return { labels, own }
   }, [shown, game, map, g, layers, political, tintNames]) // eslint-disable-line react-hooks/exhaustive-deps
   const fans: ReactNode[] = []
-  const chosen = (id: AreaId) => selected === id || Boolean(picked?.includes(id))
-  const ring = (id: AreaId) => (chosen(id) ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
+  const chosen = (id: AreaId) => selected === id || destination === id || Boolean(picked?.includes(id))
+  const ring = (id: AreaId) => (id === destination ? DESTINATION_COLOUR : chosen(id) ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
   const handlers = (id: AreaId) => ({
     'data-area': id,
     onClick: () => onSelect?.(id),
@@ -863,7 +863,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highl
           {Object.entries(shade).map(([id, tone]) => (outline.has(id) ? <path key={id} d={outline.get(id)} {...SHADE[tone]} /> : null))}
         </g>
       )}
-      {/* Selected and picked (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
+      {/* Selected, picked and the destination of a move (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
       <g pointerEvents="none">
         {[...g.shapes.keys()].sort((a, b) => Number(chosen(a)) - Number(chosen(b))).map((id) => {
           const colour = ring(id)
@@ -875,6 +875,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highl
               <clipPath id={`lit-clip-${id}`}>
                 <path d={outline.get(id)} />
               </clipPath>
+              {id === destination && <path d={d} fill="none" stroke={DESTINATION_EDGE} strokeWidth={RIVER_HALF * 2 + 4.4} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />}
               <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (chosen(id) ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
             </g>
           )

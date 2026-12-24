@@ -122,6 +122,10 @@ export function MoveHead({ id, colour }: { id: string; colour: string }) {
   )
 }
 
+/** The outline of the area units are being sent to, told apart from the areas they come from (amber once picked, pink before; Lior, 24 Dec 2026). White on a dark edge: a blue is lost beside the rivers and the seas, a green on the land. */
+export const DESTINATION_COLOUR = '#ffffff'
+export const DESTINATION_EDGE = '#020617'
+
 /** Glides to `area` if it is out of view and calls `then` once the map has come to rest there; returns how to call that off, or null (and does nothing) when it is already in view. */
 export type Reach = (area: AreaId, then: () => void) => (() => void) | null
 
@@ -132,6 +136,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   mergeHighlight?: AreaId[]
   /** Areas picked together (several to build in at once), each outlined like the selected one. */
   picked?: AreaId[]
+  /** The area units are being sent to: outlined in DESTINATION_COLOUR, over any other outline. */
+  destination?: AreaId
   /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
   rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
@@ -560,7 +566,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, picked, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, picked, destination, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -664,8 +670,8 @@ function MapDrawing({ map, game, selected, picked, onSelect, highlight, dimmed, 
             <path
               d={shapes[a.id]}
               fill={a.kind === 'land' ? ((political && !inRealm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
-              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
-              strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
+              stroke={destination === a.id ? DESTINATION_COLOUR : selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
+              strokeWidth={destination === a.id || selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
               opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : inRealm(a.id) ? 0.95 : 0.7}
               data-area={a.id}
@@ -683,6 +689,12 @@ function MapDrawing({ map, game, selected, picked, onSelect, highlight, dimmed, 
       {shapes && picked?.length ? (
         <g pointerEvents="none">
           {picked.map((id) => (shapes[id] ? <path key={id} data-picked={id} d={shapes[id]} fill="none" stroke="#fbbf24" strokeWidth={1.5} /> : null))}
+        </g>
+      ) : null}
+      {shapes && destination && shapes[destination] ? (
+        <g pointerEvents="none" fill="none" strokeLinejoin="round">
+          <path d={shapes[destination]} stroke={DESTINATION_EDGE} strokeWidth={3.4} />
+          <path data-destination={destination} d={shapes[destination]} stroke={DESTINATION_COLOUR} strokeWidth={1.8} />
         </g>
       ) : null}
       {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
@@ -833,7 +845,7 @@ function MapDrawing({ map, game, selected, picked, onSelect, highlight, dimmed, 
               // On an outlined map the area itself is the shape: the marker is just a small, quiet disc for the city value.
               st && st.city > 0 ? <circle cx={a.x} cy={a.y} r={10 * k} fill="#0f172a" fillOpacity={0.45} stroke={holder ? unitColour(holder.counterSet) : '#e2e8f0'} strokeOpacity={0.7} strokeWidth={1.2 * k} /> : null
             ) : (
-              <circle cx={a.x} cy={a.y} r={r} fill={fill} stroke={isSel || picked?.includes(a.id) ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel || picked?.includes(a.id) ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
+              <circle data-ring={a.id} cx={a.x} cy={a.y} r={r} fill={fill} stroke={destination === a.id ? DESTINATION_COLOUR : isSel || picked?.includes(a.id) ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel || destination === a.id || picked?.includes(a.id) ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
             )}
             {st?.disordered && <circle cx={a.x} cy={a.y} r={r + 4 * k} fill="none" stroke="#ef4444" strokeWidth={2 * k} strokeDasharray="3 3" />}
             {st && st.city > 0 && (

@@ -25,6 +25,7 @@ import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { GameView } from '../src/view/GameView.tsx'
+import { reachers } from '../src/view/movePlanner.ts'
 
 const params = new URLSearchParams(location.search)
 const scene = params.get('scene') ?? 'table'
@@ -120,6 +121,18 @@ if (scene === 'limits') {
   if (mine) Object.assign(mine, { cardId: CE_FINNS, name: 'Early Finns' })
   // And a hand card that shows them on its tooltip: the Toltecs (c10, no cavalry, no ships).
   state.game.players[viewer]?.hand.unshift(CE_ID_BASE + 10)
+}
+// Move scene: the moving empire also stands in the areas round it, two units in each (one must stay), so a destination can be reached from several.
+if (scene === 'move' && state.game.step.kind === 'move') {
+  const g = state.game
+  const { empireId } = state.game.step
+  const u = Object.values(g.units).find((x) => x.empireId === empireId)
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  if (u)
+    for (const b of g.map.borders) {
+      const n = b.a === u.area ? b.b : b.b === u.area ? b.a : null
+      if (n && land.has(n) && !Object.values(g.units).some((x) => x.area === n)) for (const k of [1, 2]) g.units[`hm-${n}-${k}`] = { ...u, id: `hm-${n}-${k}`, area: n }
+    }
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
 if (scene === 'realms') {
@@ -285,21 +298,16 @@ async function script() {
     }
   }
   if (scene === 'move' && s.kind === 'move') {
-    const origin = Object.values(g.units).find((u) => u.empireId === s.empireId)?.area
-    if (origin) {
-      centreOn(origin)
+    // Destination first: the one most areas can send units to, then one of those areas and one of its units, so the map shows a To, a From and areas still to add.
+    const [to, from] = [...reachers(state, s.player, [])].map(([a, rs]) => [a, [...new Set(rs.map((r) => r.start))]] as const).sort((a, b) => b[1].length - a[1].length)[0] ?? []
+    if (to && from) {
+      centreOn(to)
       await wait(200)
-      click(area(origin))
+      click(area(to))
       await wait(300)
-      const shields = [...document.querySelectorAll('svg g[role="button"]')]
-      click(shields[0])
+      click(area(from[0]))
       await wait(300)
-      const lit = [...document.querySelectorAll('svg path[data-area]')].find((p) => p.getAttribute('stroke') === '#f472b6')
-      click(lit)
-      await wait(300)
-      click(area(origin))
-      await wait(300)
-      click([...document.querySelectorAll('svg g[role="button"]')][0])
+      click(document.querySelector('button[aria-label*=" going"]'))
     }
   }
   if (scene === 'combat') {

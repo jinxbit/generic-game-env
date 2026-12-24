@@ -143,6 +143,12 @@ Two maps are built in (`data/maps/index.ts`), chosen with the `map` option:
   options editor also switches the deck to the `ce` cards. Points to check
   against the printed map are listed under AMBIG-1 in `RULES.md`.
 
+The `ce` map can also be shown as a globe (`src/view/globe/`, WebGL without a
+library, loaded when first picked): its areas on real coastlines, baked into
+`globeCe.ts` by the scripts in project files under `globe/`. View-only too. A
+new area, or a new border between areas that don't touch there, needs it baked
+again; `globe.test.ts` says so.
+
 Card start areas refer to map area ids. The `ce` cards use ids derived
 from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), which
 the CE map uses too.

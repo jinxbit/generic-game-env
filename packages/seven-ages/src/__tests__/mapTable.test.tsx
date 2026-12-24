@@ -4,7 +4,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
@@ -541,6 +541,21 @@ describe('map table', () => {
     expect(modes.getByRole('button', { name: 'Terrain' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(modes.getByRole('button', { name: 'Contents' }))
     expect(views.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true')
+    localStorage.clear()
+  })
+
+  it('draws the world as a globe, in the mode it is in (Lior, 24 Dec 2026)', async () => {
+    localStorage.clear()
+    // jsdom has no WebGL: the names and pieces are still laid out, and it says why there is no globe under them.
+    const noCanvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map or grid' })).getByRole('button', { name: 'Globe' }))
+    const globe = await screen.findByRole('img', { name: /^Globe:/ }, { timeout: 5000 })
+    expect(await within(globe).findByText(/This browser can't draw the globe/)).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-area]')).toHaveLength(s.game.map.areas.length)
+    expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
+    noCanvas.mockRestore()
     localStorage.clear()
   })
 

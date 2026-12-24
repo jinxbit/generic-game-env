@@ -509,6 +509,41 @@ describe('map table', () => {
     expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('opens every step on Contents, and leaves a mode the player picked alone (Lior, 24 Dec 2026)', () => {
+    const show = (s: GameState) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.pendingPlayerIds[0] ?? s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />
+    const reach = (from: GameState, kind: string) => {
+      let s = from
+      for (let i = 0; i < 3000 && s.status === 'active' && s.game.step.kind !== kind; i++) s = play(s, simplestMove(s, 1), i)
+      expect(s.game.step.kind).toBe(kind)
+      return s
+    }
+    const mode = (name: string) => within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name })
+    const first = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    const markers = reach(first, 'markers')
+    const { rerender } = render(show(first))
+    expect(mode('Contents')).toHaveAttribute('aria-pressed', 'true')
+    rerender(show(markers))
+    expect(mode('Contents')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(mode('Political'))
+    rerender(show(reach(markers, 'move')))
+    expect(mode('Political')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows Contents as a grid, and leaves it for the printed map', () => {
+    localStorage.clear()
+    const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    const views = within(screen.getByRole('group', { name: 'Map or grid' }))
+    const modes = within(screen.getByRole('group', { name: 'Map mode' }))
+    expect(views.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(views.getByRole('button', { name: 'Map' }))
+    expect(views.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true')
+    expect(modes.getByRole('button', { name: 'Terrain' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(modes.getByRole('button', { name: 'Contents' }))
+    expect(views.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true')
+    localStorage.clear()
+  })
+
   it('draws the grid in its present shapes, or in its earlier ones as Old grid (Lior, 22 Dec 2026)', () => {
     const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
     const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
@@ -775,6 +810,14 @@ describe('empires dock on a desktop', () => {
     expect(pinned.textContent).not.toContain('Its card’s artefact')
     // Last thing on the card.
     expect(details.parentElement!.lastElementChild).toBe(details)
+    // Above it, folded: the expected income and spending, line by line (Lior, 24 Dec 2026).
+    const money = within(pinned).getByRole('button', { name: /Income and spending/ })
+    expect(money.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(money)
+    const lines = within(pinned).getByRole('group', { name: `Income and spending of ${e.name}` })
+    for (const x of ['Treasury now', 'Income', 'Upkeep for', 'After production']) expect(lines.textContent).toContain(x)
+    fireEvent.click(money)
+    expect(within(pinned).queryByRole('group', { name: /^Income and spending/ })).toBeNull()
     // The tooltip: the same, at its foot.
     // (Its name is a disabled button before the empire holds an area; its Trade figure opens the tooltip too.)
     fireEvent.mouseMove(within(pinned).getByText('Trade', { selector: 'span' }), { clientX: 50, clientY: 50 })

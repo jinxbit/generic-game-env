@@ -27,7 +27,7 @@ import { ReligionSign } from '../religionSigns.tsx'
 import { areaHover } from './areaHover.ts'
 import { homeArea } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
-import type { Table } from './context.ts'
+import { defaultMode, type Table } from './context.ts'
 
 const RELIGIONS = Object.keys(RELIGION_COLOUR) as Religion[]
 
@@ -241,7 +241,7 @@ export function ReligionsPanel({ t }: { t: Table }) {
   const onMap = t.mode === 'religion'
   return (
     <div className="flex flex-col gap-2 text-xs">
-      <button type="button" data-key-role="info" aria-pressed={onMap} onClick={() => t.setMode(onMap ? 'terrain' : 'religion')} className={`self-start rounded border px-2 py-0.5 ${onMap ? 'border-amber-600 bg-amber-950/50 text-amber-200' : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'}`} title="Colour the map by religion">
+      <button type="button" data-key-role="info" aria-pressed={onMap} onClick={() => t.setMode(onMap ? defaultMode(t.g.map.id) : 'religion')} className={`self-start rounded border px-2 py-0.5 ${onMap ? 'border-amber-600 bg-amber-950/50 text-amber-200' : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'}`} title="Colour the map by religion">
         Show on the map
       </button>
       {onBoard.length === 0 && <p className="text-neutral-500">No empire follows a religion yet.</p>}

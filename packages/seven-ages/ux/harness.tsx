@@ -103,6 +103,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   'adopt-autocracy': civilisingNear,
   'discard-autocracy': civilisingNear,
+  modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   realms: busy,
   stacks: busy,
   leaders: busy,
@@ -186,6 +187,12 @@ if (scene === 'realms') {
     if (i % 3 !== 2) e.cardArtefacts.push(faith.id)
   })
   for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
+}
+// Modernise scene: a civilising empire advanced enough to have cannons and spears, so its units can go both ways (a downgrade shows in red).
+if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
+  const e = state.game.empires[state.game.step.empireId]
+  e.level = 30
+  Object.values(state.game.units).filter((u) => u.empireId === e.id).forEach((u, i) => (u.type = i % 2 ? 'spear' : 'cannon'))
 }
 // Dark scene: every other empire on a Dark age space (src/view/DarkAge.tsx).
 if (scene === 'dark') {

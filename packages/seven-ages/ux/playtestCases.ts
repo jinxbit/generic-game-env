@@ -366,7 +366,7 @@ export const CASES: Case[] = [
     id: 'A4', section: 'Table', title: 'Map modes and layers', tag: 'R',
     setup: { scenario: 'deus-vult-ce', options: { deusVult: true, artefactEffects: true }, stop: { step: 'markers' } },
     steps: ['Switch Terrain → Political → Religion → Range.', 'Toggle each layer.'],
-    expected: ['Political: areas in their controller’s colour, homelands hatched.', 'Religion: temples and sites by religion.', 'The markers step shows Political by itself.'],
+    expected: ['Political: areas in their controller’s colour, homelands hatched.', 'Religion: temples and sites by religion.', 'The map opens on Contents and stays in the mode you pick; no step changes it.'],
   },
   {
     id: 'A5', section: 'Table', title: 'Sites, stack tokens, hover card', tag: 'R',
@@ -505,7 +505,7 @@ export const CASES: Case[] = [
   {
     id: 'E1', section: 'Trade', title: 'Trade with an empire in range', tag: 'R', rules: '05.001 05.012',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Sumerians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Sumerians' } },
-    steps: ['Flip and act; pick a partner (map in Range mode).', 'Both sides: lay a card, take it back, play face-down.', 'Settle: levels, gift.'],
+    steps: ['Flip and act; pick a partner (Range mode shows who is in range).', 'Both sides: lay a card, take it back, play face-down.', 'Settle: levels, gift.'],
     expected: ['No “distant lands” while an empire is in range.', 'The other card stays face-down until both are played.', 'Only accepted level counts are offered; cards swap.'],
   },
   {

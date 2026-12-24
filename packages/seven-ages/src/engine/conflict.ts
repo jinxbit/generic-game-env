@@ -19,7 +19,7 @@ import { cardById } from '../data/cards/index.ts'
 import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId } from '../types.ts'
+import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { battleCardDid } from './battleCards.ts'
 import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
@@ -870,7 +870,7 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
     front = halve(front)
     support = halve(support)
   }
-  if (['chariot', 'ltHorse', 'hsArcher'].includes(u.type) && otherCommitted.some((o) => UNIT_TYPE[o.type].cls === 'elephant')) front = 0
+  if (NO_FRONT_AGAINST_ELEPHANTS.includes(u.type) && otherCommitted.some((o) => UNIT_TYPE[o.type].cls === 'elephant')) front = 0
   // Kamikaze (c150) and Outflank (c64), rules version 12: doubled front and support.
   if (side.kamikaze || side.doubled?.includes(u.id)) {
     front *= 2
@@ -881,22 +881,23 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
 
 /**
  * A side's conflict total for the round, itemised for the combat log (06.036-06.040).
- * `unseen`: some units of the conflict are hidden from whoever asks (`previewConflict`),
- * so whether foot units meet only cavalry and aircraft can't be told and no front is halved.
+ * `sure`: for a conflict to come (`previewConflict`), which of the rules that hang on
+ * what both sides commit are certain to apply; the others are left out. Once
+ * the units are committed all of them are known, so it is left out.
  */
-function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean, unseen = false): ConflictBreakdown {
+function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean, sure?: SureRules): ConflictBreakdown {
   const g = ctx.g
   const m = ix(ctx)
   const mine = side.committed.map((id) => g.units[id]).filter(Boolean)
   const theirs = other.committed.map((id) => g.units[id]).filter(Boolean)
-  const values = mine.map((u) => ({ id: u.id, type: u.type, set: u.set, ...modified(ctx, c, side, u, theirs) }))
+  const values = mine.map((u) => ({ id: u.id, type: u.type, set: u.set, ...modified(ctx, c, side, u, sure && !sure.elephants ? [] : theirs) }))
   // Front for half (rounded up) — the owner's line, or the best assignment — support for the rest (06.036).
   const inFront = new Set(side.front ?? bestFront(values))
   const ranked = [...values].sort((x, y) => y.front - y.support - (x.front - x.support))
   const sorted = [...ranked.filter((v) => inFront.has(v.id)), ...ranked.filter((v) => !inFront.has(v.id))]
   const allFoot = mine.every((u) => ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls))
   const allFast = theirs.length > 0 && theirs.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
-  const frontMul = !unseen && mine.length > 0 && allFoot && allFast ? 0.5 : 1
+  const frontMul = (sure ? sure.halved : mine.length > 0 && allFoot && allFast) ? 0.5 : 1
   const units = sorted.map((v) => ({ type: v.type, set: v.set, front: v.front, support: v.support, ...(inFront.has(v.id) ? { role: 'front' as const, value: v.front * frontMul } : { role: 'support' as const, value: v.support }) }))
   const unitTotal = Math.floor(units.reduce((t, u) => t + u.value, 0) + 0.5)
   const cardValue = side.card !== null ? cardById(side.card).value : 0
@@ -931,7 +932,7 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const ignoresInvasion = other.empireId !== 'kingdom' && specialsOf(ctx, g.empires[other.empireId]).ignoreInvasion?.includes(sideAge(ctx, other, side))
     if (invaded && ignoresInvasion) modifiers.push({ label: 'invasion ignored (attacker’s special)', value: 0 })
     else if (invaded && !amphibious) add('invasion', 2)
-    const siege = theirs.some((u) => UNIT_TYPE[u.type].siege)
+    const siege = sure ? sure.siege : theirs.some((u) => UNIT_TYPE[u.type].siege)
     if (sappers) {
       if (g.areas[c.area].city) modifiers.push({ label: 'city ignored (Sappers)', value: 0 })
     } else if (!siege) add(walls > 1 ? 'city ×2 (Stout Walls)' : 'city', g.areas[c.area].city * walls)
@@ -1027,7 +1028,35 @@ export interface ConflictPreviewSide {
   range: { low: number; high: number } | null
   leaders: Leader[]
   notes: string[]
+  /** Rules that would change this side's numbers, depending on what is committed or hidden: told, never counted in `detail` or `range`. */
+  reminders: string[]
 }
+
+/** The rules that hang on what both sides commit, for one side: foot units at half front, no front against elephants, the city lost to a siege unit. */
+interface SureRules {
+  halved: boolean
+  elephants: boolean
+  siege: boolean
+}
+
+/** What a side of a conflict to come could commit, as the viewer knows it: every kind of unit it may have there, and whether some are hidden. */
+interface Fieldable {
+  types: UnitType[]
+  hidden: boolean
+}
+
+const NO_FRONT_AGAINST_ELEPHANTS = ['chariot', 'ltHorse', 'hsArcher']
+const isFoot = (t: UnitType) => t.cls === 'infantry' || t.cls === 'missile'
+const isFast = (t: UnitType) => t.cls === 'cavalry' || t.cls === 'aircraft'
+
+/**
+ * Whether a side is certain to commit such units and only those, or could
+ * (Lior, 24 Dec 2026: count a rule only when it is certain, else remind of
+ * it). A side commits at least one unit, of its choice (06.034), so it is
+ * certain only when every unit it has there is known and fits.
+ */
+const surely = (x: Fieldable, fits: (t: UnitType) => boolean) => !x.hidden && x.types.length > 0 && x.types.every(fits)
+const possibly = (x: Fieldable, fits: (t: UnitType) => boolean) => x.types.some(fits)
 
 /**
  * For the move plan and the choice of which conflict to fight first: the first
@@ -1037,8 +1066,9 @@ export interface ConflictPreviewSide {
  * player's stack that is its top counter and its height, whatever the state
  * holds; a kingdom's units are open to all (as `redact` in ../rules.ts has
  * it). The cards to be picked, conflict cards and what each side will really
- * commit are not known yet. Null when the empire meets nobody there. Changes
- * nothing.
+ * commit are not known yet: a rule that hangs on the units committed counts
+ * only when it applies whatever they are, and is a reminder otherwise. Null
+ * when the empire meets nobody there. Changes nothing.
  */
 export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null): { active: ConflictPreviewSide; defender: ConflictPreviewSide } | null {
   const step = ctx.g.step
@@ -1065,21 +1095,57 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
       moveMemory: step.kind === 'move' ? moved(step) : ctx.g.moveMemory,
     },
   }
-  const unseen = mine.hidden + theirs.hidden > 0
+  // The kinds of unit each side could commit: those seen, and those an empire could have hidden.
+  const fieldable = (side: ConflictSide, hidden: number): Fieldable => {
+    const types = side.committed.map((id) => UNIT_TYPE[ctx.g.units[id].type])
+    if (!hidden || side.empireId === 'kingdom') return { types, hidden: hidden > 0 }
+    const x = ctx.g.empires[side.empireId]
+    const left = hiddenCounters(ctx, x)
+    return { types: [...types, ...hiddenKinds(ctx, x, area).filter((t) => left(t.line) > 0)], hidden: true }
+  }
+  const field = { active: fieldable(active, mine.hidden), defender: fieldable(defender, theirs.hidden) }
+  const siegeUnit = (t: UnitType) => Boolean(t.siege)
+  const elephant = (t: UnitType) => t.cls === 'elephant'
+  const rules = (own: Fieldable, enemy: Fieldable): SureRules => ({
+    // Foot units at sea fight beside the ship carrying them (06.049), never alone.
+    halved: !isWater(ix(ctx), area) && surely(own, isFoot) && surely(enemy, isFast),
+    elephants: surely(enemy, elephant),
+    siege: surely(enemy, siegeUnit),
+  })
   // What the side could total with its hidden units, each kind worth what it would count here.
   const range = (side: ConflictSide, other: ConflictSide, hidden: number, modifiers: number): { low: number; high: number } | null => {
     if (!hidden || side.empireId === 'kingdom') return null
     const x = ctx.g.empires[side.empireId]
-    const enemies = other.committed.map((id) => ctx.g.units[id])
-    const worth = (u: Unit): Candidate => ({ ...modified(at, c, side, u, enemies), line: UNIT_TYPE[u.type].line, foot: ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls) })
+    const enemies = surely(side === active ? field.defender : field.active, elephant) ? other.committed.map((id) => ctx.g.units[id]) : []
+    const worth = (u: Unit): Candidate => ({ ...modified(at, c, side, u, enemies), line: UNIT_TYPE[u.type].line })
     const kinds = hiddenKinds(ctx, x, area).map((k) => worth({ id: '', empireId: x.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : x.counterSet, area, mp: 0 }))
-    const halved = enemies.length > 0 && enemies.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
-    const r = strengthRange(side.committed.map((id) => worth(ctx.g.units[id])), kinds, hiddenCounters(ctx, x), hidden, halved)
+    const r = strengthRange(side.committed.map((id) => worth(ctx.g.units[id])), kinds, hiddenCounters(ctx, x), hidden)
     return r && { low: r.low + modifiers, high: r.high + modifiers }
   }
   const view = (side: ConflictSide, other: ConflictSide, hidden: number): ConflictPreviewSide => {
+    const own = side === active ? field.active : field.defender
+    const enemy = side === active ? field.defender : field.active
+    const sure = rules(own, enemy)
+    const count = (halved: boolean) => breakdown(at, c, side, other, side === defender, { ...sure, halved })
+    const whole = count(false)
+    // What halving the front takes off when all of these units are committed.
+    const lost = surely(own, isFoot) ? count(true).total - whole.total : 0
     // The reserve would list the units the viewer can't see: only their number is told.
-    const detail = { ...breakdown(at, c, side, other, side === defender, unseen), reserve: [] }
+    const detail = { ...whole, reserve: [] }
+    if (sure.halved) {
+      // Units at full front, then the halving as a line of its own, so the sum can be followed.
+      detail.modifiers = [{ label: `front halved: foot units against only cavalry/aircraft${lost ? '' : ' (no change once rounded)'}`, value: lost }, ...whole.modifiers]
+      detail.total += lost
+    }
+    const reminders: string[] = []
+    if (!sure.halved && !isWater(ix(ctx), area) && possibly(own, isFoot) && possibly(enemy, isFast)) {
+      const ifs = [...(surely(own, isFoot) ? [] : ['this side commits only infantry and missile units']), ...(surely(enemy, isFast) ? [] : ['the enemy commits only cavalry or aircraft'])]
+      reminders.push(`Front halved${lost ? ` (−${-lost})` : ''} if ${ifs.join(' and ')}.`)
+    }
+    const shy = own.types.filter((t) => NO_FRONT_AGAINST_ELEPHANTS.includes(t.id))
+    if (!sure.elephants && shy.length && possibly(enemy, elephant)) reminders.push('Chariots, light horse and horse archers have no front if the enemy commits an elephant.')
+    const city = ctx.g.areas[area].city
+    if (side === defender && city && !sure.siege && possibly(enemy, siegeUnit)) reminders.push(`City +${city} is lost if the attacker commits a siege unit.`)
     return {
       who: side.empireId,
       detail,
@@ -1090,6 +1156,7 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
         ...valueNotes(at, c, side, side.committed),
         ...(side.committed.some((id) => UNIT_TYPE[ctx.g.units[id].type].cls === 'nuke') ? ['A nuke, once committed, destroys every unit here unless Star Wars meet it (06.045).'] : []),
       ],
+      reminders,
     }
   }
   return { active: view(active, defender, mine.hidden), defender: view(defender, active, theirs.hidden) }

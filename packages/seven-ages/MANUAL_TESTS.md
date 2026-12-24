@@ -343,6 +343,10 @@ Chinese for the endgame.
   total before the card. Of another player's stack only the top counter is
   shown, the rest as "N hidden units" with the range they could add, from
   the weakest to the strongest kinds that empire can build (UX harness `?scene=attack`).
+  A rule that hangs on what is committed (foot units halved against only
+  cavalry or aircraft, elephants, a siege unit against a city) changes the
+  numbers only when it is certain, with a line saying what it takes off;
+  otherwise it is listed under *May apply*.
   *Which conflict first?* shows the same summary with each area's button.
 
 ### F2 (R) Redirect and drag an arrow

@@ -24,6 +24,7 @@ import type { Ctx } from '../../engine/context.ts'
 import { isWaterArea, productionBuilds, productionOutlook, type BuildForecast } from '../../engine/production.ts'
 import type { Empire } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { modernOnly } from '../modernUnits.ts'
 import { ink } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { Tooltip } from '../tooltip.tsx'
@@ -119,8 +120,9 @@ export function buildBlock(b: BuildForecast, remaining: number): string | null {
 
 /** What the empire could build with what a Production leaves it: each type with its icon, cost and counters left. */
 export function ProductionBuilds({ ctx, e }: { ctx: Ctx; e: Empire }) {
-  const builds = productionBuilds(ctx, e)
   const { remaining } = productionOutlook(ctx, e)
+  // As the build panel offers them: no older side of a counter whose modern side can be built.
+  const builds = modernOnly(productionBuilds(ctx, e), (b) => buildBlock(b, remaining) === null)
   const fill = unitColour(e.counterSet)
   const can = builds.filter((b) => buildBlock(b, remaining) === null).length
   return (

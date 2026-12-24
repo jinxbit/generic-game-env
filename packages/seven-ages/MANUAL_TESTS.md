@@ -274,7 +274,9 @@ Chinese for the endgame.
   "Upkeep of every unit −$M" (1 per unit, 04.016). Builds obey per-area
   placement limits (04.027) and the "n left" badges on the map; ships only
   in own coastal land or sea areas, not oceans (04.026). Log: one entry with
-  each purchase's price and the treasury after.
+  each purchase's price and the treasury after. An empire at level 28 is
+  offered Rifles but no Spears (the modern side of each counter only); a
+  cheaper older unit stays, and so do both Fighter and Bomber.
 
 ### D2 (R) Elite marker (04.030)
 - **Steps:** *Add an elite*; try to add a second one.

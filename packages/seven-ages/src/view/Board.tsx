@@ -105,6 +105,10 @@ export function unitColour(set: string): string {
 /** Range mode's tones: in-range areas deepened, the rest washed pale, so the terrain still shows through. */
 export const SHADE = { dark: { fill: '#000000', opacity: 0.25 }, light: { fill: '#ffffff', opacity: 0.6 } } as const
 
+/** A river on both maps: lighter than any empire's blue and the seas, on a dark edge that parts it from the outlines beside it (Lior, 24 Dec 2026). */
+export const RIVER_COLOUR = '#67e8f9'
+export const RIVER_EDGE = '#0b1220'
+
 /** A planned move's line on both maps: blue, or red when it ends in a conflict, on a faint dark edge. */
 export const MOVE_COLOUR = { plain: '#7dd3fc', danger: '#fca5a5' } as const
 export const MOVE_EDGE = '#020617'
@@ -740,15 +744,20 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
       )}
       {/* Under the markers, so cities, leaders and stacks stay readable. */}
       {political && shapes && game && <RealmNames map={map} game={game} shapes={shapes} />}
+      {/* The rivers' dark edges, all before the first river, so none cuts into one it joins. */}
+      {map.borders.map((b, i) => {
+        const edge = b.river && !b.wrap ? (edges?.[`${b.a}|${b.b}`] ?? edges?.[`${b.b}|${b.a}`]) : undefined
+        return edge ? <path key={`bed-${i}`} d={edge} stroke={RIVER_EDGE} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" /> : null
+      })}
       {map.borders.map((b, i) => {
         const a = pos.get(b.a)
         const c = pos.get(b.b)
         if (!a || !c || b.wrap) return null
         if (shapes && !b.river && !b.arrow && !b.canal) return null
-        const stroke = b.canal ? '#facc15' : b.river ? '#38bdf8' : b.arrow ? '#e5e7eb' : '#475569'
+        const stroke = b.canal ? '#facc15' : b.river ? RIVER_COLOUR : b.arrow ? '#e5e7eb' : '#475569'
         // A river on an outlined map runs along the two areas' shared edge.
         const edge = b.river ? (edges?.[`${b.a}|${b.b}`] ?? edges?.[`${b.b}|${b.a}`]) : undefined
-        if (edge) return <path key={i} d={edge} stroke={stroke} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+        if (edge) return <path key={i} data-river={i} d={edge} stroke={stroke} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
         // A crossing or canal spans the narrowest gap between the two areas.
         const link = !b.river ? (links?.[`${b.a}|${b.b}`] ?? links?.[`${b.b}|${b.a}`]) : undefined
         if (link) return <path key={i} d={link} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />

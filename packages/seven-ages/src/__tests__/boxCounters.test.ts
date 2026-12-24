@@ -1,5 +1,5 @@
-// Rules version 33 (GameData.oneBlueCounter, RULES.md AMBIG-2): one counter of
-// each blue artefact.
+// Rules version 33 (GameData.boxCounters, RULES.md AMBIG-2): one counter of
+// each blue artefact, and governments and religions without a limit.
 
 import { createRandom, registerGame, replayActions } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
@@ -56,9 +56,20 @@ describe('one counter of each blue artefact', () => {
     expect(roads(ctx)).toEqual(['syria'])
   })
 
-  it('leaves the other artefacts’ counts alone', () => {
+  it('never runs out of governments and religions, and leaves the other counts alone', () => {
     const { ctx } = world()
-    for (const a of ARTEFACTS) expect([a.id, artefactCounters(ctx, a)]).toEqual([a.id, a.colour === 'blue' ? 1 : a.markers])
+    for (const a of ARTEFACTS) expect([a.id, artefactCounters(ctx, a)]).toEqual([a.id, a.colour === 'blue' ? 1 : a.kind ? Infinity : a.markers])
+    const old = world(32).ctx
+    for (const a of ARTEFACTS) expect(artefactCounters(old, a)).toBe(a.markers)
+  })
+
+  it('lets a fifth empire take a government that four have', () => {
+    const problem = ({ ctx, mine }: ReturnType<typeof world>) => {
+      for (let i = 0; i < 4; i++) ctx.g.empires[`x${i}`] = { ...structuredClone(mine), id: `x${i}`, cardArtefacts: ['autocracy'] }
+      return artefactProblem(ctx, ARTEFACT_BY_ID.autocracy, mine)
+    }
+    expect(problem(world())).toBeNull()
+    expect(problem(world(32))).toMatch(/All Autocracy markers are in play/)
   })
 
   it('was three under older rules', () => {
@@ -88,11 +99,11 @@ describe('a running game that takes the rule on', () => {
   })
 
   it('has it from its rules change on, and replays', () => {
-    expect(newGame({}).game.oneBlueCounter).toBe(true)
+    expect(newGame({}).game.boxCounters).toBe(true)
     const old = newGame({ rulesVersion: 32 })
-    expect(old.game.oneBlueCounter).toBeUndefined()
+    expect(old.game.boxCounters).toBeUndefined()
     const after = play(old, { type: 'CHANGE_RULES', playerId: null, rulesVersion: 33 } as never)
-    expect(after.game.oneBlueCounter).toBe(true)
+    expect(after.game.boxCounters).toBe(true)
     expect(replayActions(old, after.actionHistory).game).toEqual(after.game)
   })
 })

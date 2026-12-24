@@ -1418,7 +1418,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * AMBIG-43). Version 32 asks nobody for a card before their own Production,
  * Manoeuvre or Destiny: they play it while planning the action
  * (`GameData.cardsInPlan`, RULES.md AMBIG-44). Version 33 has one counter of
- * each blue artefact (`GameData.oneBlueCounter`, RULES.md AMBIG-2). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * each blue artefact, and governments and religions that never run out
+ * (`GameData.boxCounters`, RULES.md AMBIG-2). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
  * `V6`-`V32`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
@@ -1475,7 +1476,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
     if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
     if (lobby.rulesVersion >= 32) game.cardsInPlan = true
-    if (lobby.rulesVersion >= 33) game.oneBlueCounter = true
+    if (lobby.rulesVersion >= 33) game.boxCounters = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1626,5 +1627,5 @@ export const gameDefinitionV30: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 31 — a player was asked for a card before their own Production, Manoeuvre and Destiny. Kept registered so games started under it still replay. */
 export const gameDefinitionV31: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 31 }
 
-/** Rules version 32 — a blue artefact had three markers. Kept registered so games started under it still replay. */
+/** Rules version 32 — a blue artefact had three markers, a government or religion three or four. Kept registered so games started under it still replay. */
 export const gameDefinitionV32: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 32 }

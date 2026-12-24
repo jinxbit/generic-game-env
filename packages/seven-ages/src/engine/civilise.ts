@@ -119,13 +119,15 @@ export function markersInPlay(ctx: Ctx, id: string): number {
 }
 
 /**
- * How many counters of an artefact there are in this game (08.015): one of each
- * blue artefact from rules version 33 (RULES.md AMBIG-2). A corrected count for
+ * How many counters of an artefact there are in this game (08.015): from rules
+ * version 33 one of each blue artefact, and more governments and religions than
+ * can run out (RULES.md AMBIG-2). A corrected count for
  * another artefact goes here too, behind a rules version of its own: changing
  * `markers` itself would change what games under way allow.
  */
 export function artefactCounters(ctx: Pick<Ctx, 'g'>, def: ArtefactDef): number {
-  return def.colour === 'blue' && ctx.g.oneBlueCounter ? 1 : def.markers
+  if (!ctx.g.boxCounters) return def.markers
+  return def.colour === 'blue' ? 1 : def.kind ? Infinity : def.markers
 }
 
 /** Why no counter of an artefact is free (08.015), or null. Black artefacts have none to run out of (08.018). */

@@ -1,8 +1,8 @@
 // Every artefact in the Players' guide (pp. 17-22). Ages, colours and
 // prerequisites follow the rulebook; marker counts are invented (RULES.md
-// AMBIG-2), except that a blue artefact has one counter (Lior, 24 Dec 2026):
-// `artefactCounters` in engine/civilise.ts says so, from rules version 33, and
-// the `markers: 3` of the blue ones below is what older versions played with. The effects are implemented where each rule bites — grep the
+// AMBIG-2). From rules version 33 `artefactCounters` (engine/civilise.ts) gives
+// a blue artefact one, and governments and religions no limit (Lior, 24 Dec
+// 2026); their `markers` below are what older versions play with. The effects are implemented where each rule bites — grep the
 // engine for the artefact id (`hasArtefact(game, e, 'printing')`), and see
 // RULES.md "Option 16" for the full map. With option 16 off, artefacts only
 // give glory (08.021). Each `effect` says in a sentence or two what the

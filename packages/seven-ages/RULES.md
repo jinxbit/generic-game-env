@@ -110,11 +110,13 @@ are structured data from rules version 2, and more of them run from version 8
 - **AMBIG-2 (artefact marker counts).** The Players' guide gives each
   artefact's age, colour and prerequisites but not how many markers there are,
   so the counts in `data/artefacts.ts` are invented. A blue artefact has one
-  counter (Lior 2026-12-24, rules version 33, `GameData.oneBlueCounter`): it
+  counter (Lior 2026-12-24, rules version 33, `GameData.boxCounters`): it
   can't be played again while it is on the map, and can once its area is lost
   or an event removes it. Its marker on the Progress track stays either way.
-  Copies already on the map when a running game takes this on stay there. The
-  green counts are still to be counted.
+  Copies already on the map when a running game takes this on stay there.
+  Governments and religions have many counters each (Lior, same day), so from
+  version 33 they never run out. The other green counts are still to be
+  counted.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.

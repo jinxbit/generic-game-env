@@ -60,8 +60,9 @@ describe('FOUND_RELIGION', () => {
     expect(rejection(s, found('democracy'))).toMatch(/start a religion only/)
   })
 
-  it('refuses a religion whose markers are all in play', () => {
+  it('refuses a religion whose markers are all in play, before rules version 33', () => {
     const s = setUp(true)
+    delete s.game.boxCounters
     let n = 0
     for (const x of Object.values(s.game.empires)) if (x.id !== empireId && n < ARTEFACT_BY_ID.pantheism.markers) { x.cardArtefacts.push('pantheism'); n++ }
     if (n < ARTEFACT_BY_ID.pantheism.markers) return

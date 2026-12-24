@@ -1516,9 +1516,10 @@ export interface GameData {
   sitesWithoutTemple?: boolean
   /**
    * Rules version 33: there is one counter of each blue artefact, so it can't
-   * be played while it is on the map (RULES.md AMBIG-2).
+   * be played while it is on the map, and governments and religions never run
+   * out (RULES.md AMBIG-2).
    */
-  oneBlueCounter?: boolean
+  boxCounters?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

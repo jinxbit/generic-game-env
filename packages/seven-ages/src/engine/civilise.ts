@@ -155,7 +155,7 @@ export function countersProblem(ctx: Ctx, def: ArtefactDef, e?: Empire, area?: A
   if (def.colour === 'black') return null
   const all = artefactCounters(ctx, def)
   const own = ctx.g.greenCounters && ctx.opts.artefactEffects
-  // The treaties in force, not the markers: a treaty that ended at a new age has given its counters back.
+  // The treaties in force, not the markers: only the first empire's is on the map, and before rules version 36 it stayed there when a new age ended the treaty.
   const [used, takes] = own && def.id === 'peaceTreaty' ? [2 * ctx.g.peaceTreaties.length, 2] : [markersInPlay(ctx, def.id), 1]
   if (used + takes > all) {
     if (all > 1) return `All ${def.name} markers are in play (08.015).`

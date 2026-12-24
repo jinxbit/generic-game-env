@@ -720,6 +720,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     and Something's Fishy can't be played on your own Production.
   - *Destiny*: Kismet, before drawing. Corrupt Administration can't be played
     on your own Destiny.
+- **AMBIG-45 (artefacts that are over, rules version 36).** With option 16
+  (`GameData.spentArtefacts`, Lior 2026-12-24) a marker leaves the map when
+  its artefact is over; before, it stayed and still counted as an artefact:
+  - *Peace treaty* (p.22): when the treaty ends, because either empire leaves
+    its age or loses its treaty area.
+  - *Great Temple* (p.21): when fewer than two empires have its religion,
+    dominant or not, as when it is played.
+
+  Markers left over from before go when a running game takes this on. Not as
+  printed: a treaty puts only its first marker on the map, in the first
+  empire's area; the second empire's area is remembered without one.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

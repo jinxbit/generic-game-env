@@ -102,6 +102,27 @@ export function unitColour(set: string): string {
 /** Range mode's tones: in-range areas deepened, the rest washed pale, so the terrain still shows through. */
 export const SHADE = { dark: { fill: '#000000', opacity: 0.25 }, light: { fill: '#ffffff', opacity: 0.6 } } as const
 
+/** A planned move's line on both maps: blue, or red when it ends in a conflict, on a faint dark edge. */
+export const MOVE_COLOUR = { plain: '#7dd3fc', danger: '#fca5a5' } as const
+export const MOVE_EDGE = '#020617'
+
+/** Where a planned move's unit count goes: `by` off the middle of its first leg, above it or to its right, so the line doesn't cross it. */
+export function besideLeg(a: { x: number; y: number }, b: { x: number; y: number }, by: number) {
+  const [ux, uy] = [b.x - a.x, b.y - a.y]
+  const len = Math.hypot(ux, uy) || 1
+  const side = Math.abs(ux) > Math.abs(uy) ? -Math.sign(ux) : -Math.sign(uy)
+  return { x: (a.x + b.x) / 2 - (uy / len) * by * side, y: (a.y + b.y) / 2 + (ux / len) * by * side }
+}
+
+/** The small arrowhead at the end of a planned move's line, sized by the line's width. */
+export function MoveHead({ id, colour }: { id: string; colour: string }) {
+  return (
+    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill={colour} stroke={MOVE_EDGE} strokeOpacity={0.6} strokeWidth={1} />
+    </marker>
+  )
+}
+
 /** The outline of the area units are being sent to, told apart from the areas they come from (amber once picked, pink before; Lior, 24 Dec 2026). White on a dark edge: a blue is lost beside the rivers and the seas, a green on the land. */
 export const DESTINATION_COLOUR = '#ffffff'
 export const DESTINATION_EDGE = '#020617'
@@ -611,6 +632,21 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const links = MAP_LINKS[map.id]
   // Outlined maps are dense: smaller markers and labels.
   const k = shapes ? 0.45 : 1
+  // Planned moves: the areas passed and the line through them, its ends cut back from the middles (where the names and units are).
+  const moves = (arrows ?? []).flatMap((ar, i) => {
+    const stops = [ar.from, ...ar.path].map((id) => pos.get(id)).filter((a) => a !== undefined)
+    if (stops.length < 2) return []
+    const n = stops.length - 1
+    const back = (p: { x: number; y: number }, to: { x: number; y: number }) => {
+      const len = Math.hypot(to.x - p.x, to.y - p.y)
+      const by = len ? Math.min(20 * k, len * 0.3) / len : 0
+      return { x: p.x + (to.x - p.x) * by, y: p.y + (to.y - p.y) * by }
+    }
+    const tip = back(stops[n], stops[n - 1])
+    const drag = dragging?.index === i ? { x: dragging.x, y: dragging.y } : null
+    const line = [back(stops[0], stops[1]), ...stops.slice(1, -1).map((p) => ({ x: p.x, y: p.y })), drag ?? tip]
+    return [{ ar, i, stops, end: stops[n], tip, line, colour: ar.danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain }]
+  })
   return (
     <svg
       ref={svgRef}
@@ -718,6 +754,32 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
       {shapes && game && layers.homelands && political && (
         <g pointerEvents="none">
           {homelandsOf(game).map((h, i) => (shapes[h.area] ? <path key={`${h.area}-${i}`} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
+        </g>
+      )}
+      {/* Planned moves: a thin line under the names and units, stopping short of both ends' middles, so it covers neither (Lior, 24 Dec 2026). Wider to click than it looks. */}
+      {moves.length > 0 && (
+        <g>
+          <defs>
+            <MoveHead id="move-head" colour={MOVE_COLOUR.plain} />
+            <MoveHead id="move-head-danger" colour={MOVE_COLOUR.danger} />
+          </defs>
+          {moves.map(({ ar, i, stops, end, line, colour }) => {
+            const d = line.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+            const drag = dragging?.index === i
+            return (
+              <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end.id))} style={{ cursor: 'pointer' }} pointerEvents={drag ? 'none' : undefined}>
+                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${stops.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}</title>
+                <path d={d} fill="none" stroke="transparent" strokeWidth={6 * k} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={d} fill="none" stroke={MOVE_EDGE} strokeWidth={3.4 * k} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
+                <path d={d} fill="none" stroke={colour} strokeWidth={1.9 * k} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drag ? `${4 * k} ${3 * k}` : undefined} markerEnd={`url(#${ar.danger ? 'move-head-danger' : 'move-head'})`} />
+                {ar.count > 1 && (
+                  <text {...besideLeg(line[0], line[1], 5 * k)} dy={2.5 * k} textAnchor="middle" fontSize={7 * k} fontWeight={700} fill="#e0f2fe" stroke={MOVE_EDGE} strokeWidth={1.2 * k} paintOrder="stroke">
+                    {ar.count}
+                  </text>
+                )}
+              </g>
+            )
+          })}
         </g>
       )}
       {map.areas.map((a) => {
@@ -844,59 +906,29 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
           })}
         </g>
       )}
-      {arrows && arrows.length > 0 && (
-        <g>
-          <defs>
-            <marker id="move-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1} />
-            </marker>
-            <marker id="move-head-danger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M0 0 L10 5 L0 10 z" fill="#f87171" stroke="#450a0a" strokeWidth={1} />
-            </marker>
-          </defs>
-          {arrows.map((ar, i) => {
-            const pts = [ar.from, ...ar.path].map((id) => pos.get(id)).filter((a) => a !== undefined)
-            if (pts.length < 2) return null
-            const end = pts[pts.length - 1]
-            const drag = dragging?.index === i ? dragging : null
-            const line = drag ? [...pts.slice(0, -1).map((p) => ({ x: p.x, y: p.y })), { x: drag.x, y: drag.y }] : pts
-            const d = line.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
-            const colour = ar.danger ? '#f87171' : '#38bdf8'
-            const dark = ar.danger ? '#450a0a' : '#0c4a6e'
-            return (
-              <g key={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end.id))} style={{ cursor: 'pointer' }} pointerEvents={drag ? 'none' : undefined}>
-                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${pts.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}</title>
-                <path d={d} fill="none" stroke={dark} strokeWidth={6 * k} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
-                <path d={d} fill="none" stroke={colour} strokeWidth={3 * k} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drag ? `${4 * k} ${3 * k}` : undefined} markerEnd={`url(#${ar.danger ? 'move-head-danger' : 'move-head'})`} />
-                <circle cx={pts[0].x} cy={pts[0].y} r={3 * k} fill={colour} />
-                <text x={(pts[0].x + pts[1].x) / 2} y={(pts[0].y + pts[1].y) / 2 - 3 * k} textAnchor="middle" fontSize={9 * k} fontWeight={800} fill="#e0f2fe" stroke={dark} strokeWidth={0.6}>
-                  {ar.count}
-                </text>
-                {onArrowDrop && !drag && (
-                  <circle
-                    cx={end.x}
-                    cy={end.y}
-                    r={6 * k}
-                    fill={colour}
-                    fillOpacity={0.25}
-                    stroke={colour}
-                    strokeWidth={1 * k}
-                    style={{ cursor: 'grab' }}
-                    onPointerDown={(e) => {
-                      e.stopPropagation()
-                      const p = toMap(e.clientX, e.clientY)
-                      if (p) setDragging({ index: i, ...p })
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <title>Drag to send these units somewhere else</title>
-                  </circle>
-                )}
-              </g>
-            )
-          })}
-        </g>
-      )}
+      {/* The drag handles on the moves' heads, over the pieces so they can always be grabbed. */}
+      {onArrowDrop &&
+        moves.map(({ i, end, tip, colour }) =>
+          dragging?.index !== i ? (
+            <circle
+              key={i}
+              cx={tip.x}
+              cy={tip.y}
+              r={6 * k}
+              fill={colour}
+              fillOpacity={0.12}
+              style={{ cursor: 'grab' }}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                const p = toMap(e.clientX, e.clientY)
+                if (p) setDragging({ index: i, ...p })
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <title>{`Drag to send these units somewhere other than ${end.name}`}</title>
+            </circle>
+          ) : null,
+        )}
       {overlay && pos.get(overlay.area) && <g transform={`translate(${pos.get(overlay.area)!.x} ${pos.get(overlay.area)!.y})`}>{overlay.render(k)}</g>}
     </svg>
   )

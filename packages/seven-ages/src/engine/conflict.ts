@@ -19,9 +19,10 @@ import { cardById } from '../data/cards/index.ts'
 import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
+import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { battleCardDid } from './battleCards.ts'
+import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
 import { openWindow } from './windows.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
@@ -59,6 +60,7 @@ import {
   removeUnit,
   setLevel,
   specialsOf,
+  stackOf,
   statsOf,
   unitMatches,
   claimSpecialOnce,
@@ -104,18 +106,25 @@ function newSide(who: Who, player: PlayerId): ConflictSide {
   return { empireId: who, player, card: null, redrawn: false, committed: [], setAside: [], tactician: false, conflictDisorder: 0, lost: 0, total: null, ready: false }
 }
 
+/** Whom an empire fights in an area: the side holding it, else the one with the most units there; null when it stands there alone. */
+function defenderIn(ctx: Ctx, area: AreaId, e: Empire): Who | null {
+  const others = presentIn(ctx, area).filter((x) => x !== e.id)
+  const held = ctx.g.areas[area].heldBy
+  if (held && held !== e.id && others.includes(held)) return held
+  return others.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0] ?? null
+}
+
 function beginConflict(ctx: Ctx, area: AreaId): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'conflicts') return
   const e = g.empires[step.empireId]
-  const others = presentIn(ctx, area).filter((x) => x !== e.id)
-  if (!others.length || !unitsIn(ctx, area, e.id).length) {
+  const defender = defenderIn(ctx, area, e)
+  if (!defender || !unitsIn(ctx, area, e.id).length) {
     step.areas = step.areas.filter((a) => a !== area)
     return nextConflict(ctx)
   }
   const held = g.areas[area].heldBy
-  const defender: Who = held && held !== e.id && others.includes(held) ? held : others.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0]
   const conflict: Conflict = {
     area,
     round: 1,
@@ -870,8 +879,12 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
   return { front, support }
 }
 
-/** A side's conflict total for the round, itemised for the combat log (06.036-06.040). */
-function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean): ConflictBreakdown {
+/**
+ * A side's conflict total for the round, itemised for the combat log (06.036-06.040).
+ * `unseen`: some units of the conflict are hidden from whoever asks (`previewConflict`),
+ * so whether foot units meet only cavalry and aircraft can't be told and no front is halved.
+ */
+function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean, unseen = false): ConflictBreakdown {
   const g = ctx.g
   const m = ix(ctx)
   const mine = side.committed.map((id) => g.units[id]).filter(Boolean)
@@ -883,7 +896,7 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const sorted = [...ranked.filter((v) => inFront.has(v.id)), ...ranked.filter((v) => !inFront.has(v.id))]
   const allFoot = mine.every((u) => ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls))
   const allFast = theirs.length > 0 && theirs.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
-  const frontMul = mine.length > 0 && allFoot && allFast ? 0.5 : 1
+  const frontMul = !unseen && mine.length > 0 && allFoot && allFast ? 0.5 : 1
   const units = sorted.map((v) => ({ type: v.type, set: v.set, front: v.front, support: v.support, ...(inFront.has(v.id) ? { role: 'front' as const, value: v.front * frontMul } : { role: 'support' as const, value: v.support }) }))
   const unitTotal = Math.floor(units.reduce((t, u) => t + u.value, 0) + 0.5)
   const cardValue = side.card !== null ? cardById(side.card).value : 0
@@ -986,6 +999,11 @@ export function commitValues(ctx: Ctx, player: PlayerId, unitIds: UnitId[]): { v
     const u = ctx.g.units[id]
     if (u) values[id] = modified(ctx, c, side, u, [])
   }
+  return { values, notes: valueNotes(ctx, c, side, unitIds) }
+}
+
+/** Plain notes on what the area does to these units' values (rough terrain, foot units at sea). */
+function valueNotes(ctx: Ctx, c: Conflict, side: ConflictSide, unitIds: UnitId[]): string[] {
   const notes: string[] = []
   const terrain = ix(ctx).area.get(c.area)!.terrain
   const here = terrain ? effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed) : null
@@ -995,7 +1013,86 @@ export function commitValues(ctx: Ctx, player: PlayerId, unitIds: UnitId[]): { v
   if (isWater(ix(ctx), c.area) && unitIds.some((id) => ['infantry', 'missile'].includes(UNIT_TYPE[ctx.g.units[id]?.type]?.cls))) {
     notes.push('Infantry and missile units fight at half front and support at sea (option 14 Marines).')
   }
-  return { values, notes }
+  return notes
+}
+
+/** One side of a conflict to come, as `previewConflict` knows it. */
+export interface ConflictPreviewSide {
+  who: EmpireId | 'kingdom'
+  /** The units the viewer may see, all committed in the best front line, and every modifier known now; no card. */
+  detail: ConflictBreakdown
+  /** Counters in the stack the viewer can't see (counted, not in `detail`). */
+  hidden: number
+  /** With hidden units: the least and the most the side could total before its card, from what the viewer may know (./strengthRange.ts). */
+  range: { low: number; high: number } | null
+  leaders: Leader[]
+  notes: string[]
+}
+
+/**
+ * For the move plan and the choice of which conflict to fight first: the first
+ * round of the conflict the manoeuvring empire has (or would have, if its
+ * movement ended with the game as it stands here, the planner's preview) in an
+ * area, as far as the viewer may know it. Of another
+ * player's stack that is its top counter and its height, whatever the state
+ * holds; a kingdom's units are open to all (as `redact` in ../rules.ts has
+ * it). The cards to be picked, conflict cards and what each side will really
+ * commit are not known yet. Null when the empire meets nobody there. Changes
+ * nothing.
+ */
+export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null): { active: ConflictPreviewSide; defender: ConflictPreviewSide } | null {
+  const step = ctx.g.step
+  if (step.kind !== 'move' && !(step.kind === 'conflicts' && !step.conflict)) return null
+  const e = ctx.g.empires[step.empireId]
+  const who = defenderIn(ctx, area, e)
+  if (!who || !unitsIn(ctx, area, e.id).length) return null
+  const known = (x: Who): { ids: UnitId[]; hidden: number } => {
+    if (x === 'kingdom' || ctx.g.empires[x]?.owner === viewer) return { ids: unitsIn(ctx, area, x).map((u) => u.id), hidden: 0 }
+    const stack = stackOf(ctx.g, area, x)
+    return { ids: stack.slice(0, 1).map((u) => u.id), hidden: Math.max(0, stack.length - 1) }
+  }
+  const [mine, theirs] = [known(e.id), known(who)]
+  const active: ConflictSide = { ...newSide(e.id, e.owner), committed: mine.ids }
+  const defender: ConflictSide = { ...newSide(who, e.owner), committed: theirs.ids }
+  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: step.kind === 'conflicts' && step.after === 'setup', controllerBefore: ctx.g.areas[area].heldBy }
+  // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement): what the defence reads of the movement.
+  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, startControl: s.startControl })
+  const at: Ctx = {
+    ...ctx,
+    g: {
+      ...ctx.g,
+      step: { kind: 'conflicts', marker: step.marker, player: step.player, empireId: e.id, areas: [area], conflict: c, after: step.kind === 'conflicts' ? step.after : 'move' },
+      moveMemory: step.kind === 'move' ? moved(step) : ctx.g.moveMemory,
+    },
+  }
+  const unseen = mine.hidden + theirs.hidden > 0
+  // What the side could total with its hidden units, each kind worth what it would count here.
+  const range = (side: ConflictSide, other: ConflictSide, hidden: number, modifiers: number): { low: number; high: number } | null => {
+    if (!hidden || side.empireId === 'kingdom') return null
+    const x = ctx.g.empires[side.empireId]
+    const enemies = other.committed.map((id) => ctx.g.units[id])
+    const worth = (u: Unit): Candidate => ({ ...modified(at, c, side, u, enemies), line: UNIT_TYPE[u.type].line, foot: ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls) })
+    const kinds = hiddenKinds(ctx, x, area).map((k) => worth({ id: '', empireId: x.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : x.counterSet, area, mp: 0 }))
+    const halved = enemies.length > 0 && enemies.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
+    const r = strengthRange(side.committed.map((id) => worth(ctx.g.units[id])), kinds, hiddenCounters(ctx, x), hidden, halved)
+    return r && { low: r.low + modifiers, high: r.high + modifiers }
+  }
+  const view = (side: ConflictSide, other: ConflictSide, hidden: number): ConflictPreviewSide => {
+    // The reserve would list the units the viewer can't see: only their number is told.
+    const detail = { ...breakdown(at, c, side, other, side === defender, unseen), reserve: [] }
+    return {
+      who: side.empireId,
+      detail,
+      hidden,
+      range: range(side, other, hidden, detail.total - detail.cardValue - detail.unitTotal),
+      leaders: side.empireId === 'kingdom' ? [] : leadersIn(ctx, area, side.empireId),
+      notes: [
+        ...valueNotes(at, c, side, side.committed),
+        ...(side.committed.some((id) => UNIT_TYPE[ctx.g.units[id].type].cls === 'nuke') ? ['A nuke, once committed, destroys every unit here unless Star Wars meet it (06.045).'] : []),
+      ],
+    }
+  }
+  return { active: view(active, defender, mine.hidden), defender: view(defender, active, theirs.hidden) }
 }
 
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */

@@ -4,11 +4,12 @@
 // brings its origins back. The destination list puts the empire's own areas
 // last and the richest first; units planned to go elsewhere come last.
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
+import { areaTypeColour, KINGDOM_FILL, unitColour } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { reachers } from '../view/movePlanner.ts'
 import { destinationGroup } from '../view/destinationOrder.ts'
@@ -25,6 +26,9 @@ if (!('ResizeObserver' in globalThis)) {
   }
 }
 
+
+// Nor scrollIntoView, which the phone's tab row uses.
+Element.prototype.scrollIntoView ??= () => {}
 
 afterEach(cleanup)
 
@@ -68,6 +72,56 @@ describe('Manoeuvre planning order', () => {
     expect(rank[destinationGroup(s.game, st.empireId, shown[shown.length - 1])]).toBe(2)
   })
 
+  it('each destination wears the colour of whoever holds it now, a plain button where nobody does', () => {
+    const s = manoeuvre()
+    // A neutral kingdom among them, whatever the bots played.
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const other = [...reachers(s, st.player, []).keys()].find((a) => !s.game.areas[a]?.heldBy)!
+    s.game.areas[other].heldBy = 'kingdom'
+    view(s)
+    const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
+    const seen = new Set<string>()
+    for (const b of within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')) {
+      const holder = s.game.areas[byName.get(label(b))!]?.heldBy
+      const fill = !holder ? '' : holder === 'kingdom' ? KINGDOM_FILL : unitColour(s.game.empires[holder].counterSet)
+      const want = document.createElement('i')
+      want.style.background = fill
+      expect(b.style.background, label(b)).toBe(want.style.background)
+      expect(/held by/.test(b.getAttribute('aria-label')!)).toBe(Boolean(holder))
+      const area = s.game.map.areas.find((x) => x.name === label(b))!
+      want.style.background = areaTypeColour(area)
+      expect(b.querySelector<HTMLElement>('[data-terrain]')!.style.background, `terrain of ${area.name}`).toBe(want.style.background)
+      seen.add(!holder ? 'nobody' : holder === 'kingdom' ? 'kingdom' : 'empire')
+    }
+    expect(seen).toContain('empire')
+    expect(seen).toContain('kingdom')
+  })
+
+  it('on a phone, holding a destination down opens its area card, also after a tap on the map, and does not choose it', () => {
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    vi.useFakeTimers()
+    try {
+      const s = manoeuvre()
+      view(s)
+      fireEvent.click(screen.getByRole('button', { name: /^Open the orders/ }))
+      const b = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')[0]
+      // What a phone's tap on the map sends: the mouse enters an area and never leaves.
+      fireEvent.mouseEnter(document.querySelector('[data-area]')!)
+      fireEvent.touchStart(b, { touches: [{ clientX: 50, clientY: 500 }] })
+      act(() => void vi.advanceTimersByTime(600))
+      expect(document.body.lastElementChild!.className).toContain('fixed')
+      expect(document.body.lastElementChild!.textContent).toContain(label(b))
+      fireEvent.touchEnd(b)
+      fireEvent.click(b)
+      expect(screen.getByRole('group', { name: 'Move to' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+      window.innerWidth = wide
+    }
+  })
+
   const open = (n: string) => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${n}: `) }))
     return screen.getByRole('group', { name: `Units that can reach ${n}` })
@@ -92,6 +146,16 @@ describe('Manoeuvre planning order', () => {
       press(a)
       const from = () => within(box()).getByRole('group', { name: `From ${name(a)}` })
       expect(chips(from())).toHaveLength(rs.filter((r) => r.start === a).length)
+      // Each kind is its icon and values; the name is only in the label and tooltip (Lior, 24 Dec 2026).
+      for (const b of chips(from())) {
+        const unitName = b.getAttribute('aria-label')!.split(' from ')[0]
+        expect(b.querySelector('[data-unit-icon]')).toBeTruthy()
+        expect(within(b).getByTestId('unit-values')).toBeTruthy()
+        expect(b.textContent).not.toContain(unitName)
+        expect(b.title).toContain(unitName)
+      }
+      // The picked areas' units are above the list of areas to pick (Lior, 24 Dec 2026).
+      expect(from().compareDocumentPosition(within(box()).getByRole('group', { name: 'Move from' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // Pressed on and on: one more each time, then none again.
       const [, of] = goingOf(chips(from())[0])
       const seen: number[] = []

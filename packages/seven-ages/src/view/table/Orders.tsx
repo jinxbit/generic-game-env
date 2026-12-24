@@ -49,6 +49,8 @@ import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
+import { ConflictBox, PlanConflicts } from './PlanConflicts.tsx'
+import { UnitChoice, unitChoiceTitle } from './UnitChoice.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
@@ -1946,6 +1948,7 @@ function MoveFlow({ t }: { t: Table }) {
         )
       }
     >
+      <PlanConflicts t={t} p={p} />
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
           <div className="mb-0.5 font-semibold">What this will do</div>
@@ -2111,6 +2114,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
             const picked = same.filter((u) => p.units.includes(u.id))
             const free = same.filter((u) => !p.units.includes(u.id))
             const name = UNIT_TYPE[unit.type]?.name ?? unit.type
+            const kind = { type: unit.type, set: unit.set, left: unit.move }
             return (
               <button
                 key={unit.id}
@@ -2119,10 +2123,9 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
                 aria-pressed={picked.length > 0}
                 aria-label={`${name}: ${picked.length} of ${same.length} chosen${unit.planned ? ', redirect' : ''}`}
                 onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
-                title={free.length ? 'One more' : 'All chosen — click for none'}
+                title={`${unitChoiceTitle(kind)}. ${free.length ? 'Click for one more' : 'All chosen: click for none'}`}
               >
-                {name}
-                {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
+                <UnitChoice {...kind} going={picked.length} of={same.length} />
                 {unit.planned && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
               </button>
             )
@@ -2165,12 +2168,14 @@ function ConflictOrders({ t }: { t: Table }) {
   if (!c) {
     return (
       <div>
-        <Question sub="Contested areas are outlined in red on the map.">Which conflict first?</Question>
-        <div className="flex flex-wrap gap-1.5">
+        <Question sub="Contested areas are outlined in red on the map. The sums are for the first round, if every unit shown is committed; each side also adds a card.">Which conflict first?</Question>
+        <div className="flex flex-col gap-1.5">
           {s.areas.map((a) => (
-            <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'RESOLVE_CONFLICT', area: a }}>
-              {t.areaName(a)}
-            </Act>
+            <ConflictBox key={a} t={t} ctx={t.ctx} area={a}>
+              <Act t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'RESOLVE_CONFLICT', area: a }}>
+                {t.areaName(a)}
+              </Act>
+            </ConflictBox>
           ))}
         </div>
       </div>

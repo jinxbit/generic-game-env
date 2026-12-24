@@ -8,7 +8,8 @@
 // Text inside at less than full strength, and coloured tags, must bring their
 // own solid background: the fill can be anything from pale pink to dark green.
 
-import { unitColour } from './Board.tsx'
+import type { AreaId, GameData } from '../types.ts'
+import { KINGDOM_FILL, unitColour } from './Board.tsx'
 
 const DARK = '#0b1220'
 
@@ -32,7 +33,19 @@ export const inkOn = (fill: string) => (contrast(fill, DARK) >= contrast(fill, '
 
 /** Class and style of a button that picks the empire with this counter set; `on` = picked. The caller adds the size (padding, text). */
 export function empireButton(counterSet: string, on = false): { className: string; style: { background: string; color: string } } {
-  const fill = unitColour(counterSet)
+  return filled(unitColour(counterSet), on)
+}
+
+/** The same look for a button that names an area, by who holds it (Lior, 24 Dec 2026): its empire's colour, the political map's grey for a neutral kingdom; null where nobody does, for the caller's plain look. */
+export function ownerButton(g: GameData, area: AreaId, on = false): ReturnType<typeof filled> | null {
+  const holder = g.areas[area]?.heldBy
+  if (!holder) return null
+  if (holder === 'kingdom') return filled(KINGDOM_FILL, on)
+  const set = g.empires[holder]?.counterSet
+  return set ? filled(unitColour(set), on) : null
+}
+
+function filled(fill: string, on: boolean): { className: string; style: { background: string; color: string } } {
   return {
     className: `rounded border border-white/40 font-semibold enabled:hover:brightness-110 ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''} disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40 disabled:grayscale`,
     style: { background: fill, color: inkOn(fill) },

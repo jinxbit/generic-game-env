@@ -3,7 +3,9 @@
 // front and Star Wars' movement are unlimited and show as "U"; a siege unit
 // says so in the tooltip. Used under each tile of the build picker
 // (./table/Orders.tsx) and beside each unit kind in the area card
-// (./table/HoverCard.tsx), so the two read the same.
+// (./table/HoverCard.tsx), and on the units a Manoeuvre can send
+// (./table/UnitChoice.tsx), so they all read the same. With `left`, the
+// movement shown is what the unit still has, amber once some is spent.
 
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { UNIT_TYPE } from '../engine/query.ts'
@@ -21,21 +23,22 @@ export function unitValues(type: string, set: string | undefined): { front: stri
   }
 }
 
-export function UnitValues({ type, set, className = '' }: { type: string; set: string | undefined; className?: string }) {
+export function UnitValues({ type, set, left, className = '' }: { type: string; set: string | undefined; left?: number; className?: string }) {
   const v = unitValues(type, set)
   if (!v) return null
+  const spent = left !== undefined && v.move !== 'U' && left < Number(v.move)
   return (
     <span
       className={`items-center whitespace-nowrap tabular-nums ${className}`}
-      title={`Front ${v.front}, support ${v.support}, movement ${v.move}${v.siege ? "; siege: the defender's city value does not count" : ''}`}
-      aria-label={`front ${v.front}, support ${v.support}, movement ${v.move}`}
+      title={`Front ${v.front}, support ${v.support}, movement ${v.move}${spent ? ` (${left} left)` : ''}${v.siege ? "; siege: the defender's city value does not count" : ''}`}
+      aria-label={`front ${v.front}, support ${v.support}, movement ${v.move}${spent ? `, ${left} left` : ''}`}
       data-testid="unit-values"
     >
       <span className="font-semibold text-neutral-100">
         {v.front}-{v.support}
       </span>
       <span className="mx-0.5 text-neutral-500">|</span>
-      <span className="text-sky-300">{v.move}</span>
+      <span className={spent ? 'text-amber-300' : 'text-sky-300'}>{spent ? left : v.move}</span>
     </span>
   )
 }

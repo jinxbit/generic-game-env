@@ -155,7 +155,7 @@ export function countersProblem(ctx: Ctx, def: ArtefactDef, e?: Empire, area?: A
   if (def.colour === 'black') return null
   const all = artefactCounters(ctx, def)
   const own = ctx.g.greenCounters && ctx.opts.artefactEffects
-  // The treaties in force, not the markers: only the first empire's is on the map, and before rules version 36 it stayed there when a new age ended the treaty.
+  // The treaties in force, not the markers: before rules version 37 only the first empire's was on the map, and before 36 it stayed there when a new age ended the treaty.
   const [used, takes] = own && def.id === 'peaceTreaty' ? [2 * ctx.g.peaceTreaties.length, 2] : [markersInPlay(ctx, def.id), 1]
   if (used + takes > all) {
     if (all > 1) return `All ${def.name} markers are in play (08.015).`
@@ -319,6 +319,20 @@ export function artefactProblem(ctx: Ctx, def: ArtefactDef, e: Empire, opts: { a
   return conditionProblem(ctx, def, e, opts.area)
 }
 
+/**
+ * Why an empire can't be the second to sign a Peace treaty with `e`, or can't
+ * take its marker in this area; null when it can (p.22, from rules version 37,
+ * RULES.md AMBIG-46). It is another player's, within Range of the first, and
+ * the marker needs an area free for it like any other (08.019).
+ */
+export function treatyProblem(ctx: Ctx, e: Empire, other: Empire, area?: AreaId): string | null {
+  if (!ctx.g.printedTreaty) return null
+  if (other.owner === e.owner) return 'A Peace treaty is signed with another player’s empire.'
+  if (!inRangeOfEmpire(ctx, e, other.id)) return `The ${other.name} are out of the ${e.name}’s Range.`
+  if (area && ctx.g.areas[area].artefacts.length && !hasLeaderIn(ctx, other.id, 'artist', area)) return `${areaName(ctx, area)} already has an artefact; another green one needs an Artist there (08.019).`
+  return null
+}
+
 function firstEver(ctx: Ctx, id: string): boolean {
   return !ctx.g.chronicle.some((ev) => (ev.kind === 'artefact' || ev.kind === 'adopt') && ev.data?.artefact === id)
 }
@@ -432,10 +446,14 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
   // Newer rules with fewer counters may have come in while the others were asked: the artefact still arrives as it was played.
   const problem = artefactProblem(ctx, def, e, { area, counterTaken: answered === 'stands' })
   if (problem) fail(problem)
+  let signs: Empire | null = null
   if (def.id === 'peaceTreaty' && ctx.opts.artefactEffects) {
     const other = secondEmpireId ? g.empires[secondEmpireId] : null
     if (!other || other.id === e.id || !secondArea || !landAreasOf(ctx, other.id).includes(secondArea)) fail('A peace treaty needs a second empire and one of its land areas.')
+    const refused = answered === 'stands' ? null : treatyProblem(ctx, e, other, secondArea)
+    if (refused) fail(refused)
     g.peaceTreaties.push({ a: e.id, b: other.id, areaA: area!, areaB: secondArea })
+    signs = other
   }
   if (exoticOnly(ctx, def, e)) step.used.splice(step.used.indexOf('exotic'), 1)
   if (borrowed) step.used.splice(step.used.indexOf(`borrow:${cardId}`), 1)
@@ -444,6 +462,8 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     g.discard.push(cardId)
   }
   placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
+  // The treaty's second marker is an artefact arriving on the other empire (RULES.md AMBIG-46).
+  if (signs && g.printedTreaty) placeArtefact(ctx, def, signs, secondArea, 'artefact')
   if (artefactEndsGame(ctx, def.id)) endByArtefact(ctx, def, e)
 }
 

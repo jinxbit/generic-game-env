@@ -1427,12 +1427,16 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.oneRedCounter`, RULES.md AMBIG-2). Version 36 takes the markers of
  * an ended Peace treaty and of a Great Temple whose religion fewer than two
  * empires share off the map (`GameData.spentArtefacts`, RULES.md AMBIG-45).
+ * Version 37 puts a Peace treaty's marker in both empires, the second another
+ * player's and within Range (`GameData.printedTreaty`, RULES.md AMBIG-46), and
+ * gives two counter sets the unit counter they were short
+ * (`GameData.manifestUnits`, RULES.md AMBIG-47).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V35`), so a game replays exactly as it was played.
+ * `V6`-`V36`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 36,
+  rulesVersion: 37,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1488,6 +1492,10 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 34) game.greenCounters = true
     if (lobby.rulesVersion >= 35) game.oneRedCounter = true
     if (lobby.rulesVersion >= 36) game.spentArtefacts = true
+    if (lobby.rulesVersion >= 37) {
+      game.printedTreaty = true
+      game.manifestUnits = true
+    }
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1649,3 +1657,6 @@ export const gameDefinitionV34: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 35 — an ended Peace treaty and a Great Temple without two empires of its religion stayed on the map. Kept registered so games started under it still replay. */
 export const gameDefinitionV35: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 35 }
+
+/** Rules version 36 — a Peace treaty put a marker in the first empire only, the second could be any other, and Pink and light Brown were a unit short. Kept registered so games started under it still replay. */
+export const gameDefinitionV36: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 36 }

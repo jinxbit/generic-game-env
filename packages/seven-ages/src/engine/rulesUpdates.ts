@@ -76,6 +76,17 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       discardSpentArtefacts(ctx)
     },
   },
+  {
+    version: 37,
+    note: 'A Peace treaty is signed with another player’s empire within Range, and puts a marker in both empires; each counts as an artefact. Pink has a 6th Spear/Rifle counter and light Brown a 3rd Light horse/Tank.',
+    // A treaty in force gets its second marker, without the glory of playing one.
+    takeOn: (ctx) => {
+      ctx.g.printedTreaty = true
+      ctx.g.manifestUnits = true
+      for (const t of ctx.g.peaceTreaties) ctx.g.areas[t.areaB].artefacts.push({ id: 'peaceTreaty', empireId: t.b })
+      discardSpentArtefacts(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

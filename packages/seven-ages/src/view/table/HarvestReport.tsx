@@ -19,8 +19,8 @@
 //     then dimmed what it missed; and last the glory the player bought, by the
 //     empire that paid. "By glory" puts every player's empires in one ranking
 //     instead (Lior, 24 Dec 2026: "allow ordering by glory rank"), each with
-//     its place and its player, bought glory apart at the foot; the choice is
-//     remembered in this browser;
+//     its place and its player, the glory it paid for counted in its total
+//     (rankedWithBought); the choice is remembered in this browser;
 //   - Categories: every ranked category once, every empire that competed in
 //     it by place, how its value was made, and which tie-breaker applied.
 //
@@ -202,6 +202,27 @@ export function purchases(t: Table, event: ChronicleEvent): Purchase[] {
     const rest = total - rows.reduce((n, r) => n + r.glory, 0)
     return rest ? [...rows, { player, empireId: null, glory: rest, cost: null }] : rows
   })
+}
+
+/**
+ * empiresByGlory with the glory each empire paid for added to its own and the
+ * places worked out again, as the History glory graph counts it (Lior, 24 Dec
+ * 2026: "Attribute bought glory to the empire that contributed the money").
+ * `unattributed`: purchases no empire is recorded for (an older game).
+ */
+export function rankedWithBought(t: Table, event: ChronicleEvent): { rows: (EmpireHarvest & { bought: Purchase[] })[]; unattributed: Purchase[] } {
+  const d = (event.data ?? {}) as HarvestData
+  const buys = purchases(t, event)
+  const base = empiresByGlory(t, d)
+  // An empire that paid but isn't in the Harvest's lines still gets its place.
+  const extra = [...new Set(buys.flatMap((x) => (x.empireId && !base.some((e) => e.empireId === x.empireId) ? [x.empireId] : [])))]
+  const all = [...base, ...extra.map((id): EmpireHarvest => ({ empireId: id, owner: ownerOf(t, d, id), glory: 0, rank: 0, scored: [], earlier: 0 }))]
+  const rows = all.map((e) => {
+    const bought = buys.filter((x) => x.empireId === e.empireId)
+    return { ...e, bought, glory: e.glory + bought.reduce((n, x) => n + x.glory, 0) }
+  })
+  const rank = ranks(Object.fromEntries(rows.map((e) => [e.empireId, e.glory])))
+  return { rows: rows.map((e) => ({ ...e, rank: rank[e.empireId] })).sort((a, b) => a.rank - b.rank), unattributed: buys.filter((x) => !x.empireId) }
 }
 
 /** Each player's glory gained over the last turn (its earlier gains and its Harvest: after − start), for the top bar during marker placement (Lior, 20 Dec 2026); null before any Harvest or for an event that predates `before`. */
@@ -438,8 +459,8 @@ function HarvestColumns() {
   )
 }
 
-/** An empire's band with its total, under it what it scored, then dimmed what it missed. `ranked` adds its place among all empires and its player. */
-function EmpireRows({ t, d, e, ranked = false }: { t: Table; d: HarvestData; e: EmpireHarvest; ranked?: boolean }) {
+/** An empire's band with its total, under it what it scored, then dimmed what it missed. `ranked` adds its place among all empires and its player; `bought`, the glory it paid for (counted in `e.glory`). */
+function EmpireRows({ t, d, e, ranked = false, bought = [] }: { t: Table; d: HarvestData; e: EmpireHarvest; ranked?: boolean; bought?: Purchase[] }) {
   const own = (d.lines ?? []).filter((l) => l.empireId === e.empireId)
   return (
     <tbody aria-label={`${t.empireName(e.empireId)} harvest`} style={ranked ? { borderLeft: `3px solid ${t.players.find((x) => x.id === e.owner)?.color ?? '#888'}` } : undefined}>
@@ -462,6 +483,14 @@ function EmpireRows({ t, d, e, ranked = false }: { t: Table; d: HarvestData; e: 
         </th>
         <td className={`py-1 pr-1.5 pl-1 text-right text-sm font-bold ${gloryClass({ glory: e.glory })}`}>{signed(e.glory)}</td>
       </tr>
+      {bought.map((x, i) => (
+        <tr key={`bought-${i}`} className="text-neutral-100">
+          <th scope="row" colSpan={4} className="py-0.5 pr-1 pl-2 text-left font-normal">
+            Bought glory{x.cost !== null && <span className="text-neutral-400"> · paid ${x.cost}</span>}
+          </th>
+          <td className={`py-0.5 pr-1.5 pl-1 text-right font-semibold ${gloryClass(x)}`}>{signed(x.glory)}</td>
+        </tr>
+      ))}
       {[...own.filter((l) => l.glory !== 0), ...own.filter((l) => l.glory === 0)].map((l, i) => (
         <LineRow key={i} t={t} l={l} />
       ))}
@@ -516,23 +545,23 @@ function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: Chronicl
   )
 }
 
-/** Every player's empires in one table, the most glory first. Bought glory is a player's, so it has no place: it's listed at the foot. */
+/** Every player's empires in one table, the most glory first. Glory bought counts for the empire that paid; what no empire is recorded for is listed at the foot. */
 function EmpiresRanked({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
-  const buys = purchases(t, event)
+  const { rows, unattributed } = rankedWithBought(t, event)
   return (
     <table className="w-full max-w-md table-fixed border-collapse bg-neutral-900/60 tabular-nums" aria-label="Empires by glory">
       <HarvestColumns />
-      {empiresByGlory(t, d).map((e) => (
-        <EmpireRows key={e.empireId} t={t} d={d} e={e} ranked />
+      {rows.map((e) => (
+        <EmpireRows key={e.empireId} t={t} d={d} e={e} ranked bought={e.bought} />
       ))}
-      {buys.length > 0 && (
+      {unattributed.length > 0 && (
         <tbody aria-label="Bought glory">
           <tr className="bg-neutral-800/80">
             <th scope="rowgroup" colSpan={5} className="px-2 py-1 text-left font-semibold text-neutral-50">
               Bought glory <span className="font-normal text-neutral-400">(not ranked)</span>
             </th>
           </tr>
-          {buys.map((x, i) => (
+          {unattributed.map((x, i) => (
             <tr key={i} className="text-neutral-100">
               <th scope="row" colSpan={4} className="py-0.5 pr-1 pl-2 text-left font-normal">
                 <span className="flex items-baseline gap-1.5">

@@ -1119,7 +1119,7 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 
 ### T4 (R) The Harvest report
 - **Steps:** Read the Harvest preview in Orders (and on the Harvest pill of the action track). Expand ⤢; open Standings, Empires (By player, then By glory) and Categories; press Esc.
-- **Expected:** Preview: standings with place change and start → after glory, earlier glory this turn marked ◆, your empires’ reasons. Standings split each change into earlier glory, bought glory and Harvest scoring; Empires “By glory” is one ranking of every player’s empires, each with its place and player, bought glory at the foot, and the choice is remembered; Categories show how each value was made and who took what; Esc closes.
+- **Expected:** Preview: standings with place change and start → after glory, earlier glory this turn marked ◆, your empires’ reasons. Standings split each change into earlier glory, bought glory and Harvest scoring; Empires “By glory” is one ranking of every player’s empires, each with its place and player, bought glory counted for the empire that paid, and the choice is remembered; Categories show how each value was made and who took what; Esc closes.
 
 ### T5 (E, real room) Hotseat pass-the-device toggle
 - **Steps:** Hotseat room as its owner: room menu → Show “pass the device”; make a move; then Stop showing it. As a non-owner (or an imported game): look at the menu and the gate.

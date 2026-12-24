@@ -157,8 +157,18 @@ describe('CE grid map', () => {
     expect(sharedEdge('pillarsOfHercules', 'westernMediterranean', 0.2)).toBeGreaterThan(0)
   })
 
+  it('draws the late borders touching, and a barrier line only between areas that touch and never border', () => {
+    const borders = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id]].map((b) => [b.a, b.b].sort().join('|')))
+    for (const b of LATE_BORDERS[CE_MAP.id].filter((l) => l.since >= 26)) expect(sharedEdge(b.a, b.b, 0.15), `${b.a}-${b.b}`).toBeGreaterThan(0)
+    for (const [a, b] of g.barriers) {
+      expect(sharedEdge(a, b), `${a}-${b}`).toBeGreaterThan(0)
+      expect(borders.has([a, b].sort().join('|')), `${a}-${b}`).toBe(false)
+    }
+  })
+
   it('gives no other two non-neighbouring areas a shared edge', () => {
-    const nb = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id]].flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
+    // Nor a barrier line, which says so.
+    const nb = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id], ...g.barriers.map(([a, b]) => ({ a, b }))].flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
     const all = [...g.shapes.keys()]
     const wrong: string[] = []
     for (let i = 0; i < all.length; i++)

@@ -35,7 +35,8 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
  * setup adds each to a new game's copy from the rules version it came in with
  * (`since`), or to an older room's: the version 19 one with the `lateBorders`
  * game option, the version 26 one from a turn on with `westMedBorderFromTurn`
- * (./turn.ts). Unlike STRAITS they are not laid
+ * (./turn.ts); a running game also gets them when it moves to newer rules
+ * (./rulesUpdates.ts). Unlike STRAITS they are not laid
  * over games under way: a new neighbour changes more than the moves allowed
  * (a hurricane's reach, reinforcements, aircraft range), so an old log could
  * replay differently.
@@ -43,9 +44,15 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
 export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
   // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
   // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
+  // And the Tasman Sea to the areas round it, New Zealand to the Pacific Islands (read off the printed map 2026-12-24, AMBIG-48).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
+    { a: 'tasmanSea', b: 'greatAustralianBight', since: 38 },
+    { a: 'tasmanSea', b: 'murray', since: 38 },
+    { a: 'tasmanSea', b: 'tasmania', since: 38 },
+    { a: 'tasmanSea', b: 'newZealand', since: 38 },
+    { a: 'pacificIslands', b: 'newZealand', since: 38 },
   ],
 }
 

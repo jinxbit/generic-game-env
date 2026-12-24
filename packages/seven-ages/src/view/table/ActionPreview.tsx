@@ -35,7 +35,7 @@ function CiviliseCard({ t, e }: { t: Table; e: Empire }) {
               <span className="w-16 shrink-0 text-neutral-400">{p.title ?? OUTLOOK_TITLE[p.stage]}</span>
               <span className="flex min-w-0 flex-col">
                 {p.items.map((x) => (
-                  <span key={x} className="text-neutral-100">
+                  <span key={x} className={p.down?.includes(x) ? 'text-red-300' : 'text-neutral-100'}>
                     {x}
                     {p.own?.includes(x) && <span className="ml-1.5 rounded bg-emerald-900/60 px-1 text-[10px] text-emerald-300">on {e.name}</span>}
                   </span>

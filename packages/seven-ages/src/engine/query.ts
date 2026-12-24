@@ -26,6 +26,11 @@ export const UNIT_TYPE: Record<string, UnitType> = {
   [HIDDEN_UNIT]: { id: HIDDEN_UNIT, name: 'Hidden counter', cls: 'infantry', line: HIDDEN_UNIT, level: 99 },
 }
 
+/** Turning a unit of type `from` into `to` is a downgrade: the older side of its counter (a cannon back to an archer). */
+export function isDowngrade(from: string, to: string): boolean {
+  return (UNIT_TYPE[to]?.level ?? 0) < (UNIT_TYPE[from]?.level ?? 0)
+}
+
 /** The key of an empire's stack in an area (GameData.stackTops). */
 export function stackKey(area: AreaId, empireId: EmpireId | 'kingdom'): string {
   return `${area}|${empireId}`

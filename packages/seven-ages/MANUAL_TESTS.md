@@ -480,7 +480,9 @@ Chinese for the endgame.
 - **Expected:** parts are listed in the rulebook order (cards, leaders, adopt,
   discard, modernise, disorder, urbanise, temples, homeland) whatever order
   you clicked; only legal options are offered, refused ones faded with the
-  reason. The map previews the result. One `CIVILISE` log entry.
+  reason. The map previews the result. One `CIVILISE` log entry. A
+  modernise that is a downgrade (Cannon → Archer) is a red button (UX harness
+  `?scene=modernise`).
 
 ### H2 (E) Artefact prerequisites and limits
 - **Expected:** prerequisites must be held first (08.022); age must fit (08.010);

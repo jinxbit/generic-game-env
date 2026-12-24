@@ -14,7 +14,7 @@ import { UNIT_TYPES } from '../../data/units.ts'
 import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
 import { religiousValue } from '../../engine/harvest.ts'
-import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
 import { LEADER_CUP } from '../../data/leaders.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
@@ -39,6 +39,8 @@ const empireBtn = (e: Empire) => {
   return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }
 }
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
+/** The same button for a step back (a modernise that is really a downgrade): red. */
+const btnDown = 'rounded border border-red-700 px-2 py-1 text-xs text-red-300 hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -171,7 +173,7 @@ function ReligionPick({ t, e, religion, onPick, inButton = false }: { t: Table; 
  * press on a phone) shows what that faith does, in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
  * religion, show in the buttons pop-up the religion's effects").
  */
-function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; artefact?: string; children: ReactNode }) {
+function Add({ t, part, artefact, down = false, children }: { t: Table; part: CivilisePart; artefact?: string; down?: boolean; children: ReactNode }) {
   const plan = t.civilising!
   const faith = useFaithTip(artefact && <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />)
   if (plan.check(part)) return null
@@ -185,8 +187,8 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
       type="button"
       {...areaHover(t, partArea(part, t))}
       {...faith.on}
-      className={btn}
-      title={ends ? 'This ends the game: it sends your plan so far with it' : answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
+      className={down ? btnDown : btn}
+      title={ends ? 'This ends the game: it sends your plan so far with it' : answerable ? 'Another player could cancel it: this sends your plan so far with it' : down ? 'A downgrade: the older side of the counter' : undefined}
       onClick={() => (sends ? t.onAction(plan.action(false, part)) : plan.add(part))}
     >
       {children}
@@ -503,7 +505,7 @@ function ReformPicker({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
-/** Modernise: per kind of unit, how many and into what. */
+/** Modernise: per kind of unit, how many and into what; a downgrade in red (Lior, 24 Dec 2026). */
 function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
   const g = t.civilising!.preview.game
   const [count, setCount] = useState<Record<string, number>>({})
@@ -537,7 +539,7 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
             </button>
             <span className="text-neutral-500">→</span>
             {into.map((x) => (
-              <Add key={x.id} t={t} part={{ type: 'MODERNISE', unitIds: of.slice(0, n).map((u) => u.id), toType: x.id }}>
+              <Add key={x.id} t={t} down={isDowngrade(type, x.id)} part={{ type: 'MODERNISE', unitIds: of.slice(0, n).map((u) => u.id), toType: x.id }}>
                 {x.name}
               </Add>
             ))}

@@ -436,7 +436,7 @@ export function buildAreaProblem(ctx: Ctx, e: Empire, type: UnitType, area: Area
 /** The counters a type is built from: how many are left, out of how many. Common units share one pool among all empires; the rest come from the empire's counter set, by line. */
 export function counterPool(ctx: Ctx, e: Empire, type: UnitType): { left: number; total: number } {
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars' ? COMMON_POOL[type.cls] : null
-  if (common === null) return { left: Math.max(0, poolLeft(ctx, e, type.line)), total: poolSize(e.counterSet, type.line) }
+  if (common === null) return { left: Math.max(0, poolLeft(ctx, e, type.line)), total: poolSize(ctx.g, e.counterSet, type.line) }
   return { left: Math.max(0, common - Object.values(ctx.g.units).filter((u) => u.type === type.id).length), total: common }
 }
 

@@ -66,6 +66,10 @@ describe('Peace treaty areas in the Civilise planner', () => {
     fireEvent.click(within(step(3)).getByRole('button', { name: name(free[0]) }))
     const other = Object.values(s.game.empires).find((x) => x.id !== e.id)!
     fireEvent.click(within(step(4)).getByRole('button', { name: other.name }))
-    expect(buttons(5)).toEqual(landAreasOf(contextFor(s, null), other.id).map(name))
+    // The second marker needs a free area too (rules version 37).
+    const theirs = landAreasOf(contextFor(s, null), other.id)
+    const taken = theirs.filter((a) => s.game.areas[a].artefacts.length)
+    expect(buttons(5)).toEqual(theirs.filter((a) => !taken.includes(a)).map(name))
+    for (const a of taken) expect(step(5).textContent).toContain(`${name(a)} already has an artefact`)
   }, 120000)
 })

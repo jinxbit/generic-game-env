@@ -57,7 +57,7 @@ export function hiddenCounters(ctx: Ctx, e: Empire): (line: string) => number {
     const line = top && UNIT_TYPES.find((t) => t.id === top.type)?.line
     if (line) shown[line] = (shown[line] ?? 0) + 1
   }
-  return (line) => Math.max(0, ((COMMON_POOL as Record<string, number>)[line] ?? poolSize(e.counterSet, line)) - (shown[line] ?? 0))
+  return (line) => Math.max(0, ((COMMON_POOL as Record<string, number>)[line] ?? poolSize(ctx.g, e.counterSet, line)) - (shown[line] ?? 0))
 }
 
 /**

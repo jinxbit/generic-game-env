@@ -8,6 +8,7 @@
 // its figure, and pointing at a line or a name lifts that one out of the rest.
 // The names are buttons filled with the line's colour (Lior, 23 Dec 2026).
 // An empire's line ends with a dot where it fell; its glory stays in the list.
+// Glory bought at a Harvest counts for the empire that paid (./worldHistory.ts).
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
@@ -38,7 +39,7 @@ export function gloryLines(moments: WorldMoment[]): GloryLine[] {
 }
 
 /** A round step giving two to four lines up to `most`. */
-function gridStep(most: number): number {
+export function gridStep(most: number): number {
   for (let unit = 1; ; unit *= 10) for (const n of [1, 2, 5]) if (most / (n * unit) <= 4) return n * unit
 }
 

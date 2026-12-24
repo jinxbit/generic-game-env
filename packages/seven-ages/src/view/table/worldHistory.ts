@@ -20,6 +20,9 @@ import { ageOf } from '../../data/progress.ts'
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
 
+/** What each empire gained (or lost) in each turn, bought glory included, by turn; only turns and empires with something. */
+export type EarnedGlory = Record<number, Record<EmpireId, number>>
+
 export interface WorldMoment {
   turn: number
   /** The most advanced empire's age (1-7). */
@@ -35,6 +38,8 @@ export interface WorldMoment {
   held: Record<EmpireId, number>
   /** All the glory each empire has brought its player so far, fallen empires included (gloryAfter). */
   glory: Record<EmpireId, number>
+  /** The same glory by the turn it was earned in (earnedAfter). */
+  earned: EarnedGlory
   /** The last chronicle event by then, to date the moment from the annals (yearsOf). */
   seq: number
 }
@@ -54,6 +59,7 @@ interface Mark {
   moments: number
   pending: ChronicleEvent[]
   glory: Record<EmpireId, number>
+  earned: EarnedGlory
   seq: number
 }
 
@@ -109,24 +115,36 @@ function heldLand(g: GameData): Record<EmpireId, number> {
 
 /**
  * Each empire's glory after `events`, on top of `soFar`: its scoring in every
- * Harvest, and what it won or lost in between (immediate glory, penalties).
- * Glory a player buys belongs to no empire, so it is not here; and a player's
- * total never goes below 0, which an empire's own sum doesn't know.
+ * Harvest, what it won or lost in between (immediate glory, penalties), and the
+ * glory bought with its money (Lior, 24 Dec 2026: "attribute bought glory to the
+ * empire that contributed the money"). A player's total never goes below 0,
+ * which an empire's own sum doesn't know.
  */
 function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): Record<EmpireId, number> {
-  let out = soFar
-  const add = (id: EmpireId, n: number) => {
-    if (out === soFar) out = { ...soFar }
-    out[id] = (out[id] ?? 0) + n
-  }
-  for (const e of events) {
-    if (e.kind === 'harvest') for (const l of (e.data?.lines as HarvestLine[] | undefined) ?? []) add(l.empireId, l.glory)
-    if (e.kind === 'glory' && e.empires?.[0] && typeof e.data?.glory === 'number') add(e.empires[0], e.data.glory)
-  }
+  const gains = gloryGains(events)
+  if (!gains.length) return soFar
+  const out = { ...soFar }
+  for (const { id, n } of gains) out[id] = (out[id] ?? 0) + n
   return out
 }
 
-function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, seq: number): WorldMoment {
+/** The same, kept apart by the turn it was earned in; a Harvest counts for the turn it ends. */
+function earnedAfter(soFar: EarnedGlory, events: ChronicleEvent[]): EarnedGlory {
+  let out = soFar
+  for (const { id, n, turn } of gloryGains(events)) if (n) out = { ...out, [turn]: { ...out[turn], [id]: (out[turn]?.[id] ?? 0) + n } }
+  return out
+}
+
+/** Every gain and loss of an empire's glory in `events`. */
+function gloryGains(events: ChronicleEvent[]): { id: EmpireId; n: number; turn: number }[] {
+  return events.flatMap((e) => {
+    if (e.kind === 'harvest') return ((e.data?.lines as HarvestLine[] | undefined) ?? []).map((l) => ({ id: l.empireId, n: l.glory, turn: e.turn }))
+    if ((e.kind === 'glory' || e.kind === 'gloryBought') && e.empires?.[0] && typeof e.data?.glory === 'number') return [{ id: e.empires[0], n: e.data.glory, turn: e.turn }]
+    return []
+  })
+}
+
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, earned: EarnedGlory, seq: number): WorldMoment {
   return {
     turn: g.turn,
     age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
@@ -136,6 +154,7 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
     battles: [...new Set(events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? []))],
     held: heldLand(g),
     glory,
+    earned,
     seq,
   }
 }
@@ -197,6 +216,8 @@ export function worldHistory(): WorldHistory {
   let pending: ChronicleEvent[] = []
   /** Each empire's glory so far. */
   let glory: Record<EmpireId, number> = {}
+  /** The same by turn. */
+  let earned: EarnedGlory = {}
   /** The last chronicle event seen. */
   let seq = -1
   let marks: Mark[] = []
@@ -207,8 +228,9 @@ export function worldHistory(): WorldHistory {
     done = []
     state = past.start
     glory = {}
+    earned = {}
     seq = gameOf(state).chronicle.at(-1)?.seq ?? -1
-    moments = [moment(gameOf(state), undefined, [], glory, seq)]
+    moments = [moment(gameOf(state), undefined, [], glory, earned, seq)]
     pending = []
     marks = []
   }
@@ -226,6 +248,7 @@ export function worldHistory(): WorldHistory {
     moments = moments.slice(0, mark.moments)
     pending = [...mark.pending]
     glory = mark.glory
+    earned = mark.earned
     seq = mark.seq
   }
 
@@ -241,12 +264,13 @@ export function worldHistory(): WorldHistory {
     for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].seq > seq; i--) fresh.unshift(g.chronicle[i])
     seq = fresh.at(-1)?.seq ?? seq
     glory = gloryAfter(glory, fresh)
+    earned = earnedAfter(earned, fresh)
     pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
     if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
-      moments.push(moment(g, last.game, pending, glory, seq))
+      moments.push(moment(g, last.game, pending, glory, earned, seq))
       pending = []
     }
-    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, seq })
+    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, earned, seq })
   }
 
   return {
@@ -262,7 +286,7 @@ export function worldHistory(): WorldHistory {
         since = performance.now()
       }
       const last = moments[moments.length - 1]
-      return [...moments, moment(gameOf(state!), last.game, pending, glory, seq)]
+      return [...moments, moment(gameOf(state!), last.game, pending, glory, earned, seq)]
     },
   }
 }

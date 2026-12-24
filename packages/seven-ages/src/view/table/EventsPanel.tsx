@@ -13,6 +13,11 @@
 // lasts), which the engine keeps for this turn and the last only, and only
 // from when it started keeping them; for any other play the panel shows the
 // card's one-line summary (../eventSummaries.ts) instead, marked as such.
+//
+// An event a Blowback turned elsewhere names both targets: the one it was
+// played on (the play's own chronicle line) and the one it struck (its
+// record), and so does the Blowback's own entry (Lior, 23 Dec 2026: "Bob
+// played barracks revolt on Magyar. Alice used blowback to play it on Zhou").
 
 import { useState } from 'react'
 import { cardById, hasCard } from '../../data/cards/index.ts'
@@ -57,6 +62,19 @@ function targetName(t: Table, target: string | undefined | null): string | null 
   return null
 }
 
+/** The event play an answer changed or cancelled: the last play of that card before it. */
+function answeredPlay(g: GameData, answer: ChronicleEvent): ChronicleEvent | undefined {
+  const d = answer.data as { cancels?: number; changes?: number }
+  const id = d.changes ?? d.cancels
+  return id === undefined ? undefined : eventPlays(g).findLast((e) => e.seq < answer.seq && e.data!.cardId === id)
+}
+
+/** The Blowback that turned a play on the target its record names, if one did: absent when none was played, or it was cancelled itself. */
+export function turnedBy(g: GameData, play: ChronicleEvent, rec: PlayedEvent | undefined): ChronicleEvent | undefined {
+  if (!rec?.target || rec.waiting || rec.cancelled || rec.target === play.data?.target) return undefined
+  return eventPlays(g).findLast((e) => e.data!.changes === play.data!.cardId && e.data!.event === 'Blowback' && answeredPlay(g, e)?.seq === play.seq)
+}
+
 const chip = 'rounded px-1.5 py-px text-[10px] font-medium'
 
 function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent | undefined }) {
@@ -64,7 +82,13 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
   const card = hasCard(d.cardId) ? cardById(d.cardId) : null
   const name = d.event ?? card?.event.name ?? 'An event'
   const who = ev.players?.[0] ? t.name(ev.players[0]) : null
-  const on = targetName(t, rec?.target ?? d.target)
+  const turner = turnedBy(t.g, ev, rec)
+  const on = targetName(t, turner ? d.target : (rec?.target ?? d.target))
+  const struck = turner ? targetName(t, rec!.target) : null
+  // A Blowback's own entry: the event it took over, from whom, and between which targets.
+  const base = d.event === 'Blowback' && d.changes !== undefined ? answeredPlay(t.g, ev) : undefined
+  const baseRec = base && t.g.playedEvents?.find((r) => r.seq === base.seq)
+  const turned = base && turnedBy(t.g, base, baseRec)?.seq === ev.seq ? { from: targetName(t, base.data!.target as string | null), to: targetName(t, baseRec!.target) } : null
   const answer = d.cancels !== undefined || d.changes !== undefined
   const lasting = rec ? stillInEffect(t.g, rec) : null
   const summary = card ? eventSummary(card) : undefined
@@ -86,7 +110,17 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
           </>
         ) : null}
       </div>
-      {answer ? (
+      {turner && struck && (
+        <p className="mt-0.5 text-xs text-sky-300">
+          {turner.players?.[0] ? t.name(turner.players[0]) : 'Someone'} turned it on <span className="font-semibold">{struck}</span> with Blowback.
+        </p>
+      )}
+      {turned?.to ? (
+        <p className="mt-0.5 text-xs text-neutral-300">
+          Took over {base!.players?.[0] ? `${t.name(base!.players[0])}’s ` : ''}
+          {String(base!.data!.event)} and turned it {turned.from ? `from ${turned.from} to` : 'on'} {turned.to}.
+        </p>
+      ) : answer ? (
         <p className="mt-0.5 text-xs text-neutral-300">{ev.text}</p>
       ) : rec?.cancelled ? (
         <p className="mt-0.5 text-xs text-rose-300">Cancelled: it did nothing.</p>

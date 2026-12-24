@@ -6,6 +6,7 @@
 // Several of those are close to each other or nearly black, so colour never
 // stands alone: each line has a light edge, the list names every empire with
 // its figure, and pointing at a line or a name lifts that one out of the rest.
+// The names are buttons filled with the line's colour (Lior, 23 Dec 2026).
 // An empire's line ends with a dot where it fell; its glory stays in the list.
 //
 // Glory bought at a Harvest is its player's, not an empire's, so it has a line
@@ -15,6 +16,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { inkOn } from '../empireButton.ts'
 import { glorySecret, type WorldMoment } from './worldHistory.ts'
 
 export interface GloryLine {
@@ -155,14 +157,14 @@ export function GloryGraph({ moments, players, at, compact = false, axis, childr
               onClick={() => setPinned(pinned === l.id ? null : l.id)}
               onMouseEnter={() => setPointed(l.id)}
               onMouseLeave={() => setPointed(null)}
-              className={`flex items-center gap-1 rounded border px-1.5 py-0.5 whitespace-nowrap ${lit === l.id ? 'border-amber-400 bg-neutral-800' : 'border-neutral-800'}`}
+              className={`flex items-center gap-1 rounded border px-1.5 py-0.5 whitespace-nowrap ${lit === l.id ? 'border-white/40 ring-2 ring-amber-300 ring-inset' : 'border-white/40'}`}
+              style={{ background: l.colour, color: inkOn(l.colour) }}
             >
-              <span aria-hidden className={`h-2.5 w-2.5 border border-neutral-400 ${l.buyer ? 'rounded-full' : 'rounded-sm'}`} style={{ background: l.colour }} />
-              <span className={l.to < at ? 'text-neutral-500' : 'text-neutral-200'}>
+              <span className={l.to < at ? 'italic' : 'font-semibold'}>
                 {l.name}
                 {l.to < at ? ' (fallen)' : ''}
               </span>
-              <strong className="tabular-nums text-neutral-50">{value(l, at)}</strong>
+              <strong className="tabular-nums">{value(l, at)}</strong>
             </button>
           </li>
         ))}

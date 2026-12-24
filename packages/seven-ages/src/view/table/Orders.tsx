@@ -51,9 +51,11 @@ import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
+import { eventSummary } from '../eventSummaries.ts'
 import { eventCards, playableEventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
+import { empireButton } from '../empireButton.ts'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
@@ -84,12 +86,16 @@ function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
  * A button for one complete action: disabled with the rules' reason when they'd refuse it.
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
  * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
+ * `colourOf`: the empire it picks — the button is filled with its colour (../empireButton.ts).
  */
-function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, colourOf, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; colourOf?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
+  const set = colourOf && t.g.empires[colourOf]?.counterSet
+  const look = set ? empireButton(set) : null
+  const base = look ? `${look.className} ${kind === 'primary' ? 'px-3 py-1.5 text-sm shadow' : 'px-2 py-1 text-xs'}` : kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary
   return (
-    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -220,7 +226,7 @@ function MarriageRow({ t, targets }: { t: Table; targets: EmpireId[] }) {
       <p className="mt-1 text-xs text-neutral-500">The empire loses 3 glory if it moves into your lands in its next action.</p>
       <div className="mt-1 flex flex-wrap gap-1">
         {targets.map((id) => (
-          <Act key={id} t={t} kind="chip" action={{ type: 'MARRY', empireId: id }}>
+          <Act key={id} t={t} kind="chip" action={{ type: 'MARRY', empireId: id }} empire={id} colourOf={id}>
             {t.empireName(id)}
           </Act>
         ))}
@@ -321,6 +327,7 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
+  const summary = eventSummary(cardById(top.cardId))
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
   const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
@@ -331,7 +338,7 @@ function ReactionFlow({ t }: { t: Table }) {
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
         {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
@@ -375,7 +382,7 @@ function ChangeEvent({ t }: { t: Table }) {
           </p>
           <div className="flex flex-wrap gap-2">
             {targets.length ? targets.map((x) => (
-              <Act key={x} t={t} kind="chip" {...(t.g.areas[x] ? { area: x } : {})} action={{ type: 'REACT', cardId: blowback, target: x }}>
+              <Act key={x} t={t} kind="chip" {...(t.g.areas[x] ? { area: x } : t.g.empires[x] ? { empire: x, colourOf: x } : {})} action={{ type: 'REACT', cardId: blowback, target: x }}>
                 {label(x)}
               </Act>
             )) : <span className="text-xs text-neutral-500">No other target would take it.</span>}
@@ -887,7 +894,7 @@ function FlipFlow({ t }: { t: Table }) {
               <Opt t={t} action={{ type: 'FLIP', markerId: m.id, forumPass: true, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
                 Pass, bank a +1 go
               </Opt>
-              <Act t={t} kind="primary" action={{ type: 'FLIP', markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
+              <Act t={t} kind="primary" colourOf={m.empireId ?? undefined} action={{ type: 'FLIP', markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
                 Flip and act
               </Act>
             </span>
@@ -1170,8 +1177,8 @@ function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counte
   const options = startOptions(t.ctx, card)
   const [first, setFirst] = useState<AreaId | null>(null)
   const name = card.empire.name
-  const start = (starts: AreaId[], label: ReactNode, primary = false) => (
-    <Act key={starts.join('+')} t={t} kind={primary ? 'primary' : 'chip'} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts }}>
+  const start = (starts: AreaId[], label: ReactNode, primary = false, colourOf?: EmpireId) => (
+    <Act key={starts.join('+')} t={t} kind={primary ? 'primary' : 'chip'} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts }} colourOf={colourOf}>
       {label}
     </Act>
   )
@@ -1182,7 +1189,7 @@ function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counte
         <div className="mt-1 flex flex-wrap gap-1">
           {options.map((o) => {
             const owner = t.g.areas[o[0]]?.heldBy
-            return start(o, `${owner && owner !== 'kingdom' ? t.empireName(owner) : '?'}: ${o.map(t.areaName).join(', ')}`)
+            return start(o, `${owner && owner !== 'kingdom' ? t.empireName(owner) : '?'}: ${o.map(t.areaName).join(', ')}`, false, owner && owner !== 'kingdom' ? owner : undefined)
           })}
         </div>
       </div>
@@ -1256,7 +1263,7 @@ function SetupSpecialFlow({ t }: { t: Table }) {
           <div className="mt-2 text-xs text-neutral-400">Adopt a religion</div>
           <div className="mt-1 flex flex-wrap gap-1">
             {c.adopt.map((o) => (
-              <Act key={o.artefact} t={t} kind="chip" action={{ type: 'SETUP_SPECIAL', adopt: o.artefact, fromEmpireId: o.from }}>
+              <Act key={o.artefact} t={t} kind="chip" action={{ type: 'SETUP_SPECIAL', adopt: o.artefact, fromEmpireId: o.from }} empire={o.from} colourOf={o.from}>
                 {artefactLabel(o.artefact)} (from the {t.empireName(o.from)})
               </Act>
             ))}
@@ -1792,13 +1799,12 @@ function TradePartnerFlow({ t }: { t: Table }) {
           // Their progress level against the trading empire's: ▲ ahead, = same, ▼ behind.
           const gap = (t.g.empires[p]?.level ?? 0) - (e?.level ?? 0)
           return (
-            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId}>
-              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
-              {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
-              <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-900/60 text-emerald-200' : lead < 0 ? 'bg-rose-900/60 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
+            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId} colourOf={p}>
+              {t.empireName(p)} <span className="font-normal">({t.name(t.g.empires[p]?.owner ?? '')})</span>
+              <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-950 text-emerald-200' : lead < 0 ? 'bg-rose-950 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
                 {mine} vs {theirs}
               </span>
-              <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-900/60 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
+              <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-950 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
                 {gap > 0 ? `▲+${gap}` : gap < 0 ? `▼−${-gap}` : '='}
               </span>
             </Act>

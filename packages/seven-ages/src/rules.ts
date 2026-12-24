@@ -1403,12 +1403,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * last three artefacts in force, General AI, Internet and Social Media
  * (`GameData.lastArtefacts`, RULES.md AMBIG-41). Version 30 passes a Heresy
  * vote on a card of 0 without asking (`GameData.zeroHeresyPasses`, RULES.md
- * AMBIG-42). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V29`), so a game replays exactly as it was played.
+ * AMBIG-42). Version 31 pays an undisordered holy site also to an empire
+ * without a temple that counts (`GameData.sitesWithoutTemple`, RULES.md
+ * AMBIG-43). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V30`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 30,
+  rulesVersion: 31,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1458,6 +1460,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 28) game.tradeCardsAtPartner = true
     if (lobby.rulesVersion >= 29) game.lastArtefacts = true
     if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
+    if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1601,3 +1604,6 @@ export const gameDefinitionV28: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 29 — a Heresy vote on a card of 0 was still proposed and voted on. Kept registered so games started under it still replay. */
 export const gameDefinitionV29: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 29 }
+
+/** Rules version 30 — with Deus Vult! a holy site paid only an empire with a temple that counted. Kept registered so games started under it still replay. */
+export const gameDefinitionV30: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 30 }

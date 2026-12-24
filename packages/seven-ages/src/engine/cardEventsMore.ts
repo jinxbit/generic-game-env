@@ -20,11 +20,13 @@ import {
   buildableLand,
   cost,
   harshest,
+  leadersWord,
   lose,
   neighbours,
   nonNeutral,
   ownEmpire,
   pickLessLeaders,
+  sayReach,
   targetArea,
   targetEmpire,
   type CeEventEffect,
@@ -345,8 +347,7 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       for (const x of Object.values(ctx.g.empires).sort((a, b) => a.id.localeCompare(b.id))) {
         if (x.id === e.id || x.money <= 0) continue
         const half = Math.ceil(x.money / 2)
-        out.push({ id: `${x.id}:${half}`, label: `Take ${half} from the ${x.name} (they keep ${half})` })
-        out.push({ id: `${x.id}:0`, label: `Take nothing: the ${x.name} lose all ${x.money}` })
+        out.push({ id: `${x.id}:${half}`, label: `${x.name} ($${x.money})`, sum: { prefix: `${x.id}:`, empire: x.id, saved: x.money, max: half } })
       }
       return out
     },
@@ -470,8 +471,10 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       if (!isLand(ix(ctx), area) || !riverAreas(ix(ctx)).has(area)) fail('Flood: play on a land area next to a river.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Flood: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
-      for (const a of floodChain(ctx, area).filter((a) => nonNeutral(ctx, a)).slice(0, total)) disorder(ctx, a, 'a flood')
+      say(ctx, `Flood: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      const reach = floodChain(ctx, area).filter((a) => nonNeutral(ctx, a))
+      sayReach(ctx, 'Flood', reach, total)
+      for (const a of reach.slice(0, total)) disorder(ctx, a, 'a flood')
     },
   },
 

@@ -3,6 +3,7 @@
 // tray), Destiny events, and Civilise events with the targets the rules
 // accept — and a Civilise plan that survives an event played meanwhile.
 
+import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -152,6 +153,36 @@ describe('cards from the Orders panel', () => {
     const plan = sent.at(-1) as { parts?: { type: string; cardId?: number; target?: string }[] } & { type: string; target?: string }
     const playIt = plan.parts ? plan.parts.at(-1) : plan
     expect(playIt).toMatchObject({ type: 'PLAY_EVENT', cardId: PLAGUE, target })
+  }, 30000)
+
+  it('Currency Crisis: an empire with its money, then the sum and what is left (Lior, 23 Dec 2026)', () => {
+    let s = buildCase(CASES.find((c) => c.id === 'Q1')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('not a flip')
+    const me = st.player
+    s = play(s, { type: 'FLIP', playerId: me, markerId: s.game.markers.find((m) => m.owner === me && !m.flipped && (m.face === 'civilise' || m.face === 'wild'))!.id })
+    for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
+    const by = (name: string) => Object.values(s.game.empires).find((e) => e.name === name)!
+    const eg = by('Pharaonic Egyptians')
+    const ph = by('Phoenicians')
+    const half = Math.ceil(ph.money / 2)
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(events).getByRole('button', { name: /^Currency Crisis/ }))
+    fireEvent.click(within(events).getByRole('button', { name: 'Play Currency Crisis on Pharaonic Egyptians' }))
+    fireEvent.click(within(events).getByRole('button', { name: `Currency Crisis: Phoenicians ($${ph.money})` }))
+    const sums = within(events).getByRole('group', { name: 'How much to take' })
+    expect(within(sums).getAllByRole('button', { name: /^Take / })).toHaveLength(half + 1)
+    expect(within(sums).getByRole('button', { pressed: true }).textContent).toBe(`$${half}`)
+    fireEvent.click(within(sums).getByRole('button', { name: 'Take $3, they keep $3' }))
+    expect(sums.textContent).toContain(`The Phoenicians keep $3 of their $${ph.money}; the Pharaonic Egyptians go from $${eg.money} to $${eg.money + 3}.`)
+    expect(sent).toEqual([])
+    fireEvent.click(within(sums).getByRole('button', { name: /Currency Crisis/ }))
+    const seen = sent.length ? JSON.stringify(sent.at(-1)) : ''
+    // Joined to the plan, or sent with it where another player could cancel it.
+    if (seen) expect(seen).toContain(`"choice":"${ph.id}:3"`)
+    else expect(document.body.textContent).toContain('take $3 from the Phoenicians, who keep $3')
   }, 30000)
 
   it('Civilise: an event played meanwhile keeps the plan so far', () => {

@@ -1006,6 +1006,18 @@ describe('Blowback, Intervention and Infiltration (rules version 12)', () => {
     expect(ctx.g.discard).not.toContain(card(PLAGUE))
     expect(ctx.g.empires[`e${PLAGUE}`].cardId).toBe(card(PLAGUE))
   })
+
+  it('Infiltration: Currency Crisis on a card in play still takes any sum up to half', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['greece'])
+    const x = raise(ctx, 74, 'p2', ['egypt'])
+    e.money = 5
+    x.money = 21
+    civilising(ctx, INFILTRATION)
+    expect(() => playEvent(ctx, 'p1', card(INFILTRATION), e.id, `${x.id}>${x.id}:12`)).toThrow(/choose/)
+    playEvent(ctx, 'p1', card(INFILTRATION), e.id, `${x.id}>${x.id}:4`)
+    expect([e.money, x.money]).toEqual([9, 4])
+  })
 })
 
 describe('Nine Lives and Miracle Cure (rules version 13)', () => {

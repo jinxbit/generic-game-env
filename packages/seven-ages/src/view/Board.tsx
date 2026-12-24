@@ -140,7 +140,7 @@ export type Reach = (area: AreaId, then: () => void) => (() => void) | null
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
-  /** Highlighted areas outlined together, with no lines between neighbours (where you can build; Lior, 15 Dec 2026). Grid map only. */
+  /** Highlighted areas outlined together, with no lines between neighbours (where you can build; Lior, 15 Dec 2026). Grid maps and the globe only. */
   mergeHighlight?: AreaId[]
   /** Areas picked together (several to build in at once), each outlined like the selected one. */
   picked?: AreaId[]
@@ -174,7 +174,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   /** Areas greyed out (out of range, nothing to do there). */
   fade?: AreaId[]
   /**
-   * Contents map mode (grid map only): every square drawn as a short list of
+   * Contents map mode (grid maps and the globe only): every square drawn as a short list of
    * what is in it — one line per stack, a line for the city, fort, temple and
    * artefacts — instead of counters (grid/GridMap.tsx ContentsList).
    */

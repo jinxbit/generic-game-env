@@ -109,7 +109,24 @@ are structured data from rules version 2, and more of them run from version 8
     Gulf of California borders the Gulf of Panama.
 - **AMBIG-2 (artefact marker counts).** The Players' guide gives each
   artefact's age, colour and prerequisites but not how many markers there are,
-  so the counts in `data/artefacts.ts` are invented.
+  so the counts in `data/artefacts.ts` are invented. A blue artefact has one
+  counter (Lior 2026-12-24, rules version 33, `GameData.boxCounters`): it
+  can't be played again while it is on the map, and can once its area is lost
+  or an event removes it. Its marker on the Progress track stays either way.
+  Copies already on the map when a running game takes this on stay there.
+  Governments and religions have many counters each (Lior, same day), so from
+  version 33 they never run out. The other green counts are those of the 7 Ages
+  CE VASSAL module (v1.0.8, one piece per counter; rules version 34,
+  `GameData.greenCounters`): Forum 1, Irrigation 4, Great University 4, Great
+  Shipyard 4, Defender of the faith 4, Just rule 3, Moon landing 5, Mars
+  landing 3, and 1 of each wonder. With option 16:
+  - *Peace treaty*: 4, and a treaty takes two (one in each empire, p.22), so
+    two treaties can be in force at once.
+  - *Great Temple*: 7, one for each religion (p.21).
+  - *Great Canal*: 3, one each for Kiel, Panama and Suez (p.20).
+  A red artefact has one counter, as in the module (Lior, same day; rules
+  version 35, `GameData.oneRedCounter`): it can't be played on another empire
+  while one has it. The module has no counts for governments and religions.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.
@@ -703,6 +720,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     and Something's Fishy can't be played on your own Production.
   - *Destiny*: Kismet, before drawing. Corrupt Administration can't be played
     on your own Destiny.
+- **AMBIG-45 (artefacts that are over, rules version 36).** With option 16
+  (`GameData.spentArtefacts`, Lior 2026-12-24) a marker leaves the map when
+  its artefact is over; before, it stayed and still counted as an artefact:
+  - *Peace treaty* (p.22): when the treaty ends, because either empire leaves
+    its age or loses its treaty area.
+  - *Great Temple* (p.21): when fewer than two empires have its religion,
+    dominant or not, as when it is played.
+
+  Markers left over from before go when a running game takes this on. Not as
+  printed: a treaty puts only its first marker on the map, in the first
+  empire's area; the second empire's area is remembered without one.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

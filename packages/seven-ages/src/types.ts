@@ -146,7 +146,7 @@ export interface ArtefactDef {
   religion?: Religion
   /** '*' — needs other artefacts first (option 16). */
   requires?: string[]
-  /** How many markers exist; the artefact can't be played once all are in play (08.015). */
+  /** How many markers exist; the artefact can't be played once all are in play (08.015). Ask `artefactCounters` (engine/civilise.ts), which knows the game's rules version. */
   markers: number
   /** Option 16 prerequisite description, for the UI. */
   condition?: string
@@ -1514,6 +1514,26 @@ export interface GameData {
    * (11.014, RULES.md AMBIG-43).
    */
   sitesWithoutTemple?: boolean
+  /**
+   * Rules version 33: there is one counter of each blue artefact, so it can't
+   * be played while it is on the map, and governments and religions never run
+   * out (RULES.md AMBIG-2).
+   */
+  boxCounters?: boolean
+  /**
+   * Rules version 34: the green artefacts have the counters of the box; a
+   * Peace treaty takes two, and each religion's Great Temple and each canal
+   * has its own (RULES.md AMBIG-2).
+   */
+  greenCounters?: boolean
+  /** Rules version 35: there is one counter of each red artefact (RULES.md AMBIG-2). */
+  oneRedCounter?: boolean
+  /**
+   * Rules version 36: with option 16 a Peace treaty's marker leaves the map
+   * when the treaty ends, and a Great Temple's when fewer than two empires
+   * have its religion (RULES.md AMBIG-45).
+   */
+  spentArtefacts?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

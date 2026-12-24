@@ -45,7 +45,7 @@ import { chronicleMoves, endMovement, move, removeDisorder } from './engine/mano
 import { normalizeMap, withLateBorders } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
-import { discardEmpire } from './engine/upkeep.ts'
+import { discardEmpire, discardSpentArtefacts } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
 import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
 import { marry } from './engine/marriage.ts'
@@ -429,6 +429,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
   dispatch(ctx, action)
   sweepTributes(ctx)
+  discardSpentArtefacts(ctx)
   settleStackTops(g)
   return withEnvelope(state, g)
 }
@@ -1183,6 +1184,7 @@ function eliminate(state: GameState, playerId: PlayerId, random: Random): GameSt
     const before = state.players.map((p) => p.id).filter((p) => p === playerId || ctx.seats.includes(p))
     leaveGame(ctx, playerId, before, { passReaction: (c, p) => answerReaction(c, p, undefined), passWindow: passOn })
     sweepTributes(ctx)
+    discardSpentArtefacts(ctx)
     settleStackTops(g)
     return withEnvelope({ ...state, turnOrder: ctx.seats }, g)
   }
@@ -1417,12 +1419,20 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * without a temple that counts (`GameData.sitesWithoutTemple`, RULES.md
  * AMBIG-43). Version 32 asks nobody for a card before their own Production,
  * Manoeuvre or Destiny: they play it while planning the action
- * (`GameData.cardsInPlan`, RULES.md AMBIG-44). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V31`), so a game replays exactly as it was played.
+ * (`GameData.cardsInPlan`, RULES.md AMBIG-44). Version 33 has one counter of
+ * each blue artefact, and governments and religions that never run out
+ * (`GameData.boxCounters`, RULES.md AMBIG-2). Version 34 limits the green
+ * artefacts to the box's counters (`GameData.greenCounters`, RULES.md
+ * AMBIG-2). Version 35 has one counter of each red artefact
+ * (`GameData.oneRedCounter`, RULES.md AMBIG-2). Version 36 takes the markers of
+ * an ended Peace treaty and of a Great Temple whose religion fewer than two
+ * empires share off the map (`GameData.spentArtefacts`, RULES.md AMBIG-45).
+ * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V35`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 32,
+  rulesVersion: 36,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1474,6 +1484,10 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
     if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
     if (lobby.rulesVersion >= 32) game.cardsInPlan = true
+    if (lobby.rulesVersion >= 33) game.boxCounters = true
+    if (lobby.rulesVersion >= 34) game.greenCounters = true
+    if (lobby.rulesVersion >= 35) game.oneRedCounter = true
+    if (lobby.rulesVersion >= 36) game.spentArtefacts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1623,3 +1637,15 @@ export const gameDefinitionV30: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 31 — a player was asked for a card before their own Production, Manoeuvre and Destiny. Kept registered so games started under it still replay. */
 export const gameDefinitionV31: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 31 }
+
+/** Rules version 32 — a blue artefact had three markers, a government or religion three or four. Kept registered so games started under it still replay. */
+export const gameDefinitionV32: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 32 }
+
+/** Rules version 33 — the green artefacts' counts were invented. Kept registered so games started under it still replay. */
+export const gameDefinitionV33: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 33 }
+
+/** Rules version 34 — a red artefact had three or four markers. Kept registered so games started under it still replay. */
+export const gameDefinitionV34: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 34 }
+
+/** Rules version 35 — an ended Peace treaty and a Great Temple without two empires of its religion stayed on the map. Kept registered so games started under it still replay. */
+export const gameDefinitionV35: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 35 }

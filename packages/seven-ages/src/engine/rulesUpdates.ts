@@ -11,7 +11,8 @@
 // - kingdom units in the battle being fought are not among those that leave
 //   the map (trimKingdoms);
 // - a card already played, waiting for the others' answers, still works as it
-//   was played (CeEventPlay.answered);
+//   was played (CeEventPlay.answered), and so does an artefact, whatever its
+//   counters now (playArtefact's 'stands');
 // - a Heresy vote waiting on a card of 0 passes (passZeroHeresy).
 // A card window that is open stays open; cards that now have another moment
 // can only be passed on in it.
@@ -24,7 +25,7 @@
 import type { Ctx } from './context.ts'
 import { withLateBorders } from './map.ts'
 import { passZeroHeresy } from './turn.ts'
-import { trimKingdoms } from './upkeep.ts'
+import { discardSpentArtefacts, trimKingdoms } from './upkeep.ts'
 
 /** Games of older versions stay on them: their rules differ in more than the flags below. */
 export const UPDATES_FROM = 14
@@ -63,6 +64,18 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   },
   { version: 31, note: 'With Deus Vult!, an undisordered holy site of an empire’s religion pays its 1 glory without a temple too.', takeOn: ({ g }) => void (g.sitesWithoutTemple = true) },
   { version: 32, note: 'You play your own cards while planning a Production, Manoeuvre or Destiny, with no question before it.', takeOn: ({ g }) => void (g.cardsInPlan = true) },
+  { version: 33, note: 'There is one counter of each blue artefact: it can’t be played while it is on the map. Governments and religions never run out.', takeOn: ({ g }) => void (g.boxCounters = true) },
+  { version: 34, note: 'Green artefacts are limited to the counters in the box: one Forum, two Peace treaties at a time, one Great Temple for each religion, one Great Canal for each canal.', takeOn: ({ g }) => void (g.greenCounters = true) },
+  { version: 35, note: 'There is one counter of each red artefact: it can’t be played while it is on an empire’s card.', takeOn: ({ g }) => void (g.oneRedCounter = true) },
+  {
+    version: 36,
+    note: 'A Peace treaty’s marker leaves the map when the treaty ends, and a Great Temple when fewer than two empires share its religion.',
+    // Those left over from before go at once.
+    takeOn: (ctx) => {
+      ctx.g.spentArtefacts = true
+      discardSpentArtefacts(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

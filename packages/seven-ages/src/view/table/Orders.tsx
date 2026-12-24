@@ -2195,7 +2195,7 @@ function ConflictOrders({ t }: { t: Table }) {
   if (!c) {
     return (
       <div>
-        <Question sub="Contested areas are outlined in red on the map. The sums are for the first round, if every unit shown is committed; each side also adds a card.">Which conflict first?</Question>
+        <Question sub="Contested areas are outlined in red on the map. The sums are for the first round, if every unit shown is committed; each side also adds a card. Rules that may apply are listed, not counted.">Which conflict first?</Question>
         <div className="flex flex-col gap-1.5">
           {s.areas.map((a) => (
             <ConflictBox key={a} t={t} ctx={t.ctx} area={a}>

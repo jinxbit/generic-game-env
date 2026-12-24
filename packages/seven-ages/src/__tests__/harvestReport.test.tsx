@@ -202,6 +202,30 @@ describe('the Harvest report', () => {
     expect(items.map((x) => x.textContent)).toEqual([`${t.name('p1')}Romanspaid $100+2`])
   })
 
+  it('Empires tab: "By glory" ranks every player’s empires in one list, and is remembered', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    try {
+      const { unmount } = render(<HarvestReport t={t} event={ev} initialTab="empires" />)
+      expect(screen.queryByRole('table', { name: 'Empires by glory' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'By glory' }))
+      unmount()
+      render(<HarvestReport t={t} event={ev} initialTab="empires" />)
+      expect(screen.getByRole('button', { name: 'By glory' }).getAttribute('aria-pressed')).toBe('true')
+      const bodies = [...screen.getByRole('table', { name: 'Empires by glory' }).querySelectorAll('tbody')]
+      const ranked = empiresByGlory(t, ev.data as HarvestData)
+      expect(ranked.map((e) => e.owner)).toEqual(['p1', 'p2'])
+      expect(bodies.map((b) => b.getAttribute('aria-label'))).toEqual([...ranked.map((e) => `${t.empireName(e.empireId)} harvest`), 'Bought glory'])
+      // Its place, its name, whose it is, its glory.
+      expect(bodies[0].querySelector('tr')!.textContent).toBe(`1stRomans${t.name('p1')}+${ranked[0].glory}`)
+      expect(bodies.at(-1)!.textContent).toContain('+2')
+      fireEvent.click(screen.getByRole('button', { name: 'By player' }))
+      expect(screen.getByLabelText(`${t.name('p1')}’s empires`)).toBeTruthy()
+    } finally {
+      localStorage.removeItem('seven-ages:harvestOrder')
+    }
+  })
+
   it('Categories tab: every competitor by place, how its value was made, and the tie-breaker', () => {
     const { s, ctx, ev } = scored(3)
     const t = table(ctx, s)

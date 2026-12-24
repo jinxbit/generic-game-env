@@ -10,8 +10,9 @@
 //
 // It takes the map's props (../Board.tsx MapProps), so the table swaps one for
 // the other: highlights, badges, tints, planned-move arrows, the radial unit
-// menu and clicks all work the same. The phone opens on it; on a desktop the
-// map-mode bar chooses Map or Grid.
+// menu and clicks all work the same. The table opens on it, in Contents mode;
+// in the other modes a phone shows it and on a desktop the map-mode bar
+// chooses Map or Grid.
 //
 // The world wraps east to west, as the printed map does: three copies of the
 // grid sit side by side and the scroll position jumps by one copy whenever it

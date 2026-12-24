@@ -204,10 +204,26 @@ export function neighbours(ctx: Ctx, area: AreaId): AreaId[] {
   return [...(ix(ctx).neighbours.get(area) ?? [])].sort()
 }
 
-/** Reduce a city one level (7 → 5 → 3 → 1 → none). */
+/** Reduce a city one level (7 → 5 → 3 → 1 → none), and say so: nothing else tells it (Lior, 24 Dec 2026: "the full effects of earthquake are not mentioned: reduced cities and lost progress"). */
 function reduceCity(ctx: Ctx, area: AreaId): void {
   const st = ctx.g.areas[area]
-  st.city = st.city >= 7 ? 5 : st.city >= 5 ? 3 : st.city >= 3 ? 1 : 0
+  const before = st.city
+  if (before <= 0) return say(ctx, `${areaName(ctx, area)} has no city to reduce.`)
+  st.city = before >= 7 ? 5 : before >= 5 ? 3 : before >= 3 ? 1 : 0
+  say(ctx, st.city > 0 ? `The city in ${areaName(ctx, area)} is reduced from level ${before} to ${st.city}.` : `The city in ${areaName(ctx, area)} (level ${before}) is destroyed.`)
+}
+
+/** An event costs an empire an elite marker, if it has one. */
+function loseElite(ctx: Ctx, e: Empire): void {
+  if (e.elites <= 0) return
+  e.elites -= 1
+  say(ctx, `${e.name} lose an elite marker (${e.elites} left).`)
+}
+
+/** An event disorders an area; one already in disorder is said to be (`disorder` does and says nothing there). */
+export function strikeDisorder(ctx: Ctx, area: AreaId, why: string): boolean {
+  if (ctx.g.areas[area]?.disordered) say(ctx, `${areaName(ctx, area)} was already in disorder.`)
+  return disorder(ctx, area, why)
 }
 
 /** Money from an event, with a chronicle line. */
@@ -295,8 +311,14 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
   inflation: {
     at: ['civilise'],
     run(ctx) {
-      for (const e of Object.values(ctx.g.empires)) e.money = halve(e.money)
+      const fell: string[] = []
+      for (const e of Object.values(ctx.g.empires)) {
+        const had = e.money
+        e.money = halve(had)
+        if (e.money !== had) fell.push(`${e.name} from ${had} to ${e.money}`)
+      }
       chronicle(ctx, { kind: 'eventMoney', text: 'Inflation halves every empire’s saved money.', data: { why: 'inflation' } })
+      say(ctx, fell.length ? `Saved money falls: ${list(fell)}.` : 'No empire had money to lose.')
     },
   },
   topStocks: {
@@ -420,7 +442,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       for (const a of hit) {
         const u = harshest(unitsIn(ctx, a), isWater(m, a))[0]
         if (u) lose(ctx, [u], 'a hurricane')
-        if (isLand(m, a)) disorder(ctx, a, 'a hurricane')
+        if (isLand(m, a)) strikeDisorder(ctx, a, 'a hurricane')
       }
     },
   },
@@ -434,16 +456,24 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const { pick, total } = pickLessLeaders(ctx, e, null)
       say(ctx, `Earthquake: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       if (total <= 0) return say(ctx, `Earthquake: a total under 1 leaves ${areaList(ctx, [area])} unharmed.`)
-      reduceCity(ctx, area)
       const reach = [area, ...neighbours(ctx, area).filter((a) => terrainOf(ctx, a) === 'mountain' && nonNeutral(ctx, a))]
       sayReach(ctx, 'Earthquake', reach, total)
+      reduceCity(ctx, area)
       const chain = reach.slice(0, total)
+      const struck = new Set<EmpireId>()
       const shaken = new Set<EmpireId>()
       for (const a of chain) {
         const owner = controller(ctx, a)
-        if (disorder(ctx, a, 'an earthquake') && owner && owner !== 'kingdom') shaken.add(owner)
+        if (owner && owner !== 'kingdom') struck.add(owner)
+        if (strikeDisorder(ctx, a, 'an earthquake') && owner && owner !== 'kingdom') shaken.add(owner)
       }
-      for (const id of shaken) setLevel(ctx, ctx.g.empires[id], ctx.g.empires[id].level - 1, 'Earthquake')
+      // Each empire struck: the level it loses (setLevel says it), or why it loses none.
+      for (const id of struck) {
+        const hit = ctx.g.empires[id]
+        const before = hit.level
+        if (shaken.has(id)) setLevel(ctx, hit, before - 1, 'Earthquake')
+        if (hit.level === before) say(ctx, `${hit.name} lose no progress: ${shaken.has(id) ? 'they can’t fall back from their level' : 'the earthquake put none of their areas into disorder'}.`)
+      }
     },
   },
   fire: {
@@ -458,7 +488,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       say(ctx, `Fire: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       const reach = [area, ...neighbours(ctx, area).filter((a) => burns(a) && nonNeutral(ctx, a))]
       sayReach(ctx, 'Fire', reach, total)
-      for (const a of reach.slice(0, total)) disorder(ctx, a, 'fire')
+      for (const a of reach.slice(0, total)) strikeDisorder(ctx, a, 'fire')
     },
   },
   urbanRiots: {
@@ -473,7 +503,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       sayReach(ctx, 'Urban Riots', cities, total)
       for (const a of cities.slice(0, total)) {
         reduceCity(ctx, a)
-        disorder(ctx, a, 'urban riots')
+        strikeDisorder(ctx, a, 'urban riots')
       }
     },
   },
@@ -490,7 +520,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const units = (a: AreaId) => count.get(a) ?? 0
       const tied = areas.slice(1).filter((a) => units(a) === units(areas[0]))
       say(ctx, `Barracks Revolt starts in ${areaList(ctx, [areas[0]])}, with the most units without a leader there (${units(areas[0])})${tied.length ? `, as many as ${areaList(ctx, tied)}` : ''}.`)
-      disorder(ctx, areas[0], 'a barracks revolt')
+      strikeDisorder(ctx, areas[0], 'a barracks revolt')
       const pick = drawCheck(ctx)
       const leaders = leadersOf(ctx, e.id).length
       const total = pick + leaders
@@ -499,7 +529,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const safe = others.filter((a) => units(a) <= total)
       say(ctx, `Barracks Revolt: picked ${pick}, plus ${leadersWord(leaders)} = ${total}. ${others.length ? `It spreads to every other area with more than ${total} unit${total === 1 ? '' : 's'} without a leader: ${hit.length ? areaList(ctx, hit, units) : 'none'}.` : 'No other area has units without a leader.'}`)
       if (safe.length) say(ctx, `Too few units without a leader to join the revolt: ${areaList(ctx, safe, units)}.`)
-      for (const a of hit) disorder(ctx, a, 'a barracks revolt')
+      for (const a of hit) strikeDisorder(ctx, a, 'a barracks revolt')
     },
   },
 
@@ -540,6 +570,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
         const calmed = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
         for (const a of calmed) ctx.g.areas[a].disordered = false
         chronicle(ctx, { kind: 'disorderRemoved', text: `Land reforms calm all disorder in the ${e.name} (${calmed.length} area${calmed.length === 1 ? '' : 's'}).`, players: [e.owner], empires: [e.id], areas: calmed })
+        if (calmed.length) say(ctx, `No longer in disorder: ${areaList(ctx, calmed)}.`)
       } else if (choice && e.cardArtefacts.includes(choice)) {
         e.cardArtefacts = e.cardArtefacts.filter((x, i) => x !== choice || e.cardArtefacts.indexOf(choice) !== i)
         chronicle(ctx, { kind: 'artefactLost', text: `Land reforms end ${ARTEFACT_BY_ID[choice]?.name ?? choice} in the ${e.name}.`, players: [e.owner], empires: [e.id], data: { artefact: choice } })
@@ -559,6 +590,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       })
       if (!grown.length) fail(`${e.name} have no city that can grow.`)
       chronicle(ctx, { kind: 'citiesGrow', text: `A vital heir: the ${e.name}’s cities grow (${grown.length}).`, players: [e.owner], empires: [e.id], areas: grown })
+      say(ctx, `Cities grown: ${areaList(ctx, grown, (a) => `now level ${ctx.g.areas[a].city}`)}.`)
     },
   },
 
@@ -597,6 +629,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       }
       e.elites += 1
       chronicle(ctx, { kind: 'unitsRaised', text: `Freikorps rally to the ${e.name} in ${placed.length} cit${placed.length === 1 ? 'y' : 'ies'}, and they gain an elite marker.`, players: [e.owner], empires: [e.id], areas: placed, data: { units: placed.length } })
+      if (placed.length) say(ctx, `A new ${UNIT_TYPE[type].name} in each of: ${areaList(ctx, placed)}.`)
     },
   },
 
@@ -663,7 +696,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const worst = [...abroad].sort((a, b) => b.value - a.value || a.area.localeCompare(b.area))[0]
       const rest = abroad.filter((a) => a.area !== worst.area)
       if (isLand(m, worst.area)) say(ctx, `Colonial Taxes: the unrest falls on ${areaList(ctx, [worst.area])}, their richest area abroad (income ${worst.value})${rest.length ? `, ahead of ${areaList(ctx, rest.map((a) => a.area), (a) => rest.find((x) => x.area === a)!.value)}` : ''}.`)
-      if (isLand(m, worst.area)) disorder(ctx, worst.area, 'colonial taxes')
+      if (isLand(m, worst.area)) strikeDisorder(ctx, worst.area, 'colonial taxes')
     },
   },
   militia: {
@@ -680,7 +713,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
         const paid = maintenanceCost(ctx, e)
         if (paid > 0) money(ctx, e, paid, 'the militia need no pay (maintenance refunded)')
       }
-      if (e.elites > 0) e.elites -= 1
+      loseElite(ctx, e)
     },
   },
   massMobilisation: {
@@ -699,7 +732,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       ownActing(play, e)
       if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) fail('Patrie en Danger can’t be played during a World War.')
       addActionEffect(e, 'patrieEnDanger', play.marker)
-      if (e.elites > 0) e.elites -= 1
+      loseElite(ctx, e)
       say(ctx, `Patrie en Danger: ${e.name} build units at half cost this Production.`)
     },
   },

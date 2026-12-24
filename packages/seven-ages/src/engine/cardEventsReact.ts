@@ -7,11 +7,12 @@ import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
 import { addActionEffect, beforeBuilding, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
-import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
+import { chronicle, fail, laterDid, list, playerName, RuleError, say, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
 import type { Leader, PlayerId } from '../types.ts'
 import { startUprising } from './assassination.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
@@ -337,8 +338,10 @@ export function answerNineLives(ctx: Ctx, player: PlayerId, again: boolean): voi
   if (!n) fail('Nothing to answer.')
   if (n.player !== player) fail(`Waiting for ${playerName(ctx, n.player)}.`)
   delete ctx.g.nineLives
+  const from = ctx.g.lastEvents.length
   if (again && ctx.g.players[player].hand.includes(n.cardId)) redraw(ctx, player, n.cardId)
   else announce(ctx, `${playerName(ctx, player)} keep the card they drew.`)
+  laterDid(ctx, 'Nine Lives:', ctx.g.lastEvents.slice(from))
 }
 
 
@@ -433,7 +436,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     run(ctx, play) {
       const key = onSide(ctx, play)
       const n = reservesForward(ctx, key)
-      announce(ctx, `Reserves Forward!: ${n} unit${n === 1 ? '' : 's'} lost last round stand${n === 1 ? 's' : ''} again.`)
+      announce(ctx, `Reserves Forward!: ${n} unit${n === 1 ? '' : 's'} the ${ctx.g.empires[conflictNow(ctx)[key].empireId as string]?.name ?? 'kingdom'} lost last round stand${n === 1 ? 's' : ''} again.`)
     },
   },
   // c160 Scorched Earth: on the defender, if it can retreat; it burns the area and retreats instead of fighting.
@@ -448,7 +451,10 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       const c = conflictNow(ctx)
       if (play.target !== c.defender.empireId) fail('Play Scorched Earth on the defending empire.')
       if (!defenderCanRetreat(ctx, c)) fail('The defender can’t retreat from there.')
+      const st = ctx.g.areas[c.area]
+      const burned = [...(st.city > 0 ? [`the city (level ${st.city})`] : []), ...(st.fort ? ['the fort'] : []), ...st.artefacts.map((mk) => ARTEFACT_BY_ID[mk.id]?.name ?? mk.id)]
       announce(ctx, 'Scorched Earth: the defenders burn what they leave behind and fall back.')
+      if (burned.length) say(ctx, `Destroyed in ${areaLabel(ctx, c.area)}: ${list(burned)}.`)
       scorchedEarth(ctx)
     },
   },
@@ -469,8 +475,9 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       const key = onSide(ctx, play)
       const side = conflictNow(ctx)[key]
       if (!side.conflictDisorder) fail('That side has no conflict disorder to remove.')
+      const had = side.conflictDisorder
       side.conflictDisorder = 0
-      announce(ctx, 'Second Wind: the conflict disorder is gone.')
+      announce(ctx, `Second Wind: the conflict disorder of the ${ctx.g.empires[side.empireId as string]?.name ?? 'kingdom'} is gone (it was ${had}).`)
     },
   },
   // c128 Secret Valley: on the manoeuvring empire; mountain, forest and jungle give no defence for the rest of its Manoeuvre.
@@ -497,7 +504,8 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     run(ctx, play) {
       onConflictArea(ctx, play)
       const key = play.choice === 'defender' ? 'defender' : 'active'
-      announce(ctx, 'Treachery! One side changes the outcome of the conflict.')
+      const winner = conflictNow(ctx)[key].empireId
+      announce(ctx, `Treachery! ${winner === 'kingdom' ? 'The kingdom wins' : `The ${ctx.g.empires[winner]?.name ?? winner} win`} the conflict in ${areaLabel(ctx, play.target!)}.`)
       treachery(ctx, key)
     },
   },
@@ -689,6 +697,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
         x.usedAs = 'pass'
       }
       announce(ctx, `Slept in: the marker shows ${faceName(m.face)}; ${hit.length} marker${hit.length > 1 ? 's' : ''} of that kind pass this turn.`)
+      say(ctx, `Passing: ${list(hit.map((x) => (x.empireId ? `the ${ctx.g.empires[x.empireId]?.name ?? x.empireId}` : playerName(ctx, x.owner))))}.`)
     },
   },
   // c71 Time Wrinkle: reveal a marker; every empire with that marker may do the action again once all have done it.
@@ -1042,6 +1051,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (x.elite) e.elites += 1
       ctx.g.lostLeaders = (ctx.g.lostLeaders ?? []).filter((c) => c !== x)
       announce(ctx, `Miracle Cure: ${x.leader.name} of the ${e.name} lives, in ${areaLabel(ctx, area)}.`, e)
+      if (x.elite) say(ctx, `${e.name} also get back the elite marker lost with ${x.leader.name}.`)
     },
   },
   // c79 Secret Mobilisation: on an empire starting Production; what it builds this action is kept in reserve on its card.

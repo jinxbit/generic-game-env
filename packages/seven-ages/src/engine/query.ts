@@ -856,7 +856,10 @@ export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true)
   chronicle(ctx, { kind: 'leaderLost', text: `${l.name}${l.named ? '' : ` (${e?.name ?? 'an empire'})`} is gone: ${why}.`, empires: [l.empireId], areas: [l.area], data: { leader: l.name, named: l.named, types: l.types } })
   // Just rule is removed when the empire has no leaders (13.013); Defender of the faith too (13.018).
   if (e && leadersOf(ctx, e.id).length === 0) {
-    if (e.cardArtefacts.includes('justRule')) e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'justRule')
+    if (e.cardArtefacts.includes('justRule')) {
+      e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'justRule')
+      say(ctx, `${e.name} lose Just rule: they have no leader left.`)
+    }
     if (e.defenderOfFaith) discardDefender(ctx, e)
   }
 }
@@ -904,7 +907,8 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
     for (const u of gone) delete ctx.g.units[u.id]
     if (gone.length) chronicle(ctx, { kind: 'unitsLost', text: `The age of elephants is over: ${gone.length === 1 ? 'an Elephant leaves' : `${gone.length} Elephants leave`} the map (${e.name} enter age ${newAge}).`, areas: [...new Set(gone.map((u) => u.area))], data: { units: gone.length, types: gone.map((u) => u.type), why: 'age 7' } })
   }
-  // Artefacts that end with the age.
+  // Artefacts that end with the age (those on the map tell their own loss below; the world war's end too).
+  const held = [...e.cardArtefacts]
   const drop = (id: string) => (e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id))
   if (ctx.opts.artefactEffects) {
     drop('concentratedOwnership')
@@ -912,7 +916,9 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
     e.religiousStrife = false
     drop('religiousStrife')
     if (e.holyWarOnCard) e.holyWarOnCard = undefined
-    ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => t.a !== e.id && t.b !== e.id)
+    const treaties = ctx.g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id)
+    ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => !treaties.includes(t))
+    for (const t of treaties) say(ctx, `The peace treaty of the ${e.name} with the ${ctx.g.empires[t.a === e.id ? t.b : t.a]?.name ?? 'other side'} ends with their age.`)
     // World war ends when an empire enters a higher age than the black marker (13.020).
     if (ctx.g.worldWar !== null && newAge > ageOf(ctx.g.worldWar)) endWorldWar(ctx, e.id)
   } else {
@@ -934,6 +940,8 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
     if (!def || def.colour !== 'green' || def.kind) return true
     return !def.ages || def.ages.includes(newAge)
   })
+  const gone = held.filter((id) => id !== 'worldWar' && !e.cardArtefacts.includes(id)).map((id) => ARTEFACT_BY_ID[id]?.name ?? id)
+  if (gone.length) say(ctx, `${e.name} leave behind with age ${oldAge}: ${gone.join(', ')}.`)
 }
 
 export function endWorldWar(ctx: Ctx, endedBy: EmpireId | null): void {

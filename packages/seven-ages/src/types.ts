@@ -243,6 +243,8 @@ export interface AssassinPicks {
 export interface Assassination {
   /** Uprising (c45, c65; rules version 12): the same picks, for disorder instead of a leader. */
   uprising?: boolean
+  /** Brought by an assassination card (c9, c19, c116), not the Assassins’ special: its outcome goes on that card’s record. */
+  byCard?: true
   empireId: EmpireId
   leaderId: LeaderId
   targetEmpireId: EmpireId

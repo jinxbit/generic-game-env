@@ -17,6 +17,7 @@ import { countersProblem, cupContents, promoteRoom } from './civilise.ts'
 import {
   addActionEffect,
   areaEmpire,
+  areaList,
   buildableLand,
   cost,
   harshest,
@@ -27,13 +28,14 @@ import {
   ownEmpire,
   pickLessLeaders,
   sayReach,
+  strikeDisorder,
   targetArea,
   targetEmpire,
   type CeEventEffect,
   type CeEventPlay,
   type EventChoice,
 } from './cardEvents.ts'
-import { chronicle, fail, newId, nextPlayer, playerName, say, type Ctx } from './context.ts'
+import { chronicle, fail, laterDid, list, newId, nextPlayer, playerName, say, type Ctx } from './context.ts'
 import { isLand, riverAreas } from './map.ts'
 import { areaIncome } from './production.ts'
 import {
@@ -47,7 +49,6 @@ import {
   startsOf,
   arrived,
   controller,
-  disorder,
   drawCheck,
   empiresOf,
   ix,
@@ -111,11 +112,20 @@ function convertArea(ctx: Ctx, e: Empire, area: AreaId, why: string): void {
   }
   const st = g.areas[area]
   st.heldBy = e.id
+  // What changes hands with the area, told below: the line of the conversion names only the area.
+  const leaders = leadersIn(ctx, area).filter((l) => l.empireId !== e.id && !l.named)
+  const gains = [
+    ...(st.city > 0 ? [`its city (level ${st.city})`] : []),
+    ...(st.temple ? ['its temple'] : []),
+    ...st.artefacts.map((mk) => ARTEFACT_BY_ID[mk.id]?.name ?? mk.id),
+    ...leaders.map((l) => `the leader ${l.name}`),
+  ]
   for (const mk of st.artefacts) mk.empireId = e.id
   if (st.temple) st.temple = { ...st.temple, empireId: e.id }
-  for (const l of leadersIn(ctx, area)) if (l.empireId !== e.id && !l.named) l.empireId = e.id
+  for (const l of leaders) l.empireId = e.id
   const names = [...from].map((x) => (x === 'kingdom' ? 'its kingdom' : `the ${g.empires[x]?.name ?? x}`))
   chronicle(ctx, { kind: 'areaConverted', text: `${why}: ${name(ctx, area)} goes over to the ${e.name}${names.length ? ` from ${names.join(' and ')}` : ''}.`, players: [e.owner], empires: [e.id, ...[...from].filter((x): x is EmpireId => x !== 'kingdom')], areas: [area], data: { why, from: [...from] } })
+  if (gains.length) say(ctx, `With ${name(ctx, area)} the ${e.name} gain ${list(gains)}.`)
   for (const x of [...from]) {
     if (x === 'kingdom') continue
     const other = g.empires[x]
@@ -269,7 +279,7 @@ function plagueStrikes(ctx: Ctx, area: AreaId): boolean {
   // The owner removes one unit: the one it can best spare (AMBIG-20).
   const u = harshest(unitsIn(ctx, area, e.id)).at(-1)
   if (u) lose(ctx, [u], 'plague')
-  disorder(ctx, area, 'plague')
+  strikeDisorder(ctx, area, 'plague')
   say(ctx, `Plague in ${name(ctx, area)} of the ${e.name}: picked ${pick}, more than their ${leaders} leader(s).`)
   return true
 }
@@ -302,8 +312,10 @@ export function choosePlagueArea(ctx: Ctx, player: PlayerId, area: AreaId): void
   if (p.chooser !== player) fail(`${playerName(ctx, p.chooser)} choose where the plague goes.`)
   if (!plagueOptions(ctx, p.last, p.chosen).includes(area)) fail('Plague: choose an unchosen area an empire holds, next to the last one.')
   delete ctx.g.plague
+  const from = ctx.g.lastEvents.length
   say(ctx, `${playerName(ctx, player)} carry the plague on to ${name(ctx, area)}.`)
   plagueIn(ctx, area, p.chosen, player)
+  laterDid(ctx, 'Plague in ', ctx.g.lastEvents.slice(from))
 }
 
 // ---------------------------------------------------------------- Defector!
@@ -409,7 +421,9 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
         placeUnit(ctx, e, type, n)
         placed.push(n)
       }
+      const without = neighbours(ctx, area).filter((n) => isLand(ix(ctx), n) && unitsIn(ctx, n).length === 0)
       chronicle(ctx, { kind: 'unitsRaised', text: `Union: ${placed.map((a) => name(ctx, a)).join(', ')} join the ${e.name}, each with a ${UNIT_TYPE[type]?.name ?? type}.`, players: [e.owner], empires: [e.id], areas: placed, data: { units: placed.length, why: 'union' } })
+      if (without.length) say(ctx, `Union: no unit was left for ${areaList(ctx, without)}.`)
     },
   },
 
@@ -474,7 +488,7 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       say(ctx, `Flood: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       const reach = floodChain(ctx, area).filter((a) => nonNeutral(ctx, a))
       sayReach(ctx, 'Flood', reach, total)
-      for (const a of reach.slice(0, total)) disorder(ctx, a, 'a flood')
+      for (const a of reach.slice(0, total)) strikeDisorder(ctx, a, 'a flood')
     },
   },
 
@@ -556,9 +570,11 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       x.counterSet = sets[0]
       for (const u of unitsOf(ctx, x.id)) u.set = x.counterSet
       // Its markers become the new owner's too: the action markers on it not yet flipped (AMBIG-20).
-      for (const mk of ctx.g.markers) if (mk.empireId === x.id && !mk.flipped) mk.owner = play.player
+      const markers = ctx.g.markers.filter((mk) => mk.empireId === x.id && !mk.flipped)
+      for (const mk of markers) mk.owner = play.player
       chronicle(ctx, { kind: 'empireTaken', text: `A new dynasty: ${playerName(ctx, play.player)} take the ${x.name} from ${playerName(ctx, before)} (picked ${pick} plus ${leaders} leader(s) = ${result}, less than ${disordered} disordered area(s)).`, players: [play.player, before], empires: [x.id], data: { from: before, pick, leaders, disordered } })
-      if (x.capital) disorder(ctx, x.capital, 'a new dynasty')
+      if (markers.length) say(ctx, `${playerName(ctx, play.player)} also take the ${markers.length === 1 ? 'action marker' : `${markers.length} action markers`} still face down on the ${x.name}.`)
+      if (x.capital) strikeDisorder(ctx, x.capital, 'a new dynasty')
     },
   },
 }
@@ -693,7 +709,10 @@ const LATE_EFFECTS: Record<string, CeEventEffect> = {
         if (def?.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
         chronicle(ctx, { kind: 'abandon', text: `The king is dead: the ${e.name} quietly set aside ${def?.name ?? id}.`, empires: [e.id], data: { artefact: id, withCard: false, kingIsDead: true } })
       }
-      if (ctx.opts.deusVult) addActionEffect(e, 'kingIsDead', play.marker)
+      if (ctx.opts.deusVult) {
+        addActionEffect(e, 'kingIsDead', play.marker)
+        say(ctx, `The king is dead: the ${e.name} may build one more temple and destroy one more this Civilise.`)
+      }
     },
   },
 

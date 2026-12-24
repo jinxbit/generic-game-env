@@ -12,7 +12,7 @@ import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition } from '../types.ts'
-import { chronicle, fail, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, laterDid, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { adoptableAtSetup, adoptAtSetup, cupContents, startWithArtefact } from './civilise.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
@@ -284,10 +284,14 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     if (pick > card.empire.leaders) {
       takeFromHand(ctx, player, cardId)
       g.discard.push(cardId)
-      chronicle(ctx, { kind: 'event', text: `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`, players: [player] })
+      const line = `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`
+      chronicle(ctx, { kind: 'event', text: line, players: [player] })
+      laterDid(ctx, 'Shooting Star:', [line])
       return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
     }
-    say(ctx, `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`)
+    const line = `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`
+    say(ctx, line)
+    laterDid(ctx, 'Shooting Star:', [line])
   }
   // Free State, Successor State (c99, c162; rules version 8): the empire controlling the start area(s) is the
   // one it takes after — its special and restrictions, and (per the card) its set-up and trade numbers and glory.
@@ -392,7 +396,9 @@ function convertAtStart(ctx: Ctx, e: Empire, markerId: string): void {
   const areasFor = (name: string) => cards.filter((x) => x.effect.startsWith(`${name}:`)).map((x) => x.effect.slice(name.length + 1))
   const friendly = areasFor('friendlyNatives')
   const loyal = areasFor('loyalSatrap')
+  const from = g.lastEvents.length
   if (sp.convert || friendly.length) convertStartAreas(ctx, e, sp.convert || null, friendly, loyal)
+  if (friendly.length) laterDid(ctx, 'Friendly Natives:', g.lastEvents.slice(from))
 }
 
 /**

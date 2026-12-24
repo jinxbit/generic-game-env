@@ -142,6 +142,19 @@ export function say(ctx: Ctx, text: string): void {
   ctx.g.lastEvents.push(text)
 }
 
+/**
+ * What an event card brought about after it was played (the picks of an
+ * Uprising, the trade a Crack Trader doubled): added to its record, so the
+ * Events panel tells the outcome too. The record is the last play this turn
+ * that said something starting with `opening`: Infiltration plays another
+ * card's event, so the card's number wouldn't find it.
+ */
+export function laterDid(ctx: Ctx, opening: string | string[], lines: string[]): void {
+  const openings = [opening].flat()
+  const rec = ctx.g.playedEvents?.findLast((r) => r.turn === ctx.g.turn && !r.waiting && !r.cancelled && r.did?.some((x) => openings.some((o) => x.startsWith(o))))
+  if (rec && lines.length) rec.did = [...rec.did!, ...lines]
+}
+
 export function chronicle(ctx: Ctx, event: Omit<ChronicleEvent, 'seq' | 'turn' | 'when'> & { when?: string }): void {
   const g = ctx.g
   const seq = (g.chronicle[g.chronicle.length - 1]?.seq ?? 0) + 1

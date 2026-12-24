@@ -19,8 +19,11 @@
 
 import { cardById } from '../data/cards/index.ts'
 import type { AssassinPicks, Assassination, Empire, LeaderId, PlayerId, Step } from '../types.ts'
-import { chronicle, fail, power, type Ctx } from './context.ts'
+import { chronicle, fail, laterDid, power, type Ctx } from './context.ts'
 import { areasOf, disorder, drawCard, immediateGlory, inRangeOfEmpire, leaderNumber, loseLeader, specialsOf } from './query.ts'
+
+/** The assassination cards (c9, c19, c116), as their play's line opens. */
+const ASSASSIN_CARDS = ['I’m very accident prone Officer', 'Open window?', 'What, this knife?']
 
 type CiviliseStep = Extract<Step, { kind: 'civilise' }>
 
@@ -80,6 +83,7 @@ export function assassinate(ctx: Ctx, player: PlayerId, leaderId: LeaderId): voi
   if (card) s.assassins!.left -= 1
   else s.used.push('assassinate')
   s.assassination = {
+    ...(card ? { byCard: true as const } : {}),
     empireId: e.id,
     leaderId,
     targetEmpireId: target.id,
@@ -141,7 +145,16 @@ function value(card: number | null): number {
   return card === null ? 0 : cardById(card).value
 }
 
+/** Both cards are shown and the attempt settled; its outcome also goes on the record of the card that brought it (not for the Assassins' own special). */
 function reveal(ctx: Ctx, s: CiviliseStep, a: Assassination): void {
+  const from = ctx.g.lastEvents.length
+  settle(ctx, s, a)
+  const lines = ctx.g.lastEvents.slice(from)
+  if (a.uprising) laterDid(ctx, 'Uprising:', lines)
+  else if (a.byCard) laterDid(ctx, ASSASSIN_CARDS.map((x) => `${x}: an assassin is hired`), lines)
+}
+
+function settle(ctx: Ctx, s: CiviliseStep, a: Assassination): void {
   const g = ctx.g
   const e: Empire = g.empires[a.empireId]
   const target = g.empires[a.targetEmpireId]

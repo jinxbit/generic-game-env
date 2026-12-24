@@ -217,6 +217,28 @@ describe('disasters: pick a card less the leaders', () => {
     expect(ctx.g.areas.georgia.city).toBe(1)
     expect(ctx.g.areas.georgia.disordered && ctx.g.areas.armenia.disordered).toBe(true)
     expect(e.level).toBe(19)
+    const did = ctx.g.playedEvents!.at(-1)!.did!
+    expect(did).toContain('The city in Georgia is reduced from level 3 to 1.')
+    expect(did).toContain(`${e.name} fall back 1 level to 19 (Earthquake).`)
+  })
+
+  it('Earthquake says when a city is destroyed or missing, and when no progress is lost', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['georgia'], level: 20 })
+    ctx.g.areas.georgia.city = 1
+    ctx.g.areas.georgia.disordered = true
+    holding(ctx, 8)
+    deckPicks(ctx, 5)
+    playEv(ctx, 8, 'georgia')
+    expect(ctx.g.areas.georgia.city).toBe(0)
+    expect(e.level).toBe(20)
+    const did = () => ctx.g.playedEvents!.at(-1)!.did!
+    expect(did()).toContain('The city in Georgia (level 1) is destroyed.')
+    expect(did()).toContain('Georgia was already in disorder.')
+    expect(did()).toContain(`${e.name} lose no progress: the earthquake put none of their areas into disorder.`)
+    holding(ctx, 8)
+    playEv(ctx, 8, 'georgia')
+    expect(did()).toContain('Georgia has no city to reduce.')
   })
 
   it('Equine Fever takes cavalry only (c26); Urban Riots reduces and disorders the biggest cities (c59)', () => {
@@ -233,6 +255,7 @@ describe('disasters: pick a card less the leaders', () => {
     playEv(ctx, 59, b.id)
     expect(ctx.g.areas.egypt.city).toBe(3)
     expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(ctx.g.playedEvents!.at(-1)!.did).toContain('The city in Egypt is reduced from level 5 to 3.')
   })
 
   it('Barracks Revolt disorders the area with most leaderless units, then any with more than the pick (c11)', () => {

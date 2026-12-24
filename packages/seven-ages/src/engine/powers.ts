@@ -69,8 +69,9 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
   const m = ix(ctx)
   switch (power) {
     case 'christianityConvert': {
-      const t = christianityTargets(ctx, e).convert.find((c) => c.area === args.area)
-      if (!t || !args.unitId || !t.units.includes(args.unitId)) fail('Move one adjacent unit into a neutral land area.')
+      // One entry per area the unit may come from: several of the empire's areas can border the same neutral one.
+      const t = christianityTargets(ctx, e).convert.find((c) => c.area === args.area && c.units.includes(args.unitId ?? ''))
+      if (!t || !args.unitId) fail('Move one adjacent unit into a neutral land area.')
       const kingdoms = unitsIn(ctx, t.area, 'kingdom')
       if (kingdoms.length && ctx.opts.neutralKingdoms) {
         // Converting a kingdom needs a card ≥ the number of kingdom units (02.005).

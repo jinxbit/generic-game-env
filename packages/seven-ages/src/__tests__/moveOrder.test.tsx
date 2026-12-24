@@ -92,6 +92,16 @@ describe('Manoeuvre planning order', () => {
       press(a)
       const from = () => within(box()).getByRole('group', { name: `From ${name(a)}` })
       expect(chips(from())).toHaveLength(rs.filter((r) => r.start === a).length)
+      // Each kind is its icon and values; the name is only in the label and tooltip (Lior, 24 Dec 2026).
+      for (const b of chips(from())) {
+        const unitName = b.getAttribute('aria-label')!.split(' from ')[0]
+        expect(b.querySelector('[data-unit-icon]')).toBeTruthy()
+        expect(within(b).getByTestId('unit-values')).toBeTruthy()
+        expect(b.textContent).not.toContain(unitName)
+        expect(b.title).toContain(unitName)
+      }
+      // The picked areas' units are above the list of areas to pick (Lior, 24 Dec 2026).
+      expect(from().compareDocumentPosition(within(box()).getByRole('group', { name: 'Move from' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // Pressed on and on: one more each time, then none again.
       const [, of] = goingOf(chips(from())[0])
       const seen: number[] = []

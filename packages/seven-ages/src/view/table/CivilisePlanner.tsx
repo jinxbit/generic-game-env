@@ -40,8 +40,8 @@ const empireBtn = (e: Empire) => {
   return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }
 }
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
-/** The same button for a step back (a modernise that is really a downgrade): red. */
-const btnDown = 'rounded border border-red-700 px-2 py-1 text-xs text-red-300 hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-35'
+/** The same button for a step back (a modernise that is really a downgrade): a faded red, not to draw the eye (Lior, 24 Dec 2026). */
+const btnDown = 'rounded border border-red-900/70 px-2 py-1 text-xs text-red-300/70 hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 

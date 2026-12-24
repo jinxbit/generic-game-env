@@ -28,11 +28,11 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef,
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room } from './gridLayout.ts'
+import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
 import { offMiddle, whenStill } from './whenStill.ts'
@@ -97,11 +97,6 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     // Each area's drawn shape (ceGrid.ts), in drawing units.
     const outline = new Map<string, string>()
     for (const [id, d] of g.shapes) outline.set(id, scalePath(d, S))
-    // The tiles' own outlines, just inside their shapes, and their terrain bands.
-    const tiles = new Map<string, { face: string; band: string }>()
-    if (!g.old)
-      for (const a of map.areas)
-        if (a.kind === 'land' && g.shapes.has(a.id)) tiles.set(a.id, { face: scalePath(insetShape(g, a.id, TILE_GAP / S), S), band: scalePath(topBand(g, a.id, BAND_TOP / S, BAND_HEIGHT / S), S) })
     // Neighbours that don't touch: a connector along the shortest line between them (the far end unwrapped).
     const connectors: { a: string; b: string; x1: number; y1: number; x2: number; y2: number; arrow: boolean }[] = []
     const arrows = new Set(map.borders.filter((b) => b.arrow).map((b) => `${b.a}|${b.b}`))
@@ -136,15 +131,29 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     }
     // Rivers run along the two areas' shared edge, as on the map; a river between areas that don't touch colours its connector.
     const rivers: string[] = []
+    // Each area's river banks: where the outlines beside it step back from the water (bankPath).
+    const banks = new Map<string, { other: string; segs: Seg[] }[]>()
     const riverPairs = new Set<string>()
     for (const b of map.borders) {
       if (!b.river) continue
       riverPairs.add(`${b.a}|${b.b}`)
       riverPairs.add(`${b.b}|${b.a}`)
       const segs = sharedEdges(g, b.a, b.b)
-      if (segs.length) rivers.push(segPath(segs))
+      if (!segs.length) continue
+      rivers.push(wavyPath(segs))
+      // The far bank's own segments: across the wrap they are drawn on its side.
+      for (const [id, other, own] of [[b.a, b.b, segs], [b.b, b.a, sharedEdges(g, b.b, b.a)]] as const) banks.set(id, [...(banks.get(id) ?? []), { other, segs: own }])
     }
-    return { byId, outline, tiles, connectors, crossings, rivers, riverPairs }
+    // The tiles' own outlines, just inside their shapes, and their terrain bands (a little lower under a river, whose outline is further in).
+    const tiles = new Map<string, { face: string; band: string }>()
+    const riverOnTop = (id: string) => banks.get(id)?.some((b) => b.segs.some(([x1, y1, x2, y2]) => y1 === y2 && x1 !== x2 && y1 < middleOf(g, id)[1]))
+    if (!g.old)
+      for (const a of map.areas)
+        if (a.kind === 'land' && g.shapes.has(a.id)) {
+          const [top, height] = riverOnTop(a.id) ? [RIVER_BED / 2 + 1, BAND_HEIGHT - 0.4] : [BAND_TOP, BAND_HEIGHT]
+          tiles.set(a.id, { face: scalePath(insetShape(g, a.id, TILE_GAP / S), S), band: scalePath(topBand(g, a.id, top / S, height / S), S) })
+        }
+    return { byId, outline, tiles, connectors, crossings, rivers, riverPairs, banks }
   }, [g, map])
 }
 
@@ -659,7 +668,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, tiles, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
+  const { byId, outline, tiles, connectors, crossings, rivers, riverPairs, banks } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -876,6 +885,17 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           ))}
         </g>
       )}
+      {/* The same outlines along a river, a step further in so the river doesn't cover them; over the terrain bands, which start nearer the edge. */}
+      {(political || contents) && (
+        <g pointerEvents="none">
+          {[...banks.keys()].map((id) => {
+            const hc = holderColour(id)
+            const r = realm(id)
+            const d = hc && bankPath(banks.get(id), (b) => Boolean(r) && realm(b) === r)
+            return d ? <path key={id} data-bank={id} d={d} fill="none" stroke={political ? frontierColour(hc) : hc} strokeWidth={RIVER_BED + (political ? 1 : 2)} strokeLinecap="round" clipPath={`url(#realm-clip-${id})`} opacity={faded(id) ? 0.3 : 1} /> : null
+          })}
+        </g>
+      )}
       {tint && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={muted ? 0.8 : 0.45} /> : null))}
@@ -892,7 +912,9 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           const colour = ring(id)
           if (!colour) return null
           const dash = dimmed?.includes(id) && !chosen(id) ? '2 1.5' : undefined
-          const d = !chosen(id) && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
+          const merged = !chosen(id) && mergeHighlight?.includes(id) ? mergeHighlight : undefined
+          const d = merged ? segPath(outerEdges(g, id, merged)) : outline.get(id)
+          const bank = bankPath(banks.get(id), (b) => Boolean(merged?.includes(b)))
           return (
             <g key={id}>
               <clipPath id={`lit-clip-${id}`}>
@@ -900,20 +922,25 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
               </clipPath>
               {id === destination && <path d={d} fill="none" stroke={DESTINATION_EDGE} strokeWidth={RIVER_HALF * 2 + 4.4} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />}
               <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (chosen(id) ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
+              {bank && id === destination && <path d={bank} fill="none" stroke={DESTINATION_EDGE} strokeWidth={RIVER_BED + 4.4} clipPath={`url(#lit-clip-${id})`} />}
+              {bank && <path d={bank} fill="none" stroke={colour} strokeWidth={RIVER_BED + (chosen(id) ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} clipPath={`url(#lit-clip-${id})`} />}
             </g>
           )
         })}
       </g>
-      {/* Rivers along the shared edge, as on the map. */}
+      {/* Rivers along the shared edge, as on the map: a wavy light line on a dark bed, so it is told from the straight outlines on both sides by its shape too, whatever their colours (Lior, 24 Dec 2026: the Rhine was lost beside a blue empire). All the beds first, so none cuts into a river it joins. */}
       <g pointerEvents="none">
         {rivers.map((d, i) => (
-          <path key={i} d={d} stroke="#38bdf8" strokeWidth={RIVER_HALF * 2} strokeLinecap="round" opacity={0.9} fill="none" />
+          <path key={`bed-${i}`} d={d} stroke={RIVER_EDGE} strokeWidth={RIVER_WIDTH + 1} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        ))}
+        {rivers.map((d, i) => (
+          <path key={i} data-river={i} d={d} stroke={RIVER_COLOUR} strokeWidth={RIVER_WIDTH} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         ))}
       </g>
       {/* Neighbours one square apart, or across a crossing arrow. */}
       <g pointerEvents="none">
         {connectors.map((c, i) => (
-          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? '#38bdf8' : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
+          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? RIVER_COLOUR : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
         ))}
       </g>
       {rings?.length ? (
@@ -1042,8 +1069,34 @@ const BAND_TOP = 1.6
 const BAND_HEIGHT = 2.1
 /** The largest a sea's name gets on the tiles: the seas have the room. */
 const SEA_NAME = 5.8
-/** Half a river's width: the empire outlines start just inside it. */
+/** Half the gap the outlines keep from an area's edge where no river runs. */
 const RIVER_HALF = 0.6
+/** A river's line, how far its waves swing to either side, and about how long each is. */
+const RIVER_WIDTH = 1.2
+const RIVER_SWING = 0.45
+const RIVER_WAVE = 3
+/** The width a river takes up, waves and dark edges included: the outlines along it start beyond this. */
+const RIVER_BED = RIVER_WIDTH + 1 + RIVER_SWING * 2
+
+/** A river along these edges (grid units), as a gentle wave in drawing units; each edge starts and ends on its own ends, so they join up. */
+function wavyPath(segs: Seg[]): string {
+  return segs
+    .map((seg) => {
+      const [x1, y1, x2, y2] = seg.map((v) => v * S)
+      const len = Math.hypot(x2 - x1, y2 - y1)
+      if (!len) return ''
+      const n = Math.max(2, 2 * Math.round(len / RIVER_WAVE / 2))
+      const at = (t: number, off: number) => `${+(x1 + (x2 - x1) * t - ((y2 - y1) / len) * off).toFixed(2)} ${+(y1 + (y2 - y1) * t + ((x2 - x1) / len) * off).toFixed(2)}`
+      // A quadratic curve swings half as far as its control point.
+      return `M${at(0, 0)}` + Array.from({ length: n }, (_, i) => `Q${at((i + 0.5) / n, (i % 2 ? -2 : 2) * RIVER_SWING)} ${at((i + 1) / n, 0)}`).join('')
+    })
+    .join('')
+}
+
+/** An area's river banks as a path, but for rivers shared with areas the outline leaves out (`inside`: the same realm). */
+function bankPath(banks: { other: string; segs: Seg[] }[] | undefined, inside: (other: string) => boolean): string {
+  return segPath((banks ?? []).filter((b) => !inside(b.other)).flatMap((b) => b.segs))
+}
 /** A land crossing's strip: its width in drawing units, and its colour (sand, any terrain's neighbour). */
 const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'

@@ -50,7 +50,7 @@ import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
-import { makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
+import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
@@ -88,7 +88,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const at = state.actionHistory.length
   const [selected, setSelected] = useState<AreaId | null>(null)
   const [buildPicks, setBuildPicks] = useState<{ at: number; ids: AreaId[] }>({ at, ids: [] })
-  const [mode, setMode] = useState<MapMode>('terrain')
+  const [mode, setMode] = useState<MapMode>(() => defaultMode(g.map.id))
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
@@ -136,18 +136,17 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     if (lastBattle > seenBattle.current) setBattleResult(lastBattle)
     seenBattle.current = lastBattle
   }, [lastBattle])
-  // The map mode follows the question: markers are placed on the political map, trade partners are found by range,
-  // and building and manoeuvring show what each area holds (Contents, on maps with a grid; Lior, 15 and 17 Dec 2026).
+  // A map with a grid opens on Contents and stays there until the player picks another mode (Lior, 24 Dec 2026).
+  // A map without one has no Contents, so its mode follows the question: markers are placed on the political map, trade partners are found by range.
   const stepKind = g.step.kind
-  const buildStep = stepKind === 'build' || (stepKind === 'setup' && 'stage' in g.step && g.step.stage === 'build')
   const gridMap = hasGrid(g.map.id)
   useEffect(() => {
+    if (gridMap) return
     // Not away from the History map: the step is often someone else's, and whoever is watching the past leaves it themselves.
     const follow = (to: MapMode) => setMode((now) => (now === 'history' ? now : to))
     if (stepKind === 'markers') follow('political')
     if (stepKind === 'tradePartner') follow('range')
-    if ((buildStep || stepKind === 'move') && gridMap) follow('contents')
-  }, [stepKind, buildStep, gridMap])
+  }, [stepKind, gridMap])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
@@ -507,10 +506,11 @@ const VIEWS: { id: MapView; label: string; title: string }[] = [
   { id: 'oldGrid', label: 'Old grid', title: 'The grid in its earlier shapes: squares with cut corners' },
 ]
 
-/** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). */
+/** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). Contents is always on a grid. */
 function mapViewOf(t: Table, api: TableLayoutApi): MapView {
   if (!hasGrid(t.g.map.id)) return 'map'
-  return api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
+  const view = api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
+  return view === 'map' && t.mode === 'contents' ? 'grid' : view
 }
 
 /**
@@ -522,6 +522,11 @@ function mapViewOf(t: Table, api: TableLayoutApi): MapView {
 function MapModeBar({ t, api, history, compact = false }: { t: Table; api: TableLayoutApi; history: boolean; compact?: boolean }) {
   const [unfolded, setUnfolded] = useState(!compact)
   const layers = api.layout.layers
+  // The printed map has no room for Contents, so choosing it leaves that mode.
+  const pickView = (v: MapView) => {
+    api.setMapView(v)
+    if (v === 'map' && t.mode === 'contents') t.setMode('terrain')
+  }
   const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
   const mode = MODES.find((m) => m.id === t.mode)?.label ?? 'Map'
   const fold = compact ? (
@@ -541,7 +546,7 @@ function MapModeBar({ t, api, history, compact = false }: { t: Table; api: Table
       {hasGrid(t.g.map.id) && (
         <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map or grid">
           {VIEWS.map((v) => (
-            <button key={v.id} type="button" className={seg(mapViewOf(t, api) === v.id)} aria-pressed={mapViewOf(t, api) === v.id} onClick={() => api.setMapView(v.id)} title={v.title}>
+            <button key={v.id} type="button" className={seg(mapViewOf(t, api) === v.id)} aria-pressed={mapViewOf(t, api) === v.id} onClick={() => pickView(v.id)} title={v.title}>
               {v.label}
             </button>
           ))}
@@ -822,7 +827,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
       >
         <MapOrGrid
           oldGrid={mapViewOf(t, api) === 'oldGrid'}
-          grid={mapViewOf(t, api) !== 'map' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
+          grid={mapViewOf(t, api) !== 'map'}
           contents={t.mode === 'contents'}
           fill
           noZoomButtons

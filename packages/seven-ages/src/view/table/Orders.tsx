@@ -1784,10 +1784,6 @@ function OwnMomentEvents({ t, timing }: { t: Table; timing: 'production' | 'star
 
 function TradePartnerFlow({ t }: { t: Table }) {
   const s = t.g.step
-  useEffect(() => {
-    if (t.mode !== 'range') t.setMode('range')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
   if (s.kind !== 'tradePartner') return null
   const e = t.g.empires[s.empireId]
   const partners = e ? tradePartners(t.ctx, e) : []
@@ -1795,7 +1791,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
   return (
     <div>
       <TradeStartEvents t={t} />
-      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: areas in range are darker.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
+      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : t.mode === 'range' ? 'The map shows Range mode: areas in range are darker.' : 'The map’s Range mode shows the areas in range.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
         {partners.map((p) => {
           // Each side's trade value before the cards (engine/trade.ts tradeValue): yours against theirs.

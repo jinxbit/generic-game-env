@@ -130,8 +130,9 @@ Chinese for the endgame.
   (Artefacts & temples, Homelands, …).
 - **Expected:** Political colours areas by controlling empire, with homelands
   hatched; Range lights what the acting empire can reach; Religion colours by
-  religion / sites. Markers step switches the map to Political by itself;
-  Trade partner step switches to Range.
+  religion / sites. The map opens on Contents and stays in the mode you pick:
+  no step changes it (on a map without a grid the markers step still switches
+  to Political and the trade partner step to Range).
 
 - **History:** switch to History (UX harness `?scene=history`): the timeline
   reads the game, then stands at Now. Play from the beginning, drag, step, hover
@@ -301,7 +302,7 @@ Chinese for the endgame.
 
 ### E1 (R) Trade with an empire in range
 - **Setup:** `production-trade`; Sumerians take Trade.
-- **Steps:** *Trade with whom?* (map in Range mode) → pick an empire; both sides
+- **Steps:** *Trade with whom?* (Range mode shows who is in range) → pick an empire; both sides
   pick a card in the hand tray (it lies in your slot, take it back, then
   *Play face-down*); reveal; settle (levels, gift −5 −1 +1 +5).
 - **Expected:** you can't trade with the deck while an empire is in range

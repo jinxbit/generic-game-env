@@ -552,10 +552,10 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
         lines.push({ empireId: e.id, what: `temples of ${r}`, glory, ...detail, ...(glory ? {} : { missed: true }) })
       }
     }
-    // Religious sites, Great Temples included; under option 12 only with a temple that counts.
+    // Religious sites, Great Temples included; under option 12 only with a temple that counts, until rules version 31 (RULES.md AMBIG-43).
     for (const e of faithful) {
       if (!sitesCountFor(ctx, e, r)) continue
-      if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
+      if (ctx.opts.deusVult && !g.sitesWithoutTemple && religiousValue(ctx, e, r) === 0) continue
       const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && isSiteOf(ctx, a, r)).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }

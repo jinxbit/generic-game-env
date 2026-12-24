@@ -119,8 +119,9 @@ are structured data from rules version 2, and more of them run from version 8
   Losses still fall on the weakest units first. The rulebook leaves both to
   the owner.
 - **AMBIG-12 (temple glory).** The glory table (p.16) was read from the
-  PDF's text layer. Its two-empire row reads 1/1, so with two empires of a
-  religion each scores 1. Check this against the printed table.
+  PDF's text layer and checked against the printed page (2026-12-23): every
+  number matches, also the two-empire row, 1/1. An empire below the last
+  paying place scores 0 (the 4th of 4), and one with a value of 0 has no place.
 - **AMBIG-14 (Technology, Option 7).** Only markers showing Destiny count as
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
@@ -226,8 +227,10 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     promotion in the same Civilise's leaders part. Cabinet Reshuffle (c148),
     Maestro (c53), The king is dead… (c159) and Reform the Army apply to the
     empire whose Civilise it is.
-  - Currency Crisis offers two amounts per empire: half (rounded up, as
-    everywhere) or nothing (the other empire is left with nothing).
+  - Currency Crisis takes any sum from nothing up to half the other empire's
+    money (rounded up, as everywhere); the other empire is left with exactly
+    that sum. (Until 23 Dec 2026 only half or nothing could be picked; games
+    of every version may now take the sums between.)
   - Convert (Anschluss!, Union, New World): every unit in the area becomes
     the empire's, with the area, its artefacts, temple and unnamed leaders; an
     empire left with no units passes from history. Union's other Option 10
@@ -674,6 +677,12 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   2026-12-23, `GameData.zeroHeresyPasses`). The action is still spent on it,
   and the heresy ends as after any passed vote. Before, the active player had
   to propose nothing and then vote for it.
+- **AMBIG-43 (holy sites without a temple, rules version 31).** With option 12
+  an undisordered holy site pays its +1 (11.014, p.13) whether or not the
+  empire has a temple of that religion (Lior 2026-12-23,
+  `GameData.sitesWithoutTemple`). Before, an empire whose religious value was
+  0 (no undisordered temple area with an income) got nothing for its sites.
+  Temple glory and the card's religion icon still need a value above 0.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

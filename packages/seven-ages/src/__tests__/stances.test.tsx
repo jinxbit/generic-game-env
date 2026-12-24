@@ -316,4 +316,27 @@ describe('which move ends an empire’s action', () => {
     expect(sent.map((a) => a.type)).toEqual(['COMMIT'])
     expect(screen.queryByRole('dialog', { name: /^Stances/ })).toBeNull()
   })
+
+  it('the same player’s other empire starts as shared interests, recorded on Enter; a rating already given stays', () => {
+    const { s: s0, me, holder, others } = civiliseTurn()
+    const [mine, theirs] = others
+    const other = s0.players.find((p) => p.id !== me)!.id
+    const own = { ...s0, game: { ...s0.game, empires: { ...s0.game.empires, [mine]: { ...s0.game.empires[mine], owner: me }, [theirs]: { ...s0.game.empires[theirs], owner: other } } } }
+    const s = withBattle(withBattle(own, holder, mine), holder, theirs)
+    const sent: GameAction[] = []
+    const view = show(s, me, (x) => void sent.push(x))
+    fireEvent.click(screen.getByText('End Civilise'))
+    expect(document.getElementById(`stance-${mine}`)!.textContent).toContain('Shared')
+    expect(document.getElementById(`stance-${theirs}`)!.textContent).toContain('Not rated')
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const set = (sent[0] as Extract<GameAction, { type: 'STANCE' }>).set
+    expect(set).toContainEqual({ target: mine, stance: 'shared' })
+    expect(set.map((x) => x.target)).not.toContain(theirs)
+    view.unmount()
+
+    const rated = { ...s, game: { ...s.game, stances: [{ seq: 1, turn: 1, at: 0, author: me, holder, target: mine, stance: 'none' as const, private: false }] } }
+    show(rated, me, () => {})
+    fireEvent.click(screen.getByText('End Civilise'))
+    expect(document.getElementById(`stance-${mine}`)!.querySelector('[aria-pressed="true"]')!.textContent).toBe('0')
+  })
 })

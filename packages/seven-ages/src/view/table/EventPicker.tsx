@@ -7,8 +7,13 @@
 // simply played. An event with a second choice (Land Reforms: which artefact
 // or the disorder; Freikorps: the unit type; Chaos with two artefacts in the
 // area) shows those choices, again only the legal ones, once the target is
-// picked. Used by Destiny, Production and Start empire (Orders.tsx) and the
+// picked. One that takes a sum from an empire (Currency Crisis) asks for the
+// empire, shown with its money, then for the sum (SumPicker). Used by Destiny, Production and Start empire (Orders.tsx) and the
 // Civilise planner.
+//
+// Each event is listed with its one-line summary (../eventSummaries.ts) under
+// its name, so what it does shows without hovering or holding the card (Lior,
+// 23 Dec 2026); the full printed text follows once it is picked.
 //
 // Only events the rules would take now on some target are listed (a card
 // with nothing to aim at isn't offered). Given a `plan` (the Civilise or build plan), a play joins the plan instead
@@ -34,10 +39,12 @@ import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, event
 import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
+import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
 import { groupAreasByContinent } from '../areaGroups.ts'
+import { eventSummary } from '../eventSummaries.ts'
 import { foldName } from '../areaSearch.ts'
 import type { AreaId } from '../../types.ts'
 
@@ -59,6 +66,14 @@ export interface EventMute {
   toggle: (id: number, others: number) => void
 }
 
+/** A target's or choice's button: an empire's is filled with its colour, any other is a plain chip. */
+const pickLook = (t: Table, id: string, on: boolean) => {
+  const e = t.g.empires[id]
+  if (!e) return { className: chip(on) }
+  const look = empireButton(e.counterSet, on)
+  return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }
+}
+
 export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' | 'trade' | 'manoeuvre' | 'harvest' | 'discard' | 'any'; plan?: EventPlan; mute?: EventMute }) {
   const me = t.me
   const state = plan?.state ?? t.state
@@ -71,6 +86,9 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const [aim, setAim] = useState<string | null>(null)
   // An event that takes several choices at once (New World's areas): the ones ticked so far.
   const [ticked, setTicked] = useState<string[]>([])
+  // An event that takes a sum from an empire (Currency Crisis): the offer opened, and the sum picked (null = the most allowed).
+  const [from, setFrom] = useState<string | null>(null)
+  const [sum, setSum] = useState<number | null>(null)
   const chosen = card !== null && cards.includes(card) ? card : null
   const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
   const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
@@ -109,13 +127,20 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     setCard(null)
     setAim(null)
     setTicked([])
+    setFrom(null)
+    setSum(null)
   }
   const play = (target?: string) => {
     setTicked([])
+    setFrom(null)
+    setSum(null)
     if (chosen !== null && me && target && eventChoices(state, me, chosen, target, undefined, probe).length) setAim(target)
     else send(target)
   }
   const tick = (id: string) => setTicked(tickedNow.includes(id) ? tickedNow.filter((x) => x !== id) : tickedNow.length < pickCount ? [...tickedNow, id] : tickedNow)
+  // Sums: the richest empire first. An offer the plan no longer allows closes itself.
+  const offers = choices.some((c) => c.sum) ? [...choices].sort((a, b) => (b.sum?.saved ?? 0) - (a.sum?.saved ?? 0)) : choices
+  const offer = choices.find((c) => c.sum && c.sum.prefix === from)?.sum ?? null
   const ev = chosen !== null ? cardById(chosen).event : null
   // Vizier: the card it would take, so the player knows before playing it (Lior, 20 Dec 2026).
   const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
@@ -125,7 +150,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
         <div className="mb-1 text-[11px] text-neutral-400">{label}</div>
         <div className="flex flex-wrap gap-1.5">
           {ids.map((id) => (
-            <button key={id} type="button" {...hover(id)} className={chip(aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
+            <button key={id} type="button" {...hover(id)} {...pickLook(t, id, aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
               {name(id)}
             </button>
           ))}
@@ -134,17 +159,21 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     )
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Play an event">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
         {cards.map((id) => {
           const c = cardById(id)
+          const summary = eventSummary(c)
           const off = mute?.muted(id) ?? false
           return (
-            <button key={id} type="button" className={`${chip(chosen === id)} ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
+            <button key={id} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
               setCard(chosen === id ? null : id)
               setAim(null)
               setTicked([])
-            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`}>
-              {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
+              setFrom(null)
+              setSum(null)
+            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
+              <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
+              {summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
             </button>
           )
         })}
@@ -187,14 +216,42 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           )}
           {aim !== null && !choiceAreas && choices.length > 0 && pickCount === 1 && (
             <div>
-              <div className="mb-1 text-[11px] text-neutral-400">Then</div>
+              <div className="mb-1 text-[11px] text-neutral-400">{choices.every((c) => c.sum) ? 'Take money from' : 'Then'}</div>
               <div className="flex flex-wrap gap-1.5">
-                {choices.map((c) => (
-                  <button key={c.id} type="button" className={chip(false)} disabled={t.submitting} onClick={() => send(aim, c.id)} aria-label={`Play ${ev.name}: ${c.label}`}>
-                    {c.label}
-                  </button>
-                ))}
+                {offers.map((c) => {
+                  const s = c.sum
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      {...pickLook(t, s?.empire ?? c.id, Boolean(s && s.prefix === from))}
+                      disabled={t.submitting}
+                      {...(s ? { ...empireHover(t, s.empire), 'aria-pressed': s.prefix === from } : {})}
+                      onClick={() => {
+                        if (!s) return send(aim, c.id)
+                        setFrom(s.prefix === from ? null : s.prefix)
+                        setSum(null)
+                      }}
+                      aria-label={s ? `${ev.name}: ${c.label}` : `Play ${ev.name}: ${c.label}`}
+                    >
+                      {c.label}
+                    </button>
+                  )
+                })}
               </div>
+              {offer && (
+                <SumPicker
+                  max={offer.max}
+                  sum={Math.min(sum ?? offer.max, offer.max)}
+                  saved={offer.saved}
+                  from={t.empireName(offer.empire)}
+                  to={state.game.empires[aim] ? { name: t.empireName(aim), money: state.game.empires[aim].money } : null}
+                  disabled={t.submitting}
+                  label={plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
+                  onPick={setSum}
+                  onPlay={(n) => send(aim, `${offer.prefix}${n}`)}
+                />
+              )}
             </div>
           )}
           {aim !== null && choices.length > 0 && pickCount > 1 && (
@@ -206,7 +263,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
                   <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {choices.map((c) => (
-                      <button key={c.id} type="button" className={chip(tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
+                      <button key={c.id} type="button" {...pickLook(t, c.id, tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
                         {c.label}
                       </button>
                     ))}
@@ -223,6 +280,39 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * How much to take from the empire picked (Currency Crisis; Lior, 23 Dec
+ * 2026): every sum allowed as a button, the most first and picked to begin
+ * with, and what each side is left with. The empire keeps exactly the sum
+ * taken from it, whatever it had.
+ */
+function SumPicker({ max, sum, saved, from, to, disabled, label, onPick, onPlay }: { max: number; sum: number; saved: number; from: string; to: { name: string; money: number } | null; disabled: boolean; label: string; onPick: (n: number) => void; onPlay: (n: number) => void }) {
+  return (
+    <div className="mt-2 flex flex-col gap-1.5" role="group" aria-label="How much to take">
+      <div className="text-[11px] text-neutral-400">Take how much? They keep the same sum.</div>
+      <div className="flex flex-wrap gap-1.5">
+        {Array.from({ length: max + 1 }, (_, i) => max - i).map((n) => (
+          <button key={n} type="button" className={`${chip(n === sum)} min-w-9 tabular-nums`} aria-pressed={n === sum} disabled={disabled} onClick={() => onPick(n)} aria-label={`Take $${n}, they keep $${n}`}>
+            ${n}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-neutral-300" aria-live="polite">
+        The {from} keep <strong>${sum}</strong> of their ${saved}
+        {to && (
+          <>
+            ; the {to.name} go from ${to.money} to <strong>${to.money + sum}</strong>
+          </>
+        )}
+        .
+      </p>
+      <button type="button" className={`${chip(false)} self-start`} disabled={disabled} onClick={() => onPlay(sum)}>
+        {label}
+      </button>
     </div>
   )
 }

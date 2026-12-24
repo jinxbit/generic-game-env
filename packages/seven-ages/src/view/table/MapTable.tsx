@@ -813,82 +813,85 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     onAreaPick?.(next)
   })
   return (
-    <div
-      ref={stage}
-      className="relative h-full w-full overflow-hidden bg-sky-950"
-      onMouseMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
-      onMouseLeave={() => setHover(null)}
-    >
-      <MapOrGrid
-        oldGrid={mapViewOf(t, api) === 'oldGrid'}
-        grid={mapViewOf(t, api) !== 'map' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
-        contents={t.mode === 'contents'}
-        fill
-        noZoomButtons
-        map={(past ?? t).g.map}
-        game={past?.view ?? t.view}
-        me={t.me}
-        layers={layers}
-        openStacks={api.layout.openStacks}
-        political={t.mode === 'political' || t.mode === 'history'}
-        tint={tint}
-        muted={t.mode === 'religion'}
-        tintNames={tintNames}
-        shade={shade}
-        highlight={highlight}
-        mergeHighlight={mergeHighlight}
-        picked={picked}
-        rings={rings}
-        dimmed={dimmed}
-        badges={badges}
-        focus={glide.areas}
-        focusKey={glide.key}
-        reach={history.reach}
-        arrows={arrows}
-        onArrowClick={t.moving ? onArrowClick : undefined}
-        onArrowDrop={t.moving ? onArrowDrop : undefined}
-        selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
-        onSelect={onSelect}
-        onHover={setHover}
-      />
-      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
-        <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
-        {t.mode === 'religion' && <ReligionKey t={t} compact={compact} />}
-        {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
-        {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
+    <div className="flex h-full w-full flex-col">
+      <div
+        ref={stage}
+        className="relative min-h-0 w-full flex-1 overflow-hidden bg-sky-950"
+        onMouseMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
+        onMouseLeave={() => setHover(null)}
+      >
+        <MapOrGrid
+          oldGrid={mapViewOf(t, api) === 'oldGrid'}
+          grid={mapViewOf(t, api) !== 'map' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
+          contents={t.mode === 'contents'}
+          fill
+          noZoomButtons
+          map={(past ?? t).g.map}
+          game={past?.view ?? t.view}
+          me={t.me}
+          layers={layers}
+          openStacks={api.layout.openStacks}
+          political={t.mode === 'political' || t.mode === 'history'}
+          tint={tint}
+          muted={t.mode === 'religion'}
+          tintNames={tintNames}
+          shade={shade}
+          highlight={highlight}
+          mergeHighlight={mergeHighlight}
+          picked={picked}
+          rings={rings}
+          dimmed={dimmed}
+          badges={badges}
+          focus={glide.areas}
+          focusKey={glide.key}
+          reach={history.reach}
+          arrows={arrows}
+          onArrowClick={t.moving ? onArrowClick : undefined}
+          onArrowDrop={t.moving ? onArrowDrop : undefined}
+          selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
+          onSelect={onSelect}
+          onHover={setHover}
+        />
+        <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
+          <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
+          {t.mode === 'religion' && <ReligionKey t={t} compact={compact} />}
+          {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
+          {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
+        </div>
+        {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
+        {hover && !compact && (
+          <PointerTooltip stage={stage} start={pointer.current}>
+            <HoverCard t={past ?? t} area={hover} />
+          </PointerTooltip>
+        )}
+        {!hover && t.peek && (
+          <Tooltip x={t.peek.x} y={t.peek.y} anchor={t.peek.anchor} onGone={() => t.setPeek(null)}>
+            <HoverCard t={t} area={t.peek.area} />
+          </Tooltip>
+        )}
+        {!hover && !t.peek && t.empirePeek && (
+          <Tooltip x={t.empirePeek.x} y={t.empirePeek.y} anchor={t.empirePeek.anchor} onGone={() => t.setEmpirePeek(null)}>
+            <EmpireTipCard t={t} peek={t.empirePeek} />
+          </Tooltip>
+        )}
+        {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
+          <Tooltip x={t.cardPeek.x} y={t.cardPeek.y} anchor={t.cardPeek.anchor} onGone={() => t.setCardPeek(null)}>
+            <CardTipCard t={t} id={t.cardPeek.card} />
+          </Tooltip>
+        )}
+        {!hover && !t.peek && !t.empirePeek && !t.cardPeek && t.ambitionPeek && (
+          <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y} anchor={t.ambitionPeek.anchor} onGone={() => t.setAmbitionPeek(null)}>
+            <AmbitionTipCard t={t} peek={t.ambitionPeek} />
+          </Tooltip>
+        )}
+        {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
+        <CombatBoard t={t} />
+        <TradeTable t={t} />
+        <FloatingPanels api={api} render={render} />
+        <HarvestOverlay t={t} />
       </div>
-      {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
-      {hover && !compact && (
-        <PointerTooltip stage={stage} start={pointer.current}>
-          <HoverCard t={past ?? t} area={hover} />
-        </PointerTooltip>
-      )}
-      {!hover && t.peek && (
-        <Tooltip x={t.peek.x} y={t.peek.y} anchor={t.peek.anchor} onGone={() => t.setPeek(null)}>
-          <HoverCard t={t} area={t.peek.area} />
-        </Tooltip>
-      )}
-      {!hover && !t.peek && t.empirePeek && (
-        <Tooltip x={t.empirePeek.x} y={t.empirePeek.y} anchor={t.empirePeek.anchor} onGone={() => t.setEmpirePeek(null)}>
-          <EmpireTipCard t={t} peek={t.empirePeek} />
-        </Tooltip>
-      )}
-      {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
-        <Tooltip x={t.cardPeek.x} y={t.cardPeek.y} anchor={t.cardPeek.anchor} onGone={() => t.setCardPeek(null)}>
-          <CardTipCard t={t} id={t.cardPeek.card} />
-        </Tooltip>
-      )}
-      {!hover && !t.peek && !t.empirePeek && !t.cardPeek && t.ambitionPeek && (
-        <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y} anchor={t.ambitionPeek.anchor} onGone={() => t.setAmbitionPeek(null)}>
-          <AmbitionTipCard t={t} peek={t.ambitionPeek} />
-        </Tooltip>
-      )}
-      {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
-      {t.mode === 'history' && <HistoryTimeline h={history} compact={compact} />}
-      <CombatBoard t={t} />
-      <TradeTable t={t} />
-      <FloatingPanels api={api} render={render} />
-      <HarvestOverlay t={t} />
+      {/* A phone's is under the whole map, out of the corner button's way (MobileTable). */}
+      {t.mode === 'history' && !compact && <HistoryTimeline h={history} />}
     </div>
   )
 }
@@ -1239,7 +1242,9 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
           </button>
         </div>
       </div>
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
+      {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[48dvh]') : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
             // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).

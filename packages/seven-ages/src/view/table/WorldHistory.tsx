@@ -1,14 +1,14 @@
 // The History map mode (Lior, 23 Dec 2026: "observe the history of the
 // world"): the political map as it was at any moment of the game, with a
-// timeline over the map's foot to play, drag or step through it. The moments
+// timeline under the map to play, drag or step through it. The moments
 // come from ./worldHistory.ts; this is the hook that reads and plays them
 // (useWorldHistory, held by MapTable so a phone's area sheet shows the past
 // too), the table as it was then (pastTable, for the map and the area cards)
 // and the timeline.
 //
-// Over the slider is one of two charts, which share its line of time: the land
-// each empire held, or the glory each has gained in all (./GloryGraph.tsx;
-// Lior, 23 Dec 2026).
+// Over the slider is one of three charts, which share its line of time: the
+// land each empire held; the glory each has gained in all (./GloryGraph.tsx;
+// Lior, 23 Dec 2026); or the glory each earned in each turn (./GloryByTurn.tsx; Lior, the same day).
 //
 // A moment that happened out of view is shown in two beats: the map glides
 // there, rests a moment (../grid/whenStill.ts), and only then changes (Lior,
@@ -24,6 +24,7 @@ import type { AreaId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
+import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
 import { makeQueries, type Table } from './context.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
@@ -34,6 +35,12 @@ const SPEEDS = [
   { label: '2×', ms: 550 },
   { label: '4×', ms: 275 },
 ]
+/** The charts over the slider. */
+const CHARTS = [
+  { id: 'land', label: 'Land', title: 'The land each empire held' },
+  { id: 'glory', label: 'Glory', title: 'All the glory each empire has gained' },
+  { id: 'turns', label: 'Per turn', title: 'The glory each empire earned in each turn' },
+] as const
 /** How many of a moment's events the timeline tells before "and n more". */
 const TOLD = 3
 
@@ -53,6 +60,9 @@ export interface History {
   toggle: () => void
   speed: number
   setSpeed: (i: number) => void
+  /** The timeline minimised to its play controls. */
+  small: boolean
+  setSmall: (small: boolean) => void
   /** How far the reading is, 0 to 1. */
   progress: number
   failed: boolean
@@ -80,6 +90,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   const [index, setIndex] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(0)
+  const [small, setSmall] = useState(false)
   const [area, setArea] = useState<AreaId | null>(null)
   const load = useLatest(() => platform?.pastStates?.() ?? Promise.resolve(null))
   const log = t.state.actionHistory
@@ -166,6 +177,8 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     },
     speed,
     setSpeed,
+    small,
+    setSmall,
     progress,
     failed,
     retry: () => setTries((n) => n + 1),
@@ -204,17 +217,23 @@ function turnMarks(moments: WorldMoment[], most: number): { at: number; turn: nu
   return all.filter((_, i) => i % every === 0)
 }
 
-/** The timeline over the map's foot: when it is, what happened, how much land each empire held through time, and the buttons to play it. */
-export function HistoryTimeline({ h, compact = false }: { h: History; compact?: boolean }) {
+/**
+ * The timeline, a panel of its own under the map and as wide as it (Lior, 23
+ * Dec 2026: "take all the wide space, like a normal panel"): when it is, what
+ * happened, a chart of land or glory through time, and the buttons to play it.
+ * The map shrinks above it. It minimises to the play controls and the date
+ * (Lior, 23 Dec 2026). `hidden`: out of sight, keeping its chart (a phone's tabs
+ * take its place, MobileTable).
+ */
+export function HistoryTimeline({ h, compact = false, hidden = false }: { h: History; compact?: boolean; hidden?: boolean }) {
   const { moments, at } = h
-  const [chart, setChart] = useState<'land' | 'glory'>('land')
+  const [chart, setChart] = useState<(typeof CHARTS)[number]['id']>('land')
   const bands = useMemo(() => realmBands(moments), [moments])
   const marks = useMemo(() => turnMarks(moments, compact ? 6 : 14), [moments, compact])
-  // A phone's bar leaves the corner button free (MobileTable).
-  const frame = `absolute right-2 bottom-2 z-20 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl ${compact ? 'left-[4.25rem]' : 'left-2 mx-auto max-w-3xl'}`
+  const frame = 'shrink-0 border-t border-neutral-700 bg-neutral-950 p-2 text-xs text-neutral-200'
   if (h.failed || !moments.length) {
     return (
-      <section aria-label="World history" className={frame}>
+      <section aria-label="World history" hidden={hidden} className={frame}>
         {h.failed ? (
           <>
             The history could not be read.{' '}
@@ -262,46 +281,53 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
     </>
   )
   return (
-    <section aria-label="World history" className={frame}>
-      <div className="flex items-baseline gap-2">
-        <strong className="text-sm text-amber-200">{year ?? when}</strong>
-        {year && <span className="text-neutral-400">{when}</span>}
-        {now && <span className="rounded bg-neutral-800 px-1.5 text-neutral-300">Now</span>}
-        <span className="ml-auto text-neutral-500">
-          {at + 1} of {moments.length}
-        </span>
-        <div className="flex overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
-          {(['land', 'glory'] as const).map((c) => (
-            <button key={c} type="button" aria-pressed={chart === c} onClick={() => setChart(c)} title={c === 'land' ? 'The land each empire held' : 'All the glory each empire has gained'} className={`px-2 py-0.5 ${chart === c ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
-              {c === 'land' ? 'Land' : 'Glory'}
-            </button>
-          ))}
-        </div>
-      </div>
-      {/* A fixed height, so the timeline stays put under the pointer while it plays. */}
-      <ul className={`mt-1 overflow-y-auto leading-snug text-neutral-300 ${compact ? (chart === 'glory' ? 'h-8' : 'h-12') : 'h-13'}`}>
-        {told.slice(0, TOLD).map((text, i) => (
-          <li key={i}>{text}</li>
-        ))}
-        {told.length > TOLD && <li className="text-neutral-500">and {told.length - TOLD} more</li>}
-        {at === 0 && <li className="text-neutral-500">The world before the first empires. Press play to watch it unfold.</li>}
-      </ul>
-      {chart === 'glory' ? (
-        <GloryGraph moments={moments} at={at} compact={compact} axis={turns}>
-          {slider}
-        </GloryGraph>
-      ) : (
-        <div className="relative mt-1 h-10 rounded bg-neutral-900 focus-within:ring-2 focus-within:ring-amber-400">
-          <svg viewBox={`0 0 ${Math.max(1, end)} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
-            {bands.map((b) => (
-              <path key={b.key} d={b.path} fill={b.colour} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />
+    <section aria-label="World history" hidden={hidden} className={frame}>
+      {!h.small && (
+        <>
+          <div className="flex items-baseline gap-2">
+            <strong className="shrink-0 text-sm whitespace-nowrap text-amber-200">{year ?? when}</strong>
+            {year && <span className="min-w-0 truncate text-neutral-400">{when}</span>}
+            {now && <span className="shrink-0 rounded bg-neutral-800 px-1.5 text-neutral-300">Now</span>}
+            {/* A phone has no room for the count beside a dated moment and the charts' names. */}
+            <span className="ml-auto shrink-0 text-neutral-500">{compact ? null : `${at + 1} of ${moments.length}`}</span>
+            <div className="flex shrink-0 overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
+              {CHARTS.map((c) => (
+                <button key={c.id} type="button" aria-pressed={chart === c.id} onClick={() => setChart(c.id)} title={c.title} className={`px-2 py-0.5 whitespace-nowrap ${chart === c.id ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {/* A fixed height, so the timeline stays put under the pointer while it plays. */}
+          <ul className={`mt-1 overflow-y-auto leading-snug text-neutral-300 ${compact ? (chart === 'land' ? 'h-12' : 'h-8') : 'h-13'}`}>
+            {told.slice(0, TOLD).map((text, i) => (
+              <li key={i}>{text}</li>
             ))}
-          </svg>
-          {slider}
-        </div>
+            {told.length > TOLD && <li className="text-neutral-500">and {told.length - TOLD} more</li>}
+            {at === 0 && <li className="text-neutral-500">The world before the first empires. Press play to watch it unfold.</li>}
+          </ul>
+          {chart === 'glory' ? (
+            <GloryGraph moments={moments} at={at} compact={compact} axis={turns}>
+              {slider}
+            </GloryGraph>
+          ) : chart === 'turns' ? (
+            <GloryByTurn moments={moments} at={at} compact={compact} axis={turns}>
+              {slider}
+            </GloryByTurn>
+          ) : (
+            <div className="relative mt-1 h-10 rounded bg-neutral-900 focus-within:ring-2 focus-within:ring-amber-400">
+              <svg viewBox={`0 0 ${Math.max(1, end)} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
+                {bands.map((b) => (
+                  <path key={b.key} d={b.path} fill={b.colour} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />
+                ))}
+              </svg>
+              {slider}
+            </div>
+          )}
+          {chart === 'land' && turns}
+        </>
       )}
-      {chart === 'land' && turns}
-      <div className="mt-1 flex items-center gap-1">
+      <div className={`flex items-center gap-1 ${h.small ? '' : 'mt-1'}`}>
         <button type="button" className={button} disabled={at === 0} onClick={() => h.go(0)} aria-label="To the beginning" title="To the beginning">
           <PlayerIcon kind="first" className="h-3.5 w-3.5" />
         </button>
@@ -317,13 +343,20 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
         <button type="button" className={button} disabled={now} onClick={() => h.go(end)} aria-label="To now" title="To now">
           <PlayerIcon kind="last" className="h-3.5 w-3.5" />
         </button>
-        <div className="ml-auto flex overflow-hidden rounded border border-neutral-700" role="group" aria-label="Speed">
-          {SPEEDS.map((s, i) => (
-            <button key={s.label} type="button" aria-pressed={h.speed === i} onClick={() => h.setSpeed(i)} className={`px-2 py-1 ${h.speed === i ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <span className="mr-auto min-w-0 truncate pl-1 font-semibold text-amber-200">{h.small && (year ?? when)}</span>
+        {/* Minimised on a phone, the date has the speeds' place. */}
+        {!(h.small && compact) && (
+          <div className="flex overflow-hidden rounded border border-neutral-700" role="group" aria-label="Speed">
+            {SPEEDS.map((s, i) => (
+              <button key={s.label} type="button" aria-pressed={h.speed === i} onClick={() => h.setSpeed(i)} className={`px-2 py-1 ${h.speed === i ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button type="button" className={`${button} ml-1`} onClick={() => h.setSmall(!h.small)} aria-expanded={!h.small} aria-label={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'} title={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'}>
+          {h.small ? '▴' : '▾'}
+        </button>
       </div>
     </section>
   )

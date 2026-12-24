@@ -31,6 +31,8 @@
 // right-click on a card or chip centres the map on the empire's oldest area
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
+// Under the areas, folded: the income and spending expected at the next
+// Production, line by line (IncomeSpending; Lior, 24 Dec 2026).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
 // leaders, its artefact and its event (./EmpireCardDetails.tsx), folded under
@@ -60,7 +62,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { listDiff } from './planDiff.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { areaPays, productionOutlook } from '../../engine/production.ts'
-import { productionTitle } from './ProductionTip.tsx'
+import { ProductionLines, productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { Table } from './context.ts'
@@ -346,6 +348,28 @@ function Income({ t, e, compact = false }: { t: Table; e: Empire; compact?: bool
 }
 
 /**
+ * What the empire would earn and spend at its next Production, line by line
+ * (Lior, 24 Dec 2026: "just the expected current income with breakdown"): the
+ * same lines as its tooltip (./ProductionTip.tsx), folded until clicked, and
+ * like the income above them read from the plan's preview.
+ */
+function IncomeSpending({ t, e }: { t: Table; e: Empire }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="mt-1 text-[11px]">
+      <button type="button" className="text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? '▾' : '▸'} Income and spending
+      </button>
+      {open && (
+        <div className="mt-0.5 pl-1 tabular-nums" role="group" aria-label={`Income and spending of ${e.name}`}>
+          <ProductionLines t={t} ctx={t.viewCtx} e={e} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
  * An empire's ambitions as a Harvest now would score them, kept per game state and empire: scoring them walks the whole
  * map for every category, and the empire cards re-render on every click and tab change while the game stands still.
  */
@@ -411,6 +435,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
             <LeaderLine t={t} e={e} />
             <ArtefactLine t={t} e={e} />
             <AreaList t={t} e={e} />
+            <IncomeSpending t={t} e={e} />
             <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
@@ -482,6 +507,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       <ArtefactLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
+      <IncomeSpending t={t} e={e} />
       <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )

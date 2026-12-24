@@ -13,7 +13,10 @@
 //
 // Each event is listed with its one-line summary (../eventSummaries.ts) under
 // its name, so what it does shows without hovering or holding the card (Lior,
-// 23 Dec 2026); the full printed text follows once it is picked.
+// 23 Dec 2026); the full printed text follows once it is picked. A Vizier's
+// buttons name the card it would take instead (Lior, 24 Dec 2026): in the list
+// in place of the summary, and on the button that plays it, which shows that
+// card when hovered or held.
 //
 // Only events the rules would take now on some target are listed (a card
 // with nothing to aim at isn't offered). Given a `plan` (the Civilise or build plan), a play joins the plan instead
@@ -148,7 +151,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const offers = choices.some((c) => c.sum) ? [...choices].sort((a, b) => (b.sum?.saved ?? 0) - (a.sum?.saved ?? 0)) : choices
   const offer = choices.find((c) => c.sum && c.sum.prefix === from)?.sum ?? null
   const ev = chosen !== null ? cardById(chosen).event : null
-  // Vizier: the card it would take, so the player knows before playing it (Lior, 20 Dec 2026).
+  // Vizier: the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
   const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
   const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object) =>
     ids.length > 0 && (
@@ -168,7 +171,8 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
         {cards.map((id) => {
           const c = cardById(id)
-          const summary = eventSummary(c)
+          const taken = vizierTakes(state, id)
+          const summary = taken ? `Take the ${cardById(taken).empire.name} card (${cardById(taken).event.name}) from the discard pile` : eventSummary(c)
           const off = mute?.muted(id) ?? false
           return (
             <button key={id} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
@@ -179,7 +183,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
               setSum(null)
             }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
               <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
-              {summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
+              {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
             </button>
           )
         })}
@@ -191,24 +195,10 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
             {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(a card decides it: it is played at once, and your plan stays)' : answerable ? '(joins your plan; if another player can answer it, it is played at once and your plan stays)' : '(joins your plan)') : random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
           </p>
-          {takes !== undefined && (
-            <p className="text-xs text-neutral-300" aria-label="The card it takes">
-              {takes === null ? (
-                <span className="text-neutral-500">The discard pile is empty: there is nothing to take.</span>
-              ) : (
-                <>
-                  It takes{' '}
-                  <span {...cardHover(t, takes)} className="cursor-help rounded border border-amber-700/60 px-1 text-amber-100">
-                    the {cardById(takes).empire.name} card
-                  </span>{' '}
-                  <span className="text-neutral-400">({cardById(takes).event.name} · <ArtefactBadge id={cardById(takes).artefact} className="text-[10px]" />)</span>, the top of the discard pile.
-                </>
-              )}
-            </p>
-          )}
           {targets.free && (
-            <button type="button" className={`${chip(false)} self-start`} disabled={t.submitting} onClick={() => play()}>
+            <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
               {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
+              {takes && <>: take <TakenCard id={takes} /></>}
             </button>
           )}
           {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
@@ -287,6 +277,17 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
         </div>
       )}
     </div>
+  )
+}
+
+/** The card a Vizier takes, on its buttons: its empire, event and artefact, as the hand's cards are named. */
+function TakenCard({ id }: { id: number }) {
+  const c = cardById(id)
+  return (
+    <>
+      <strong className="text-amber-100">{c.empire.name}</strong> <span className="text-[10px] text-neutral-400">· {c.event.name} · </span>
+      <ArtefactBadge id={c.artefact} className="text-[10px]" />
+    </>
   )
 }
 

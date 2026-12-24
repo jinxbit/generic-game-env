@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
-// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, stacks,
+// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -19,6 +19,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
+import { areasOf, inRangeOfEmpire } from '../src/engine/query.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, GameAction } from '../src/types.ts'
@@ -78,6 +79,15 @@ function attackable(s: GameState): AreaId | null {
   return null
 }
 
+/** A Civilise of an empire with a capital, a few areas and another empire in Range. */
+function civilisingNear(s: GameState): boolean {
+  const st = s.game.step
+  if (st.kind !== 'civilise' || !st.empireId || s.game.turn < 3) return false
+  const ctx = contextFor(s, null)
+  const e = s.game.empires[st.empireId]
+  return Boolean(e.capital) && areasOf(ctx, e.id).length >= 2 && Object.values(s.game.empires).some((x) => x.id !== e.id && inRangeOfEmpire(ctx, e, x.id))
+}
+
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
@@ -91,6 +101,8 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
+  'adopt-autocracy': civilisingNear,
+  'discard-autocracy': civilisingNear,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   realms: busy,
   stacks: busy,
@@ -227,6 +239,16 @@ if (attackOn && state.game.step.kind === 'move') {
     g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [attackOn], startControl: [] }
     g.step = { kind: 'conflicts', marker: st.marker, player: st.player, empireId: mover, areas: home ? [attackOn, home] : [attackOn], conflict: null, after: 'move' }
   }
+}
+// Autocracy scenes: the civilising empire has it, or one in its Range does (the income in the Adopt and Discard pop-ups).
+if (scene.endsWith('-autocracy') && state.game.step.kind === 'civilise') {
+  const { empireId } = state.game.step
+  Object.assign(state.options, { artefactEffects: true })
+  for (const a of Object.values(state.game.areas)) if (a.heldBy === empireId) a.disordered = false
+  // Governments come in age 2.
+  state.game.empires[empireId!].level = Math.max(state.game.empires[empireId!].level, 12)
+  const near = Object.values(state.game.empires).find((e) => e.id !== empireId && inRangeOfEmpire(contextFor(state, null), state.game.empires[empireId!], e.id))
+  state.game.empires[scene === 'discard-autocracy' || !near ? empireId! : near.id].cardArtefacts.push('autocracy')
 }
 // Upkeep scene: the bots rarely run short, so turn the Production into one whose
 // treasury can't pay upkeep, with a few alike units to leave unpaid.

@@ -118,28 +118,93 @@ describe('combat to come, in the move plan', () => {
 
   it('finds the weakest and the strongest stack, as trying every mix does', () => {
     const kinds: Candidate[] = [
-      { front: 2, support: 3, line: 'a', foot: true },
-      { front: 6, support: 4, line: 'a', foot: true },
-      { front: 1, support: 4, line: 'b', foot: true },
-      { front: 3, support: 2, line: 'c', foot: false },
-      { front: 3, support: 5, line: 'd', foot: false },
+      { front: 2, support: 3, line: 'a' },
+      { front: 6, support: 4, line: 'a' },
+      { front: 1, support: 4, line: 'b' },
+      { front: 3, support: 2, line: 'c' },
+      { front: 3, support: 5, line: 'd' },
     ]
     const left = (line: string) => ({ a: 2, b: 1, c: 3, d: 2 })[line] ?? 0
-    const worth = (units: Candidate[], halved: boolean) => {
-      const half = halved && units.every((u) => u.foot) ? 0.5 : 1
-      const gains = units.map((u) => u.front * half - u.support).sort((x, y) => y - x)
+    const worth = (units: Candidate[]) => {
+      const gains = units.map((u) => u.front - u.support).sort((x, y) => y - x)
       const total = units.reduce((sum, u) => sum + u.support, 0) + gains.slice(0, Math.ceil(units.length / 2)).reduce((sum, x) => sum + x, 0)
-      return Math.floor(total + 0.5)
+      return total
     }
     const mixes = (n: number, from = 0): Candidate[][] => (n === 0 ? [[]] : kinds.flatMap((k, i) => (i < from ? [] : mixes(n - 1, i).map((rest) => [k, ...rest]))))
-    for (const halved of [false, true])
-      for (const known of [[kinds[0]], [kinds[3]], [kinds[1], kinds[2]]])
-        for (const n of [1, 2, 3, 4]) {
-          const all = mixes(n)
-            .filter((mix) => ['a', 'b', 'c', 'd'].every((l) => mix.filter((u) => u.line === l).length <= left(l)))
-            .map((mix) => worth([...known, ...mix], halved))
-          expect(strengthRange(known, kinds, left, n, halved)).toEqual({ low: Math.min(...all), high: Math.max(...all) })
-        }
+    for (const known of [[kinds[0]], [kinds[3]], [kinds[1], kinds[2]]])
+      for (const n of [1, 2, 3, 4]) {
+        const all = mixes(n)
+          .filter((mix) => ['a', 'b', 'c', 'd'].every((l) => mix.filter((u) => u.line === l).length <= left(l)))
+          .map((mix) => worth([...known, ...mix]))
+        expect(strengthRange(known, kinds, left, n)).toEqual({ low: Math.min(...all), high: Math.max(...all) })
+      }
+  })
+
+  describe('rules that hang on what is committed', () => {
+    /** The conflict with these units on each side, the defender a kingdom unless `hidden` puts that many more under its top counter. */
+    const fight = (mine: string[], theirs: string[], opts: { hidden?: number; city?: number } = {}) => {
+      const { s, me, area, mover, enemy } = attack(1)
+      const x = arrange(s, (g) => {
+        const like = Object.values(g.units).find((u) => u.empireId === mover)!
+        const foe = Object.values(g.units).find((u) => u.area === area)!
+        for (const u of Object.values(g.units)) if (u.area === area) delete g.units[u.id]
+        mine.forEach((type, i) => (g.units[`m${i}`] = { ...like, id: `m${i}`, type, area }))
+        const who = opts.hidden ? { empireId: enemy } : { empireId: 'kingdom' as const, set: 'kingdom' }
+        const under = Array<string>(opts.hidden ?? 0).fill(theirs[0])
+        ;[...theirs, ...under].forEach((type, i) => (g.units[`t${i}`] = { ...foe, ...who, id: `t${i}`, type, area }))
+        g.stackTops = { ...g.stackTops, [stackKey(area, enemy)]: 't0' }
+        g.areas[area] = { ...g.areas[area], heldBy: opts.hidden ? enemy : 'kingdom', city: opts.city ?? 0 }
+      })
+      return previewConflict(contextFor(x, null), area, me)!
+    }
+    const line = (side: { detail: { modifiers: { label: string; value: number }[] } }, label: RegExp) => side.detail.modifiers.find((m) => label.test(m.label))
+
+    it('counts the halved front when it is certain, as a line with what it takes off', () => {
+      const { active } = fight(['sword', 'cannon'], ['chariot'])
+      expect(active.detail.unitTotal).toBe(8)
+      expect(line(active, /^front halved/)?.value).toBe(-1)
+      expect(active.reminders).toEqual([])
+      const others = active.detail.modifiers.filter((m) => !/^front halved/.test(m.label)).reduce((sum, m) => sum + m.value, 0)
+      expect(active.detail.total).toBe(7 + others)
+    })
+
+    it('only reminds of it when the enemy, or the side itself, has a choice', () => {
+      const mixed = fight(['sword', 'cannon'], ['chariot', 'sword']).active
+      expect(mixed.detail.unitTotal).toBe(8)
+      expect(line(mixed, /^front halved/)).toBeUndefined()
+      expect(mixed.reminders).toEqual(['Front halved (−1) if the enemy commits only cavalry or aircraft.'])
+      const own = fight(['sword', 'chariot'], ['chariot']).active
+      expect(line(own, /^front halved/)).toBeUndefined()
+      expect(own.reminders).toEqual(['Front halved if this side commits only infantry and missile units.'])
+      expect(fight(['sword'], ['spear']).active.reminders).toEqual([])
+    })
+
+    it('reminds of it when the enemy could have cavalry hidden, even with cavalry on top', () => {
+      const { active, defender } = fight(['sword', 'cannon'], ['chariot'], { hidden: 2 })
+      expect(defender.hidden).toBe(2)
+      expect(active.detail.unitTotal).toBe(8)
+      expect(line(active, /^front halved/)).toBeUndefined()
+      expect(active.reminders).toContain('Front halved (−1) if the enemy commits only cavalry or aircraft.')
+    })
+
+    it('keeps the city unless every attacker is a siege unit', () => {
+      const some = fight(['sword', 'cannon'], ['spear'], { city: 2 }).defender
+      expect(line(some, /^city$/)?.value).toBe(2)
+      expect(some.reminders).toEqual(['City +2 is lost if the attacker commits a siege unit.'])
+      const all = fight(['cannon'], ['spear'], { city: 2 }).defender
+      expect(line(all, /^city$/)).toBeUndefined()
+      expect(line(all, /siege unit/)).toBeTruthy()
+      expect(all.reminders).toEqual([])
+    })
+
+    it('takes the front from chariots only when the enemy has nothing but elephants', () => {
+      const some = fight(['chariot'], ['elephant', 'spear']).active
+      expect(some.detail.units[0].front).toBeGreaterThan(0)
+      expect(some.reminders).toEqual(['Chariots, light horse and horse archers have no front if the enemy commits an elephant.'])
+      const all = fight(['chariot'], ['elephant']).active
+      expect(all.detail.units[0].front).toBe(0)
+      expect(all.reminders).toEqual([])
+    })
   })
 
   it('says the same when choosing which conflict to fight first', () => {

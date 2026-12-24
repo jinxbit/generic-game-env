@@ -23,7 +23,6 @@ export interface Worth {
 /** A kind of unit that could be hidden: what it is worth here, and the counters (its `line`) it is taken from. */
 export interface Candidate extends Worth {
   line: string
-  foot: boolean
 }
 
 const isCommon = (t: UnitType) => t.cls === 'elephant' || t.cls === 'starwars' || t.cls === 'nuke'
@@ -63,24 +62,15 @@ export function hiddenCounters(ctx: Ctx, e: Empire): (line: string) => number {
 
 /**
  * The least and the most a stack can be worth in its best line: `known` units
- * and `n` more taken from `kinds`. `halved`: foot units alone fight at half
- * front here (every enemy is cavalry or aircraft).
+ * and `n` more taken from `kinds`. At full front: whether foot units meet only
+ * cavalry and aircraft can't be certain with units hidden, so that is a
+ * reminder beside the range (`previewConflict`).
  */
-export function strengthRange(known: Candidate[], kinds: Candidate[], left: (line: string) => number, n: number, halved: boolean): { low: number; high: number } | null {
+export function strengthRange(known: Candidate[], kinds: Candidate[], left: (line: string) => number, n: number): { low: number; high: number } | null {
   // Counter limits that can't hold the stack are wrong about it (units it was given): leave them out.
   const room = [...new Set(kinds.map((k) => k.line))].reduce((sum, l) => sum + left(l), 0)
-  const cap = room >= n ? left : () => n
-  if (!kinds.length) return null
-  if (!halved || known.some((u) => !u.foot)) return round(ends(known, kinds, cap, n))
-  // All foot: halved. Any other unit among them, and none is.
-  const half = (u: Candidate) => ({ ...u, front: u.front / 2 })
-  const cases = [ends(known.map(half), kinds.filter((k) => k.foot).map(half), cap, n)]
-  if (n > 0) for (const k of kinds) if (!k.foot && cap(k.line) > 0) cases.push(ends([...known, k], kinds, (line) => cap(line) - (line === k.line ? 1 : 0), n - 1))
-  const real = cases.filter((c) => c !== null)
-  return real.length ? round({ low: Math.min(...real.map((c) => c.low)), high: Math.max(...real.map((c) => c.high)) }) : null
+  return kinds.length ? ends(known, kinds, room >= n ? left : () => n, n) : null
 }
-
-const round = (r: { low: number; high: number } | null) => r && { low: Math.floor(r.low + 0.5), high: Math.floor(r.high + 0.5) }
 
 function ends(known: Candidate[], kinds: Candidate[], cap: (line: string) => number, n: number): { low: number; high: number } | null {
   const lines = [...new Set(kinds.map((k) => k.line))].map((line) => ({ of: kinds.filter((k) => k.line === line), max: Math.min(n, cap(line)) }))

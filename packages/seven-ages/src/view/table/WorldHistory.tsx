@@ -133,7 +133,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   /** Show moment `i`, after gliding to where it happened if that is out of view (with an area selected the map stays on it). */
   const show = (i: number) => {
     callOff()
-    const where = area ? undefined : moments[i]?.changed[0]
+    const where = area ? undefined : (moments[i]?.changed[0] ?? moments[i]?.battles[0])
     const cancel = where && reach.current?.(where, () => {
       coming.current = null
       go(i)

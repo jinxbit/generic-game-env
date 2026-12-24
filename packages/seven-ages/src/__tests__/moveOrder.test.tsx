@@ -9,6 +9,7 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
+import { KINGDOM_FILL, unitColour } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { reachers } from '../view/movePlanner.ts'
 import { destinationGroup } from '../view/destinationOrder.ts'
@@ -68,6 +69,29 @@ describe('Manoeuvre planning order', () => {
     expect(rank[destinationGroup(s.game, st.empireId, shown[shown.length - 1])]).toBe(2)
   })
 
+  it('each destination wears the colour of whoever holds it now, a plain button where nobody does', () => {
+    const s = manoeuvre()
+    // A neutral kingdom among them, whatever the bots played.
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const other = [...reachers(s, st.player, []).keys()].find((a) => !s.game.areas[a]?.heldBy)!
+    s.game.areas[other].heldBy = 'kingdom'
+    view(s)
+    const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
+    const seen = new Set<string>()
+    for (const b of within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')) {
+      const holder = s.game.areas[byName.get(label(b))!]?.heldBy
+      const fill = !holder ? '' : holder === 'kingdom' ? KINGDOM_FILL : unitColour(s.game.empires[holder].counterSet)
+      const want = document.createElement('i')
+      want.style.background = fill
+      expect(b.style.background, label(b)).toBe(want.style.background)
+      expect(/held by/.test(b.getAttribute('aria-label')!)).toBe(Boolean(holder))
+      seen.add(!holder ? 'nobody' : holder === 'kingdom' ? 'kingdom' : 'empire')
+    }
+    expect(seen).toContain('empire')
+    expect(seen).toContain('kingdom')
+  })
+
   const open = (n: string) => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${n}: `) }))
     return screen.getByRole('group', { name: `Units that can reach ${n}` })
@@ -92,6 +116,16 @@ describe('Manoeuvre planning order', () => {
       press(a)
       const from = () => within(box()).getByRole('group', { name: `From ${name(a)}` })
       expect(chips(from())).toHaveLength(rs.filter((r) => r.start === a).length)
+      // Each kind is its icon and values; the name is only in the label and tooltip (Lior, 24 Dec 2026).
+      for (const b of chips(from())) {
+        const unitName = b.getAttribute('aria-label')!.split(' from ')[0]
+        expect(b.querySelector('[data-unit-icon]')).toBeTruthy()
+        expect(within(b).getByTestId('unit-values')).toBeTruthy()
+        expect(b.textContent).not.toContain(unitName)
+        expect(b.title).toContain(unitName)
+      }
+      // The picked areas' units are above the list of areas to pick (Lior, 24 Dec 2026).
+      expect(from().compareDocumentPosition(within(box()).getByRole('group', { name: 'Move from' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // Pressed on and on: one more each time, then none again.
       const [, of] = goingOf(chips(from())[0])
       const seen: number[] = []

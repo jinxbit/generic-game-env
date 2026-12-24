@@ -23,7 +23,7 @@
 // two small buttons in the map's bottom corners — MobileTable.
 
 import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
@@ -1078,6 +1078,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - the plan's send button is mirrored on a slim bar at the very bottom, under
  *    the map and the panel, off the map but in the thumb's reach (Lior, 23 Dec
  *    2026: "in a less intrusive place (but preferably easy to reach)").
+ * When the turn passes to the next player at a shared device, or comes to you
+ * in an online game, the panel opens on the Orders by itself (useHandover).
  * A sideways swipe on the panel's content moves to the next or previous tab.
  * The tab row scrolls on its own, apart from the content, so a far tab is a
  * flick of the row and a tap away; it is scrolled to the tab on show when that
@@ -1120,6 +1122,16 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   useEffect(() => {
     if (combatKey) setOpen(null)
   }, [combatKey])
+  // The turn passing on to whoever holds the device opens the Orders (Lior, 24 Dec 2026). Under a battle board they are only
+  // put on show, for when the panel is opened; a battle's result is waited out; and the History map is left to whoever is in it.
+  const [handover, handoverDone] = useHandover(t)
+  const resultUp = t.battleResult !== null
+  useEffect(() => {
+    if (!handover || resultUp) return
+    handoverDone()
+    setCurrent('orders')
+    if (!boardUp && t.mode !== 'history') setOpen('tabs')
+  }, [handover, handoverDone, resultUp, boardUp, t.mode])
   const holder = t.stances.holder
   useEffect(() => {
     if (!holder) return
@@ -1394,6 +1406,29 @@ function useSwipe(step: (d: 1 | -1) => void) {
     },
   }
   return { dx, handlers }
+}
+
+/**
+ * Who was last to act at this device, by game (null: nobody here). Kept outside the table, because the
+ * platform's "pass the device" screen takes the table away between two players.
+ */
+const lastToAct = new Map<string, string | null>()
+
+/** Whether the turn has just come to the player at this device — not on opening the game — and how to say it was dealt with. */
+function useHandover(t: Table): [boolean, () => void] {
+  const [due, setDue] = useState(false)
+  const game = t.state.gameId
+  const { me, myTurn } = t
+  useEffect(() => {
+    // Nobody's seat: the history is being reviewed, and the turn hasn't moved.
+    if (!me) return
+    const now = myTurn ? me : null
+    const before = lastToAct.get(game)
+    lastToAct.set(game, now)
+    if (before !== undefined && before !== now) setDue(now !== null)
+  }, [game, me, myTurn])
+  const done = useCallback(() => setDue(false), [])
+  return [due, done]
 }
 
 /** The Log tab of the sheet: the log and the chat. */

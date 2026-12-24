@@ -164,3 +164,23 @@ describe('the move plan with cards', () => {
     expect(sent).toMatchObject([{ type: 'MOVES', moves: [], events: [{ cardId: card(FORCED_MARCH), target: e.id }] }])
   })
 })
+
+describe('Vizier in the Orders', () => {
+  it('its buttons name the card it takes', () => {
+    const { s } = acting('destiny', [92])
+    const top = CE_CARDS.find((c) => c.id === card(10))!
+    const state = arrange(s, (g) => void g.discard.push(card(11), top.id))
+    const sent: GameAction[] = []
+    render(<GameView state={state} players={state.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId="p1" submitting={false} onAction={(a) => void sent.push(a as GameAction)} platform={platform} />)
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    const listed = within(events).getByRole('button', { name: /^Vizier/ })
+    expect(listed.textContent).toContain(`Take ${top.empire.name} · ${top.event.name}`)
+    fireEvent.click(listed)
+    const playIt = within(events).getByRole('button', { name: /^Play Vizier/ })
+    expect(playIt.textContent).toContain(`Play Vizier: take ${top.empire.name} · ${top.event.name}`)
+    fireEvent.mouseMove(playIt)
+    expect(screen.getByRole('tooltip', { name: `${top.empire.name} card` })).toBeTruthy()
+    fireEvent.click(playIt)
+    expect(sent).toMatchObject([{ type: 'PLAY_EVENT', cardId: card(92) }])
+  })
+})

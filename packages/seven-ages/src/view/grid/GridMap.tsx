@@ -27,7 +27,7 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef,
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -64,10 +64,20 @@ function savedZoom(): number | null {
 /** Grid segments as path data, in drawing units. */
 const segPath = (segs: [number, number, number, number][]) => segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join('')
 
-/** The middle of an area's room, in grid units: where arrows end. */
+/** The middle of an area's room, in grid units: where a planned move's line turns. */
 const middleOf = (g: GridLayout, id: AreaId): [number, number] => {
   const r = g.rooms.get(id)!
   return [r.x + r.w / 2, r.y + r.h / 2]
+}
+
+/** Where the line from a room's middle to `to` leaves the room, less `inside` drawing units: the end of a planned move's line, clear of what the tile shows. */
+function nearEdge(mid: { x: number; y: number }, to: { x: number; y: number }, room: { w: number; h: number }, inside: number) {
+  const [ux, uy] = [to.x - mid.x, to.y - mid.y]
+  const len = Math.hypot(ux, uy)
+  if (!len) return mid
+  const out = Math.min((room.w * S) / 2 / Math.abs(ux / len), (room.h * S) / 2 / Math.abs(uy / len))
+  const by = Math.max(0, Math.min(out - inside, len / 2 - 2))
+  return { x: mid.x + (ux / len) * by, y: mid.y + (uy / len) * by }
 }
 
 /** A line between two areas drawn a little into both, so it is seen to join them; where they only touch at a point, it runs from middle towards middle. */
@@ -887,6 +897,46 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highl
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
+      {/* Planned moves: a thin line under the names and units, from just inside the first tile to just inside the last, so it covers neither (Lior, 24 Dec 2026). Wider to tap than it looks. */}
+      {arrows && arrows.length > 0 && (
+        <g>
+          <defs>
+            <MoveHead id="grid-move-head" colour={MOVE_COLOUR.plain} />
+            <MoveHead id="grid-move-head-danger" colour={MOVE_COLOUR.danger} />
+          </defs>
+          {arrows.map((ar, i) => {
+            // Middle to middle, each step the short way round the wrap, the two ends cut back to their tiles' edges.
+            const ids = [ar.from, ...ar.path]
+            const stops = ids.filter((id) => g.rooms.has(id))
+            if (stops.length < 2) return null
+            const cs = stops.map((id) => middleOf(g, id))
+            let x = cs[0][0]
+            const pts = cs.map((c, j) => {
+              if (j) x += dx(cs[j - 1][0], c[0], g.w)
+              return { x: x * S, y: c[1] * S }
+            })
+            const last = pts.length - 1
+            const [start, tip] = [nearEdge(pts[0], pts[1], g.rooms.get(stops[0])!, 3), nearEdge(pts[last], pts[last - 1], g.rooms.get(stops[last])!, 4)]
+            pts[0] = start
+            pts[last] = tip
+            const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+            const colour = ar.danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain
+            return (
+              <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(ids[ids.length - 1]))} style={{ cursor: 'pointer' }}>
+                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${ids.map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — tap to change`}</title>
+                <path d={d} fill="none" stroke="transparent" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={d} fill="none" stroke={MOVE_EDGE} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
+                <path d={d} fill="none" stroke={colour} strokeWidth={0.8} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${ar.danger ? 'grid-move-head-danger' : 'grid-move-head'})`} />
+                {ar.count > 1 && (
+                  <text {...besideLeg(pts[0], pts[1], 2.6)} dy={1.3} textAnchor="middle" fontSize={3.6} fontWeight={700} fill="#e0f2fe" stroke={MOVE_EDGE} strokeWidth={0.6} paintOrder="stroke">
+                    {ar.count}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </g>
+      )}
       {/* The realms' or the faiths' names, under the markers and units. */}
       <g pointerEvents="none">
         {labels.map((l) => (
@@ -928,44 +978,6 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highl
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
                 <text y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
-                </text>
-              </g>
-            )
-          })}
-        </g>
-      )}
-      {arrows && arrows.length > 0 && (
-        <g>
-          <defs>
-            <marker id="grid-move-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-              <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1} />
-            </marker>
-            <marker id="grid-move-head-danger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-              <path d="M0 0 L10 5 L0 10 z" fill="#f87171" stroke="#450a0a" strokeWidth={1} />
-            </marker>
-          </defs>
-          {arrows.map((ar, i) => {
-            // From middle to middle, each step the short way round the wrap.
-            const cs = [ar.from, ...ar.path].filter((id) => g.rooms.has(id)).map((id) => middleOf(g, id))
-            if (cs.length < 2) return null
-            const pts: { x: number; y: number }[] = []
-            let x = cs[0][0]
-            cs.forEach((c, j) => {
-              if (j) x += dx(cs[j - 1][0], c[0], g.w)
-              pts.push({ x: x * S, y: c[1] * S })
-            })
-            const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
-            const colour = ar.danger ? '#f87171' : '#38bdf8'
-            const dark = ar.danger ? '#450a0a' : '#0c4a6e'
-            const end = [ar.from, ...ar.path][[ar.from, ...ar.path].length - 1]
-            return (
-              <g key={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end))} style={{ cursor: 'pointer' }}>
-                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${[ar.from, ...ar.path].map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — tap to change`}</title>
-                <path d={d} fill="none" stroke={dark} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
-                <path d={d} fill="none" stroke={colour} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${ar.danger ? 'grid-move-head-danger' : 'grid-move-head'})`} />
-                <circle cx={pts[0].x} cy={pts[0].y} r={2} fill={colour} />
-                <text x={(pts[0].x + pts[1].x) / 2} y={(pts[0].y + pts[1].y) / 2 - 2} textAnchor="middle" fontSize={6} fontWeight={800} fill="#e0f2fe" stroke={dark} strokeWidth={0.5}>
-                  {ar.count}
                 </text>
               </g>
             )

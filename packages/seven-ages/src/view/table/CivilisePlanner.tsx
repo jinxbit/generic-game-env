@@ -22,6 +22,7 @@ import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
 import { problem } from '../probe.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
+import { IncomeChange } from './IncomeChange.tsx'
 import { ReligionStandings } from './Religions.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -167,15 +168,29 @@ function ReligionPick({ t, e, religion, onPick, inButton = false }: { t: Table; 
   )
 }
 
+/** The pop-up of a religion's or government's button: what it does, and what adopting, playing or discarding it does to the empire's income (./IncomeChange.tsx). */
+function FaithCard({ t, part, artefact }: { t: Table; part: CivilisePart; artefact: string }) {
+  const plan = t.civilising!
+  const step = plan.preview.game.step
+  const empireId = part.type === 'PLAY_ARTEFACT' ? part.empireId : step.kind === 'civilise' ? step.empireId : null
+  const after = plan.outcome(part)
+  return (
+    <div className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" role="tooltip">
+      <ArtefactDetails id={artefact} />
+      {empireId && after && <IncomeChange t={t} now={contextFor(plan.preview, null)} after={contextFor(after, null)} empireId={empireId} always={artefact === 'autocracy'} />}
+    </div>
+  )
+}
+
 /**
  * A button that adds one part to the plan — shown only when the rules would accept it after the plan so far.
- * `artefact`: the religion or government it adopts or discards — hovering it (a long
- * press on a phone) shows what that faith does, in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
+ * `artefact`: the religion or government it adopts, plays or discards — hovering it (a long
+ * press on a phone) shows what that faith does and how it changes the empire's income (FaithCard), in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
  * religion, show in the buttons pop-up the religion's effects").
  */
 function Add({ t, part, artefact, down = false, children }: { t: Table; part: CivilisePart; artefact?: string; down?: boolean; children: ReactNode }) {
   const plan = t.civilising!
-  const faith = useFaithTip(artefact && <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />)
+  const faith = useFaithTip(artefact && <FaithCard t={t} part={part} artefact={artefact} />)
   if (plan.check(part)) return null
   // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
   const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
@@ -394,7 +409,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       )}
       {card && target && !onMap && !treaty && (
         <PickStep key={`add-${card.id}-${target.id}`} n={3} question={artefactEndsGame({ g, opts: plan.preview.options }, card.artefact) ? 'Play it and end the game' : 'Add it to the plan'}>
-          <Add t={t} part={part()}>
+          <Add t={t} part={part()} artefact={def?.kind === 'government' ? def.id : undefined}>
             + {def?.name} on {target.name}
           </Add>
         </PickStep>

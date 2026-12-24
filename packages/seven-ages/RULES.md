@@ -293,6 +293,10 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     (02.002). A cancel starts a new round of asks against it; when everyone
     asked has passed, the chain resolves from the top. A player who passed is
     not asked again about the same play.
+  - A card that only answers another (Bad Augury, Strange Omen, Blowback,
+    Intervention) is offered only then, not in the lists of events to play
+    now; nor are Proactive Panic and Decisive? Not sure, which have no
+    effect (Lior 2026-12-24).
   - A player may switch off asks per card and per part ("Don't ask me about
     this", kept until switched back on). The cancel part is the only part
     asked so far; a card's other reaction gets its own switch when it is

@@ -25,9 +25,24 @@ import { contextFor, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../types.ts'
 import { problem } from './probe.ts'
 
-/** The hand cards whose event may be played in this kind of step (08.002; 'any' = ∞). */
+/** Every event rule on: what a card's event does in the fullest game (hotseat, newest rules). */
+const ALL_EVENT_RULES = { cardEvents: true, moreCardEvents: true, reactions: true, moreReactions: true, deepReactions: true }
+
+/**
+ * Whether the event is never played by itself: it only answers another card
+ * (Bad Augury, Strange Omen, Blowback, Intervention, asked for by
+ * engine/reactions.ts), or no version of the rules gives it an effect
+ * (Proactive Panic, Decisive? Not sure). The rules would take it at any
+ * moment (∞) and discard it for nothing, so it is not offered (Lior,
+ * 2026-12-24).
+ */
+export function neverAlone(cardId: number): boolean {
+  return cardId >= CE_ID_BASE && !cardById(cardId).event.hook && !ceEventEffect(ALL_EVENT_RULES, cardId)?.at.length
+}
+
+/** The hand cards whose event may be played in this kind of step (08.002; 'any' = ∞), without those never played by themselves. */
 export function eventCards(state: GameState, me: PlayerId, timing: ActionKind | 'harvest' | 'any'): number[] {
-  return (state.game.players[me]?.hand ?? []).filter((id): id is number => id != null && (cardById(id).event.timing.includes(timing) || cardById(id).event.timing.includes('any')))
+  return (state.game.players[me]?.hand ?? []).filter((id): id is number => id != null && !neverAlone(id) && (cardById(id).event.timing.includes(timing) || cardById(id).event.timing.includes('any')))
 }
 
 export interface EventTargets {
@@ -68,7 +83,7 @@ export function eventRulesNote(g: GameState['game'], cardId: number): string {
   if (cardId === CE_ID_BASE + LA_BELLE_ALLIANCE && ceEventEffect(g, cardId)) return 'The rules apply this event in part: the two empires pass through each other’s areas, but don’t move or fight as one.'
   if (ceEventEffect(g, cardId) || cardById(cardId).event.hook) return 'The rules apply this event.'
   if (cancelRuns(g, cardId)) return cancelsOnly(cardId) ? 'The rules apply this event.' : 'The rules apply only this event’s cancel part.'
-  const inHotseat = { ...g, cardEvents: true, moreCardEvents: true, reactions: true, moreReactions: true, deepReactions: true }
+  const inHotseat = { ...g, ...ALL_EVENT_RULES }
   if (!g.reactions && (ceEventEffect(inHotseat, cardId) || cancelRuns(inHotseat, cardId))) return 'No effect in this game: it is played on another player’s move, which only hotseat games on newer rules ask for.'
   return 'No effect in this game.'
 }

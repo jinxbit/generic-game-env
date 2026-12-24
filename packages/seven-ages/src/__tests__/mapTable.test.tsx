@@ -810,6 +810,14 @@ describe('empires dock on a desktop', () => {
     expect(pinned.textContent).not.toContain('Its card’s artefact')
     // Last thing on the card.
     expect(details.parentElement!.lastElementChild).toBe(details)
+    // Above it, folded: the expected income and spending, line by line (Lior, 24 Dec 2026).
+    const money = within(pinned).getByRole('button', { name: /Income and spending/ })
+    expect(money.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(money)
+    const lines = within(pinned).getByRole('group', { name: `Income and spending of ${e.name}` })
+    for (const x of ['Treasury now', 'Income', 'Upkeep for', 'After production']) expect(lines.textContent).toContain(x)
+    fireEvent.click(money)
+    expect(within(pinned).queryByRole('group', { name: /^Income and spending/ })).toBeNull()
     // The tooltip: the same, at its foot.
     // (Its name is a disabled button before the empire holds an area; its Trade figure opens the tooltip too.)
     fireEvent.mouseMove(within(pinned).getByText('Trade', { selector: 'span' }), { clientX: 50, clientY: 50 })

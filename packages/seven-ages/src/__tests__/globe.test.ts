@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
+import { LATE_BORDERS } from '../engine/map.ts'
 import { newGame } from '../testing.ts'
+import type { MapBorder } from '../types.ts'
 import { TERRAIN_FILL, unitColour } from '../view/Board.tsx'
 import { framing, groundAt, holdAt, rotation, turn, zoomAt } from '../view/globe/camera.ts'
 import { dot, globeMesh, narrowest, ownerAt, vecOf } from '../view/globe/globeMesh.ts'
@@ -39,9 +41,15 @@ describe('the globe’s geometry', () => {
   })
 
   it('lets every two neighbours touch, or shows the crossing between them', () => {
-    const apart = CE_MAP.borders.filter((b) => !touching.has(pair(b.a, b.b)))
+    const borders: MapBorder[] = [...CE_MAP.borders, ...LATE_BORDERS['ce-world']]
+    const apart = borders.filter((b) => !touching.has(pair(b.a, b.b)))
     expect(apart.filter((b) => !b.arrow && !b.canal).map((b) => pair(b.a, b.b))).toEqual([])
     expect(apart.filter((b) => !narrowest(m, b.a, b.b)).map((b) => pair(b.a, b.b))).toEqual([])
+  })
+
+  it('has the Tasman Sea and New Zealand touch the areas the printed map puts round them', () => {
+    const round = [['tasmanSea', 'greatAustralianBight'], ['tasmanSea', 'murray'], ['tasmanSea', 'tasmania'], ['tasmanSea', 'newZealand'], ['newZealand', 'pacificIslands']]
+    expect(round.filter(([a, b]) => !touching.has(pair(a, b)))).toEqual([])
   })
 
   it('never lets two lands touch that are no neighbours', () => {

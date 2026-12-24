@@ -844,6 +844,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           badges={badges}
           focus={glide.areas}
           focusKey={glide.key}
+          reach={history.reach}
           arrows={arrows}
           onArrowClick={t.moving ? onArrowClick : undefined}
           onArrowDrop={t.moving ? onArrowDrop : undefined}

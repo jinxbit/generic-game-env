@@ -8,7 +8,7 @@ import { ceEventEffect } from '../engine/events.ts'
 import type { GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
-import { eventChoices, eventTargets, playableEventCards } from '../view/eventTargets.ts'
+import { eventChoices, eventTargets, neverAlone, playableEventCards } from '../view/eventTargets.ts'
 import { problem } from '../view/probe.ts'
 
 let civilising: GameState
@@ -64,5 +64,14 @@ describe('event targets', () => {
     const late = holding(mine, 3)
     expect(playableEventCards(late, me, 'civilise', counting(late))).toEqual([])
     expect(asked).toBe(1)
+  })
+
+  it('leave out the cards that only answer another card, or do nothing yet', () => {
+    const names = [...new Set(CE_CARDS.filter((c) => neverAlone(c.id)).map((c) => c.event.name))].sort()
+    expect(names).toEqual(['Bad Augury', 'Blowback', 'Decisive? Not sure', 'Intervention', 'Proactive Panic', 'Strange Omen'])
+    const augury = CE_CARDS.find((c) => c.event.name === 'Bad Augury')!.id
+    const mine = CE_CARDS.find((c) => c.event.name === 'Silver Mine')!.id
+    const s = arrange(holding(augury), (g) => g.players[me].hand.push(mine))
+    expect(playableEventCards(s, me, 'civilise')).toEqual([mine])
   })
 })

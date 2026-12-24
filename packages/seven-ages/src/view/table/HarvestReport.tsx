@@ -17,7 +17,10 @@
 //   - Empires: per player, each empire's total and under it its rows — place,
 //     its value, the best rival's, glory (+green, −red); what scored first,
 //     then dimmed what it missed; and last the glory the player bought, by the
-//     empire that paid;
+//     empire that paid. "By glory" puts every player's empires in one ranking
+//     instead (Lior, 24 Dec 2026: "allow ordering by glory rank"), each with
+//     its place and its player, the glory it paid for counted in its total
+//     (rankedWithBought); the choice is remembered in this browser;
 //   - Categories: every ranked category once, every empire that competed in
 //     it by place, how its value was made, and which tie-breaker applied.
 //
@@ -199,6 +202,27 @@ export function purchases(t: Table, event: ChronicleEvent): Purchase[] {
     const rest = total - rows.reduce((n, r) => n + r.glory, 0)
     return rest ? [...rows, { player, empireId: null, glory: rest, cost: null }] : rows
   })
+}
+
+/**
+ * empiresByGlory with the glory each empire paid for added to its own and the
+ * places worked out again, as the History glory graph counts it (Lior, 24 Dec
+ * 2026: "Attribute bought glory to the empire that contributed the money").
+ * `unattributed`: purchases no empire is recorded for (an older game).
+ */
+export function rankedWithBought(t: Table, event: ChronicleEvent): { rows: (EmpireHarvest & { bought: Purchase[] })[]; unattributed: Purchase[] } {
+  const d = (event.data ?? {}) as HarvestData
+  const buys = purchases(t, event)
+  const base = empiresByGlory(t, d)
+  // An empire that paid but isn't in the Harvest's lines still gets its place.
+  const extra = [...new Set(buys.flatMap((x) => (x.empireId && !base.some((e) => e.empireId === x.empireId) ? [x.empireId] : [])))]
+  const all = [...base, ...extra.map((id): EmpireHarvest => ({ empireId: id, owner: ownerOf(t, d, id), glory: 0, rank: 0, scored: [], earlier: 0 }))]
+  const rows = all.map((e) => {
+    const bought = buys.filter((x) => x.empireId === e.empireId)
+    return { ...e, bought, glory: e.glory + bought.reduce((n, x) => n + x.glory, 0) }
+  })
+  const rank = ranks(Object.fromEntries(rows.map((e) => [e.empireId, e.glory])))
+  return { rows: rows.map((e) => ({ ...e, rank: rank[e.empireId] })).sort((a, b) => a.rank - b.rank), unattributed: buys.filter((x) => !x.empireId) }
 }
 
 /** Each player's glory gained over the last turn (its earlier gains and its Harvest: after − start), for the top bar during marker placement (Lior, 20 Dec 2026); null before any Harvest or for an event that predates `before`. */
@@ -403,15 +427,166 @@ function LineRow({ t, l }: { t: Table; l: HarvestLine }) {
   )
 }
 
+/** The columns of a table of empires' harvest rows (EmpireRows, LineRow). */
+function HarvestColumns() {
+  return (
+    <>
+      <colgroup>
+        <col />
+        <col className="w-10" />
+        <col className="w-9" />
+        <col className="w-12" />
+        <col className="w-11" />
+      </colgroup>
+      <thead className="text-[10px] text-neutral-500">
+        <tr>
+          <td />
+          <th scope="col" className="px-1 pb-0.5 text-right font-normal">
+            Place
+          </th>
+          <th scope="col" className="px-1 pb-0.5 text-right font-normal">
+            Has
+          </th>
+          <th scope="col" className="px-1 pb-0.5 text-right font-normal whitespace-nowrap" title="The best other empire's value">
+            Best rival
+          </th>
+          <th scope="col" className="pr-1.5 pb-0.5 pl-1 text-right font-normal">
+            Glory
+          </th>
+        </tr>
+      </thead>
+    </>
+  )
+}
+
+/** An empire's band with its total, under it what it scored, then dimmed what it missed. `ranked` adds its place among all empires and its player; `bought`, the glory it paid for (counted in `e.glory`). */
+function EmpireRows({ t, d, e, ranked = false, bought = [] }: { t: Table; d: HarvestData; e: EmpireHarvest; ranked?: boolean; bought?: Purchase[] }) {
+  const own = (d.lines ?? []).filter((l) => l.empireId === e.empireId)
+  return (
+    <tbody aria-label={`${t.empireName(e.empireId)} harvest`} style={ranked ? { borderLeft: `3px solid ${t.players.find((x) => x.id === e.owner)?.color ?? '#888'}` } : undefined}>
+      <tr className="bg-neutral-800/80">
+        <th scope="rowgroup" colSpan={4} className="px-2 py-1 text-left">
+          {ranked ? (
+            <span className="flex items-baseline gap-1.5">
+              <span className="w-6 shrink-0 font-normal text-neutral-400">{ordinal(e.rank)}</span>
+              <EmpireName t={t} id={e.empireId} className="font-semibold text-neutral-50" />
+              {e.owner && (
+                <span className="ml-auto flex max-w-[45%] min-w-0 shrink-0 items-baseline gap-1 font-normal text-neutral-300">
+                  <Dot t={t} p={e.owner} />
+                  <span className="truncate">{t.name(e.owner)}</span>
+                </span>
+              )}
+            </span>
+          ) : (
+            <EmpireName t={t} id={e.empireId} className="max-w-full font-semibold text-neutral-50" />
+          )}
+        </th>
+        <td className={`py-1 pr-1.5 pl-1 text-right text-sm font-bold ${gloryClass({ glory: e.glory })}`}>{signed(e.glory)}</td>
+      </tr>
+      {bought.map((x, i) => (
+        <tr key={`bought-${i}`} className="text-neutral-100">
+          <th scope="row" colSpan={4} className="py-0.5 pr-1 pl-2 text-left font-normal">
+            Bought glory{x.cost !== null && <span className="text-neutral-400"> · paid ${x.cost}</span>}
+          </th>
+          <td className={`py-0.5 pr-1.5 pl-1 text-right font-semibold ${gloryClass(x)}`}>{signed(x.glory)}</td>
+        </tr>
+      ))}
+      {[...own.filter((l) => l.glory !== 0), ...own.filter((l) => l.glory === 0)].map((l, i) => (
+        <LineRow key={i} t={t} l={l} />
+      ))}
+    </tbody>
+  )
+}
+
+type EmpireOrder = 'player' | 'glory'
+
+const ORDER_KEY = 'seven-ages:harvestOrder'
+
+function savedOrder(): EmpireOrder {
+  try {
+    return localStorage.getItem(ORDER_KEY) === 'glory' ? 'glory' : 'player'
+  } catch {
+    return 'player'
+  }
+}
+
+/** The empires of this Harvest, grouped by player or in one ranking by glory. */
+function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
+  const [order, setOrderState] = useState<EmpireOrder>(savedOrder)
+  const setOrder = (o: EmpireOrder) => {
+    setOrderState(o)
+    try {
+      localStorage.setItem(ORDER_KEY, o)
+    } catch {
+      // private mode: the order just isn't remembered
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1" role="group" aria-label="Order">
+        {(
+          [
+            ['player', 'By player'],
+            ['glory', 'By glory'],
+          ] as const
+        ).map(([o, label]) => (
+          <button key={o} type="button" data-key-role="info" aria-pressed={order === o} onClick={() => setOrder(o)} className={`rounded border px-2 py-0.5 ${order === o ? 'border-amber-600 bg-amber-950/50 text-amber-200' : 'border-neutral-700 text-neutral-400 hover:bg-neutral-800'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {order === 'glory' ? <EmpiresRanked t={t} d={d} event={event} /> : <EmpiresByPlayer t={t} d={d} event={event} />}
+      {(d.lines ?? []).length > 0 && (
+        <p className="text-[11px] text-neutral-500">
+          <span className="text-emerald-300">●</span>○ the places that score in a category, filled for the glory taken. Dimmed: nothing scored.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Every player's empires in one table, the most glory first. Glory bought counts for the empire that paid; what no empire is recorded for is listed at the foot. */
+function EmpiresRanked({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
+  const { rows, unattributed } = rankedWithBought(t, event)
+  return (
+    <table className="w-full max-w-md table-fixed border-collapse bg-neutral-900/60 tabular-nums" aria-label="Empires by glory">
+      <HarvestColumns />
+      {rows.map((e) => (
+        <EmpireRows key={e.empireId} t={t} d={d} e={e} ranked bought={e.bought} />
+      ))}
+      {unattributed.length > 0 && (
+        <tbody aria-label="Bought glory">
+          <tr className="bg-neutral-800/80">
+            <th scope="rowgroup" colSpan={5} className="px-2 py-1 text-left font-semibold text-neutral-50">
+              Bought glory <span className="font-normal text-neutral-400">(not ranked)</span>
+            </th>
+          </tr>
+          {unattributed.map((x, i) => (
+            <tr key={i} className="text-neutral-100">
+              <th scope="row" colSpan={4} className="py-0.5 pr-1 pl-2 text-left font-normal">
+                <span className="flex items-baseline gap-1.5">
+                  <Dot t={t} p={x.player} />
+                  <span className="shrink-0">{t.name(x.player)}</span>
+                  <PaidBy t={t} x={x} />
+                </span>
+              </th>
+              <td className={`py-0.5 pr-1.5 pl-1 text-right font-semibold ${gloryClass(x)}`}>{signed(x.glory)}</td>
+            </tr>
+          ))}
+        </tbody>
+      )}
+    </table>
+  )
+}
+
 /**
  * A card per player, the most glory first, side by side when there's room. In it one
  * table, so the figures line up from empire to empire: a band per empire with its
  * total (most first), under it what it scored, then dimmed what it missed (Lior,
  * 23 Dec 2026: "make it easier to read and parse").
  */
-function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
+function EmpiresByPlayer({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
   const perPlayer = d.perPlayer ?? {}
-  const lines = d.lines ?? []
   const empires = empiresByGlory(t, d)
   const buys = purchases(t, event)
   const players = playersOf(t, d).sort((a, b) => (perPlayer[b] ?? 0) - (perPlayer[a] ?? 0))
@@ -437,46 +612,10 @@ function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: Chronicl
             </div>
             {(mine.length > 0 || bought > 0) && (
               <table className="w-full table-fixed border-collapse tabular-nums">
-                <colgroup>
-                  <col />
-                  <col className="w-10" />
-                  <col className="w-9" />
-                  <col className="w-12" />
-                  <col className="w-11" />
-                </colgroup>
-                <thead className="text-[10px] text-neutral-500">
-                  <tr>
-                    <td />
-                    <th scope="col" className="px-1 pb-0.5 text-right font-normal">
-                      Place
-                    </th>
-                    <th scope="col" className="px-1 pb-0.5 text-right font-normal">
-                      Has
-                    </th>
-                    <th scope="col" className="px-1 pb-0.5 text-right font-normal whitespace-nowrap" title="The best other empire's value">
-                      Best rival
-                    </th>
-                    <th scope="col" className="pr-1.5 pb-0.5 pl-1 text-right font-normal">
-                      Glory
-                    </th>
-                  </tr>
-                </thead>
-                {mine.map((e) => {
-                  const own = lines.filter((l) => l.empireId === e.empireId)
-                  return (
-                    <tbody key={e.empireId} aria-label={`${t.empireName(e.empireId)} harvest`}>
-                      <tr className="bg-neutral-800/80">
-                        <th scope="rowgroup" colSpan={4} className="px-2 py-1 text-left">
-                          <EmpireName t={t} id={e.empireId} className="max-w-full font-semibold text-neutral-50" />
-                        </th>
-                        <td className={`py-1 pr-1.5 pl-1 text-right text-sm font-bold ${gloryClass({ glory: e.glory })}`}>{signed(e.glory)}</td>
-                      </tr>
-                      {[...own.filter((l) => l.glory !== 0), ...own.filter((l) => l.glory === 0)].map((l, i) => (
-                        <LineRow key={i} t={t} l={l} />
-                      ))}
-                    </tbody>
-                  )
-                })}
+                <HarvestColumns />
+                {mine.map((e) => (
+                  <EmpireRows key={e.empireId} t={t} d={d} e={e} />
+                ))}
                 {bought > 0 && (
                   <tbody aria-label={`${t.name(p)} bought glory`}>
                     <tr className="bg-neutral-800/80">
@@ -500,11 +639,6 @@ function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: Chronicl
           </section>
         )
       })}
-      {empires.length > 0 && (
-        <p className="col-span-full text-[11px] text-neutral-500">
-          <span className="text-emerald-300">●</span>○ the places that score in a category, filled for the glory taken. Dimmed: nothing scored.
-        </p>
-      )}
     </div>
   )
 }

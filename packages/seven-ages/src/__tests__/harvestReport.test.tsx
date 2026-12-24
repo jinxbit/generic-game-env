@@ -15,7 +15,7 @@ import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, GloryEntry } from '../types.ts'
 import { makeQueries, type Table } from '../view/table/context.ts'
-import { empiresByGlory, HarvestGloryLine, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, lastTurnGain, purchases, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
+import { empiresByGlory, HarvestGloryLine, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, lastTurnGain, purchases, rankedWithBought, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -200,6 +200,56 @@ describe('the Harvest report', () => {
     render(<HarvestPreview t={t} event={ev} onExpand={() => {}} />)
     const items = within(screen.getByRole('list', { name: 'Bought glory' })).getAllByRole('listitem')
     expect(items.map((x) => x.textContent)).toEqual([`${t.name('p1')}Romanspaid $100+2`])
+  })
+
+  it('Empires tab: "By glory" ranks every player’s empires in one list, and is remembered', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    try {
+      const { unmount } = render(<HarvestReport t={t} event={ev} initialTab="empires" />)
+      expect(screen.queryByRole('table', { name: 'Empires by glory' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'By glory' }))
+      unmount()
+      render(<HarvestReport t={t} event={ev} initialTab="empires" />)
+      expect(screen.getByRole('button', { name: 'By glory' }).getAttribute('aria-pressed')).toBe('true')
+      const bodies = [...screen.getByRole('table', { name: 'Empires by glory' }).querySelectorAll('tbody')]
+      const ranked = empiresByGlory(t, ev.data as HarvestData)
+      expect(ranked.map((e) => e.owner)).toEqual(['p1', 'p2'])
+      expect(bodies.map((b) => b.getAttribute('aria-label'))).toEqual([...ranked.map((e) => `${t.empireName(e.empireId)} harvest`), 'Bought glory'])
+      // Its place, its name, whose it is, its glory.
+      expect(bodies[0].querySelector('tr')!.textContent).toBe(`1stRomans${t.name('p1')}+${ranked[0].glory}`)
+      expect(bodies.at(-1)!.textContent).toContain('+2')
+      fireEvent.click(screen.getByRole('button', { name: 'By player' }))
+      expect(screen.getByLabelText(`${t.name('p1')}’s empires`)).toBeTruthy()
+    } finally {
+      localStorage.removeItem('seven-ages:harvestOrder')
+    }
+  })
+
+  it('"By glory" counts bought glory for the empire that paid, and ranks by the sum', () => {
+    const { s, ctx, ev } = scored()
+    const before = empiresByGlory(table(ctx, s), ev.data as HarvestData)
+    const celts = before.find((e) => e.owner === 'p2')!
+    // The Celts buy enough to pass the Romans.
+    const n = before[0].glory - celts.glory + 1
+    const bought = { ...ev, data: { ...ev.data, bought: { p2: n } } } as typeof ev
+    const paid = { ...ev, seq: ev.seq - 0.5, kind: 'gloryBought', text: '', players: ['p2'], empires: [celts.empireId], data: { glory: n, cost: 100 } } as typeof ev
+    ctx.g.chronicle = [...ctx.g.chronicle.filter((e) => e !== ev), paid, bought]
+    const t = table(ctx, s)
+    const { rows, unattributed } = rankedWithBought(t, bought)
+    expect(unattributed).toEqual([])
+    expect(rows.map((e) => [e.empireId, e.rank, e.glory])).toEqual([
+      [celts.empireId, 1, celts.glory + n],
+      [before[0].empireId, 2, before[0].glory],
+    ])
+    try {
+      render(<HarvestReport t={t} event={bought} initialTab="empires" />)
+      fireEvent.click(screen.getByRole('button', { name: 'By glory' }))
+      expect(within(screen.getByLabelText(`${t.empireName(celts.empireId)} harvest`)).getByRole('rowheader', { name: /^Bought glory/ }).closest('tr')!.textContent).toBe(`Bought glory · paid $100+${n}`)
+      expect(screen.queryByLabelText('Bought glory')).toBeNull()
+    } finally {
+      localStorage.removeItem('seven-ages:harvestOrder')
+    }
   })
 
   it('Categories tab: every competitor by place, how its value was made, and the tie-breaker', () => {

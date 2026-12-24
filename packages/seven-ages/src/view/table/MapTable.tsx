@@ -851,7 +851,8 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           onArrowDrop={t.moving ? onArrowDrop : undefined}
           selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
           onSelect={onSelect}
-          onHover={setHover}
+          // Not on a phone: a tap there counts as the mouse entering the area and nothing says it left, which kept every long press's popup in the panel shut.
+          onHover={compact ? undefined : setHover}
         />
         <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
@@ -860,7 +861,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
         </div>
         {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
-        {hover && !compact && (
+        {hover && (
           <PointerTooltip stage={stage} start={pointer.current}>
             <HoverCard t={past ?? t} area={hover} />
           </PointerTooltip>

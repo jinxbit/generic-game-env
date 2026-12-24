@@ -134,6 +134,11 @@ Chinese for the endgame.
   no step changes it (on a map without a grid the markers step still switches
   to Political and the trade partner step to Range).
 
+- **Area panel:** open the Area tab and select an area: its details show, and
+  stay when a second click clears the selection or the pointer moves off, until
+  another area is selected. On a phone the tab follows taps made while the
+  Orders are open too.
+
 - **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
   desktop and a phone. Drag: the ground stays under the finger, a flick keeps
   turning and slows down, a touch stops it. Two fingers or the wheel zoom about

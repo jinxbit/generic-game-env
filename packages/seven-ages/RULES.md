@@ -750,6 +750,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Pink (light red) at 5 Spear/Rifle counters and light Brown at 2 Light
   horse/Tank; they now have 6 and 3 (Lior 2026-12-24,
   `GameData.manifestUnits`).
+- **AMBIG-48 (the southern seas round the edge, rules version 38).** The
+  digitised map joined only the northern Pacific round its edges. Lior
+  2026-12-24: the areas on both sides of the edge need to be adjacent. The
+  pairs were lined up by where the seas reach the edges: Coral Sea-Galapagos,
+  Tasman Sea-Peruvian Coast, Great Australian Bight-Peruvian Coast, and Great
+  Southern Ocean-Peruvian Coast, Chile Rise, Drake Passage and South Atlantic
+  (`LATE_BORDERS`). To check against the arrows on the printed map. A new
+  game has them from version 38, a running one when it moves to these rules.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

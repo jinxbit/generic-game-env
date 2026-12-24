@@ -35,24 +35,33 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
  * setup adds each to a new game's copy from the rules version it came in with
  * (`since`), or to an older room's: the version 19 one with the `lateBorders`
  * game option, the version 26 one from a turn on with `westMedBorderFromTurn`
- * (./turn.ts). Unlike STRAITS they are not laid
+ * (./turn.ts); a running game also gets them when it moves to newer rules
+ * (./rulesUpdates.ts). Unlike STRAITS they are not laid
  * over games under way: a new neighbour changes more than the moves allowed
  * (a hurricane's reach, reinforcements, aircraft range), so an old log could
  * replay differently.
  */
-export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
+export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number; wrap?: true }[]> = {
   // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
   // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
+  // And the southern seas round the edge of the map, where nothing lies between them but the edge (Lior 2026-12-24, AMBIG-48).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
+    { a: 'coralSea', b: 'galapagos', since: 38, wrap: true },
+    { a: 'tasmanSea', b: 'peruvianCoast', since: 38, wrap: true },
+    { a: 'greatAustralianBight', b: 'peruvianCoast', since: 38, wrap: true },
+    { a: 'greatSouthernOcean', b: 'peruvianCoast', since: 38, wrap: true },
+    { a: 'greatSouthernOcean', b: 'chileRise', since: 38, wrap: true },
+    { a: 'greatSouthernOcean', b: 'drakePassage', since: 38, wrap: true },
+    { a: 'greatSouthernOcean', b: 'southAtlantic', since: 38, wrap: true },
   ],
 }
 
 /** The map with the late borders (LATE_BORDERS) that rules versions `from` to `version` added, as a new object; the map itself when it has none to add. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const have = new Set(map.borders.map((b) => key(b.a, b.b)))
-  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b, wrap }) => (wrap ? { a, b, wrap } : { a, b }))
   return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
 }
 

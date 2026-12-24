@@ -10,7 +10,8 @@
 // land each empire held; the glory each has gained in all (./GloryGraph.tsx;
 // Lior, 23 Dec 2026); or the glory each earned in each turn (./GloryByTurn.tsx; Lior, the same day).
 //
-// A moment that happened out of view is shown in two beats: the map glides
+// A moment that happened out of view, or far from its middle (Lior, 24 Dec
+// 2026), is shown in two beats: the map glides
 // there, rests a moment (../grid/whenStill.ts), and only then changes (Lior,
 // 23 Dec 2026). That is for playing and stepping; the slider jumps at once.
 //
@@ -52,7 +53,7 @@ export interface History {
   /** The moment shown; the last is now. */
   at: number
   go: (at: number) => void
-  /** One moment on (1) or back (-1), gliding to it first if it is out of view. */
+  /** One moment on (1) or back (-1), gliding to it first if it is out of view or far from its middle. */
   step: (by: number) => void
   /** The map's way to glide to an area, filled by the map drawn. */
   reach: RefObject<Reach | null>
@@ -130,7 +131,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   const end = Math.max(0, moments.length - 1)
   const at = Math.min(index ?? end, end)
   const go = (i: number) => setIndex(i >= end ? null : Math.max(0, i))
-  /** Show moment `i`, after gliding to where it happened if that is out of view (with an area selected the map stays on it). */
+  /** Show moment `i`, after gliding to where it happened if that is out of view or far from its middle (with an area selected the map stays on it). */
   const show = (i: number) => {
     callOff()
     const where = area ? undefined : (moments[i]?.changed[0] ?? moments[i]?.battles[0])

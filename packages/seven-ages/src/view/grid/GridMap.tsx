@@ -35,7 +35,7 @@ import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
-import { whenStill } from './whenStill.ts'
+import { offMiddle, whenStill } from './whenStill.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
 /** A square, in drawing units. */
@@ -193,10 +193,12 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
   }
   const clamp = (z: number) => Math.max(fitZoom(), Math.min(MAX_ZOOM, z))
   // Round the world: leaving the middle copy jumps back by one copy, which looks the same.
+  // Not while the map glides somewhere, which the jump would cut short: once it has arrived (centreOn).
+  const gliding = useRef<(() => void) | null>(null)
   const wrap = () => {
     const el = box.current
     const t = tileW()
-    if (!el || !t) return
+    if (!el || !t || gliding.current) return
     if (el.scrollLeft < t * 0.5) el.scrollLeft += t
     else if (el.scrollLeft > t * 1.5) el.scrollLeft -= t
   }
@@ -423,15 +425,32 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Bring a point (in grid units) to the middle of the view (in the middle copy). */
-  const centreOn = (c: readonly [number, number], smooth: boolean) => {
+  /** The scroll position that puts a point (in grid units) in the middle of the view: in the middle copy, or (`near`) in the copy closest to what is shown. */
+  const middleAt = (c: readonly [number, number], near: boolean) => {
     const el = box.current
     const inn = inner.current
-    if (!el || !inn) return
+    if (!el || !inn) return null
     const t = tileW()
     const s = t / g.w
-    el.scrollTo?.({ left: inn.offsetLeft + t + c[0] * s - el.clientWidth / 2, top: inn.offsetTop + c[1] * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
+    const left = inn.offsetLeft + t + c[0] * s - el.clientWidth / 2
+    const copies = near ? [left, left - t, left + t].filter((x) => x === left || (x >= 0 && x <= el.scrollWidth - el.clientWidth)) : [left]
+    return { left: copies.reduce((a, b) => (Math.abs(b - el.scrollLeft) < Math.abs(a - el.scrollLeft) ? b : a)), top: inn.offsetTop + c[1] * s - el.clientHeight / 2 }
   }
+  /** Bring a point (in grid units) to the middle of the view; smoothly, by the shorter way round the world. */
+  const centreOn = (c: readonly [number, number], smooth: boolean) => {
+    const el = box.current
+    const to = middleAt(c, smooth)
+    if (!el || !to) return
+    gliding.current?.()
+    gliding.current = smooth
+      ? whenStill(el, () => {
+          gliding.current = null
+          wrap()
+        })
+      : null
+    el.scrollTo?.({ ...to, behavior: smooth ? 'smooth' : 'auto' })
+  }
+  useEffect(() => () => gliding.current?.(), [])
   // First view: where the viewer can act, else their own pieces, else the middle of the world.
   const actHere = props.selected ?? props.rings?.[0] ?? props.highlight?.[0] ?? null
   useLayoutEffect(() => {
@@ -442,8 +461,8 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const start = [actHere, mine?.area].find((a) => a && g.rooms.has(a))
     centreOn(start ? middleOf(g, start) : [g.w / 2, g.h / 2], false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  /** Glide to an area that is out of view; false when there is nothing to do. */
-  const glideTo = (area: AreaId | null): boolean => {
+  /** Glide to an area that is out of view, or (`middle`) far from the middle of it; false when there is nothing to do. */
+  const glideTo = (area: AreaId | null, middle = false): boolean => {
     const el = box.current
     const inn = inner.current
     const c = area && g.rooms.has(area) ? middleOf(g, area) : undefined
@@ -453,13 +472,16 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const x = inn.offsetLeft + c[0] * s
     const y = inn.offsetTop + c[1] * s
     const inView = (left: number) => x + left >= el.scrollLeft && x + left <= el.scrollLeft + el.clientWidth
-    if ((inView(0) || inView(t) || inView(2 * t)) && y >= el.scrollTop && y <= el.scrollTop + el.clientHeight) return false
+    if (middle) {
+      const to = middleAt(c, true)
+      if (!to || !offMiddle(el, to)) return false
+    } else if ((inView(0) || inView(t) || inView(2 * t)) && y >= el.scrollTop && y <= el.scrollTop + el.clientHeight) return false
     centreOn(c, true)
     return true
   }
   // A new place to act that is out of view: glide there.
   useEffect(() => void glideTo(actHere), [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
-  useImperativeHandle(props.reach, () => (area, then) => (glideTo(area) && box.current ? whenStill(box.current, then) : null))
+  useImperativeHandle(props.reach, () => (area, then) => (glideTo(area, true) && box.current ? whenStill(box.current, then) : null))
   // The focus areas (a hand card's start areas, the empire whose turn it is): centred, zooming out to fit them all, never in.
   useEffect(() => {
     const cells = (props.focus ?? []).map((a) => g.anchor.get(a)).filter((c): c is Cell => Boolean(c))

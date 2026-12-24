@@ -41,7 +41,7 @@ import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
-import { whenStill } from './grid/whenStill.ts'
+import { offMiddle, whenStill } from './grid/whenStill.ts'
 
 export const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
@@ -130,7 +130,7 @@ export function MoveHead({ id, colour }: { id: string; colour: string }) {
 export const DESTINATION_COLOUR = '#ffffff'
 export const DESTINATION_EDGE = '#020617'
 
-/** Glides to `area` if it is out of view and calls `then` once the map has come to rest there; returns how to call that off, or null (and does nothing) when it is already in view. */
+/** Glides to `area` if it is out of view or far from the middle (grid/whenStill.ts offMiddle) and calls `then` once the map has come to rest there; returns how to call that off, or null (and does nothing) when it is already near the middle. */
 export type Reach = (area: AreaId, then: () => void) => (() => void) | null
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
@@ -457,25 +457,25 @@ function ScrollableMap(props: MapProps) {
       if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [])
-  const panTo = (fx: number, fy: number) => {
+  /** The scroll position that puts a point (fractions of the map) in the middle of the view. */
+  const middleAt = (fx: number, fy: number) => {
     const el = box.current
     const inn = inner.current
-    if (!el || !inn) return
+    if (!el || !inn) return null
     const b = el.getBoundingClientRect()
     const r = inn.getBoundingClientRect()
-    el.scrollTo?.({ left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2, behavior: 'smooth' })
+    return { left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2 }
+  }
+  const panTo = (fx: number, fy: number) => {
+    const to = middleAt(fx, fy)
+    if (to) box.current?.scrollTo?.({ ...to, behavior: 'smooth' })
   }
 
   useImperativeHandle(props.reach, () => (area, then) => {
     const el = box.current
-    const inn = inner.current
     const a = props.map.areas.find((x) => x.id === area)
-    if (!el || !inn || !a) return null
-    const b = el.getBoundingClientRect()
-    const r = inn.getBoundingClientRect()
-    const x = r.left - b.left + (a.x / W) * r.width
-    const y = r.top - b.top + (a.y / H) * r.height
-    if (x >= 0 && x <= el.clientWidth && y >= 0 && y <= el.clientHeight) return null
+    const to = a && middleAt(a.x / W, a.y / H)
+    if (!el || !to || !offMiddle(el, to)) return null
     panTo(a.x / W, a.y / H)
     return whenStill(el, then)
   })

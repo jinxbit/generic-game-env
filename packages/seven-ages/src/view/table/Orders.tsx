@@ -49,6 +49,7 @@ import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
+import { PlanConflicts } from './PlanConflicts.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
@@ -1946,6 +1947,7 @@ function MoveFlow({ t }: { t: Table }) {
         )
       }
     >
+      <PlanConflicts t={t} p={p} />
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
           <div className="mb-0.5 font-semibold">What this will do</div>

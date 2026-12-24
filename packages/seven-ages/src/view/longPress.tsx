@@ -31,7 +31,7 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
     let hovered: Element | null = null
     let swallow = false
     const mouse = (type: string, target: Element, x: number, y: number) =>
-      target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }))
+      target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
     const unhover = () => {
       if (hovered) mouse('mouseout', hovered, 0, 0)
       hovered = null

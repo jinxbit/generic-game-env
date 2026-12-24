@@ -53,6 +53,9 @@ export const TERRAIN_FILL: Record<string, string> = {
   desert: '#d6a85c',
 }
 
+/** An area's type as one colour, for a mark outside the map: its terrain's, or the sea's or ocean's blue. */
+export const areaTypeColour = (a: { kind: string; terrain?: string | null }) => (a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1')
+
 /** Mix two #rrggbb colours: `t` = 0 gives `a`, 1 gives `b`. */
 export function mixColour(a: string, b: string, t: number): string {
   const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
@@ -851,7 +854,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
             </text>
           )
         }
-        const fill = a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
+        const fill = areaTypeColour(a)
         const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
         return (
           <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.25 : undefined}>

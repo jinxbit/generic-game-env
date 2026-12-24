@@ -4,12 +4,12 @@
 // brings its origins back. The destination list puts the empire's own areas
 // last and the richest first; units planned to go elsewhere come last.
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
-import { KINGDOM_FILL, unitColour } from '../view/Board.tsx'
+import { areaTypeColour, KINGDOM_FILL, unitColour } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { reachers } from '../view/movePlanner.ts'
 import { destinationGroup } from '../view/destinationOrder.ts'
@@ -26,6 +26,9 @@ if (!('ResizeObserver' in globalThis)) {
   }
 }
 
+
+// Nor scrollIntoView, which the phone's tab row uses.
+Element.prototype.scrollIntoView ??= () => {}
 
 afterEach(cleanup)
 
@@ -86,10 +89,37 @@ describe('Manoeuvre planning order', () => {
       want.style.background = fill
       expect(b.style.background, label(b)).toBe(want.style.background)
       expect(/held by/.test(b.getAttribute('aria-label')!)).toBe(Boolean(holder))
+      const area = s.game.map.areas.find((x) => x.name === label(b))!
+      want.style.background = areaTypeColour(area)
+      expect(b.querySelector<HTMLElement>('[data-terrain]')!.style.background, `terrain of ${area.name}`).toBe(want.style.background)
       seen.add(!holder ? 'nobody' : holder === 'kingdom' ? 'kingdom' : 'empire')
     }
     expect(seen).toContain('empire')
     expect(seen).toContain('kingdom')
+  })
+
+  it('on a phone, holding a destination down opens its area card, also after a tap on the map, and does not choose it', () => {
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    vi.useFakeTimers()
+    try {
+      const s = manoeuvre()
+      view(s)
+      fireEvent.click(screen.getByRole('button', { name: /^Open the orders/ }))
+      const b = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')[0]
+      // What a phone's tap on the map sends: the mouse enters an area and never leaves.
+      fireEvent.mouseEnter(document.querySelector('[data-area]')!)
+      fireEvent.touchStart(b, { touches: [{ clientX: 50, clientY: 500 }] })
+      act(() => void vi.advanceTimersByTime(600))
+      expect(document.body.lastElementChild!.className).toContain('fixed')
+      expect(document.body.lastElementChild!.textContent).toContain(label(b))
+      fireEvent.touchEnd(b)
+      fireEvent.click(b)
+      expect(screen.getByRole('group', { name: 'Move to' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+      window.innerWidth = wide
+    }
   })
 
   const open = (n: string) => {

@@ -68,6 +68,34 @@ what stands in for it today. Remove an item when it ships.
   (view/table/CardTip.tsx).
 - **Build reasons in the old ActionPanel layout.** The old ActionPanel
   layout doesn't say why a build is unavailable; the Orders panel does.
+- **Joining and leaving a running game.** Approved by Lior 2026-12-24, to be
+  one of the last things built. Full design, with the bot trial behind it:
+  https://claude.ai/artifact/3ySzcLj3zVG3C5gGfTcY8G. Today a player can only
+  concede (`engine/leave.ts`), which discards their empires, and nobody can
+  join after the start. In short:
+  - *Leaving.* The seat outlasts its player: played, away (its player comes
+    back), open (anyone may take it over) or ended (as Concede today). An away
+    or open seat is quiet: it takes no actions, can't be a trade partner,
+    passes on cards and votes no, and still progresses and scores.
+  - *Combat against a quiet seat* uses the existing rules for a defender whose
+    player can't decide (Lior's caveat): neutral kingdoms (06.050, the nearest
+    other player) or your own empire (06.032, the next player). Both are in
+    `sidePlayer`, engine/conflict.ts. Suggested: the kingdom rule, skipping
+    quiet seats; the engine picks the units only if nobody but the attacker
+    is left.
+  - *Joining.* The printed rule (p. 4): 7 cards, a free colour, the last
+    player's glory. Added: they arrive at the next turn start, may start as
+    many empires as the player with the fewest has, hold at least two cards
+    that can start now, and always get a full colour, an extra one if the
+    box's 21 sets are used up. Units per set and artefact counts stay limited.
+  - *Technical.* Genesis is built from the room's current `players` rows, so
+    the starting roster must be frozen first (a migration). Then two logged
+    framework entries (`JOIN`, `SEAT`), quiet answers through
+    `nextForcedAction`, a `seat` Edge Function, and a new rules version.
+  - *Order.* Step away and come back (no migration); new seats, hot seat
+    first; joining online and taking over a seat.
+  - *Confirm when starting.* Whether empires score while away, how many
+    empires a newcomer may start at once, and who lets them in.
 
 ## Phone / no-hover
 

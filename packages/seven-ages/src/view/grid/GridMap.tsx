@@ -21,6 +21,7 @@
 // connector: a connector means you can cross. A crossing arrow between two
 // land areas near each other (an island and its mainland) is drawn instead as
 // a strip of land between them, so land movement across it reads at a glance.
+// A thick dark line between two seas is the end of the printed map: no way across.
 //
 // It zooms like the map: see GridScroller.
 
@@ -50,6 +51,8 @@ const STEP = 1.5
 /** The map's own sea and ocean colours (../Board.tsx). */
 const SEA = '#0369a1'
 const OCEAN = '#0c4a6e'
+/** The line where the printed map ends, thicker than any border (drawing units). */
+const BARRIER_WIDTH = 2.2
 
 /** The saved zoom, if any (the first view then sizes squares for the screen, see GridScroller). */
 function savedZoom(): number | null {
@@ -129,6 +132,9 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       const [x1, y1, x2, y2] = lengthened(l, middleOf(g, ba), middleOf(g, bb), g.w, 0.12)
       connectors.push({ ...b, x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S })
     }
+    // Where the printed map ends with no way round to its other side: a line along the edge the areas share there.
+    // On both areas' sides of the seam: each copy of the world is drawn over part of the one before.
+    const barrier = segPath(g.barriers.flatMap(([a, b]) => [...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]))
     // Rivers run along the two areas' shared edge, as on the map; a river between areas that don't touch colours its connector.
     const rivers: string[] = []
     // Each area's river banks: where the outlines beside it step back from the water (bankPath).
@@ -153,7 +159,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
           const [top, height] = riverOnTop(a.id) ? [RIVER_BED / 2 + 1, BAND_HEIGHT - 0.4] : [BAND_TOP, BAND_HEIGHT]
           tiles.set(a.id, { face: scalePath(insetShape(g, a.id, TILE_GAP / S), S), band: scalePath(topBand(g, a.id, top / S, height / S), S) })
         }
-    return { byId, outline, tiles, connectors, crossings, rivers, riverPairs, banks }
+    return { byId, outline, tiles, connectors, barrier, crossings, rivers, riverPairs, banks }
   }, [g, map])
 }
 
@@ -668,7 +674,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, tiles, connectors, crossings, rivers, riverPairs, banks } = useStatic(g, map)
+  const { byId, outline, tiles, connectors, barrier, crossings, rivers, riverPairs, banks } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -937,6 +943,13 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           <path key={i} data-river={i} d={d} stroke={RIVER_COLOUR} strokeWidth={RIVER_WIDTH} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         ))}
       </g>
+      {/* The end of the printed map: seas that meet here, with no way across. */}
+      {barrier && (
+        <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path data-barrier d={barrier} stroke="#e0f2fe" strokeOpacity={0.55} strokeWidth={BARRIER_WIDTH + 1} />
+          <path d={barrier} stroke="#020617" strokeWidth={BARRIER_WIDTH} />
+        </g>
+      )}
       {/* Neighbours one square apart, or across a crossing arrow. */}
       <g pointerEvents="none">
         {connectors.map((c, i) => (

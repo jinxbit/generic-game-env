@@ -41,27 +41,25 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
  * (a hurricane's reach, reinforcements, aircraft range), so an old log could
  * replay differently.
  */
-export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number; wrap?: true }[]> = {
+export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
   // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
   // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
-  // And the southern seas round the edge of the map, where nothing lies between them but the edge (Lior 2026-12-24, AMBIG-48).
+  // And the Tasman Sea to the areas round it, New Zealand to the Pacific Islands (read off the printed map 2026-12-24, AMBIG-48).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
-    { a: 'coralSea', b: 'galapagos', since: 38, wrap: true },
-    { a: 'tasmanSea', b: 'peruvianCoast', since: 38, wrap: true },
-    { a: 'greatAustralianBight', b: 'peruvianCoast', since: 38, wrap: true },
-    { a: 'greatSouthernOcean', b: 'peruvianCoast', since: 38, wrap: true },
-    { a: 'greatSouthernOcean', b: 'chileRise', since: 38, wrap: true },
-    { a: 'greatSouthernOcean', b: 'drakePassage', since: 38, wrap: true },
-    { a: 'greatSouthernOcean', b: 'southAtlantic', since: 38, wrap: true },
+    { a: 'tasmanSea', b: 'greatAustralianBight', since: 38 },
+    { a: 'tasmanSea', b: 'murray', since: 38 },
+    { a: 'tasmanSea', b: 'tasmania', since: 38 },
+    { a: 'tasmanSea', b: 'newZealand', since: 38 },
+    { a: 'pacificIslands', b: 'newZealand', since: 38 },
   ],
 }
 
 /** The map with the late borders (LATE_BORDERS) that rules versions `from` to `version` added, as a new object; the map itself when it has none to add. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const have = new Set(map.borders.map((b) => key(b.a, b.b)))
-  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b, wrap }) => (wrap ? { a, b, wrap } : { a, b }))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
   return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
 }
 

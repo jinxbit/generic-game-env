@@ -1431,8 +1431,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * player's and within Range (`GameData.printedTreaty`, RULES.md AMBIG-46), and
  * gives two counter sets the unit counter they were short
  * (`GameData.manifestUnits`, RULES.md AMBIG-47).
- * Version 38 joins the southern seas round the edge of the CE map (LATE_BORDERS,
- * engine/map.ts, RULES.md AMBIG-48).
+ * Version 38 adds the borders of the Tasman Sea and New Zealand the CE map
+ * lacked (LATE_BORDERS, engine/map.ts, RULES.md AMBIG-48).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
  * `V6`-`V37`), so a game replays exactly as it was played.
  */
@@ -1663,5 +1663,5 @@ export const gameDefinitionV35: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 36 — a Peace treaty put a marker in the first empire only, the second could be any other, and Pink and light Brown were a unit short. Kept registered so games started under it still replay. */
 export const gameDefinitionV36: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 36 }
 
-/** Rules version 37 — the southern seas ended at the edge of the CE map. Kept registered so games started under it still replay. */
+/** Rules version 37 — the CE map lacked some borders of the Tasman Sea and New Zealand. Kept registered so games started under it still replay. */
 export const gameDefinitionV37: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 37 }

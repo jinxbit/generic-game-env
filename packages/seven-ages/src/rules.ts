@@ -1449,12 +1449,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * coast they came from.
  * Version 43 corrects the Cape Basin's borders on the CE map (LATE_BORDERS and
  * FALSE_BORDERS, engine/map.ts, RULES.md AMBIG-52).
+ * Version 44 has the Christianity card disorder the capital of the empire it is
+ * played on (`GameData.christianityUnrest`, RULES.md AMBIG-53).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V42`), so a game replays exactly as it was played.
+ * `V6`-`V43`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 43,
+  rulesVersion: 44,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1517,6 +1519,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 39) game.artistCategory = true
     if (lobby.rulesVersion >= 40) game.moverCardsInPlan = true
     if (lobby.rulesVersion >= 41) game.shipsKeepCoast = true
+    if (lobby.rulesVersion >= 44) game.christianityUnrest = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1697,3 +1700,6 @@ export const gameDefinitionV41: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 42 — the CE map had The Cape border the West African Coast and Tristan de Cunha, which are the Cape Basin's neighbours. Kept registered so games started under it still replay. */
 export const gameDefinitionV42: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 42 }
+
+/** Rules version 43 — playing the Christianity card left the empire's capital in order. Kept registered so games started under it still replay. */
+export const gameDefinitionV43: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 43 }

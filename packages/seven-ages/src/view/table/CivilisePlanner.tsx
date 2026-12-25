@@ -467,6 +467,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         <PickStep key={`add-${card.id}-${target.id}`} n={3} question={artefactEndsGame({ g, opts: plan.preview.options }, card.artefact) ? 'Play it and end the game' : 'Add it to the plan'}>
           <Add t={t} part={part()} artefact={def?.kind === 'government' ? def.id : undefined}>
             + {def?.name} on {target.name}
+            <PartDisorder t={t} part={part()} />
           </Add>
         </PickStep>
       )}
@@ -633,17 +634,17 @@ function templeChange(t: Table, e: Empire, religion: Religion, part: CivilisePar
   return religiousValue(contextFor(after, null), after.game.empires[e.id], religion) - religiousValue(contextFor(plan.preview, null), plan.preview.game.empires[e.id], religion)
 }
 
-/** The areas a temple part would throw into disorder (a rival temple next door, a torn-down temple and its outraged neighbours, 08.047), from the plan's own outcome, so a leader or a pick that spares one isn't warned about. */
-function templeDisorder(t: Table, part: CivilisePart): AreaId[] {
+/** The areas a part would throw into disorder (a rival temple next door, a torn-down temple and its outraged neighbours, 08.047; the Christianity card's capital, AMBIG-53), from the plan's own outcome, so a leader or a pick that spares one isn't warned about. */
+function partDisorder(t: Table, part: CivilisePart): AreaId[] {
   const plan = t.civilising!
   const after = plan.outcome(part)
   if (!after) return []
   return Object.keys(after.game.areas).filter((a) => after.game.areas[a]?.disordered && !plan.preview.game.areas[a]?.disordered)
 }
 
-/** " · disorders Gaul": the warning, inside a temple part's button, when it would cause disorder (Lior 20 Dec 2026). */
-function TempleDisorder({ t, part }: { t: Table; part: CivilisePart }) {
-  const areas = templeDisorder(t, part)
+/** " · disorders Gaul": the warning, inside a part's button, when it would cause disorder (Lior 20 Dec 2026). */
+function PartDisorder({ t, part }: { t: Table; part: CivilisePart }) {
+  const areas = partDisorder(t, part)
   if (!areas.length) return null
   const names = areas.map((a) => t.areaName(a)).join(', ')
   return (
@@ -671,7 +672,7 @@ function TempleGain({ t, e, religion, part }: { t: Table; e: Empire; religion: R
 // temple adds to that religion's score (its temple value, 11.016b; no glory, Lior), from the plan's own outcome (a rival temple next door
 // disorders, the temple halves its area's income).
 // A temple that would disorder an area (a rival next door) says so on its button, and so
-// does tearing one down (TempleDisorder; Lior 20 Dec 2026). Holding a religion shows its
+// does tearing one down (PartDisorder; Lior 20 Dec 2026). Holding a religion shows its
 // pop-up, as under Adopt (Lior, 23 Dec 2026).
 function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religions: Religion[]; land: AreaId[] }) {
   const plan = t.civilising!
@@ -704,7 +705,7 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
               <Add key={a} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }}>
                 {t.areaName(a)}
                 <TempleGain t={t} e={e} religion={religion} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
-                <TempleDisorder t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
+                <PartDisorder t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
               </Add>
             ))}
           </PickStep>
@@ -1086,7 +1087,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                       <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
                         <ReligionPick t={t} e={pe} religion={g.areas[a].temple!.religion} inButton /> in {t.areaName(a)}
                         <TempleGain t={t} e={pe} religion={g.areas[a].temple?.religion ?? null} part={{ type: 'DESTROY_TEMPLE', area: a }} />
-                        <TempleDisorder t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} />
+                        <PartDisorder t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                       </Add>
                     ))}
                   </div>

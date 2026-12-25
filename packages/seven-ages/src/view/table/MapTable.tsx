@@ -61,6 +61,7 @@ import { HandTray, handPickMode } from './HandTray.tsx'
 import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
+import { AreaPanel } from './AreaPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
@@ -92,6 +93,11 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const g = state.game
   const at = state.actionHistory.length
   const [selected, setSelected] = useState<AreaId | null>(null)
+  const [lastArea, setLastArea] = useState<AreaId | null>(null)
+  const select = (a: AreaId | null) => {
+    setSelected(a)
+    if (a) setLastArea(a)
+  }
   const [buildPicks, setBuildPicks] = useState<{ at: number; ids: AreaId[] }>({ at, ids: [] })
   const [mode, setMode] = useState<MapMode>(() => defaultMode(g.map.id))
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
@@ -117,6 +123,11 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
+  // Where a manoeuvre sends units counts as selected however it was opened: on the map, from its arrow, or from the list of planned moves.
+  const moveTarget = moving?.target ?? null
+  useEffect(() => {
+    if (moveTarget) setLastArea(moveTarget)
+  }, [moveTarget])
   const civilising = useCivilisePlan(state, myPlayerId)
   const buildPlan = useBuildPlan(state, myPlayerId)
   const planned = buildPlan?.preview ?? state
@@ -179,7 +190,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     stances,
     players,
     selected,
-    setSelected,
+    setSelected: select,
+    lastArea,
+    setLastArea,
     buildPicks: buildPicks.at === at ? buildPicks.ids : [],
     setBuildPicks: (ids) => setBuildPicks({ at, ids }),
     mode,
@@ -196,7 +209,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     placing: placing.at === at ? placing.p : null,
     goTo: (area) => {
       setAreaFocus((f) => ({ areas: [area], n: (f?.n ?? 0) + 1 }))
-      setSelected(area)
+      select(area)
     },
     centre: (area) => setAreaFocus((f) => ({ areas: Array.isArray(area) ? area : [area], n: (f?.n ?? 0) + 1 })),
     showAreas: (areas) => {
@@ -635,7 +648,7 @@ function KeyedOrders({ t }: { t: Table }) {
   )
 }
 
-function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined): RenderPanel {
+function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History): RenderPanel {
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
@@ -669,6 +682,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <EventsPanel t={t} />
       case 'religions':
         return <ReligionsPanel t={t} />
+      case 'area':
+        return <AreaPanel t={t} shown={history.past ?? t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -710,6 +725,16 @@ function ReligionsIcon() {
   return (
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2 6 8 2l6 4ZM4 6v6M8 6v6M12 6v6M2 13.5h12" />
+    </svg>
+  )
+}
+
+/** A map pin, drawn in the text colour: the Area panel's icon on the folded dock's strip. */
+function AreaIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
+      <path d="M8 14.5C5 10.8 3.5 8.4 3.5 6a4.5 4.5 0 0 1 9 0c0 2.4-1.5 4.8-4.5 8.5Z" />
+      <circle cx="8" cy="6" r="1.5" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -789,7 +814,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     return () => clearTimeout(timer)
   }, [sending]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  const onSelect = useLatest((a: AreaId) => {
+  const press = (a: AreaId) => {
     // The History map is only looked at: a click never plays, plans or picks anything.
     if (t.mode === 'history') {
       const next = a === history.area ? null : a
@@ -828,6 +853,11 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     const next = a === t.selected && t.buildPicks.length <= 1 ? null : a
     t.setSelected(next)
     onAreaPick?.(next)
+  }
+  // Whatever the click did, the area clicked is the one the Area panel shows (after `press`, which may select another when it drops this one).
+  const onSelect = useLatest((a: AreaId) => {
+    press(a)
+    t.setLastArea(a)
   })
   return (
     <div className="flex h-full w-full flex-col">
@@ -926,8 +956,8 @@ export function MapTable(props: Props) {
   const askClaude = useTableClaude(t.state, props.platform?.askClaude ?? null)
   const platform = props.platform && { ...props.platform, askClaude }
   useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
-  const render = usePanelRenderer(t, platform)
   const history = useWorldHistory(t, platform)
+  const render = usePanelRenderer(t, platform, history)
   // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
   const harvestNew = harvestJustHappened(t)?.seq ?? null
   const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0, events: playsThisTurn(t.g) }
@@ -987,7 +1017,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'area' ? <AreaIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -1070,6 +1100,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    empires (the stance window, ./Stances.tsx; it comes up by itself after an
  *    empire's last move) and Thoughts (the turn note, ./TurnNote.tsx).
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
+ *    Area tapped last (./AreaPanel.tsx; it stays while the Orders are open), the
  *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Events
  *    (./EventsPanel.tsx; marked with the cards played this turn), the Progress
  *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
@@ -1168,6 +1199,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     !choosing && harvestTab,
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
+    // The area tapped last: while the Orders are open a tap is part of the plan and shows no sheet, so its details are a tab away.
+    { id: 'area', label: 'Area', render: () => render('area') },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',
@@ -1247,7 +1280,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       setOpen('tabs')
     } else if (a) {
       setArea(a)
-      if (!onTurn) setOpen('area')
+      if (!onTurn && !(open === 'tabs' && current === 'area')) setOpen('area')
     } else if (open === 'area') setOpen(null)
   }
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`

@@ -314,7 +314,7 @@ export function CombatBoard({ t }: { t: Table }) {
                 Destroy the nuke
               </button>
             )}
-            <span className="ml-auto flex flex-col items-end">
+            <span className="flex w-full flex-col items-start min-[900px]:ml-auto min-[900px]:w-auto min-[900px]:items-end">
               <button type="button" data-key-submit className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
                 Commit {draft.committed.length || ''}
               </button>
@@ -345,7 +345,7 @@ export function CombatBoard({ t }: { t: Table }) {
                 ))}
               </div>
             )}
-            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'RETREAT', retreat: true, to })}>
+            <button type="button" className="rounded border border-neutral-600 px-3 py-1 text-sm min-[900px]:ml-auto" disabled={t.submitting} onClick={() => t.act({ type: 'RETREAT', retreat: true, to })}>
               Retreat
             </button>
             <button type="button" className="rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'RETREAT', retreat: false })}>
@@ -358,7 +358,7 @@ export function CombatBoard({ t }: { t: Table }) {
             <span className="text-sm">
               Pay the {name(c[bribe.side === 'active' ? 'defender' : 'active'])} {bribe.price} money (1 per unit) to retreat before the battle?
             </span>
-            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'BRIBE', pay: true })}>
+            <button type="button" className="rounded border border-neutral-600 px-3 py-1 text-sm min-[900px]:ml-auto" disabled={t.submitting} onClick={() => t.act({ type: 'BRIBE', pay: true })}>
               Pay {bribe.price}
             </button>
             <button type="button" className="rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'BRIBE', pay: false })}>
@@ -369,7 +369,7 @@ export function CombatBoard({ t }: { t: Table }) {
         {myRedraw && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm">Your Tactician may pick the card again.</span>
-            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'REDRAW', redraw: true })}>
+            <button type="button" className="rounded border border-neutral-600 px-3 py-1 text-sm min-[900px]:ml-auto" disabled={t.submitting} onClick={() => t.act({ type: 'REDRAW', redraw: true })}>
               Pick again
             </button>
             <button type="button" className="rounded bg-amber-600 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'REDRAW', redraw: false })}>
@@ -409,7 +409,7 @@ function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
           {d.winner === null ? 'Both armies destroyed' : d.winner ? `${d.winner === 'active' ? names.active : names.defender} hold the field` : event.text}
           {d.losses ? ` · losses ${names.active} ${d.losses.active}, ${names.defender} ${d.losses.defender}` : ''}
         </span>
-        <button type="button" data-key-submit className="ml-auto rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Enter or Esc)">
+        <button type="button" data-key-submit className="rounded bg-rose-700 min-[900px]:ml-auto px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Enter or Esc)">
           Close
         </button>
       </div>

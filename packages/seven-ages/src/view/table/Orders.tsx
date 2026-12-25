@@ -871,6 +871,7 @@ function WildPlans({ t }: { t: Table }) {
 
 function FlipFlow({ t }: { t: Table }) {
   const s = t.g.step
+  const phone = useContext(PhoneOrders)
   if (s.kind !== 'flip') return null
   const ms = candidates(t.ctx, t.me!, s.action)
   const plusGo = plusGoAvailable(t.ctx, t.me!) ? t.g.lastActed : null
@@ -888,14 +889,15 @@ function FlipFlow({ t }: { t: Table }) {
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
           <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
-          <div onClick={(ev) => !(ev.target as HTMLElement).closest('button') && pick(m.empireId)} aria-current={m.empireId && m.empireId === lit ? 'true' : undefined} className={`flex items-center gap-2 rounded border p-1.5 ${m.empireId && m.empireId === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : m.empireId ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
-            <span className="text-sm">
+          <div onClick={(ev) => !(ev.target as HTMLElement).closest('button') && pick(m.empireId)} aria-current={m.empireId && m.empireId === lit ? 'true' : undefined} className={`flex items-center gap-2 rounded border p-1.5 ${phone ? 'flex-wrap' : ''} ${m.empireId && m.empireId === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : m.empireId ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
+            <span className={`text-sm ${phone ? 'min-w-0 flex-1' : ''}`}>
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
               <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
               {m.empireId && <PlanReminder t={t} empireId={m.empireId} />}
             </span>
-            <span className="ml-auto flex gap-1">
+            {/* On a phone the buttons have a line of their own from the left edge, Flip and act first: in reach of the left thumb (Lior, 25 Dec 2026). */}
+            <span className={phone ? 'flex w-full flex-row-reverse justify-end gap-2' : 'ml-auto flex gap-1'}>
               <Opt t={t} action={{ type: 'FLIP', markerId: m.id, forumPass: true, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
                 Pass, bank a +1 go
               </Opt>

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection, scenarioGame } from '../testing.ts'
-import { applyPlan, canMove, destinations, movableUnits, movesLeft, movesTo, reachers, routes, type PlannedMove } from '../view/movePlanner.ts'
+import { applyPlan, canMove, destinations, movableUnits, movesLeft, movesTo, planBesides, ReachAhead, reachers, routes, type PlannedMove } from '../view/movePlanner.ts'
 import { useMovePlan } from '../view/useMovePlan.ts'
 
 function untilMove(): GameState | null {
@@ -206,5 +206,56 @@ describe('move planner: to an area', () => {
       // Whatever was planned, the rules accept it or the error says why.
       expect(out.error).toBe(applyPlan(s, st.player, out.plan).error)
     }
+  })
+})
+
+describe('trying moves', () => {
+  const freeze = <T,>(x: T): T => {
+    if (x && typeof x === 'object' && !Object.isFrozen(x)) {
+      Object.freeze(x)
+      Object.values(x).forEach(freeze)
+    }
+    return x
+  }
+  const twoMoves = (s: GameState, me: string): PlannedMove[] => {
+    const plan: PlannedMove[] = []
+    for (const [to, rows] of reachers(s, me, [])) {
+      const next = [...plan, { unitIds: [rows[0].unitIds[0]], leaderIds: rows[0].leaderIds ?? [], path: rows[0].path }]
+      if (plan.some((mv) => mv.unitIds[0] === next[next.length - 1].unitIds[0] || mv.path[mv.path.length - 1] === to) || applyPlan(s, me, next).error) continue
+      plan.push(next[next.length - 1])
+      if (plan.length === 2) break
+    }
+    return plan
+  }
+
+  it('never changes the game, and offers exactly the steps the engine carries out', () => {
+    const s = freeze(untilMove()!)
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const all = reachers(s, st.player, [])
+    expect(all.size).toBeGreaterThan(0)
+    for (const rows of all.values()) for (const r of rows) if (!r.byShip) expect(applyPlan(s, st.player, [{ unitIds: [r.unitIds[0]], leaderIds: r.leaderIds ?? [], path: r.path }]).error).toBeNull()
+    for (const u of Object.values(s.game.units).filter((x) => x.empireId === st.empireId)) {
+      const to = destinations(s, s.game, st.player, [u.id], [])
+      for (const a of s.game.map.areas) if (!applyPlan(s, st.player, [{ unitIds: [u.id], leaderIds: [], path: [a.id] }]).error) expect(to.has(a.id)).toBe(true)
+    }
+  })
+
+  it('worked out ahead in pieces, or finished when asked for halfway, gives the same reachers', () => {
+    const s = untilMove()!
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const me = st.player
+    const plan = twoMoves(s, me)
+    expect(plan.length).toBeGreaterThan(0)
+    const to = plan[0].path[plan[0].path.length - 1]
+    const plans = [plan, planBesides(plan, to)]
+    const ahead = new ReachAhead(s, me)
+    expect(ahead.work(plans)).toBe(true)
+    expect([...ahead.get(plan)]).toEqual([...reachers(s, me, plan)])
+    while (ahead.work(plans));
+    const kept = ahead.get(planBesides(plan, to))
+    expect([...kept]).toEqual([...reachers(s, me, planBesides(plan, to))])
+    expect(ahead.get(planBesides(plan, to))).toBe(kept)
   })
 })

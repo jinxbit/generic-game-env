@@ -148,7 +148,25 @@ export interface MoveRecord {
   reduced: AreaId[]
 }
 
-export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): MoveRecord {
+/** What `move` needs to carry out a move the rules allow (checkMove). */
+interface CheckedMove {
+  /** Movement points each unit will have used after it. */
+  used: Map<UnitId, number>
+  /** Celts (c14): the unit riding with a chariot, and that chariot. */
+  riding: { rider: Unit; mount: Unit } | null
+  through: AreaId[]
+  builder: boolean
+  touchesWater: boolean
+  perShip: number
+}
+
+/**
+ * Whether the rules allow a move: throws their reason if not. It only reads
+ * the game and never changes it, so the planner (view/movePlanner.ts) can try
+ * thousands of moves on the same game without copying it for each; `move`
+ * carries it out.
+ */
+export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): CheckedMove {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move' || step.player !== player) fail('You are not manoeuvring.')
@@ -182,7 +200,6 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   if (leaders.length && units.every((u) => cls(u) === 'starwars' || cls(u) === 'nuke')) fail('Leaders can’t accompany Star Wars or Nukes (06.008).')
   const ships = units.filter((u) => cls(u) === 'ship')
   const cargo = units.filter((u) => isCargo(u))
-  const allAreas = [from, ...path]
   for (const a of path) if (!m.area.has(a)) fail(`Unknown area ${a}.`)
   // Ships hugging the coast (Lior 2026-12-15, RULES.md AMBIG-27): a step straight from one coastal land area to a neighbouring one
   // that faces the same sea — one the ships could enter — crosses no land mass (Greece to Epirus, both on the Central Mediterranean).
@@ -195,13 +212,9 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   // The land units with them walk across the land border: no transport is needed, so none is used (Lior 2026-12-16).
   const touchesWater = path.some((a) => isWater(m, a))
 
-  if (starwars.length) {
-    // Star Wars: unlimited movement, anywhere (06.005).
-    const to = path[path.length - 1]
-    for (const u of units) u.area = to
-    finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
-    return { empireId: e.id, from, to, types: units.map((u) => u.type), unitIds: units.map((u) => u.id), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
-  }
+  const used = new Map<UnitId, number>(units.map((u) => [u.id, u.mp]))
+  // Star Wars: unlimited movement, anywhere (06.005).
+  if (starwars.length) return { used, riding: null, through: [], builder, touchesWater, perShip: 1 }
   const perShip = shipCapacity(ctx, e)
   if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
@@ -211,8 +224,6 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const riding = touchesWater ? null : chariotRider(ctx, e, units, path, explorer, step.marker)
   let prev = from
   const through: AreaId[] = []
-  const entered: { area: AreaId; cost: Map<UnitId, number> }[] = []
-  const used = new Map<UnitId, number>(units.map((u) => [u.id, u.mp]))
   for (let i = 0; i < path.length; i++) {
     const to = path[i]
     const last = i === path.length - 1
@@ -259,7 +270,6 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       }
     }
     // Movement points.
-    const cost = new Map<UnitId, number>()
     for (const u of units) {
       const k = cls(u)
       const transported = isCargo(u) && touchesWater
@@ -272,10 +282,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
-      cost.set(u.id, c2)
     }
     if (units.some((u) => cls(u) === 'nuke') && unitsIn(ctx, to).some((u) => u.empireId !== e.id && cls(u) === 'starwars')) fail('Nukes may never enter an area with another empire’s Star Wars (06.016).')
-    entered.push({ area: to, cost })
     prev = to
   }
   // Leave at least one non-aircraft unit in each land area you control (06.021), unless an Explorer leads and this isn't where it started.
@@ -292,20 +300,42 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       if (!keeps) fail(`Moving through ${m.area.get(a)!.name} would leave it empty (06.021): move there first and leave a unit, then go on with the rest.`)
     }
   }
-  // Apply. Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
+  // Celts (c14): the rider and its chariot end their move.
+  if (riding) for (const u of [riding.rider, riding.mount]) used.set(u.id, Math.max(used.get(u.id) ?? 0, statsOf(u).move + (explorer ? 1 : 0)))
+  return { used, riding, through, builder, touchesWater, perShip }
+}
+
+export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): MoveRecord {
+  const { used, riding, through, builder, touchesWater, perShip } = checkMove(ctx, player, unitIds, leaderIds, path)
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'move') fail('You are not manoeuvring.')
+  const e = g.empires[step.empireId]
+  const m = ix(ctx)
+  const units = unitIds.map((id) => g.units[id])
+  const leaders = leaderIds.map((id) => g.leaders[id])
+  const from = units[0].area
+  const cls = (u: Unit) => UNIT_TYPE[u.type].cls
+  if (units.some((u) => cls(u) === 'starwars')) {
+    // Star Wars go anywhere (06.005).
+    const to = path[path.length - 1]
+    for (const u of units) u.area = to
+    finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
+    return { empireId: e.id, from, to, types: units.map((u) => u.type), unitIds: units.map((u) => u.id), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
+  }
+  const ships = units.filter((u) => cls(u) === 'ship')
+  const cargo = units.filter((u) => isCargo(u))
+  // Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
   const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
-  for (const { area } of entered) if (enterVacant(ctx, area, builder || actionEffect(ctx, e, 'veniVidiVici'))) reduced.push(area)
+  for (const area of path) if (enterVacant(ctx, area, builder || actionEffect(ctx, e, 'veniVidiVici'))) reduced.push(area)
   const to = path[path.length - 1]
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
   }
-  // Celts (c14): the rider and its chariot end their move.
   if (riding) {
     claimSpecialOnce(e, `riders:${step.marker}`)
-    riding.rider.mp = Math.max(riding.rider.mp, statsOf(riding.rider).move + (explorer ? 1 : 0))
-    riding.mount.mp = Math.max(riding.mount.mp, statsOf(riding.mount).move + (explorer ? 1 : 0))
     power(ctx, 'chariotRiders', { text: `A ${UNIT_TYPE[riding.rider.type].name} rides with the ${e.name}' ${UNIT_TYPE[riding.mount.type].name} to ${m.area.get(to)!.name}.`, empires: [e.id], areas: [from, to] })
   }
   // Transported units: carried, landed, or (Marines) aboard at sea.
@@ -321,7 +351,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     }
   }
   // Invading (13.010) and crossing rivers/arrows (06.030, 06.038).
-  const lastFrom = allAreas[allAreas.length - 2]
+  const lastFrom = path.length > 1 ? path[path.length - 2] : from
   if (isLand(m, to) && isWater(m, lastFrom) && cargo.length) step.invaded = [...new Set([...step.invaded, to])]
   const lastBorder = borderBetween(m, lastFrom, to)
   if (lastBorder && (lastBorder.river || lastBorder.arrow) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]

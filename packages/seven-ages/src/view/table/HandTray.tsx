@@ -26,7 +26,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactDetails, ArtefactEffect, noCounterLeft } from '../ArtefactBadge.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
@@ -58,7 +58,7 @@ export function handPickMode(t: Table): { many: boolean; label: string } | null 
   }
 }
 
-const cardLabel = (c: Card, startable: boolean) => `${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable ? ' · can start now' : ''}`
+const cardLabel = (t: Table, c: Card, startable: boolean) => `${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact}${noCounterLeft(t.ctx, c.artefact) ? ' (no counter left)' : ''} · ${c.event.name}${startable ? ' · can start now' : ''}`
 
 /** A right-click on a card that can react mutes it, or asks about it again. */
 const muteOnRightClick = (t: Table, id: number) =>
@@ -97,7 +97,7 @@ function OpenCard({ t, card }: { t: Table; card: Card }) {
           <SpecialText card={card} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} />
         </div>
       )}
-      <ArtefactDetails id={card.artefact} className="mt-1" />
+      <ArtefactDetails id={card.artefact} ctx={t.ctx} className="mt-1" />
       <div className="text-sky-300">
         Event: {card.event.name} ({card.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})
       </div>
@@ -137,7 +137,7 @@ function HandRows({ t, cards, mode, startable, focus, click }: { t: Table; cards
                 onClick={() => click(c.id)}
                 aria-pressed={mode ? picked : undefined}
                 aria-expanded={mode ? undefined : open}
-                aria-label={cardLabel(c, startable.has(c.id))}
+                aria-label={cardLabel(t, c, startable.has(c.id))}
                 {...cardHover(t, c.id)}
                 {...muteOnRightClick(t, c.id)}
                 className="flex w-full items-start gap-2.5 p-2 text-left text-xs"
@@ -157,7 +157,7 @@ function HandRows({ t, cards, mode, startable, focus, click }: { t: Table; cards
                   {!open && (
                     <>
                       <span className="flex flex-col">
-                        <ArtefactBadge id={c.artefact} />
+                        <ArtefactBadge id={c.artefact} ctx={t.ctx} />
                         <ArtefactEffect id={c.artefact} lines={2} className="text-[11px]" />
                       </span>
                       <span className="flex flex-col">
@@ -227,7 +227,7 @@ export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus
               type="button"
               onClick={() => click(c.id)}
               aria-pressed={mode ? picked : focus === c.id}
-              aria-label={cardLabel(c, startable.has(c.id))}
+              aria-label={cardLabel(t, c, startable.has(c.id))}
               {...cardHover(t, c.id)}
               {...muteOnRightClick(t, c.id)}
               className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
@@ -239,7 +239,7 @@ export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus
                 </span>
               </span>
               <span className="truncate text-xs font-semibold text-neutral-100">{c.empire.name}</span>
-              <ArtefactBadge id={c.artefact} className="text-[10px]" />
+              <ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
               <ArtefactEffect id={c.artefact} lines={3} className="-mt-0.5" />
               <span className="truncate text-[10px] text-sky-300">
                 {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>

@@ -212,7 +212,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       {targets.free && (
         <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
           {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
-          {takes && <>: take <TakenCard id={takes} /></>}
+          {takes && <>: take <TakenCard t={t} id={takes} /></>}
         </button>
       )}
       {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
@@ -298,8 +298,8 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
                 setFrom(null)
                 setSum(null)
               }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
-                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
-                {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
+                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
+                {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard t={t} id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
               </button>
               {chosen === id && details}
             </Fragment>
@@ -311,12 +311,12 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
 }
 
 /** The card a Vizier takes, on its buttons: its empire, event and artefact, as the hand's cards are named. */
-function TakenCard({ id }: { id: number }) {
+function TakenCard({ t, id }: { t: Table; id: number }) {
   const c = cardById(id)
   return (
     <>
       <strong className="text-amber-100">{c.empire.name}</strong> <span className="text-[10px] text-neutral-400">· {c.event.name} · </span>
-      <ArtefactBadge id={c.artefact} className="text-[10px]" />
+      <ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
     </>
   )
 }

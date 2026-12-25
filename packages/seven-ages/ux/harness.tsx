@@ -277,6 +277,14 @@ if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {
     .sort((a, b) => Number(b.id === empireId) - Number(a.id === empireId))
     .forEach((e, i) => (e.level = i % 2 === 0 ? 13 : 10))
 }
+// Spent artefact scene: the only Forum counter on the map, so its card shows no counter left beside two that can still be played.
+if (scene === 'spent-artefact') {
+  const g = state.game
+  const e = Object.values(g.empires)[0]
+  const area = Object.keys(g.areas).find((a) => g.areas[a].heldBy === e.id)!
+  g.areas[area].artefacts.push({ id: 'forum', empireId: e.id })
+  g.players[state.pendingPlayerIds[0]].hand = ['forum', 'irrigation', 'pantheism'].map((x) => ALL_CARDS.find((c) => c.artefact === x)!.id)
+}
 // Dark scene: every other empire on a Dark age space (src/view/DarkAge.tsx).
 if (scene === 'dark') {
   Object.values(state.game.empires).forEach((e, i) => {

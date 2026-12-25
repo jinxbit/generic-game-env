@@ -128,4 +128,22 @@ describe('phone action selection', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Close the panel' }))
     expect(screen.queryByRole('region', { name: 'Panel' })).toBeNull()
   })
+
+  it('moves the tabs to the other side of the panel, and remembers it', () => {
+    const s = afterHarvest()
+    const open = () => {
+      render(view(s))
+      fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      return screen.getByRole('region', { name: 'Panel' })
+    }
+    const panel = open()
+    expect(panel.className).toContain('flex-row-reverse')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Move the tabs to the left' }))
+    expect(panel.className).not.toContain('flex-row-reverse')
+    cleanup()
+    const again = open()
+    expect(again.className).not.toContain('flex-row-reverse')
+    fireEvent.click(within(again).getByRole('button', { name: 'Move the tabs to the right' }))
+    expect(again.className).toContain('flex-row-reverse')
+  })
 })

@@ -73,7 +73,7 @@ import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
-import { MapIcon, ScrollIcon } from '../icons.tsx'
+import { MapIcon, ScrollIcon, SwapSidesIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -1144,7 +1144,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * they were a row along its top): more of them show at once, in reach of the
  * right thumb, and the content starts at the panel's top. The column scrolls on
  * its own, apart from the content, so a far tab is a flick and a tap away; it is
- * scrolled to the tab on show when that changes. The map's views, modes and layers fold into one button at the top
+ * scrolled to the tab on show when that changes. "Switch side", after the last
+ * tab, moves the column to the panel's other side; the choice is kept in this
+ * browser (Lior, 25 Dec 2026). The map's views, modes and layers fold into one button at the top
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
@@ -1161,6 +1163,16 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const [current, setCurrent] = useState('orders')
   const tabColumn = useRef<HTMLDivElement>(null)
   const [tall, setTall] = useState(false)
+  const [tabsSide, setTabsSide] = useState(readTabsSide)
+  const switchSide = () => {
+    const side = tabsSide === 'right' ? 'left' : 'right'
+    setTabsSide(side)
+    try {
+      localStorage.setItem(TABS_SIDE_KEY, side)
+    } catch {
+      // Not remembered, then.
+    }
+  }
   // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored on the bottom bar.
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planTarget)
@@ -1332,9 +1344,9 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
       {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open === 'tabs' ? 'flex-row-reverse' : 'flex-col'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[48dvh]') : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[48dvh]') : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         {open === 'tabs' ? (
-          <div className="flex w-16 shrink-0 flex-col border-l border-neutral-800 bg-neutral-900">
+          <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>
             <div className="flex shrink-0 border-b border-neutral-800 text-sm text-neutral-400">
               <button type="button" className="flex-1 py-2" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
                 {tall ? '▾' : '▴'}
@@ -1344,13 +1356,19 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
               </button>
             </div>
             {/* The tab column scrolls on its own, so a far tab is a flick and a tap away (Lior, 13 Dec 2026). `relative`: the tabs' offsetTop is measured in it. */}
-            <div ref={tabColumn} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]" role="tablist" aria-orientation="vertical">
-              {tabs.map((x) => (
-                <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`shrink-0 border-r-2 px-1 py-2 text-[11px] leading-tight ${x.id === current ? 'border-amber-400 bg-neutral-800 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
-                  {x.label}
-                  {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
-                </button>
-              ))}
+            <div ref={tabColumn} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+              <div role="tablist" aria-orientation="vertical" className="flex flex-col">
+                {tabs.map((x) => (
+                  <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`${tabsSide === 'right' ? 'border-r-2' : 'border-l-2'} px-1 py-2 text-[11px] leading-tight ${x.id === current ? 'border-amber-400 bg-neutral-800 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
+                    {x.label}
+                    {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={switchSide} aria-label={`Move the tabs to the ${tabsSide === 'right' ? 'left' : 'right'}`} className="flex w-full flex-col items-center gap-0.5 border-t border-neutral-800 px-1 py-2 text-[11px] leading-tight text-neutral-400">
+                <SwapSidesIcon className="h-4 w-4" />
+                Switch side
+              </button>
             </div>
           </div>
         ) : (
@@ -1393,6 +1411,17 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       )}
     </div>
   )
+}
+
+const TABS_SIDE_KEY = 'seven-ages:phoneTabsSide'
+
+/** The side of the phone's panel its tabs are on: the right unless this browser was told the left. */
+function readTabsSide(): 'left' | 'right' {
+  try {
+    return localStorage.getItem(TABS_SIDE_KEY) === 'left' ? 'left' : 'right'
+  } catch {
+    return 'right'
+  }
 }
 
 /**

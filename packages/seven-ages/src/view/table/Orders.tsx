@@ -677,13 +677,17 @@ function MarkersFlow({ t }: { t: Table }) {
         {label}
         {extra}
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {FACES.filter((f) => pool.includes(f.face)).map((f) => {
           // Production on an empire shows the treasury after it, green when that is more than now, red when less or short for upkeep,
           // and on a phone, where there is no hovering, the income beside it (Lior, 22 Dec 2026);
           // Start turns red when no card in your hand can start now (./StartTip.tsx).
           const prod = f.face === 'production' && t.g.empires[key] ? productionAfter(t, t.g.empires[key]) : null
           const noStart = f.face === 'start' && !startNow.some((c) => 'age' in c)
+          // Start on an empire already in play is a very special case: a tiny button (Lior, 25 Dec 2026). Its ::before
+          // reaches into the row's padding and gaps, so it still takes a thumb like the others.
+          const tiny = f.face === 'start' && Boolean(t.g.empires[key])
+          const size = tiny ? "relative h-5 w-5 text-[10px] before:absolute before:-inset-y-1.5 before:-right-1 before:-left-1.5 before:content-['']" : `h-8 text-sm ${prod === null ? 'w-8' : 'min-w-8 px-1.5'}`
           // A Wild card on the row (Lior 2026-12-13): the other action buttons say what it really is, so it is offered only at that action (ActionMarker.plan).
           const asWild = value === 'wild' && f.face !== 'wild'
           // Civilise and Trade on an empire: hovering (a long press on a phone) shows what they would bring (./ActionPreview.tsx).
@@ -691,7 +695,7 @@ function MarkersFlow({ t }: { t: Table }) {
           const planned = asWild && plans[key] === f.face
           const tone = value === f.face ? 'border-amber-300 bg-amber-600 text-white' : planned ? 'border-amber-300 bg-amber-900/70 text-amber-100 ring-1 ring-amber-300' : noStart ? 'border-rose-700 bg-rose-950/60 text-rose-300 hover:bg-rose-900/60' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
           const b = (
-            <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : prod !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`h-8 ${prod === null ? 'w-8' : 'min-w-8 px-1.5'} rounded border text-sm font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
+            <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : prod !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`${size} rounded border font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
               {f.letter}
               {prod !== null && <span className={`ml-1 text-xs ${prod.after < 0 || prod.net < 0 ? 'text-rose-300' : prod.net > 0 ? 'text-emerald-300' : 'text-neutral-300'}`}>{prod.after < 0 ? `short $${-prod.after}` : `$${prod.after}`}</span>}
               {prod !== null && phone && <span className={`ml-1 text-xs font-normal ${value === f.face ? 'text-white' : 'text-neutral-300'}`}>(+{prod.income})</span>}

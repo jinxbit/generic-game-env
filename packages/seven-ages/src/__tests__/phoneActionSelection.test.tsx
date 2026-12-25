@@ -109,6 +109,18 @@ describe('phone action selection', () => {
     expect(section(mine[1].name).getByRole('button', { name: /More/ }).getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('makes Start tiny on empires in play, and full size on the marker in front of you', () => {
+    const s = afterHarvest()
+    render(view(s))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const mine = Object.values(s.game.empires).find((e) => e.owner === s.players[0].id)!
+    const onEmpire = within(screen.getByRole('region', { name: `Marker for ${mine.name}` })).getByRole('button', { name: /^Start \(/ })
+    expect(onEmpire.className).toContain('h-5 w-5')
+    const inFront = screen.getAllByRole('button', { name: /^Start \(/ }).at(-1)!
+    expect(inFront).not.toBe(onEmpire)
+    expect(inFront.className).toContain('h-8')
+  })
+
   it('shows the income beside the treasury after production on the Production button', () => {
     const s = afterHarvest(2)
     render(view(s))

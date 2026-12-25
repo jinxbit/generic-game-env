@@ -769,6 +769,16 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   artefacts, red ones subtracted, to score. No maximum is printed, so a 3 can
   become a 4, which pays 4, 3, 2 and 1. A Golden Age (c161) is an Artist here
   too. Before, an Artist added 1 to the count.
+- **AMBIG-50 (cards for the empire moving, rules version 40).** In a hotseat
+  room no other player is asked "Play a card?" before a Manoeuvre because of a
+  card that could only help the empire moving: Shortcut, Forced March, Mass
+  Migration, Breakthrough!, Blitzkrieg, Veni! Vidi! Vici!, Ships in the Night
+  and Conservator, or Infiltration for one of them (Lior 2026-12-25,
+  `GameData.moverCardsInPlan`). Its own player plays them while planning the
+  moves (AMBIG-44). Cards against the mover (Lost!, God will protect,
+  Guerillas), Stolen March, La Belle Alliance and the cards for any time still
+  ask first, as they change what the plan can do. A player asked for one of
+  those may play a helpful card in the same question.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

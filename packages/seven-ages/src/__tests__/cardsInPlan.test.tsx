@@ -56,14 +56,16 @@ function raise(ctx: Ctx, id: number, owner: string, area: string): Empire {
 }
 
 /** p1's empire (egypt) begins `action`; p1 and its neighbour p2 (palestine) hold these cards. */
-function acting(action: ActionKind, mine: number[], theirs: number[] = [], rulesVersion = 32): { s: GameState; e: Empire } {
+function acting(action: ActionKind, mine: number[], theirs: number[] = [], rulesVersion = 32, third?: number): { s: GameState; e: Empire } {
   const state = newGame({ players: 3, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } })
   const ctx = contextFor(state, createRandom('cards-in-plan', 1))
   for (const p of Object.values(ctx.g.players)) p.hand = []
   ctx.g.firstPlayer = 'p1'
   if (rulesVersion < 32) delete ctx.g.cardsInPlan
+  if (rulesVersion < 40) delete ctx.g.moverCardsInPlan
   const e = raise(ctx, 40, 'p1', 'egypt')
   raise(ctx, 41, 'p2', 'palestine')
+  if (third) raise(ctx, third, 'p3', 'mesopotamia')
   const marker = { id: 'm1', owner: 'p1', face: action as never, empireId: e.id, flipped: true, usedAs: action }
   ctx.g.markers.push(marker)
   ctx.g.players.p1.hand.push(...mine.map(card))
@@ -77,6 +79,34 @@ const refused = (s: GameState, a: object) => {
   return r.ok ? null : r.error
 }
 const ev = (no: number, target?: string) => ({ type: 'PLAY_EVENT' as const, cardId: card(no), ...(target ? { target } : {}) })
+
+describe('cards that only help the empire moving (rules version 40)', () => {
+  const HELPFUL = ['Shortcut', 'Forced March', 'Mass Migration', 'Breakthrough!', 'Blitzkrieg', 'Veni! Vidi! Vici!', 'Ships in the Night', 'Conservator'].map(no)
+
+  it('ask no other player before the Manoeuvre, and its own player plays them in the plan', () => {
+    for (const c of HELPFUL) {
+      expect(acting('manoeuvre', [], [c], 39).s.game.window?.asked, `${c} before`).toEqual(['p2'])
+      const { s } = acting('manoeuvre', [], [c], 40)
+      expect(s.game.window, `${c}`).toBeUndefined()
+      expect(s.game.step.kind).toBe('move')
+    }
+    const { s, e } = acting('manoeuvre', [no('Conservator')], [], 40)
+    expect(play(s, { ...ev(no('Conservator'), e.id), playerId: 'p1' } as GameAction).game.empires[e.id].eventEffects?.map((x) => x.effect)).toEqual(['conservator'])
+  })
+
+  it('cards against the mover still ask first, and passing goes on to the plan', () => {
+    const { s } = acting('manoeuvre', [], [LOST, no('Conservator')], 40)
+    expect(s.game.window).toMatchObject({ moment: 'manoeuvreStart', asked: ['p2'] })
+    expect(play(s, { type: 'PASS_WINDOW', playerId: 'p2' } as GameAction).game.step.kind).toBe('move')
+  })
+
+  it('Infiltration doesn’t ask for another empire’s helpful card', () => {
+    // The Hapsburgs, whose card is Conservator, are in play.
+    const asked = (v: number) => acting('manoeuvre', [], [no('Infiltration')], v, no('Conservator')).s.game.window?.asked
+    expect(asked(39)).toEqual(['p2'])
+    expect(asked(40)).toBeUndefined()
+  })
+})
 
 describe('your own cards while planning (rules version 32)', () => {
   it('a Manoeuvre, Production or Destiny starts with no question to its player', () => {

@@ -1545,6 +1545,12 @@ export interface GameData {
   /** Each Artist raises its empire's artefacts glory category by 1 (one of 1 if its card has none) instead of adding 1 to its count of artefacts (rules version 39, RULES.md AMBIG-49). */
   artistCategory?: boolean
   /**
+   * Rules version 40, hotseat: before a Manoeuvre no other player is asked for
+   * a card that could only help the empire moving, such as Shortcut or
+   * Conservator; its own player plays it while planning (RULES.md AMBIG-50).
+   */
+  moverCardsInPlan?: boolean
+  /**
    * Rules version 37: every colour has the unit counters of the CE counter
    * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light
    * horse/Tank (RULES.md AMBIG-47).

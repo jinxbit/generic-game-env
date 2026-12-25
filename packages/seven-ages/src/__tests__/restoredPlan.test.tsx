@@ -124,6 +124,39 @@ describe('a plan an Undo gives back', () => {
     }
   })
 
+  // Lior, 25 Dec 2026: the unit buttons count the clicks, and the click past the last resets them; they neither vanish nor grey out.
+  it('counts what is planned on the unit buttons, and a click past the last takes it back', () => {
+    const { s: start, me, areas } = contestedSetup()
+    const s = arrange(start, (g) => {
+      const st = g.step
+      if (st.kind === 'setup') g.empires[st.empireId].money = 7
+    })
+    const name = s.game.map.areas.find((x) => x.id === areas[0])!.name
+    show(s, me)
+    fireEvent.click(screen.getAllByRole('button').find((x) => x.getAttribute('aria-pressed') !== null && x.textContent?.startsWith(name))!)
+    const offered = buildOptions(s, me)!.areas.find((a) => a.id === areas[0])!.choices.filter((c) => c.kind === 'unit')
+    const unit = offered[0]
+    const labels = () => screen.getAllByRole('button').filter((x) => offered.some((c) => x.textContent?.includes(c.name)) && x.className.includes('w-16'))
+    const button = () => labels().find((x) => x.textContent?.includes(unit.name))!
+    const names = labels().map((x) => offered.find((c) => x.textContent!.includes(c.name))!.id)
+    // By kind, then the older first.
+    const kinds = names.map((id) => UNIT_TYPE[id])
+    for (let i = 1; i < kinds.length; i++) if (kinds[i].cls === kinds[i - 1].cls) expect(kinds[i].level).toBeGreaterThan(kinds[i - 1].level)
+    expect(button().textContent).toContain(`×${unit.pool!.left}`)
+    let n = 0
+    while (button().getAttribute('aria-label')!.startsWith('Build ')) {
+      fireEvent.click(button())
+      n++
+      expect(button().textContent).toContain(`${n}/`)
+      expect(labels()).toHaveLength(names.length)
+      for (const b of labels()) expect((b as HTMLButtonElement).disabled).toBe(false)
+    }
+    expect(n).toBeGreaterThan(0)
+    fireEvent.click(button())
+    expect(button().textContent).toContain(`×${unit.pool!.left}`)
+    expect(screen.getByText('Nothing planned yet.')).toBeTruthy()
+  })
+
   it('says where each move starts', () => {
     const { s, me, from, to, action } = reach((s) => {
       const st = s.game.step

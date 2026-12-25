@@ -16,6 +16,7 @@
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../../rules.ts'
+import { buildOptions, type BuildOptions } from '../buildOptions.ts'
 import { undone } from '../undone.ts'
 import { loadPlan, planKey, planStamp, savePlan } from '../planStore.ts'
 import type { BuildPlanPart, GameAction, PlayerId, UnitId } from '../../types.ts'
@@ -30,6 +31,8 @@ export interface BuildPlan {
   preview: GameState
   /** Why the rules refuse the plan as it stands (after dropping a part), or null. */
   error: string | null
+  /** What the build offers before any of its builds is planned (upkeep and cards counted): the build panel keeps these buttons whatever is planned. */
+  offered: BuildOptions | null
   add: (part: BuildPlanPart) => void
   /** Add several parts in turn, each only if the rules still take it after those before it (money, counters, an area's limit); returns the ones added. */
   addAll: (parts: BuildPlanPart[]) => BuildPlanPart[]
@@ -39,6 +42,8 @@ export interface BuildPlan {
   notMaintained: UnitId[]
   setNotMaintained: (ids: UnitId[]) => void
   remove: (index: number) => void
+  /** Drop every part `which` picks, at once. */
+  removeAll: (which: (part: BuildPlanPart) => boolean) => void
   clear: () => void
   /** The action that sends the plan (and ends the build unless `end` is false). */
   action: (end: boolean, extra?: BuildPlanPart) => GameAction
@@ -91,6 +96,11 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
   const parts = raw.at === at ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
   const costs = useMemo(() => (active && me ? partCosts(state, me, parts) : []), [active, me, state, parts])
+  const before = JSON.stringify(parts.filter((p) => rank(p) < 2))
+  const offered = useMemo(() => {
+    const start = active && me ? run(state, me, JSON.parse(before) as BuildPlanPart[]).state : null
+    return start && buildOptions(start, me)
+  }, [active, me, state, before])
   if (!active || !me || !result) return null
   const set = (next: BuildPlanPart[]) => {
     setRaw({ at, parts: next })
@@ -102,6 +112,7 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
     restored: !saved && seed.length > 0 && parts === seed,
     preview: result.state ?? state,
     error: result.error,
+    offered,
     add: (part) => set(placed(parts, part)),
     addAll: (more) => {
       let next = parts
@@ -122,6 +133,7 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
       set(ids.length ? [{ type: 'DISBAND', unitIds: ids }, ...rest] : rest)
     },
     remove: (i) => set(parts.filter((_, j) => j !== i)),
+    removeAll: (which) => set(parts.filter((p) => !which(p))),
     clear: () => set([]),
     action: (end, extra) => ({ type: 'BUILD_PLAN', playerId: me, parts: extra ? placed(parts, extra) : parts, end }),
   }

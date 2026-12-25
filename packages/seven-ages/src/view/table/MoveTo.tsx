@@ -94,7 +94,6 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
   const starts = [...new Set(p.reaching.map((r) => r.start))]
   // Within an area, units planned to go elsewhere come after the rest.
   const rowsOf = (start: AreaId) => p.reaching.filter((r) => r.start === start).sort((a, b) => Number(a.redirect) - Number(b.redirect))
-  const shipAt = (a: AreaId) => Object.values(t.g.units).find((u) => u.area === a && u.empireId === mover && UNIT_TYPE[u.type]?.cls === 'ship' && !u.landed)
   return (
     <div className="mb-2 flex flex-col gap-2" role="group" aria-label={`Units that can reach ${t.areaName(target)}`}>
       <div className="flex flex-wrap items-center gap-x-2 text-xs">
@@ -115,8 +114,6 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
         const rows = rowsOf(start)
         const here = sent.get(start) ?? { start, unitIds: [], leaderIds: [] }
         const path = p.plan.find((mv) => mv.path[mv.path.length - 1] === target && t.g.units[mv.unitIds[0]]?.area === start)?.path ?? rows[0]?.path ?? []
-        const ship = shipAt(start)
-        const shipName = (ship && UNIT_TYPE[ship.type]?.name) ?? 'a ship'
         const leaders = Object.values(t.g.leaders).filter((l) => l.empireId === mover && l.area === start)
         return (
           <div key={start} role="group" aria-label={`From ${t.areaName(start)}`} className="rounded border border-neutral-800 p-1.5">
@@ -136,6 +133,8 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
                 const u = t.g.units[r.unitIds[0]]
                 const name = UNIT_TYPE[u.type]?.name ?? u.type
                 const n = r.unitIds.filter((id) => here.unitIds.includes(id)).length
+                const ship = r.byShip ? t.g.units[r.byShip] : undefined
+                const shipName = (ship && UNIT_TYPE[ship.type]?.name) ?? 'a ship'
                 const kind = { type: u.type, set: u.set, left: movesLeft(u) }
                 return (
                   <button

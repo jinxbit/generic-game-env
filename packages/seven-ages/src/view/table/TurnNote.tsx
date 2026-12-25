@@ -24,7 +24,7 @@ import { noteStored, useKeepUnsent } from '../keepUnsent.ts'
 const MAX = 20000
 
 /** Actions a note never rides on: the narrative ones (notes, the chronicle). */
-function isNarrative(a: GameAction): boolean {
+export function isNarrative(a: GameAction): boolean {
   return a.type === 'NOTE' || a.type === 'STANCE' || a.type === 'NOTEBOOK' || a.type.startsWith('CHRONICLE')
 }
 

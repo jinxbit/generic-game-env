@@ -450,7 +450,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
   }
   switch (a.type) {
     case 'NOTE':
-      return note(ctx, p, a.text, a.private, a.empireId ?? null, a.plan)
+      return note(ctx, p, a.text, a.private, a.empireId ?? null, a.plan, a.ahead === true)
     case 'STANCE':
       return setStances(ctx, p, a.empireId, a.set, a.private)
     case 'CHRONICLE':
@@ -735,10 +735,10 @@ function endAction(ctx: Ctx, p: PlayerId): void {
 
 const MAX_TEXT = 20000
 
-function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empireId: string | null, plan?: NotePlan): void {
+function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empireId: string | null, plan?: NotePlan, ahead = false): void {
   const g = ctx.g
   const body = String(text ?? '').trim()
-  if (!body) fail('Write something first.')
+  if (!body && !ahead) fail('Write something first.')
   if (body.length > MAX_TEXT) fail(`Notes are limited to ${MAX_TEXT} characters.`)
   if (isPrivate && !ctx.opts.privateNotes) fail('Private notes are switched off in this game.')
   if (empireId && g.empires[empireId]?.owner !== player) fail('Write in character only for your own empires.')
@@ -748,9 +748,12 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
     if (face !== null && !MARKER_SET.includes(face)) fail('That is not an action marker.')
     if (face !== null && !isPrivate) fail('A public note can’t name a secret marker.')
   }
+  if (ahead && (!empireId || plan !== undefined)) fail('A note for next turn is written for one of your empires.')
   const seq = (g.journal[g.journal.length - 1]?.seq ?? 0) + 1
-  g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId, ...(plan !== undefined ? { plan: { action: plan?.action ?? null } } : {}) })
-  g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
+  // A note for next turn takes the place of the one written for this empire earlier in the turn; empty, it only takes that one back.
+  if (ahead) g.journal = g.journal.filter((n) => !(n.ahead && n.author === player && n.empireId === empireId && n.turn === g.turn))
+  if (body) g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId, ...(plan !== undefined ? { plan: { action: plan?.action ?? null } } : {}), ...(ahead ? { ahead: true as const } : {}) })
+  g.lastEvents.push(!body ? `${ctx.names[player] ?? player} take back a note.` : isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 
 /** Stances toward other empires (stances.ts): story only, never read by the rules. */

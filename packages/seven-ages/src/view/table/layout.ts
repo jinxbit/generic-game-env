@@ -110,8 +110,9 @@ function load(gameType: string): TableLayout {
     const raw = localStorage.getItem(STORE(gameType))
     if (!raw) return initial()
     const saved = JSON.parse(raw) as Partial<TableLayout>
+    // Cities were part of Sites until 25 Dec 2026: a browser that hid those keeps both hidden.
     const base = initial(saved.preset && PRESETS[saved.preset] ? saved.preset : 'table')
-    return { ...base, ...saved, dock: { ...base.dock, ...saved.dock }, layers: { ...base.layers, ...saved.layers } }
+    return { ...base, ...saved, dock: { ...base.dock, ...saved.dock }, layers: { ...base.layers, cities: saved.layers?.sites ?? true, ...saved.layers } }
   } catch {
     return initial()
   }

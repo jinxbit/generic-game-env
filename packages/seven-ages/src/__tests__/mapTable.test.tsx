@@ -559,6 +559,39 @@ describe('map table', () => {
     localStorage.clear()
   })
 
+  it('lets the globe clear units, cities and sites in any mode, and names each empire over its realm (Lior, 25 Dec 2026)', async () => {
+    localStorage.clear()
+    const noCanvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)
+    const [home] = Object.entries(s.game.areas).find(([, a]) => a.heldBy && a.heldBy !== 'kingdom')!
+    s = arrange(s, (g) => {
+      Object.assign(g.areas[home], { city: 2, capitalOf: null, fort: true })
+    })
+    const empire = s.game.empires[s.game.areas[home].heldBy!]
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    const layers = within(screen.getByRole('group', { name: 'Map layers' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map or grid' })).getByRole('button', { name: 'Grid' }))
+    expect(layers.getByRole('button', { name: 'Units' })).toBeDisabled()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map or grid' })).getByRole('button', { name: 'Globe' }))
+    await screen.findByRole('img', { name: /^Globe:/ }, { timeout: 5000 })
+    const pieces = () => container.querySelector(`[data-area="${home}"] svg`)
+    const cityShown = () => [...(pieces()?.querySelectorAll('text') ?? [])].some((t) => t.textContent === '2')
+    expect(cityShown()).toBe(true)
+    fireEvent.click(layers.getByRole('button', { name: 'Units' }))
+    fireEvent.click(layers.getByRole('button', { name: 'Cities' }))
+    expect(cityShown()).toBe(false)
+    expect(pieces()).not.toBeNull()
+    fireEvent.click(layers.getByRole('button', { name: 'Sites' }))
+    expect(pieces()).toBeNull()
+    for (const mode of ['Contents', 'Terrain', 'Political']) {
+      fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: mode }))
+      expect(container.querySelector(`[data-realm="${empire.name.toUpperCase()}"]`)).not.toBeNull()
+    }
+    noCanvas.mockRestore()
+    localStorage.clear()
+  })
+
   it('draws the grid in its present shapes, or in its earlier ones as Old grid (Lior, 22 Dec 2026)', () => {
     const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
     const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)

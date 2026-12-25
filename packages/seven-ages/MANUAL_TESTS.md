@@ -152,7 +152,11 @@ Chinese for the endgame.
   the point they are at. A tap selects the area under it, small islands too.
   Every mode colours it like the flat map; a thick dark line between two seas
   means they touch here but are no neighbours in the game. Turning stays smooth,
-  and it comes back after switching apps.
+  and it comes back after switching apps. Units, Cities, Sites (forts and
+  disorder) and Artefacts & temples switch off one by one in every mode,
+  Contents too. Each empire's name stands over its realm in every mode but
+  Religion, clear of the counters and of the other names; with the units off it
+  is written larger.
 
 - **History:** switch to History (UX harness `?scene=history`): the timeline
   reads the game, then stands at Now. Play from the beginning, drag, step, hover

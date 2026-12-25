@@ -27,7 +27,7 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ARTEFACT_COLOUR } from './ArtefactBadge.tsx'
 import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
-import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
+import type { AreaId, AreaState, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
 import { unitColour } from './Board.tsx'
 import { ReligionSign } from './religionSigns.tsx'
 import { UnitGlyph } from './unitIcons.tsx'
@@ -36,12 +36,19 @@ export type Detail = 'far' | 'normal' | 'close'
 
 export interface Layers {
   units: boolean
+  cities: boolean
+  /** Forts, and disorder where no city shows it. */
   sites: boolean
   artefacts: boolean
   homelands: boolean
 }
 
-export const DEFAULT_LAYERS: Layers = { units: true, sites: true, artefacts: true, homelands: true }
+export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, homelands: true }
+
+/** Whether the layers shown leave an area anything for its row of sites (SiteRow). */
+export function hasSiteRow(st: AreaState | undefined, layers: Layers): boolean {
+  return Boolean(st && ((layers.cities && st.city) || (layers.sites && (st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+}
 
 export const RELIGION_COLOUR: Record<Religion, string> = {
   buddhism: '#f59e0b',
@@ -326,10 +333,11 @@ export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: Are
   const r = h / 2
   const gap = h * 0.25
   const items: { w: number; draw: (x: number) => ReactNode }[] = []
-  if (layers.sites) {
+  const city = layers.cities && st.city > 0
+  if (layers.cities || layers.sites) {
     const holder = st.heldBy && st.heldBy !== 'kingdom' ? g.empires[st.heldBy] : null
     const ring = st.disordered ? DISORDER_RED : holder ? unitColour(holder.counterSet) : '#e2e8f0'
-    if (st.city) {
+    if (city) {
       const label = st.capitalOf ? `★${st.city}` : `${st.city}`
       const w = Math.max(h, label.length * h * 0.6 + h * 0.35)
       items.push({
@@ -343,10 +351,10 @@ export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: Are
           </g>
         ),
       })
-    } else if (st.disordered) {
+    } else if (layers.sites && st.disordered) {
       items.push({ w: h * 0.8, draw: (x) => <circle key="dis" cx={x + h * 0.4} cy={cy} r={h * 0.34} fill="none" stroke={DISORDER_RED} strokeWidth={h * 0.11} strokeDasharray={`${h * 0.2} ${h * 0.15}`} /> })
     }
-    if (st.fort) items.push({ w: h, draw: (x) => <FortIcon key="fort" cx={x + r} cy={cy} r={r} /> })
+    if (layers.sites && st.fort) items.push({ w: h, draw: (x) => <FortIcon key="fort" cx={x + r} cy={cy} r={r} /> })
   }
   if (layers.artefacts) {
     const temple = st.temple

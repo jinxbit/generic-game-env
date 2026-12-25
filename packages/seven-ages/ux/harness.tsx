@@ -108,6 +108,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'adopt-autocracy': civilisingNear,
   'discard-autocracy': civilisingNear,
   'blocked-artefact': civilisingNear,
+  'hidden-treasure': civilisingNear,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   realms: busy,
   stacks: busy,
@@ -276,6 +277,15 @@ if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {
   Object.values(state.game.empires)
     .sort((a, b) => Number(b.id === empireId) - Number(a.id === empireId))
     .forEach((e, i) => (e.level = i % 2 === 0 ? 13 : 10))
+}
+// Hidden Treasure scene: the event in hand, the artefact on one empire's card with its counters all on the map.
+if (scene === 'hidden-treasure' && state.game.step.kind === 'civilise') {
+  const g = state.game
+  g.players[state.game.step.player].hand = [ALL_CARDS.find((c) => c.event.name === 'Hidden Treasure')!.id]
+  const cards = Object.values(g.empires).map((e) => ARTEFACT_BY_ID[cardById(e.cardId).artefact])
+  const def = cards.find((a) => a?.colour === 'blue')
+  const area = Object.keys(g.areas).find((a) => g.areas[a].heldBy)!
+  if (def) for (let i = 0; i < 6; i++) g.areas[area].artefacts.push({ id: def.id, empireId: g.areas[area].heldBy! })
 }
 // Spent artefact scene: the only Forum counter on the map, so its card shows no counter left beside two that can still be played.
 if (scene === 'spent-artefact') {

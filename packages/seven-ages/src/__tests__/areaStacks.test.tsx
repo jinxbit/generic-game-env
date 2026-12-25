@@ -59,10 +59,12 @@ describe('the stacks in an area’s details', () => {
     expect(cells.filter((r) => r.endsWith('Populist'))).toHaveLength(1)
   })
 
-  it('shows only the top counter and the leaders of someone else’s stack', () => {
+  it('shows the top counter, how many are hidden under it, and the leaders of someone else’s stack', () => {
     const { cells } = moment(false)
-    expect(cells).toHaveLength(2)
+    expect(cells).toHaveLength(3)
     expect(cells[0]).toContain('top')
+    expect(cells[1]).toContain('2 more counters')
+    expect(cells[1]).toContain('hidden under the top one')
     expect(screen.getByText('3 counters')).toBeInTheDocument()
   })
 

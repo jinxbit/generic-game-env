@@ -30,4 +30,18 @@ describe('unit count badge', () => {
     expect(spear.after).toBeUndefined()
     expect(sword.count).toBeUndefined()
   })
+
+  it("draws someone else's stack as a pile: the top counter with how many more are under it", () => {
+    const unit = (id: string, type: string) => ({ id, type, empireId: 'e1', area: 'a1' }) as unknown as Unit
+    const chips = stackChips({ units: {} } as unknown as GameData, 'a1', { empireId: 'e1', colour: '#f00', name: 'Babylon', units: [unit('u1', 'spear'), unit('u2', 'spear'), unit('u3', 'sword')], leaders: [], mine: false })
+    expect(chips).toHaveLength(1)
+    expect(chips[0]).toMatchObject({ icon: 'spear', more: 2, title: 'Spear, 2 more under it' })
+    const { container } = render(
+      <svg>
+        <UnitIcon type="spear" x={0} y={0} size={14} fill="#f00" ink="#fff" more={2} />
+      </svg>,
+    )
+    expect(container.querySelector('[data-units-more]')?.textContent).toBe('+2')
+    expect(container.querySelector('[data-unit-count]')).toBeNull()
+  })
 })

@@ -119,7 +119,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
             {p.contents
               ? chips.map((c, i) => {
                   const { x, y } = at(i)
-                  if (c.icon) return <UnitIcon key={i} type={c.icon} x={x} y={y} size={cell - 1} fill={c.fill} ink={c.ink} count={c.count} />
+                  if (c.icon) return <UnitIcon key={i} type={c.icon} x={x} y={y} size={cell - 1} fill={c.fill} ink={c.ink} count={c.count} more={c.more} />
                   return (
                     <g key={i}>
                       <rect x={x} y={y + 0.5} width={cell - 1} height={cell - 2} rx={1} fill={c.fill} stroke="#0b0f17" strokeWidth={0.3} />

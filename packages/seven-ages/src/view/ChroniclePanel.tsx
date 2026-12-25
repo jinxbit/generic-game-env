@@ -183,9 +183,6 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       {navBar}
       <section>
         <h3 className="mb-1 text-base font-semibold">The chronicle</h3>
-        <p className="mb-1 text-xs text-neutral-500">
-          The chronicle is the annals and the sources found about them: read them on the Annals and By subject pages, or as podcast episodes and wiki articles.{askClaude && autoChronicleOn(state) ? ' Claude writes the annals after every round.' : ''}
-        </p>
         {g.chronicleEntries.length > 0 && <h4 className="mt-2 font-semibold">Chapters <span className="text-xs font-normal text-neutral-500">written before the chronicle moved to the annals; kept to read</span></h4>}
         {g.chronicleEntries.map((c) => (
           <article key={c.seq} className="mb-3 rounded border border-neutral-800 p-2">

@@ -43,7 +43,6 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
     <div className="flex flex-col gap-4 text-sm text-neutral-200">
       <section className="flex flex-col gap-2">
         <h3 className="text-base font-semibold">Podcast</h3>
-        <p className="text-xs text-neutral-500">An episode of a history podcast, made from the annals and the sources found about them, on a subject you choose. Name empires, people, places or years (“the Minoan raids on Egypt”, “Rhadamys and the founding of Utana”).</p>
         <div className="flex flex-wrap gap-2">
           <input className={`${input} min-w-72 flex-1`} value={request} onChange={(e) => setRequest(e.target.value)} placeholder="What should the episode be about?" maxLength={600} />
           <button className={button} disabled={!request.trim()} onClick={() => (setAsked(request.trim()), setChosen(null), setReply(''))}>

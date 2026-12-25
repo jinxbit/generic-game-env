@@ -130,7 +130,7 @@ export function CombatBoard({ t }: { t: Table }) {
   const retreatSide = pendingRetreatSide(c)
   const myRetreat = !interrupted && retreatSide && c[retreatSide].player === t.me
   const retreating = myRetreat ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === c[retreatSide].empireId) : []
-  const retreatGroups = groups(retreating).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
+  const retreatGroups = [...new Set(retreating.map((u) => u.coast?.sea))].flatMap((sea) => groups(retreating.filter((u) => u.coast?.sea === sea))).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
   const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
   const to: Record<UnitId, AreaId> = {}
   for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)
@@ -325,7 +325,7 @@ export function CombatBoard({ t }: { t: Table }) {
         )}
         {myRetreat && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm">Retreat? Areas you can fall back to are lit on the map.</span>
+            <span className="text-sm">Retreat?</span>
             {retreatGroups.length > 0 && (
               <div className="flex w-full flex-col gap-1">
                 {retreatGroups.map((g) => (
@@ -379,7 +379,7 @@ export function CombatBoard({ t }: { t: Table }) {
         )}
         {interrupted && (
           <p className="text-sm text-amber-200">
-            {t.myTurn ? 'Cards first: play one or pass in the Orders, then the battle goes on.' : `Cards first: waiting for ${t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.`}
+            {t.myTurn ? 'Cards first: play one or pass in the Orders.' : `Cards first: waiting for ${t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.`}
           </p>
         )}
         {!interrupted && !committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}

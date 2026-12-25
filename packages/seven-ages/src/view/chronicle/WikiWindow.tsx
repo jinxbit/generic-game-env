@@ -204,7 +204,7 @@ function SearchResults({ query, results, linkClass, onOpen, onCreate, canCreate 
             </button>
             ” on The Chronicle.
           </b>{' '}
-          <span className={MUTED}>Claude writes it from what the chapters say about it: a battle, a siege, a treaty, anything the story names.</span>
+          
         </p>
       )}
       {results.length ? (
@@ -379,7 +379,6 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
         <h1 className={`border-b ${RULE} pb-1 text-[1.8em] leading-tight`} style={{ fontFamily: SERIF }}>
           {latest.title}: Revision history
         </h1>
-        <p className={`mb-3 mt-1 text-[13px] ${MUTED}`}>Each revision was written by Claude from the chapters of its time, at a player’s request. The newest is first.</p>
         <ul className="space-y-1 text-[13px]">
           {history
             .map((a, i) => ({ a, i }))
@@ -457,7 +456,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           <label className="mb-1 block font-bold" htmlFor="wiki-regenerate">
             Rewrite this article
           </label>
-          <p className={`mb-1 ${MUTED}`}>Claude writes it again from the chronicle. Say what should change, or leave it empty for a fresh draft. The current version stays in the history.</p>
+          <p className={`mb-1 ${MUTED}`}>What should change? Empty: a fresh draft.</p>
           <textarea
             id="wiki-regenerate"
             className={`w-full rounded-sm border ${RULE} bg-white p-1.5`}
@@ -591,7 +590,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
         )}
       </div>
       <p className={`mt-3 border-t ${RULE} pt-2 text-[12px] ${MUTED}`}>
-        This page was last written in turn {article.turn}, from the first {article.chapters} chapter(s) of the chronicle. Images are not drawn here: each frame holds a prompt to copy into ChatGPT.
+        This page was last written in turn {article.turn}, from the first {article.chapters} chapter(s) of the chronicle.
       </p>
     </article>
   )

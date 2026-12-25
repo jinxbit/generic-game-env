@@ -259,7 +259,7 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
       let ok = planned.has(u.id)
       if (!ok) {
         // Units alike in one area move alike: ask the rules once.
-        const key = `${now.area}|${now.type}|${now.mp}|${now.aboard ? 1 : 0}`
+        const key = `${now.area}|${now.type}|${now.mp}|${now.aboard ? 1 : 0}|${now.coast?.sea ?? ''}`
         if (!known.has(key)) known.set(key, canMove(state, applied.g, me, u.id))
         ok = known.get(key)!
       }

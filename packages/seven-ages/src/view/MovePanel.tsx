@@ -113,7 +113,7 @@ export function MovePanel({ plan, submitting, onAction }: { plan: MovePlan; subm
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-neutral-300">
           {!plan.origin
-            ? 'Click an outlined area with your units, or an arrow to change a move. Nothing is final until you submit.'
+            ? 'Pick an outlined area with your units.'
             : !plan.units.length
               ? `Pick units around ${name(plan.origin)} on the map.`
               : plan.targets.size

@@ -12,6 +12,7 @@ import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
+import { CANAL_NAMES, canalOpen, coastOf, coastStep, setCoast } from './coasts.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
@@ -62,13 +63,6 @@ export function landCost(ctx: Ctx, e: Empire, to: AreaId, withExplorer: boolean)
   if (st.city > 0 && c && c !== 'kingdom' && hasEffect(ctx, c, 'pavedRoads')) cost = 1
   if (withExplorer && (c === null || c === 'kingdom')) cost = 1
   return cost
-}
-
-/** Whether ships of this empire may sail between two seas joined by a canal (06.013, 06.026). */
-function canalOpen(ctx: Ctx, e: Empire, canal: string): boolean {
-  if (ageOfEmpire(e) < 5) return false
-  if (!ctx.opts.artefactEffects) return true
-  return ctx.g.canals.some((c) => c.canal === canal)
 }
 
 /** Whether the empire may leave its land areas empty (06.021): a special in some ages, or while it doesn't hold its homeland. */
@@ -153,6 +147,8 @@ interface CheckedMove {
   /** Movement points each unit will have used after it. */
   used: Map<UnitId, number>
   /** Celts (c14): the unit riding with a chariot, and that chariot. */
+  /** The sea whose coast each ship ends on, where that is known (./coasts.ts). */
+  coasts: Map<UnitId, AreaId | undefined>
   riding: { rider: Unit; mount: Unit } | null
   through: AreaId[]
   builder: boolean
@@ -214,7 +210,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
 
   const used = new Map<UnitId, number>(units.map((u) => [u.id, u.mp]))
   // Star Wars: unlimited movement, anywhere (06.005).
-  if (starwars.length) return { used, riding: null, through: [], builder, touchesWater, perShip: 1 }
+  if (starwars.length) return { used, coasts: new Map(), riding: null, through: [], builder, touchesWater, perShip: 1 }
   const perShip = shipCapacity(ctx, e)
   if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
@@ -223,6 +219,8 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
 
   const riding = touchesWater ? null : chariotRider(ctx, e, units, path, explorer, step.marker)
   let prev = from
+  // The coast each ship lies on, as it goes (rules version 41, ./coasts.ts).
+  const coasts = new Map<UnitId, AreaId | undefined>(ships.map((u) => [u.id, coastOf(u, from)]))
   const through: AreaId[] = []
   for (let i = 0; i < path.length; i++) {
     const to = path[i]
@@ -236,6 +234,11 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
     if (ships.length && isLand(m, prev) && isLand(m, to) && !hop) fail('Ships can’t move from land area to land area unless both face the same sea (06.012, AMBIG-27).')
     if (ships.length && isLand(m, to) && !m.coastal.has(to)) fail('Ships enter only coastal land areas.')
     if (isLand(m, prev) && i > 0 && ships.length && !last) fail('Ships can’t pass through a land area (06.012).')
+    for (const u of ships) {
+      const step = coastStep(ctx, e, prev, to, coasts.get(u.id), galleys)
+      if ('closed' in step) fail(`Ships can’t cross ${m.area.get(prev)!.name} from sea to sea: the ${CANAL_NAMES[step.closed] ?? step.closed} canal ${step.beside ? 'is closed to' : 'doesn’t run there for'} ${e.name}.`)
+      coasts.set(u.id, step.sea)
+    }
     if (water && cargo.length && !ships.length) fail('Land units need ships to cross the sea (06.015).')
     if (isOcean(m, to)) {
       if (ctx.opts.artefactEffects && !hasEffect(ctx, e.id, 'rutters') && units.some((u) => cls(u) !== 'aircraft')) fail('Only an empire with Rutters may move into ocean areas (06.025).')
@@ -302,11 +305,11 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   }
   // Celts (c14): the rider and its chariot end their move.
   if (riding) for (const u of [riding.rider, riding.mount]) used.set(u.id, Math.max(used.get(u.id) ?? 0, statsOf(u).move + (explorer ? 1 : 0)))
-  return { used, riding, through, builder, touchesWater, perShip }
+  return { used, coasts, riding, through, builder, touchesWater, perShip }
 }
 
 export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): MoveRecord {
-  const { used, riding, through, builder, touchesWater, perShip } = checkMove(ctx, player, unitIds, leaderIds, path)
+  const { used, coasts, riding, through, builder, touchesWater, perShip } = checkMove(ctx, player, unitIds, leaderIds, path)
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move') fail('You are not manoeuvring.')
@@ -333,6 +336,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
+    setCoast(ctx, u, coasts.get(u.id))
   }
   if (riding) {
     claimSpecialOnce(e, `riders:${step.marker}`)

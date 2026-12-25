@@ -135,7 +135,6 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
             </li>
           ))}
         </ul>
-        <div className="mt-0.5 text-[11px] text-neutral-500">In a Trade each side adds the values of the cards it plays; the higher total wins.</div>
       </div>
       {/* The owner: the player tooltip's lines (./PlayerTip.tsx). */}
       <div className="border-t border-neutral-800 pt-1">
@@ -169,7 +168,6 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
                 ? `${e.name} are ${other.level - e.level} behind — if they win, they may advance one level more.`
                 : 'the same level.'}
           </div>
-          <div className="text-[11px] text-neutral-500">On a tie, if the partner also chose Trade, the lower-level side advances one (neither, at equal levels); otherwise the empire that started the trade does.</div>
         </div>
       )}
       {/* The rest of its card, last: printed ages, money, start areas, named leaders, special, artefact and event (./EmpireCardDetails.tsx). */}

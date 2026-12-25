@@ -60,7 +60,6 @@ export function StoriesView({ state, me, submitting, onAction, askClaude }: { st
     <div className="flex flex-col gap-4 text-sm text-neutral-200">
       <section className="flex flex-col gap-2">
         <h3 className="text-base font-semibold">Stories</h3>
-        <p className="text-xs text-neutral-500">A short story of one event of the annals, told by someone who was there: an invented participant who stays anonymous to history, or now and then a person the annals name. Each is written in a manner modelled on a known author of historical fiction, rolled for the story. The annals stay as they are: the story only imagines around them.</p>
         <div className="flex flex-wrap gap-2">
           <input className={`${input} min-w-72 flex-1`} value={request} onChange={(e) => setRequest(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && request.trim() && setAsked(request.trim())} placeholder="Which event? (“the fall of Kush”, “the embassy at Dimai”, c. 1660 BC)" maxLength={600} />
           <button className={button} disabled={!request.trim()} onClick={() => setAsked(request.trim())}>
@@ -120,7 +119,7 @@ export function StoriesView({ state, me, submitting, onAction, askClaude }: { st
           {style0 && <p className="text-xs text-neutral-500">{style0.frame} {style0.voice}</p>}
           <input className={input} value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="Optional: which part of the entry (“the morning at the gate”)" maxLength={400} />
           <p className="text-xs text-neutral-400">
-            {ids.size} items, about {tokens.toLocaleString()} tokens (budget {pick.budget.toLocaleString()}). The entry itself is always used; tick the rest in or out.
+            {ids.size} items, about {tokens.toLocaleString()} tokens (budget {pick.budget.toLocaleString()}).
           </p>
           <ul className="flex max-h-64 flex-col gap-0.5 overflow-auto text-xs">
             {pick.items.map((i) => (

@@ -7,9 +7,11 @@
 // stack's counter colour, name, and under it the printed values
 // front-support | movement from ../UnitValues.tsx), so a stack can be read at
 // a glance. The stacks come first, right under the area's name, and how to
-// remove a disorder last, being the longest text (Lior, 25 Dec 2026).
+// remove a disorder last (Lior, 25 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
-// them (top counter, height, leaders), whatever the client happens to hold.
+// them (top counter, height, leaders), whatever the client happens to hold; the
+// counters under the top one have a cell of their own that says how many
+// (Lior, 25 Dec 2026).
 //
 // While you plan (a build, a manoeuvre, Civilise…) it shows the area as your
 // plan leaves it (`t.view`, the same state the map draws), with what the plan
@@ -28,8 +30,9 @@ import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea } from '../../engine/map.ts'
 import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId, Leader } from '../../types.ts'
+import type { AreaId, Leader, Unit } from '../../types.ts'
 import type { ReactNode } from 'react'
+import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
@@ -66,6 +69,18 @@ const StackCell = ({ icon, name, gone = false, children }: { icon: ReactNode; na
   </li>
 )
 
+/** The counters under someone else's top counter: a pile with how many, as the map writes it ("+8"). */
+const PileMark = ({ count, fill }: { count: number; fill: string }) => (
+  <svg width={28} height={24} viewBox="0 0 28 24" className="shrink-0" aria-hidden>
+    {[0, 3, 6].map((d) => (
+      <rect key={d} x={6.5 - d} y={0.5 + d} width={20} height={16} rx={2.5} fill={fill} stroke="#d4d4d4" />
+    ))}
+    <text x={10.5} y={18.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={ink(fill)}>
+      +{count}
+    </text>
+  </svg>
+)
+
 /** On the counter the map shows, the top one of its stack. */
 const TopTag = () => <span className="rounded bg-neutral-800 px-1 text-[10px] text-neutral-400">top</span>
 
@@ -97,29 +112,25 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
       <div className="pl-2">
         <strong className="text-neutral-200">Manoeuvre:</strong>{' '}
         {h.populist ? (
-          <>the Populist here removes it with no units needed and none lost (see Leaders).</>
+          <>the Populist here removes it, no unit lost.</>
         ) : (
           <>
-            have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}; a fort counts as 1). {who} {h.have}
+            have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}). {who} {h.have}
             {short > 0 ? <span className="text-rose-300">, {short} short</span> : <span className="text-emerald-300">, enough</span>}.{' '}
-            {h.fort ? 'The fort keeps the order, so no unit is lost.' : 'One unit, the weakest, is lost to the policing.'}
+            {h.fort ? 'No unit is lost (fort).' : 'The weakest unit is lost.'}
           </>
         )}
-        {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: only in areas held when it began.</span> : ' Only in an area held when the Manoeuvre begins.'}
+        {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: not held when it began.</span> : null}
       </div>
       <div className="pl-2">
-        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong> (its income, at least $5{h.populistIncomeIgnored ? '; the Populist’s doubling is not charged' : ''}). {who} ${h.money}
+        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong>. {who} ${h.money}
         {h.money < h.cost ? <span className="text-rose-300">, ${h.cost - h.money} short</span> : <span className="text-emerald-300">, enough</span>}.
       </div>
-      <div className="pl-2">
-        <strong className="text-neutral-200">Leaders:</strong>{' '}
-        {h.populist
-          ? 'a Populist here removes it in a Manoeuvre with no units needed and none lost.'
-          : h.populistsElsewhere.length
-            ? `move ${h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here in a Manoeuvre, then remove it there with no units needed and none lost.`
-            : 'a Populist here would remove it in a Manoeuvre with no units needed; the empire has none on the map.'}{' '}
-        Leaders don’t count as units.
-      </div>
+      {!h.populist && h.populistsElsewhere.length > 0 && (
+        <div className="pl-2">
+          <strong className="text-neutral-200">Leaders:</strong> move {h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here.
+        </div>
+      )}
     </div>
   )
 }
@@ -178,6 +189,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
             // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
             const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
+            // Which coast the ships here are held to, beside a canal (engine/coasts.ts).
+            const coasts = (units: Unit[]) => {
+              const seas = units.map((u) => coastOf(u, area))
+              return [...new Set(seas)].flatMap((sea) => (sea ? [`${seas.every((x) => x === sea) ? '' : `${seas.filter((x) => x === sea).length} `}on the ${t.areaName(sea)} coast`] : []))
+            }
+            const coastLine = (units: Unit[]) => coasts(units).map((text) => <div key={text} className="text-sky-300">{text}</div>)
             const values = (type: string) => <UnitValues type={type} set={setOf(type)} />
             // What the plan brings has cells of its own, so the plain ones are the units already here.
             const brought = (type: string) => [...(ch?.added ?? []), ...(ch?.arriving ?? [])].filter((x) => x.type === type).reduce((n, x) => n + x.count, 0)
@@ -196,6 +213,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <StackCell key={c.type} icon={<UnitMark type={c.type} fill={s.colour} count={c.count} />} name={unitName(c.type)}>
                           {values(c.type)}
                           {s.units.length > 1 && c.type === top.type && <TopTag />}
+                          {coastLine(s.units.filter((u) => u.type === c.type))}
                         </StackCell>
                       ))
                     : top && (
@@ -204,6 +222,11 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                           {s.units.length > 1 && <TopTag />}
                         </StackCell>
                       )}
+                  {!s.mine && s.units.length > 1 && (
+                    <StackCell icon={<PileMark count={s.units.length - 1} fill={s.colour} />} name={`${s.units.length - 1} more counter${s.units.length === 2 ? '' : 's'}`}>
+                      <span className="text-neutral-400">hidden under the top one</span>
+                    </StackCell>
+                  )}
                   {ch?.added.map((x) => (
                     <StackCell key={`a${x.type}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
                       {values(x.type)}

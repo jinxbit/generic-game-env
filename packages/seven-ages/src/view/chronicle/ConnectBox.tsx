@@ -29,7 +29,6 @@ export function ConnectBox({ connectorLink }: { connectorLink: () => Promise<{ o
       <h3 className="mb-1 font-semibold">Connect your own Claude</h3>
       {!url ? (
         <>
-          <p className="mb-1 text-xs text-neutral-500">Ask your own Claude about your games’ stories. One link covers all your games; Claude can read their chronicles but can’t change anything.</p>
           <button type="button" className={button} disabled={busy} onClick={get}>
             {busy ? 'Getting the link…' : 'Get your connector link'}
           </button>

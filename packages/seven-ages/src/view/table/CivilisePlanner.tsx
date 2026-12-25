@@ -903,7 +903,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
         <h3 className="text-base font-semibold">
           You {namedDrawn ? 'chose' : 'drew'} {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name} <LeaderTags types={drawn.types} full /></> : '“no leader”'}
         </h3>
-        <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units (lit on the map: click one), or return it to the cup.' : 'A “no leader” marker goes back to the cup.'}</p>
+        <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units, or return it.' : 'A “no leader” marker goes back to the cup.'}</p>
         <div className="flex flex-wrap gap-1">
           {where.map((a) => (
             <button key={a} type="button" {...areaHover(t, a)} className={btn} disabled={t.submitting} onClick={() => placeAt(t, a)}>
@@ -997,7 +997,6 @@ export function CivilisePlanner({ t }: { t: Table }) {
       <div className="flex flex-col gap-2">
         <div>
           <h3 className="text-base font-semibold">{favour ? 'Gods’ Favourite' : 'Civilise'}{e ? ` ${e.name}` : ''}</h3>
-          <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
         {/* Events (08.001), always open, only those playable now: they join the plan, first with the cards; one a card pick decides is sent with the plan so far. */}
         {t.me && eventCards(t.state, t.me, 'civilise').length > 0 && (

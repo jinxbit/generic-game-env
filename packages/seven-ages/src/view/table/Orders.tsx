@@ -160,7 +160,7 @@ function AssassinRow({ t, leaders }: { t: Table; leaders: string[] }) {
   return (
     <details className="rounded border border-neutral-800 px-1.5 py-1">
       <summary className="cursor-pointer text-xs text-neutral-300">Attempt an assassination</summary>
-      <p className="mt-1 text-xs text-neutral-500">You pick up to 3 cards, keeping one; the target picks up to its Leader number. A higher card kills the leader (2 glory).</p>
+      <p className="mt-1 text-xs text-neutral-500">A higher card kills the leader (2 glory).</p>
       <div className="mt-1 flex flex-wrap gap-1">
         {leaders.map((id) => {
           const l = t.g.leaders[id]
@@ -229,7 +229,7 @@ function MarriageRow({ t, targets }: { t: Table; targets: EmpireId[] }) {
   return (
     <details className="rounded border border-neutral-800 px-1.5 py-1">
       <summary className="cursor-pointer text-xs text-neutral-300">Marriage marker{on ? ` (now on the ${t.empireName(on)})` : ''}</summary>
-      <p className="mt-1 text-xs text-neutral-500">The empire loses 3 glory if it moves into your lands in its next action.</p>
+      <p className="mt-1 text-xs text-neutral-500">It loses 3 glory if it moves into your lands next action.</p>
       <div className="mt-1 flex flex-wrap gap-1">
         {targets.map((id) => (
           <Act key={id} t={t} kind="chip" action={{ type: 'MARRY', empireId: id }} empire={id} colourOf={id}>
@@ -398,7 +398,7 @@ function ChangeEvent({ t }: { t: Table }) {
       {cards.filter((id) => modifierOf(id) === 'intervention').map((iv) => (
         <div key={iv}>
           <p className="mb-1 text-xs text-neutral-400">
-            <span {...cardHover(t, iv)}>Intervention</span>: put a card in place of the one this event picks from the deck.
+            <span {...cardHover(t, iv)}>Intervention</span>: put in a card of your own.
           </p>
           <div className="flex flex-wrap gap-2">
             {[iv, ...hand.filter((id) => id !== iv)].map((id) => (
@@ -441,12 +441,11 @@ function WindowFlow({ t }: { t: Table }) {
   const retreating = fight?.pendingRetreat ? (t.g.empires[fight[fight.pendingRetreat.side].empireId as string]?.name ?? 'neutral kingdom') : null
   return (
     <div>
-      <Question sub="Only the cards you could play now are shown. Pass when you are done.">
+      <Question>
         {traded ? `${who} trade with ${traded.partner === 'deck' ? 'distant lands' : t.empireName(traded.partner)}, before any card is put up.` : picked ? `${t.name(picked.player)} ${picked.player === t.me ? 'raise' : 'raises'} the ${cardById(picked.cardId).empire.name} in ${(picked.starts ?? cardById(picked.cardId).empire.starts).map(t.areaName).join(', ')}.` : w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
-      {ownTrade && <p className="mt-2 text-xs text-neutral-400">Your trade cards stay on offer while you choose whom to trade with.</p>}
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
           {ownTrade ? 'Choose a trade partner' : 'Pass'}
@@ -487,7 +486,7 @@ function NineLivesFlow({ t }: { t: Table }) {
   const n = t.g.nineLives!
   return (
     <div>
-      <Question sub="If you throw it back, it goes to the discard pile and you draw another from the deck.">
+      <Question>
         Nine Lives: keep <span {...cardHover(t, n.cardId)}>{cardById(n.cardId).event.name} <ArtefactBadge card={n.cardId} className="text-sm font-normal" /></span>, the card you drew?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -508,7 +507,7 @@ function PlagueFlow({ t }: { t: Table }) {
   const options = plagueOptions(t.ctx, p.last, p.chosen)
   return (
     <div>
-      <Question sub={`Any area an empire holds next to ${t.areaName(p.last)} that hasn’t been chosen yet. It strikes if the card picked is more than that empire’s leaders.`}>Where does the plague go next?</Question>
+      <Question sub={`It strikes if the card picked is more than that empire’s leaders.`}>Where does the plague go next?</Question>
       <div className="flex flex-wrap gap-2">
         {options.map((a) => (
           <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLAGUE_AREA', area: a }}>
@@ -885,7 +884,7 @@ function FlipFlow({ t }: { t: Table }) {
   }
   return (
     <div>
-      <Question sub="Flip a marker to take the action with that empire now, or wait for a later go.">{ACTION_LABEL[s.action]}: act now?</Question>
+      <Question>{ACTION_LABEL[s.action]}: act now?</Question>
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
           <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
@@ -971,7 +970,7 @@ function ConvertPlanner({ t }: { t: Table }) {
   return (
     <div className="w-full">
       <PlanFlow dock={dock}>
-        <Question sub={!p.origin ? 'Pick where the unit goes from — below, or an outlined area on the map.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the neutral area it converts — below, or an outlined area on the map.'}>Christianity: move one unit into a neutral area</Question>
+        <Question sub={!p.origin ? 'Pick where it goes from.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the area it converts.'}>Christianity: move one unit into a neutral area</Question>
         <MoveStarts t={t} p={p} />
         {p.origin && <MoveSteps t={t} p={p} />}
         {p.origin && (
@@ -1023,7 +1022,7 @@ function PreActionFlow({ t }: { t: Table }) {
   )
   return (
     <div>
-      <Question sub={`Powers that act before ${ACTION_LABEL[s.action]}. Pick one, then its target.`}>Use a power first?</Question>
+      <Question>Use a power first?</Question>
       <div className="flex flex-wrap gap-1.5">{powers.map((p) => <span key={p}>{head(p, POWER_LABEL[p] ?? p)}</span>)}</div>
       <div className="mt-2 flex flex-wrap gap-1">
         {plan.power === 'christianityConvert' && <ConvertPlanner t={t} />}
@@ -1122,7 +1121,7 @@ function StartFlow({ t }: { t: Table }) {
   const startWith = card ? specialsOfCard(t.g, card).mayStartWith : undefined
   return (
     <div>
-      <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
+      <Question>Start an empire?</Question>
       {startable.length === 0 && <p className="mb-1 text-xs text-neutral-500">No card in your hand can start now.</p>}
       <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} note={(id) => ('age' in startAge(t.ctx, cardById(id)) ? nativesNote(t, cardById(id)) : null)} />
       {card && age && (
@@ -1206,7 +1205,7 @@ function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counte
   const partners = chosen ? options.filter((o) => o.length === 2 && o.includes(chosen)).map((o) => o.find((a) => a !== chosen)!) : []
   return (
     <div className="mt-2">
-      <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start? (${singles.length} area${singles.length === 1 ? '' : 's'} allowed, outlined on the map)`}</div>
+      <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start?`}</div>
       <div className="mt-1 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
         {singles.map((a) => (
           <button key={a} type="button" className={chip(a === chosen)} onClick={() => setFirst(a === chosen ? null : a)} {...areaHover(t, a)}>
@@ -1230,7 +1229,7 @@ function CapitalFlow({ t }: { t: Table }) {
   const areas = areasOf(t.ctx, s.empireId).filter((a) => !why(t, { type: 'SETUP_CAPITAL', area: a }))
   return (
     <div>
-      <Question sub="Click an outlined area on the map, or a button.">Where is {t.empireName(s.empireId)}’s capital?</Question>
+      <Question>Where is {t.empireName(s.empireId)}’s capital?</Question>
       <div className="flex flex-wrap gap-1">
         {areas.map((a) => (
           <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'SETUP_CAPITAL', area: a }}>
@@ -1251,7 +1250,7 @@ function SetupSpecialFlow({ t }: { t: Table }) {
   const c = setupSpecialChoices(t.ctx, e)
   return (
     <div>
-      <Question sub="The empire’s special offers this as its set-up ends.">{t.empireName(s.empireId)}: a last set-up choice</Question>
+      <Question>{t.empireName(s.empireId)}: a last set-up choice</Question>
       {c.disorder.length > 0 && (
         <>
           <div className="text-xs text-neutral-400">Disorder one neighbouring area</div>
@@ -1637,7 +1636,7 @@ function Upkeep({ t }: { t: Table }) {
           <span className="text-amber-300">Leave units unpaid until upkeep fits: ${short} still short.</span>
         ) : (
           <>
-            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${e.money - cost}. Unpaid units go back to the pool; their land areas fall into disorder.
+            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${e.money - cost}. Unpaid units are lost and their areas disordered.
           </>
         )}
       </p>
@@ -1711,7 +1710,7 @@ function BuildFlow({ t }: { t: Table }) {
     )
     return (
       <PlanFlow dock={dock}>
-        <Question sub="Pay upkeep first: the units you can't keep leave the map. Then plan the builds; nothing is sent until you finish.">Production for {t.empireName(t.g.step.empireId)}</Question>
+        <Question>Production for {t.empireName(t.g.step.empireId)}</Question>
         <Upkeep t={t} />
         <OwnMomentEvents t={t} timing="production" />
       </PlanFlow>
@@ -1719,7 +1718,6 @@ function BuildFlow({ t }: { t: Table }) {
   }
   if (!b || !bp || (s.kind !== 'build' && s.kind !== 'setup')) return null
   const e = pg.empires[s.empireId]
-  const picks = pickedBuildAreas(t)
   const elite = s.kind === 'build' && e && !problem(bp.preview, { type: 'BUILD_ELITE', playerId: t.me ?? '' } as GameAction) ? eliteCost(contextFor(bp.preview, null), e) : null
   const built = bp.parts.filter((p) => p.type !== 'DISBAND')
   const dock = (
@@ -1730,7 +1728,7 @@ function BuildFlow({ t }: { t: Table }) {
           ? []
           : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: plannedPrice.get(p)?.price ? <span className="text-rose-300">−${plannedPrice.get(p)!.price}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
       )}
-      empty="Nothing planned yet. Builds stay a plan — drop any with ✕ — until you finish."
+      empty="Nothing planned yet."
       restored={bp.restored}
       onClear={bp.clear}
       totals={
@@ -1750,7 +1748,7 @@ function BuildFlow({ t }: { t: Table }) {
   return (
     <PlanFlow dock={dock}>
       <Upkeep t={t} />
-      <Question sub={picks.length ? `Click a unit to add it to the plan in ${picks.length > 1 ? `each of the ${picks.length} areas picked` : picks[0].name}. Click more areas to build in several at once.` : 'Click a pink area on the map, or pick one or more below. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
+      <Question>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
       <OwnMomentEvents t={t} timing={s.kind === 'setup' ? 'start' : 'production'} />
       <BuildPicker t={t} />
       {elite !== null && (
@@ -1828,7 +1826,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
   return (
     <div>
       <TradeStartEvents t={t} />
-      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : t.mode === 'range' ? 'The map shows Range mode: areas in range are darker.' : 'The map’s Range mode shows the areas in range.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
+      <Question>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="grid max-w-xl gap-1.5">
         <div className={`${TRADE_ROW} border border-transparent px-2 text-[10px] text-neutral-400`} aria-hidden>
           <span>Best for you first</span>
@@ -1904,7 +1902,7 @@ function TradeStartEvents({ t }: { t: Table }) {
   if (s.kind !== 'tradePartner' || s.again || !t.g.moreReactions || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
   return (
     <div className="mb-2 border-b border-neutral-800 pb-2">
-      <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events: play any before you choose the partner</div>
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events</div>
       <EventPicker t={t} timing="trade" />
     </div>
   )
@@ -1917,7 +1915,7 @@ function TradeOrders({ t }: { t: Table }) {
   const tr = s.trade
   return (
     <div>
-      <Question sub="Play and settle at the trade table on the map.">
+      <Question>
         Trade: {t.empireName(tr.empireId)} and {tr.partner === 'deck' ? 'distant lands' : t.empireName(tr.partner)}
       </Question>
       <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card — below or in your hand — and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
@@ -1954,7 +1952,7 @@ function MoveFlow({ t }: { t: Table }) {
   if (!p) {
     return (
       <div>
-        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over: remove disorder in more areas, or end the manoeuvre.' : undefined}>Manoeuvre</Question>
+        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over.' : undefined}>Manoeuvre</Question>
         <DisorderButtons t={t} />
         <ReserveButtons t={t} />
         {s.kind === 'move' && (
@@ -2050,17 +2048,9 @@ function MoveFlow({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
-      {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">The conflicts are fought. Now the Strategist’s second movement: only units stacked with a Strategist may move (06.074).</p>}
+      {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">Only units stacked with a Strategist may move now.</p>}
       {!strategist && fights.size > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights.size} conflict{fights.size === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
-      <Question
-        sub={
-          !p.target
-            ? 'Press where to go: any area on the map, or one below. An arrow can be pressed to change its moves, or its head dragged elsewhere. Nothing is final until you submit.'
-            : !p.origins.length
-              ? 'Now press the areas to move from. Pressing the destination again closes it and keeps its moves.'
-              : 'Each press on a unit sends one more; after the last, none.'
-        }
-      >
+      <Question>
         {s.kind === 'setup' ? 'Move the starting units' : strategist ? `Strategist’s movement of ${t.empireName(s.empireId)}` : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
       {/* With a destination open, its units come first. */}
@@ -2084,7 +2074,7 @@ function ManoeuvreEvents({ t, p }: { t: Table; p: NonNullable<Table['moving']> }
   if (!t.g.cardsInPlan || !t.g.moreReactions || !t.me || !playableEventCards(p.base, t.me, 'manoeuvre', p.checkEvent).length) return null
   return (
     <div className="mb-2 border-y border-neutral-800 py-2">
-      <div className="mb-1 text-xs font-semibold text-neutral-300">Your Manoeuvre events: they count for the whole action</div>
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your Manoeuvre events</div>
       <EventPicker t={t} timing="manoeuvre" plan={{ state: p.base, probe: p.checkEvent, add: p.addEvent, sendWith: (x) => t.act(x), answered: p.answered }} />
     </div>
   )
@@ -2278,7 +2268,7 @@ function ConflictOrders({ t }: { t: Table }) {
   if (!c) {
     return (
       <div>
-        <Question sub="Contested areas are outlined in red on the map. The sums are for the first round, if every unit shown is committed; each side also adds a card. Rules that may apply are listed, not counted.">Which conflict first?</Question>
+        <Question sub="First round, all units committed, before cards.">Which conflict first?</Question>
         <div className="flex flex-col gap-1.5">
           {s.areas.map((a) => (
             <ConflictBox key={a} t={t} ctx={t.ctx} area={a}>
@@ -2293,7 +2283,7 @@ function ConflictOrders({ t }: { t: Table }) {
   }
   return (
     <div>
-      <Question sub={`Round ${c.round}. The battle board is over the map.`}>Battle in {t.areaName(c.area)}</Question>
+      <Question sub={`Round ${c.round}`}>Battle in {t.areaName(c.area)}</Question>
       {!t.combatOpen && (
         <button type="button" className={primary} onClick={() => t.setCombatOpen(true)}>
           Open the battle board
@@ -2349,7 +2339,7 @@ function DestinyFlow({ t }: { t: Table }) {
           />
         }
       >
-        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} — below or in your hand.`}>Discard down to {s.limit}</Question>
+        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'}.`}>Discard down to {s.limit}</Question>
         <CardChoices t={t} many label="Cards to discard" />
       </PlanFlow>
     )
@@ -2370,7 +2360,7 @@ function DestinyFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick the cards to throw away — below or in your hand — then draw.">Destiny: discard, then draw</Question>
+      <Question>Destiny: discard, then draw</Question>
       <CardChoices t={t} many label="Cards to discard" />
       <div className="mt-2 border-t border-neutral-800 pt-2">
         <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Destiny event</div>
@@ -2435,7 +2425,7 @@ function GlorySheet({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
-      <Question sub={hocking ? 'Sell glory for $5 each, up to each empire’s undisordered cities.' : 'Each glory costs its price from that empire’s treasury.'}>{hocking ? 'Hock the crown jewels?' : 'Buy glory?'}</Question>
+      <Question sub={hocking ? '$5 per glory, up to each empire’s undisordered cities.' : undefined}>{hocking ? 'Hock the crown jewels?' : 'Buy glory?'}</Question>
       <table className="w-full text-xs">
         <tbody>
           {mine.map((e) => {
@@ -2571,7 +2561,7 @@ function HeresyFlow({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
-      <Question sub={`The card drawn is a ${s.pick}: share out exactly ${s.pick} level${s.pick === 1 ? '' : 's'} of losses among the faithful, then put it to a vote.`}>Heresy{e ? ` among the ${e.name}` : ''}</Question>
+      <Question sub={`The card drawn is a ${s.pick}: share out ${s.pick} level${s.pick === 1 ? '' : 's'} of losses.`}>Heresy{e ? ` among the ${e.name}` : ''}</Question>
       <Opt t={t} action={{ type: 'HERESY_PROPOSE', removeWithLeader: true }}>
         End it with your Religious leader
       </Opt>
@@ -2741,7 +2731,7 @@ function HandPickFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick below or in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <Question>{mode?.label ?? 'Pick cards'}</Question>
       <CardChoices t={t} many={mode?.many ?? true} label={s.kind === 'bid' ? 'Card to bid' : 'Cards to discard'} why={s.kind === 'bid' ? (id) => why(t, { type: 'BID', prompt: s.prompt, cardId: id }) : undefined} />
     </PlanFlow>
   )

@@ -230,7 +230,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
       <div className="grid grid-cols-2 gap-1.5">
         <Tile label="Battles" value={String(battles.length)} note={results(battles)} onClick={() => show('battles')} />
         <Tile label="Trades" value={String(trades.length)} note={`${signed(sum(trades, (x) => x.levels))} progress`} onClick={() => show('trades')} />
-        {!secret && <Tile label="Glory" value={signed(gloryTotal)} note={glory.length ? `best turn: ${Math.max(...glory.map((r) => r.turn).map((x) => sum(gloryParts(x), (p) => p.n)))}` : 'none yet'} onClick={() => show('glory')} />}
+        {!secret && <Tile label="Glory" value={signed(gloryTotal)} note={glory.length ? `best turn: ${signed(Math.max(...glory.map((r) => r.turn).map((x) => sum(gloryParts(x), (p) => p.n))))}` : 'none yet'} onClick={() => show('glory')} />}
         <Tile label="Money" value={`$${empire.money}`} note={fallen ? 'when it fell' : 'in the treasury'} onClick={() => show('money')} />
         <Tile label="Realm" value={realmNow ? count(realmNow.land, 'area') : '…'} note={realmNow ? `at its largest: ${landMost}` : 'land, cities, units, level'} onClick={() => show('realm')} />
       </div>

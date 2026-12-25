@@ -1,9 +1,9 @@
 // Glory an empire takes only by a tie-breaker (11.005): level with another
 // empire in a category, it has more Philosophers, or as many and its player
 // sits earlier from the First player. The empire card shows it differently
-// (view/Ambitions.tsx): half-filled dots, a dashed chip with a mark for the
+// (view/Ambitions.tsx): half-filled dots, a tag for the
 // tie-breaker, and the words "by Philosophers" or "by turn order". Glory it
-// misses the same way has dashed dots and "lost by turn order".
+// misses the same way has struck-through dots and "lost by turn order".
 
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -85,24 +85,24 @@ describe('glory by a tie-breaker', () => {
     expect(standing(world([['t', 'p3', 9], ['u', 'p3', 8], ['a', 'p1', 5], ['b', 'p2', 5]]), 'b').lostByTie).toBeUndefined()
   })
 
-  it('shows as half-filled dots, a dashed chip and words', () => {
+  it('shows as half-filled dots, a tag and words', () => {
     const show = (ctx: Ctx, rows = false) => render(<Ambitions cats={[MONEY]} immediate={[]} map={null} standings={[standing(ctx, 'a')]} rows={rows} />).container
     const tied = world([['a', 'p1', 5], ['b', 'p2', 5]])
     const chip = show(tied).querySelector('[data-status]')!
     expect(chip.textContent).toBe('Most money●⚑')
     expect(chip.querySelectorAll('[data-dot=won]')).toHaveLength(1)
-    expect(chip.className).toContain('outline-dashed')
+    expect(chip.querySelector('[data-tie]')).not.toBeNull()
     expect(chip.getAttribute('aria-label')).toContain('1 of it by turn order')
     expect(show(tied, true).textContent).toContain('Now 1st, +2 (1 of it by turn order)')
     const missed = render(<Ambitions cats={[MONEY]} immediate={[]} map={null} standings={[standing(tied, 'b')]} />).container.querySelector('[data-status]')!
     expect(missed.querySelectorAll('[data-dot=lost]')).toHaveLength(1)
-    expect(missed.className).toContain('outline-dashed')
+    expect(missed.querySelector('[data-tie]')).not.toBeNull()
     expect(missed.getAttribute('aria-label')).toContain('1 lost by turn order')
     philosopher(tied, 'a')
     expect(show(tied).querySelector('[data-status]')!.textContent).toBe('Most money●Ph')
     expect(show(tied, true).textContent).toContain('Now 1st, +2 (1 of it by Philosophers)')
     const clear = show(world([['a', 'p1', 6], ['b', 'p2', 5]])).querySelector('[data-status]')!
     expect(clear.textContent).toBe('Most money●●')
-    expect(clear.className).not.toContain('outline-dashed')
+    expect(clear.querySelector('[data-tie]')).toBeNull()
   })
 })

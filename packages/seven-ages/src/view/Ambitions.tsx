@@ -25,9 +25,9 @@
 // area that counts). Its dots are its places, filled for the glory it would
 // take (a 2-icon category in 2nd place: ●○); a resource shows its count.
 // Glory it would take only by a tie-breaker (11.005), level with another empire,
-// shows as half-filled dots, glory it misses only by one as dashed hollow dots;
-// either way the chip has a dashed outline, with a Ph tag when Philosophers
-// decide it and a flag when turn order does (Lior, 25 Dec 2026).
+// shows as half-filled dots, glory it misses only by one as struck-through
+// hollow dots; either way the chip has a Ph tag when Philosophers decide it and
+// a flag tag when turn order does (Lior, 25 Dec 2026).
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
 //
@@ -140,10 +140,6 @@ const STATUS_WORD: Record<AmbitionStanding['status'], string> = { out: 'not scor
 
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
 
-/** Laid over a chip whose glory a tie-breaker decides, won or lost: a dashed outline in place of the solid ring. */
-const TIE_CHIP = 'ring-transparent! outline-1 outline-dashed outline-current'
-const tied = (s?: TieOutcome) => Boolean(s?.wonByTie || s?.lostByTie)
-
 /** "Philosophers and turn order": the tie-breakers that part it from the empires it is level with. */
 const breakers = (tie: TieGlory) => [...(tie.philosophers.length ? ['Philosophers'] : []), ...(tie.turnOrder.length ? ['turn order'] : [])].join(' and ')
 
@@ -154,16 +150,16 @@ function tieText({ glory, wonByTie, lostByTie }: { glory: number } & TieOutcome)
   return won || lost ? ` (${[won, lost].filter(Boolean).join('; ')})` : ''
 }
 
-/** Which tie-breakers decide its glory: the Philosopher's Ph tag, the First player's flag for turn order. */
+/** Which tie-breakers decide its glory, as tags: the Philosopher's Ph, the First player's flag for turn order. */
 function TieMarks({ s }: { s?: TieOutcome }) {
   const ties = [s?.wonByTie, s?.lostByTie]
   const philosophers = ties.some((x) => x?.philosophers.length)
   const turnOrder = ties.some((x) => x?.turnOrder.length)
   if (!philosophers && !turnOrder) return null
   return (
-    <span className="ml-1" aria-hidden>
+    <span className="ml-1 inline-flex gap-0.5 align-middle" aria-hidden data-tie>
       {philosophers && <LeaderTags types={['philosopher']} />}
-      {turnOrder && <span className={philosophers ? 'ml-0.5' : ''}>⚑</span>}
+      {turnOrder && <span className="rounded bg-neutral-100 px-1 text-[9px] leading-tight text-neutral-900">⚑</span>}
     </span>
   )
 }
@@ -178,15 +174,20 @@ export function standingText(s: AmbitionStanding, a: Ambition): string {
 /** More dots than this are written as a count. */
 const MAX_DOTS = 5
 
-/** A dot a tie-breaker decides, drawn (fonts make ◐ far smaller than ● and ○): half filled in the text's colour when won, a dashed ring when lost. */
+/** A dot a tie-breaker decides, drawn (fonts make ◐ far smaller than ● and ○): half filled when won, a struck-through ring when lost. Solid lines: dashes blur at this size (Lior, 25 Dec 2026). */
 function TieDot({ won }: { won: boolean }) {
-  return <span data-dot={won ? 'won' : 'lost'} className={`mx-[0.05em] inline-block rounded-full border border-current ${won ? 'h-[0.62em] w-[0.62em] bg-[linear-gradient(90deg,currentColor_50%,transparent_50%)]' : 'h-[0.7em] w-[0.7em] border-dashed'}`} />
+  return (
+    <svg data-dot={won ? 'won' : 'lost'} viewBox="0 0 12 12" className="mx-[0.06em] inline-block h-[0.85em] w-[0.85em] align-[-0.08em]" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="6" cy="6" r="4.75" />
+      {won ? <path d="M6 1.25a4.75 4.75 0 0 0 0 9.5z" fill="currentColor" stroke="none" /> : <path d="M2.7 9.3l6.6-6.6" />}
+    </svg>
+  )
 }
 
 /**
  * `most` dots, `glory` of them filled in the status's colour, the rest hollow;
  * of the filled ones `ties` turns those only a tie-breaker wins half filled,
- * of the hollow ones those only a tie-breaker loses dashed. Past MAX_DOTS, how
+ * of the hollow ones those only a tie-breaker loses struck through. Past MAX_DOTS, how
  * many of each: ●×2 ○×5.
  */
 function DotRow({ glory, most, status, ties }: { glory: number; most: number; ties?: TieOutcome; status?: AmbitionStanding['status'] }) {
@@ -290,7 +291,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       {list.map((a, i) => (
         <span
           key={i}
-          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${tied(standings?.[i]) ? ` ${TIE_CHIP}` : ''}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
+          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
           title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
           aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
@@ -305,7 +306,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       {more.map(({ x, a }) => (
         <span
           key={x.what}
-          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${tied(x) ? ` ${TIE_CHIP}` : ''}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
+          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
           title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
           aria-label={`${a.label}: ${STATUS_WORD[a.status]}${tieText(x)}`}
           data-status={a.status}

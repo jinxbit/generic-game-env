@@ -6,8 +6,8 @@
 // a cell per unit kind and per leader, in two columns (map icon in the
 // stack's counter colour, name, and under it the printed values
 // front-support | movement from ../UnitValues.tsx), so a stack can be read at
-// a glance. The stacks come first, right under the area's name, and how to
-// remove a disorder last (Lior, 25 Dec 2026).
+// a glance. The stacks come first, right under the area's name and
+// regions, and how to remove a disorder last (Lior, 25 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold; the
 // counters under the top one have a cell of their own that says how many
@@ -155,12 +155,16 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const homeOf = Object.values(g.empires).filter((e) => e.homeland === area)
   const stacks = stacksIn(g, area, t.me)
   const stacksBefore = g === was ? stacks : stacksIn(was, area, t.me)
+  // The stacks' heading already names the holder when its stack is the only one there, so "Held by" would say it twice (Lior, 25 Dec 2026).
+  const holderShown = before?.heldBy === st?.heldBy && stacks.length === 1 && stacks[0].empireId === st?.heldBy
   const cityChanged = Boolean(before && st && before.city !== st.city)
   const upkeep = t.g.step.kind === 'maintain'
   // What the area pays now, from the real state (not the plan): the same figure Production adds.
   const pays = areaPays(t.ctx, area)
   // Its temple's halving is already in `value`: shown from the full figure, first among the halvings (Lior, 25 Dec 2026).
   const halvings = pays ? [...(pays.temple ? ['temple'] : []), ...pays.halvings] : []
+  // Named only when it isn't the holder, who is named already.
+  const payee = pays && pays.empireId !== st?.heldBy ? ` to the ${t.empireName(pays.empireId).replace(/^The /, '')}` : ''
   const full = pays ? pays.value * (pays.temple ? 2 : 1) : 0
   // Regions and continents (a sea counts in those of the land it touches, 11.012): what region-wide cards and glory read.
   const regions = regionsOfArea(indexMap(g.map), area)
@@ -179,6 +183,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         <span className="text-neutral-500">{a.grid}</span>
         <span className="ml-auto text-neutral-400">{a.kind === 'land' ? cap(a.terrain ?? 'land') : cap(a.kind)}</span>
       </div>
+      {regions.length > 0 && (
+        <div className="text-neutral-400">
+          {a.kind === 'land' ? 'Region' : 'Counts in'}
+          {regions.length > 1 && a.kind === 'land' ? 's' : ''}: {regions.map((r) => r.name).join(', ')}
+        </div>
+      )}
       {(stacks.length > 0 || stacksBefore.length > 0) && (
         <ul className="my-1 flex flex-col gap-1.5 border-y border-neutral-800 py-1.5">
           {[...stacks, ...stacksBefore.filter((b) => !stacks.some((s) => s.empireId === b.empireId))].map((s) => {
@@ -266,15 +276,9 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
         </ul>
       )}
-      {regions.length > 0 && (
-        <div className="text-neutral-400">
-          {a.kind === 'land' ? 'Region' : 'Counts in'}
-          {regions.length > 1 && a.kind === 'land' ? 's' : ''}: {regions.map((r) => r.name).join(', ')}
-        </div>
-      )}
       {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map(cap).join(', ')}</div> : null}
       {a.religiousSite && <div className="text-neutral-400">Religious site: {(a.religiousSites ?? [a.religiousSite]).map(cap).join(', ')}</div>}
-      {holder && (
+      {holder && !holderShown && (
         <div>
           Held by <strong>{holder}</strong>
           {before && before.heldBy !== st?.heldBy && <Planned>planned</Planned>}
@@ -283,12 +287,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       {pays && (
         <div>
           {pays.disordered ? (
-            <span className="text-rose-300">No income to the {t.empireName(pays.empireId).replace(/^The /, '')} while disordered</span>
+            <span className="text-rose-300">No income{payee} while disordered</span>
           ) : (
             <>
               {pays.tribute ? 'Pays tribute ' : 'Income '}
               <strong className="text-emerald-300">+{money(full)}</strong>
-              {` to the ${t.empireName(pays.empireId).replace(/^The /, '')} at Production`}
+              {`${payee} at Production`}
               {halvings.length > 0 && full > 0 && (
                 <span className="text-amber-300">
                   {/* The empire's total is halved and rounded once (04.008), so an area's halved share is only near what it adds. */}

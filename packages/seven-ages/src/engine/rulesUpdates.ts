@@ -94,6 +94,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 41, note: 'Ships can’t cross the land at the Suez or Panama canal from sea to sea until a Great Canal opens it.', takeOn: ({ g }) => void (g.shipsKeepCoast = true) },
   { version: 42, note: 'That also holds for ships that were already there: they stay on the side they came from.', takeOn: settleCoasts },
   { version: 43, note: 'The Cape Basin borders the West African Coast, Tristan de Cunha and Namibia; The Cape no longer borders the West African Coast or Tristan de Cunha.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 43, 43)) },
+  { version: 44, note: 'Playing the Christianity card disorders the capital of the empire it is played on; adopting it, or a Religious leader starting it, doesn’t.', takeOn: ({ g }) => void (g.christianityUnrest = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

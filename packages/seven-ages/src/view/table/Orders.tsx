@@ -14,13 +14,14 @@
 
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
+import { UNIT_TYPES } from '../../data/units.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
-import { areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
+import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
 import { allowedCounterSets, artefactLabel, nativesAreas, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
@@ -49,7 +50,7 @@ import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
-import { WhyNot } from './WhyNot.tsx'
+import { WhyNot, WhyNotButton } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { ConflictBox, PlanConflicts } from './PlanConflicts.tsx'
 import { UnitChoice, unitChoiceTitle } from './UnitChoice.tsx'
@@ -885,7 +886,7 @@ function FlipFlow({ t }: { t: Table }) {
     } else t.setMarkerFocus(id)
   }
   return (
-    <div>
+    <div className={phone ? 'flex min-h-full flex-col' : undefined}>
       <Question>{ACTION_LABEL[s.action]}: act now?</Question>
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
@@ -924,12 +925,14 @@ function FlipFlow({ t }: { t: Table }) {
           </div>
         </div>
       )}
-      <div className="mt-2 flex gap-2">
+      {phone && <WildPlans t={t} />}
+      {/* On a phone at the foot of the panel, away from Flip and act (Lior, 25 Dec 2026), and in view however long the list. */}
+      <div className={phone ? 'sticky bottom-0 mt-auto flex bg-neutral-950 pt-2' : 'mt-2 flex gap-2'}>
         <Act t={t} action={{ type: 'PASS_ACTION' }}>
           Not yet
         </Act>
       </div>
-      <WildPlans t={t} />
+      {!phone && <WildPlans t={t} />}
     </div>
   )
 }
@@ -1302,15 +1305,6 @@ function SetupSpecialFlow({ t }: { t: Table }) {
 
 // ------------------------------------------------------------------ build
 
-/** What each planned build is and cost, for the plan list. */
-const plannedPrice = new WeakMap<BuildPlanPart, { what: string; price: number }>()
-
-/** Add a planned build (with its name and price for the list). */
-function plan(t: Table, part: BuildPlanPart, what: string, price: number): void {
-  plannedPrice.set(part, { what, price })
-  t.buildPlan?.add(part)
-}
-
 /** The planned part for a choice in an area. */
 function partFor(area: AreaId, c: BuildChoice): BuildPlanPart {
   return c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
@@ -1332,6 +1326,10 @@ const choiceKey = (c: BuildChoice) => `${c.kind}-${c.id}`
 /** One choice over every area picked: where it can be built now, where not (and why), and how many of those the counters and the treasury allow. */
 interface PickedChoice {
   choice: BuildChoice
+  /** How many the plan has of it in the picked areas. */
+  planned: number
+  /** Buildable there before the plan's own builds: its button stays as it is, whatever they use up. */
+  offered: boolean
   can: { area: BuildArea; choice: BuildChoice }[]
   cant: { area: BuildArea; reasons: string[] }[]
   /** How many a click adds, at most: the counters left and the treasury, in the order the areas were picked. */
@@ -1340,16 +1338,33 @@ interface PickedChoice {
   short: string | null
 }
 
-function pickedChoices(picks: BuildArea[], money: number): PickedChoice[] {
+/** Units by kind (foot, missile, cavalry, ships, …), the older before the more modern of each (Lior, 25 Dec 2026); then forts and leaders. */
+const CLASS_ORDER = [...new Set(UNIT_TYPES.map((u) => u.cls))]
+function byKindThenAge(a: BuildChoice, b: BuildChoice): number {
+  const rank = (c: BuildChoice) => (c.kind === 'unit' ? CLASS_ORDER.indexOf(UNIT_TYPE[c.id].cls) : CLASS_ORDER.length + (c.kind === 'fort' ? 0 : 1))
+  const age = (c: BuildChoice) => (c.kind === 'unit' ? UNIT_TYPE[c.id].level : 0)
+  return rank(a) - rank(b) || age(a) - age(b)
+}
+
+/** Whether a planned part is this choice, in one of these areas. */
+function isBuildOf(p: BuildPlanPart, c: BuildChoice, areas: AreaId[]): boolean {
+  if (!('area' in p) || !areas.includes(p.area)) return false
+  return p.type === 'BUILD' ? c.kind === 'unit' && p.unitType === c.id : p.type === 'BUILD_FORT' ? c.kind === 'fort' : c.kind === 'leader' && p.name === c.id
+}
+
+/** `offered`: the areas as the build offers them before anything is planned; what they list comes first and never leaves the list. */
+function pickedChoices(picks: BuildArea[], money: number, offered: BuildArea[], parts: BuildPlanPart[]): PickedChoice[] {
+  const ids = picks.map((a) => a.id)
+  const before = offered.filter((a) => ids.includes(a.id))
   const keys: string[] = []
   const first = new Map<string, BuildChoice>()
-  for (const a of picks)
+  for (const a of [...before, ...picks])
     for (const c of [...a.choices, ...a.unavailable])
       if (!first.has(choiceKey(c))) {
         first.set(choiceKey(c), c)
         keys.push(choiceKey(c))
       }
-  return keys.map((k) => {
+  return keys.sort((x, y) => byKindThenAge(first.get(x)!, first.get(y)!)).map((k) => {
     const choice = first.get(k)!
     const can: PickedChoice['can'] = []
     const cant: PickedChoice['cant'] = []
@@ -1375,18 +1390,14 @@ function pickedChoices(picks: BuildArea[], money: number): PickedChoice[] {
       spent += x.choice.cost
       fits++
     }
-    return { choice, can, cant, fits, short: fits < can.length ? why : null }
+    const planned = parts.reduce((n, p) => n + (isBuildOf(p, choice, ids) ? (p.type === 'BUILD' ? (p.count ?? 1) : 1) : 0), 0)
+    return { choice, planned, offered: before.some((a) => a.choices.some((x) => choiceKey(x) === k)), can, cant, fits, short: fits < can.length ? why : null }
   })
 }
 
 /** Add a choice to the plan in every picked area that takes it, as far as the rules allow (counters, treasury, each area's limit). */
 function buildInPicked(t: Table, pc: PickedChoice): void {
-  const parts = pc.can.map(({ area, choice }) => {
-    const part = partFor(area.id, choice)
-    plannedPrice.set(part, { what: choice.name, price: choice.cost })
-    return part
-  })
-  t.buildPlan?.addAll(parts)
+  t.buildPlan?.addAll(pc.can.map(({ area, choice }) => partFor(area.id, choice)))
 }
 
 /**
@@ -1399,6 +1410,9 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
  * anything more while others still can is marked, and so is one that can't
  * take the unit pointed at; a unit with too few counters (or too little money)
  * for every picked area says how many it will add.
+ * A unit's button counts what is planned ("2/6": two of the six counters it
+ * could take) and stays where it is; as in a Manoeuvre, a click past the last
+ * that can be built takes them all back (Lior, 25 Dec 2026).
  */
 function BuildPicker({ t }: { t: Table }) {
   const b = t.building
@@ -1418,7 +1432,8 @@ function BuildPicker({ t }: { t: Table }) {
   const set = 'empireId' in s && typeof s.empireId === 'string' ? t.g.empires[s.empireId]?.counterSet : undefined
   const colour = set ? unitColour(set) : '#6b7280'
   const anyLeft = picks.some((a) => a.choices.length > 0)
-  const options = pickedChoices(picks, b.money)
+  const parts = t.buildPlan?.parts ?? []
+  const options = pickedChoices(picks, b.money, t.buildPlan?.offered?.areas ?? [], parts)
   // The money left after what's planned, beside the units to build (Lior, 21 Dec 2026), and what the plan has spent of the treasury.
   const before = 'empireId' in s && typeof s.empireId === 'string' ? t.g.empires[s.empireId]?.money : undefined
   const spentSoFar = before !== undefined ? before - b.money : 0
@@ -1488,8 +1503,19 @@ function BuildPicker({ t }: { t: Table }) {
           {moneyLeft}
           {options.map((o) => {
             const k = choiceKey(o.choice)
-            if (!o.can.length) {
-              const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
+            const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
+            // Offered, none planned, and the rest of the plan has used up what it needs: the same button, which says so.
+            if (!o.can.length && !o.planned && o.offered) {
+              return (
+                <WhyNotButton key={k} name={o.choice.name} cant="can’t be added to this plan" reasons={reasons} className="flex w-16 flex-col items-center rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1 text-[11px] leading-tight text-neutral-200">
+                  <ChoiceIcon c={o.choice} colour={colour} />
+                  <ChoiceStats c={o.choice} set={set} />
+                  <span className="w-full truncate text-center">{o.choice.name}</span>
+                  <ChoicePrice costs={[o.choice.cost]} pool={o.choice.pool} planned={0} />
+                </WhyNotButton>
+              )
+            }
+            if (!o.can.length && !o.planned) {
               return (
                 <WhyNot key={k} name={o.choice.name} cost={o.choice.cost} reasons={reasons}>
                   <span className="pointer-events-none flex w-16 flex-col items-center rounded-lg border border-neutral-800 px-1 py-1 text-[11px] leading-tight text-neutral-500 opacity-60" aria-label={`${o.choice.name} $${o.choice.cost}: ${reasons.join(' ')}`}>
@@ -1509,37 +1535,36 @@ function BuildPicker({ t }: { t: Table }) {
               )
             }
             const several = picks.length > 1
-            const costs = o.can.map((x) => x.choice.cost)
+            const reset = o.fits === 0 && o.planned > 0
+            const costs = o.can.length ? o.can.map((x) => x.choice.cost) : [o.choice.cost]
             const total = o.can.slice(0, o.fits).reduce((n, x) => n + x.choice.cost, 0)
-            const pool = o.can[0].choice.pool
+            const pool = o.can[0]?.choice.pool ?? o.cant.flatMap((x) => x.area.unavailable.find((u) => choiceKey(u) === k)?.pool ?? [])[0]
             return (
               <button
                 key={k}
                 type="button"
-                disabled={t.submitting || o.fits === 0}
-                onClick={() => buildInPicked(t, o)}
+                disabled={t.submitting || (o.fits === 0 && !reset)}
+                onClick={() => (reset ? t.buildPlan?.removeAll((p) => isBuildOf(p, o.choice, picks.map((a) => a.id))) : buildInPicked(t, o))}
+                aria-pressed={o.planned > 0}
                 onMouseEnter={() => setPointed(k)}
                 onMouseLeave={() => setPointed((x) => (x === k ? null : x))}
                 onFocus={() => setPointed(k)}
                 onBlur={() => setPointed((x) => (x === k ? null : x))}
-                title={o.short ? `Picked areas that take it: ${o.can.length}; ${o.short}, so ${o.fits} will be planned` : o.cant.length ? `Not in ${o.cant.map((x) => x.area.name).join(', ')}` : undefined}
-                aria-label={`Build ${o.choice.name}${several ? ` in ${o.fits} of ${picks.length} areas` : ''} for ${several ? total : costs[0]}${pool ? `, ${pool.left} of ${pool.total} left` : ''}${o.short ? ` (${o.short})` : ''}`}
-                className={`relative flex w-16 flex-col items-center rounded-lg border bg-neutral-900 px-1 py-1 text-[11px] leading-tight text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.short ? 'border-dashed border-amber-500' : 'border-neutral-700'}`}
+                title={reset ? `No more can be added: click to take ${o.planned === 1 ? 'it' : `all ${o.planned}`} back${reasons.length ? `. ${reasons.join(' ')}` : ''}` : o.short ? `Picked areas that take it: ${o.can.length}; ${o.short}, so ${o.fits} will be planned` : o.cant.length ? `Not in ${o.cant.map((x) => x.area.name).join(', ')}` : undefined}
+                aria-label={reset ? `Take back ${o.choice.name}: ${o.planned} planned` : `Build ${o.choice.name}${several ? ` in ${o.fits} of ${picks.length} areas` : ''} for ${several ? total : costs[0]}${pool ? `, ${pool.left} of ${pool.total} left` : ''}${o.short ? ` (${o.short})` : ''}${o.planned ? `, ${o.planned} planned` : ''}`}
+                className={`relative flex w-16 flex-col items-center rounded-lg border px-1 py-1 text-[11px] leading-tight text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.planned ? 'bg-amber-900/60' : 'bg-neutral-900'} ${o.short && !reset ? 'border-dashed border-amber-500' : o.planned ? 'border-amber-400' : 'border-neutral-700'}`}
               >
                 <ChoiceIcon c={o.choice} colour={colour} />
                 <ChoiceStats c={o.choice} set={set} />
                 <span className="w-full truncate text-center">{o.choice.name}</span>
-                <span className="whitespace-nowrap">
-                  <span className="font-semibold text-amber-300">${Math.min(...costs)}{Math.max(...costs) > Math.min(...costs) ? `–${Math.max(...costs)}` : ''}</span>
-                  {pool && <span className={`text-[10px] ${o.short && pool.left < o.can.length ? 'font-semibold text-amber-300' : 'text-neutral-400'}`} title={`${pool.left} of ${pool.total} counters left`}> · {pool.left}/{pool.total}</span>}
-                </span>
-                {several && (
+                <ChoicePrice costs={costs} pool={pool} planned={o.planned} />
+                {several && !reset && (
                   <span className={`absolute -top-1.5 -right-1.5 rounded-full px-1 text-[10px] font-semibold tabular-nums ${o.short ? 'bg-amber-600 text-white' : o.cant.length ? 'bg-neutral-700 text-neutral-100' : 'bg-emerald-700 text-white'}`}>
                     ×{o.fits}
                     {o.fits < picks.length ? `/${picks.length}` : ''}
                   </span>
                 )}
-                {o.short && <span className="text-[9px] leading-tight text-amber-300">{o.short}</span>}
+                {o.short && !reset && <span className="text-[9px] leading-tight text-amber-300">{o.short}</span>}
               </button>
             )
           })}
@@ -1562,6 +1587,22 @@ function ChoiceStats({ c, set }: { c: BuildChoice; set: string | undefined }) {
   return <UnitValues type={c.id} set={set} className="flex text-[10px] text-neutral-300" />
 }
 
+/** The foot of a choice's button: its price, and how many are planned of the counters there are for it ("×6", then "2/6"). */
+function ChoicePrice({ costs, pool, planned }: { costs: number[]; pool: BuildChoice['pool']; planned: number }) {
+  const [low, high] = [Math.min(...costs), Math.max(...costs)]
+  const of = pool && pool.left + planned
+  return (
+    <span className="flex items-baseline gap-1 whitespace-nowrap">
+      <span className="font-semibold text-amber-300">${low}{high > low ? `–${high}` : ''}</span>
+      {(of !== undefined || planned > 0) && (
+        <span className={planned ? 'text-xs font-bold text-white tabular-nums' : 'text-[10px] text-neutral-400 tabular-nums'} title={pool ? `${planned ? `${planned} planned, ` : ''}${pool.left} of ${pool.total} counters left` : undefined}>
+          {planned && of !== undefined ? `${planned}/${of}` : `×${planned || of}`}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function ChoiceIcon({ c, colour }: { c: BuildChoice; colour: string }) {
   return c.kind === 'leader' ? <span className="text-lg leading-6 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={24} fill={colour} ink={ink(colour)} />
 }
@@ -1572,12 +1613,19 @@ function eventPartName(t: Table, p: EventPlay): string {
   return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}`
 }
 
+/** A named leader of the empire being set up, with the types it has in its age: "Bolivar (tactician)". */
+function leaderWithTypes(t: Table, name: string): string {
+  const s = t.g.step
+  const e = s.kind === 'setup' ? t.g.empires[s.empireId] : undefined
+  const l = e && cardById(e.cardId).empire.namedLeaders?.find((x) => x.name === name && x.age === ageOfEmpire(e))
+  return l ? `${name} (${l.types.join('/')})` : name
+}
+
 function partName(t: Table, p: BuildPlanPart): string {
   if (p.type === 'PLAY_EVENT') return eventPartName(t, p)
-  const known = plannedPrice.get(p)?.what
-  if (p.type === 'BUILD_ELITE') return known ?? 'Elite marker'
+  if (p.type === 'BUILD_ELITE') return 'Elite marker'
   if (p.type === 'DISBAND') return `${p.unitIds.length} unit(s) not maintained`
-  const what = known ?? (p.type === 'BUILD' ? (UNIT_TYPE[p.unitType]?.name ?? p.unitType) : p.type === 'BUILD_FORT' ? 'Fort' : p.name)
+  const what = p.type === 'BUILD' ? (UNIT_TYPE[p.unitType]?.name ?? p.unitType) : p.type === 'BUILD_FORT' ? 'Fort' : leaderWithTypes(t, p.name)
   return `${what} in ${t.areaName(p.area)}`
 }
 
@@ -1740,7 +1788,7 @@ function BuildFlow({ t }: { t: Table }) {
       items={bp.parts.flatMap((p, i) =>
         p.type === 'DISBAND'
           ? []
-          : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: plannedPrice.get(p)?.price ? <span className="text-rose-300">−${plannedPrice.get(p)!.price}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
+          : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: p.type !== 'PLAY_EVENT' && bp.costs[i] ? <span className="text-rose-300">−${bp.costs[i]}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
       )}
       empty="Nothing planned yet."
       restored={bp.restored}
@@ -1757,7 +1805,9 @@ function BuildFlow({ t }: { t: Table }) {
           {built.length ? ` (${built.length})` : ''}
         </button>
       }
-    />
+    >
+      {s.kind === 'setup' && <PlanConflicts t={t} g={pg} empireId={s.empireId} />}
+    </PlanDock>
   )
   return (
     <PlanFlow dock={dock}>
@@ -1767,7 +1817,7 @@ function BuildFlow({ t }: { t: Table }) {
       <BuildPicker t={t} />
       {elite !== null && (
         <div className="mt-2">
-          <button type="button" className={secondary} disabled={t.submitting} onClick={() => plan(t, { type: 'BUILD_ELITE' }, 'Elite marker', elite)}>
+          <button type="button" className={secondary} disabled={t.submitting} onClick={() => bp.add({ type: 'BUILD_ELITE' })}>
             Add an elite <strong className="text-amber-300">${elite}</strong>
           </button>
         </div>
@@ -2055,7 +2105,7 @@ function MoveFlow({ t }: { t: Table }) {
           </ul>
         </section>
       )}
-      <PlanConflicts t={t} p={p} />
+      {p.source === 'manoeuvre' && <PlanConflicts t={t} g={p.preview} empireId={p.empireId} />}
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
           <div className="mb-0.5 font-semibold">What this will do</div>

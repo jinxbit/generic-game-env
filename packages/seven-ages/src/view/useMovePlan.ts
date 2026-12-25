@@ -197,7 +197,7 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     }
     const back = manoeuvring ? undone(live, me, 'MOVES') : null
     if (!back) return { seed: EMPTY, saved: false }
-    return { seed: { events: (back.events ?? []).map((x) => ({ type: 'PLAY_EVENT', ...x })), moves: back.moves.map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) }, saved: false }
+    return { seed: { events: (back.events ?? []).map((x) => ({ type: 'PLAY_EVENT', ...x })), moves: back.moves.map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path, from: live.game.units[mv.unitIds[0]]?.area })) }, saved: false }
   }, [manoeuvring, live, me, key])
   const [raw, setRaw] = useState<Draft>({ at, events: seed.events, plan: seed.moves, ...NOTHING })
   const draft: Draft = raw.at === at ? raw : { at, events: seed.events, plan: seed.moves, ...NOTHING }

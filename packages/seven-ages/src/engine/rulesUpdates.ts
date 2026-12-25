@@ -95,6 +95,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 42, note: 'That also holds for ships that were already there: they stay on the side they came from.', takeOn: settleCoasts },
   { version: 43, note: 'The Cape Basin borders the West African Coast, Tristan de Cunha and Namibia; The Cape no longer borders the West African Coast or Tristan de Cunha.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 43, 43)) },
   { version: 44, note: 'An empire that gains Christianity has its capital disordered: by its card, by adopting it or by a Religious leader starting it.', takeOn: ({ g }) => void (g.christianityUnrest = true) },
+  { version: 45, note: 'In a new empire’s set-up battles the defender no longer gets a river or invasion bonus left over from the last Manoeuvre into that area.', takeOn: ({ g }) => void (g.noStartInvasion = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

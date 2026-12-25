@@ -1451,12 +1451,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * FALSE_BORDERS, engine/map.ts, RULES.md AMBIG-52).
  * Version 44 has Christianity disorder the capital of an empire that gains it
  * (`GameData.christianityUnrest`, RULES.md AMBIG-53).
+ * Version 45 gives the defender of a set-up battle no river or invasion bonus
+ * left over from an earlier Manoeuvre (`GameData.noStartInvasion`, AMBIG-54).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V43`), so a game replays exactly as it was played.
+ * `V6`-`V44`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 44,
+  rulesVersion: 45,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1520,6 +1522,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 40) game.moverCardsInPlan = true
     if (lobby.rulesVersion >= 41) game.shipsKeepCoast = true
     if (lobby.rulesVersion >= 44) game.christianityUnrest = true
+    if (lobby.rulesVersion >= 45) game.noStartInvasion = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1703,3 +1706,6 @@ export const gameDefinitionV42: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 43 — an empire that gained Christianity kept its capital in order. Kept registered so games started under it still replay. */
 export const gameDefinitionV43: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 43 }
+
+/** Rules version 44 — a set-up battle could give the defender the river or invasion bonus of an earlier Manoeuvre into the same area. Kept registered so games started under it still replay. */
+export const gameDefinitionV44: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 44 }

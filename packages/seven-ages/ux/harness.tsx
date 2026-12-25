@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, move, area (a move out of a disordered area with a mixed stack, for its details), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -19,14 +19,15 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
-import { areasOf, inRangeOfEmpire } from '../src/engine/query.ts'
+import { areasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
 import { startAge } from '../src/engine/start.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
-import type { AreaId, GameAction } from '../src/types.ts'
+import type { AreaId, BuildPlanPart, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
+import { buildOptions } from '../src/view/buildOptions.ts'
 import { GameView } from '../src/view/GameView.tsx'
 import { reachers } from '../src/view/movePlanner.ts'
 import { planKey, planStamp, savePlan } from '../src/view/planStore.ts'
@@ -104,6 +105,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
+  'undone-setup': (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build' && Object.values(s.game.units).some((u) => s.game.empires[u.empireId] && s.game.empires[u.empireId].owner !== (s.game.step as { player: string }).player),
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   area: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   disorder: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
@@ -350,6 +352,30 @@ if (attackOn && state.game.step.kind === 'move') {
     g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [attackOn], startControl: [] }
     g.step = { kind: 'conflicts', marker: st.marker, player: st.player, empireId: mover, areas: home ? [attackOn, home] : [attackOn], conflict: null, after: 'move' }
   }
+}
+// Undone set-up scene: a stack of three stands in the first start area; units planned there and in the next, sent and undone.
+if (scene === 'undone-setup' && state.game.step.kind === 'setup') {
+  const g = state.game
+  const { empireId, player } = state.game.step
+  const [a, b] = startsOf(g.empires[empireId])
+  const enemy = Object.values(g.units).find((u) => g.empires[u.empireId] && g.empires[u.empireId].owner !== player)
+  g.empires[empireId].money = 20
+  if (enemy) {
+    for (const i of [0, 1, 2]) g.units[`hs${i}`] = { ...enemy, id: `hs${i}`, area: a }
+    Object.assign(g.areas[a], { heldBy: enemy.empireId, fort: true })
+    g.stackTops = { ...g.stackTops, [stackKey(a, enemy.empireId)]: 'hs0' }
+  }
+  const parts: BuildPlanPart[] = []
+  let cur = state
+  for (const area of [a, a, a, b ?? a]) {
+    const c = buildOptions(cur, player)?.areas.find((x) => x.id === area)?.choices.filter((x) => x.kind === 'unit').at(-1)
+    if (!c) continue
+    const part: BuildPlanPart = { type: 'BUILD', unitType: c.id, area, count: 1 }
+    parts.push(part)
+    cur = play(cur, { ...part, playerId: player } as GameAction)
+  }
+  const last = state.actionHistory[state.actionHistory.length - 1]
+  state.actionHistory = [...state.actionHistory, { ...last, action: { type: 'BUILD_PLAN', playerId: player, parts, end: true } }, { ...last, action: { type: 'UNDO_ACTION', playerId: player } }] as typeof state.actionHistory
 }
 // Autocracy scenes: the civilising empire has it, or one in its Range does (the income in the Adopt and Discard pop-ups).
 if (scene.endsWith('-autocracy') && state.game.step.kind === 'civilise') {

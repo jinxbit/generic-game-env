@@ -931,8 +931,10 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   if (isDefender) {
     const def = m.area.get(c.area)!
     const step = g.step
-    const crossed = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.crossed.includes(c.area) : false
-    const invaded = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.invaded.includes(c.area) : false
+    // A new empire's units rise where they fight: no movement brought them, and what is remembered is an earlier Manoeuvre's (rules version 45).
+    const movement = step.kind === 'conflicts' && !(g.noStartInvasion && c.duringStart) ? g.moveMemory : null
+    const crossed = movement?.crossed.includes(c.area) ?? false
+    const invaded = movement?.invaded.includes(c.area) ?? false
     // Area cards (rules version 12): Amphibious Training, Sappers, Wrong Hill!, Stout Walls; Secret Valley on the attacker's Manoeuvre.
     const amphibious = conflictCard(c, 'amphibiousTraining')
     const sappers = conflictCard(c, 'sappers')

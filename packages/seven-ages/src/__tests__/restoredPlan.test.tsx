@@ -107,6 +107,23 @@ describe('a plan an Undo gives back', () => {
     }
   })
 
+  // Rules version 45 (GameData.noStartInvasion, RULES.md AMBIG-54): the last Manoeuvre's crossings and landings are remembered past its end.
+  it('gives a set-up’s defender no bonus from an earlier Manoeuvre into the area', () => {
+    const { built, me, areas } = contestedSetup()
+    const labels = (newRules: boolean, when: (s: GameState) => GameState) => {
+      const s = when(arrange(built, (g) => {
+        g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [areas[0]], crossed: [areas[0]], startControl: [] }
+        g.noStartInvasion = newRules
+      }))
+      return previewConflict(contextFor(s, null), areas[0], me)!.defender.detail.modifiers.map((m) => m.label)
+    }
+    for (const when of [(s: GameState) => s, (s: GameState) => play(s, { type: 'END_ACTION', playerId: me })]) {
+      expect(labels(false, when)).toEqual(expect.arrayContaining(['river or crossing', 'invasion']))
+      expect(labels(true, when)).not.toContain('river or crossing')
+      expect(labels(true, when)).not.toContain('invasion')
+    }
+  })
+
   it('says where each move starts', () => {
     const { s, me, from, to, action } = reach((s) => {
       const st = s.game.step

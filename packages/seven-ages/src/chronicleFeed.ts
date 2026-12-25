@@ -581,7 +581,8 @@ function battleContext(b: BattleRecord, before: GameState, records: FeedRecord[]
   for (const r of [...records.filter((x) => x.turn === turn && !x.takenBack), { diff } as FeedRecord]) {
     for (const m of r.diff.moved ?? []) if (m.to === b.area && m.empire === b.active.empire && m.from !== b.area) from.set(m.from, (from.get(m.from) ?? 0) + m.n)
   }
-  const mem = g.moveMemory
+  // A set-up's battle follows no movement: what is remembered is an earlier Manoeuvre's.
+  const mem = conflict?.duringStart ? null : g.moveMemory
   const bySea = !!mem?.invaded.includes(b.area)
   const acrossRiver = !!mem?.crossed.includes(b.area)
   const approach = from.size || bySea || acrossRiver ? { from: [...from].sort((x, y) => y[1] - x[1] || cmp(x[0], y[0])).map(([a]) => a), ...(bySea ? { bySea: true as const } : {}), ...(acrossRiver ? { acrossRiver: true as const } : {}) } : undefined

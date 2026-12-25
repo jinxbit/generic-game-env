@@ -815,6 +815,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Socialist empire takes no religious penalty (13.015), and an empire without
   a capital has nothing to disorder. Part of option 16, like the religion's
   other effects.
+- **AMBIG-54 (set-up battles, rules version 45).** The river and invasion
+  bonuses are for an attacker who crosses or lands. A new empire's units start in the area they fight for (03.015), so its
+  set-up battles give the defender neither (`GameData.noStartInvasion`). Until
+  version 44 the engine still counted the crossings and landings of the last
+  Manoeuvre there, whoever made it.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

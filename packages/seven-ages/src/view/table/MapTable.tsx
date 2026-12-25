@@ -1150,7 +1150,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
- * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
+ * the Orders are open; the panel's content
+ * scrolls, and ▴ raises it from about a third of the screen (Lior, 25 Dec 2026:
+ * "make the panel lower by default"; it was half) to most of it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
  * keeps its state. The button that sends the plan is mirrored on the bottom bar
  * while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
@@ -1352,7 +1354,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
       {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[48dvh]') : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
         {open === 'tabs' ? (
           <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>
             <div className="flex shrink-0 border-b border-neutral-800 text-sm text-neutral-400">

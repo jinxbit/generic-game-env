@@ -40,6 +40,7 @@ import type { ActionBody, Table } from './context.ts'
 import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
+import { sentMoves } from '../sentMoves.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
@@ -1948,6 +1949,7 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
+  const sent = useMemo(() => sentMoves(t.state, t.me), [t.state, t.me])
   // Destination first, then where from, then which units (./MoveTo.tsx).
   if (!p) {
     return (
@@ -1971,7 +1973,7 @@ function MoveFlow({ t }: { t: Table }) {
   const conflicts = p.arrows.filter((a) => a.danger).length
   // Conflicts already standing (moves submitted this pass): fought when movement ends, before any Strategist's movement (06.074).
   const mover = s.kind === 'move' ? s.empireId : ''
-  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area)).size
+  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area))
   const strategist = s.kind === 'move' && s.strategistOnly
   const dock = (
     <PlanDock
@@ -1995,7 +1997,7 @@ function MoveFlow({ t }: { t: Table }) {
         onDrop: () => p.removeMove(i),
         dropLabel: `Drop move ${i + 1}`,
       }))]}
-      empty="No moves planned yet."
+      empty={sent.moves.length ? 'No further moves planned.' : 'No moves planned yet.'}
       restored={p.restored}
       onClear={p.clear}
       totals={conflicts ? <span className="text-rose-300">{conflicts} conflict{conflicts === 1 ? '' : 's'}</span> : undefined}
@@ -2007,11 +2009,34 @@ function MoveFlow({ t }: { t: Table }) {
           </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
-            {fights ? `End movement and fight ${fights} conflict${fights === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
+            {fights.size ? `End movement and fight ${fights.size} conflict${fights.size === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
           </Act>
         )
       }
     >
+      {sent.moves.length > 0 && (
+        <section className="mt-1.5 border-t border-neutral-800 pt-1.5" aria-label="Moves already sent">
+          <div className="mb-0.5 text-[11px] text-neutral-400">
+            <strong className="text-neutral-200">Already sent</strong>
+            {sent.undoable && (sent.submissions > 1 ? '. Undo takes back the last ones sent.' : '. Undo takes them back.')}
+          </div>
+          <ul className="flex flex-col gap-0.5">
+            {sent.moves.map((mv, i) => {
+              const end = mv.path[mv.path.length - 1]
+              return (
+                <li key={i} {...areaHover(t, end)} className={`flex items-center gap-1 rounded px-0.5 hover:bg-neutral-800 ${fights.has(end) ? 'bg-rose-950/50' : ''}`}>
+                  <span className="min-w-0">
+                    {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
+                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''} → {mv.path.map(name).join(' → ')}
+                    <MovingUnits t={t} unitIds={mv.unitIds} leaderIds={mv.leaderIds} />
+                  </span>
+                  {fights.has(end) && <span className="ml-auto shrink-0 text-rose-300">conflict</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
       <PlanConflicts t={t} p={p} />
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
@@ -2026,7 +2051,7 @@ function MoveFlow({ t }: { t: Table }) {
   return (
     <PlanFlow dock={dock}>
       {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">The conflicts are fought. Now the Strategist’s second movement: only units stacked with a Strategist may move (06.074).</p>}
-      {!strategist && fights > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights} conflict{fights === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
+      {!strategist && fights.size > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights.size} conflict{fights.size === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
       <Question
         sub={
           !p.target

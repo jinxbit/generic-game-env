@@ -23,7 +23,7 @@ import { KINGDOM_FILL, MOVE_EDGE, realmInk, REALM_FONT, unitColour, type MapProp
 import { stackChips } from '../grid/GridMap.tsx'
 import { REST } from '../grid/whenStill.ts'
 import { keyBlocked } from '../keyHints.tsx'
-import { DEFAULT_LAYERS, hasSiteRow, SiteRow, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, hasSiteRow, SiteRow, siteRowWidth, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
 import { NEUTRAL_NAME, realmGroups } from '../realmLabels.ts'
 import { UnitIcon } from '../unitIcons.tsx'
 import { between, clampLat, framing, groundAt, holdAt, rotation, turn, zoomAt, type Camera } from './camera.ts'
@@ -83,7 +83,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const { game, me } = p
   const st = game?.areas[area.id]
   const stacks = game && layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = hasSiteRow(st, layers)
+  const hasSite = hasSiteRow(st, area, layers)
   const badge = p.badges?.[area.id]
   if (nameless && !stacks.length && !hasSite && !badge) return null
   // The Contents list's chips: each kind of unit with its count; else one counter per stack.
@@ -92,7 +92,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const count = p.contents ? chips.length : stacks.length
   const perRow = Math.max(2, Math.ceil(Math.sqrt(count * 1.6)))
   const rows = Math.ceil(count / perRow)
-  const w = Math.max(24, Math.min(count, perRow) * cell + 8)
+  const w = Math.max(24, hasSite && game ? siteRowWidth(game, area, 5, layers) + 2 : 0, Math.min(count, perRow) * cell + 8)
   const siteH = hasSite ? 6 : 0
   const h = siteH + rows * cell + 2
   const land = area.kind === 'land'
@@ -127,7 +127,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
         )}
         {pieces && game && (
           <svg width={w * UNIT} height={h * UNIT} viewBox={`0 0 ${w} ${h}`} className="block overflow-visible">
-            {hasSite && <SiteRow g={game} area={area.id} cx={w / 2} cy={siteH / 2} h={5} layers={layers} />}
+            {hasSite && <SiteRow g={game} area={area} cx={w / 2} cy={siteH / 2} h={5} layers={layers} />}
             {p.contents
               ? chips.map((c, i) => {
                   const { x, y } = at(i)

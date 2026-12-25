@@ -28,12 +28,13 @@
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
-import { indexMap, regionsOfArea } from '../../engine/map.ts'
+import { indexMap, regionsOfArea, siteReligions } from '../../engine/map.ts'
 import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, Leader, Unit } from '../../types.ts'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
+import { LandMarkIcon } from '../landMarks.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
 import type { Table } from './context.ts'
@@ -276,8 +277,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
         </ul>
       )}
-      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map(cap).join(', ')}</div> : null}
-      {a.religiousSite && <div className="text-neutral-400">Religious site: {(a.religiousSites ?? [a.religiousSite]).map(cap).join(', ')}</div>}
+      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map((r, i) => <Fragment key={r}>{i > 0 && ', '}{(r === 'grain' || r === 'oil') && <LandMarkIcon mark={r} />}{cap(r)}</Fragment>)}</div> : null}
+      {a.religiousSite && <div className="text-neutral-400">Holy site: {siteReligions(a).map((r, i) => <Fragment key={r}>{i > 0 && ', '}<LandMarkIcon mark={r} />{cap(r)}</Fragment>)}</div>}
       {holder && !holderShown && (
         <div>
           Held by <strong>{holder}</strong>

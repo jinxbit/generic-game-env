@@ -583,12 +583,31 @@ describe('map table', () => {
     expect(cityShown()).toBe(false)
     expect(pieces()).not.toBeNull()
     fireEvent.click(layers.getByRole('button', { name: 'Sites' }))
+    fireEvent.click(layers.getByRole('button', { name: 'Grain & oil' }))
+    fireEvent.click(layers.getByRole('button', { name: 'Holy sites' }))
     expect(pieces()).toBeNull()
     for (const mode of ['Contents', 'Terrain', 'Political']) {
       fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: mode }))
       expect(container.querySelector(`[data-realm="${empire.name.toUpperCase()}"]`)).not.toBeNull()
     }
     noCanvas.mockRestore()
+    localStorage.clear()
+  })
+
+  it('marks grain, oil and holy sites on the map and the grid, each kind with its own switch (Lior, 25 Dec 2026)', () => {
+    const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    const marks = () => new Set([...container.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark')))
+    const views = within(screen.getByRole('group', { name: 'Map or grid' }))
+    const layers = within(screen.getByRole('group', { name: 'Map layers' }))
+    for (const view of ['Map', 'Grid']) {
+      fireEvent.click(views.getByRole('button', { name: view }))
+      expect(marks()).toEqual(new Set(['grain', 'oil', 'buddhism', 'christianity', 'confucianism', 'hinduism', 'islam', 'judaism']))
+    }
+    fireEvent.click(layers.getByRole('button', { name: 'Holy sites' }))
+    expect(marks()).toEqual(new Set(['grain', 'oil']))
+    fireEvent.click(layers.getByRole('button', { name: 'Grain & oil' }))
+    expect(marks()).toEqual(new Set())
     localStorage.clear()
   })
 

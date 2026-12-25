@@ -512,14 +512,16 @@ const LAYERS: { key: keyof Layers; label: string; title?: string }[] = [
   { key: 'cities', label: 'Cities' },
   { key: 'sites', label: 'Sites', title: 'Forts and disorder' },
   { key: 'artefacts', label: 'Artefacts & temples' },
+  { key: 'resources', label: 'Grain & oil', title: 'Areas with grain or oil' },
+  { key: 'holySites', label: 'Holy sites', title: 'The religions’ holy sites' },
   { key: 'homelands', label: 'Homelands' },
 ]
 
 /** Contents lists what each area holds, so on the grid it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
 const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'cities', 'sites', 'artefacts']
 
-/** The flat religion maps always show the temples (they draw with sites and artefacts). */
-const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts']
+/** The flat religion maps always show the temples (they draw with sites and artefacts) and the holy sites. */
+const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts', 'holySites']
 
 /** The layers a mode draws whatever the toggles say. None on the globe, where the player may clear any of them to see the realms (Lior, 25 Dec 2026). */
 function fixedLayers(mode: MapMode, view: MapView): (keyof Layers)[] {

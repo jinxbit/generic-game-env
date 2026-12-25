@@ -2,7 +2,7 @@
 // peace treaty was signed"). Its marker (`AreaState.artefacts`) only says whose
 // it is; the two sides are in `GameData.peaceTreaties`, read here from one
 // side: the area hover card (./HoverCard.tsx) and the empire card's artefacts
-// (./EmpiresPanel.tsx) name the other.
+// (./ArtefactLine.tsx) name the other.
 
 import type { AreaId, EmpireId, GameData } from '../../types.ts'
 

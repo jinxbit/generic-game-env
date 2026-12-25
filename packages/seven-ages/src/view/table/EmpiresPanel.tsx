@@ -5,6 +5,7 @@
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
+// before them its place by all the glory it has earned, among the empires on the map;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
 // Dark age carries a ☾ tag, its title saying what it does (no line on the card: the tag
@@ -22,7 +23,8 @@
 // (unfolded for your own empires).
 // Every card shows its leaders against its Leader number, each leader on the
 // map with its types, and the named leaders it could still raise (with their
-// abilities); then the artefact markers it owns (Lior, 21 Dec 2026). Its name
+// abilities); then its artefacts, those from the Progress track included
+// (./ArtefactLine.tsx; Lior, 21 and 25 Dec 2026). Its name
 // glides the map to the capital, and its "Areas" list to any area it holds,
 // each row with what the area pays at Production, its leaders' types and its
 // artefacts by name (Lior, 21 Dec 2026; hovering a row lights the area and
@@ -47,12 +49,12 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { candidates } from '../../engine/turn.ts'
-import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources } from '../../engine/harvest.ts'
+import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources, ordinal } from '../../engine/harvest.ts'
+import { gloryPlaces } from './empireHistory.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
-import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
@@ -66,6 +68,7 @@ import { areaPays, productionOutlook } from '../../engine/production.ts'
 import { ProductionLines, productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -237,39 +240,6 @@ function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: stri
   )
 }
 
-const TreatyWith = ({ t, side }: { t: Table; side: TreatySide | undefined }) =>
-  side ? (
-    <span>
-      with <strong className="text-neutral-200">{t.empireName(side.other)}</strong>
-    </span>
-  ) : null
-
-/** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026); a Peace treaty names its other side (./treaties.ts). */
-function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
-  const owned = Object.entries(t.view.areas).flatMap(([area, st]) => (st?.artefacts ?? []).filter((x) => x.empireId === e.id).map((x) => ({ id: x.id, area })))
-  const unmarked = unmarkedTreaties(t.view).filter((x) => x.empire === e.id)
-  if (!owned.length && !unmarked.length) return null
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-400" aria-label="Artefacts">
-      Artefacts:
-      {owned.map((x, i) => (
-        <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
-          <ArtefactBadge id={x.id} />
-          <span className="text-neutral-500">in {t.areaName(x.area)}</span>
-          {x.id === 'peaceTreaty' && <TreatyWith t={t} side={treatyOf(t.view, x.area, e.id, owned.slice(0, i).filter((o) => o.id === x.id && o.area === x.area).length)} />}
-        </span>
-      ))}
-      {unmarked.map((x, i) => (
-        <span key={`unmarked-${i}`} className="inline-flex items-center gap-1">
-          <ArtefactBadge id="peaceTreaty" />
-          <span className="text-neutral-500">in {t.areaName(x.area)}</span>
-          <TreatyWith t={t} side={x} />
-        </span>
-      ))}
-    </div>
-  )
-}
-
 /** The empire's areas, each a row that glides the map there (hover: lit, with its hover card). */
 function AreaList({ t, e }: { t: Table; e: Empire }) {
   const [open, setOpen] = useState(false)
@@ -399,6 +369,19 @@ function ambitionsOf(ctx: Ctx, e: Empire) {
   return got
 }
 
+/** "3rd of 9 · 45 glory": the empire's place by all the glory it has earned (gloryPlaces); its title ranks them all. */
+function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
+  const places = gloryPlaces(t.g)
+  const p = places?.get(id)
+  if (!places || !p) return null
+  const all = [...places].sort((a, b) => a[1].rank - b[1].rank).map(([x, q]) => `${ordinal(q.rank)} ${t.empireName(x)} ${q.glory}`)
+  return (
+    <span className="cursor-help font-semibold text-amber-200 tabular-nums" data-glory-rank title={`All the glory each empire on the map has earned so far:\n${all.join('\n')}`}>
+      {ordinal(p.rank)} of {p.of} · {p.glory} glory
+    </span>
+  )
+}
+
 /** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
 export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
@@ -432,7 +415,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <Income t={t} e={e} compact />
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
-          <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+          <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
@@ -450,7 +433,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
               </div>
             )}
             <LeaderLine t={t} e={e} />
-            <ArtefactLine t={t} e={e} />
+            <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
             <AreaList t={t} e={e} />
             <IncomeSpending t={t} e={e} />
             <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
@@ -494,7 +477,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
-        <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+        <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>
       {(card.kept.length + card.added.length + card.gone.length > 0) && (
         <div className="mt-1 text-xs text-neutral-300">
@@ -521,7 +504,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
         </div>
       )}
       <LeaderLine t={t} e={e} />
-      <ArtefactLine t={t} e={e} />
+      <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
       <IncomeSpending t={t} e={e} />

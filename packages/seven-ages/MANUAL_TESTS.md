@@ -112,7 +112,7 @@ Chinese for the endgame.
 
 ### A2 (E) Narrow window and phone
 - **Setup:** same room; shrink the window below 900 px (or phone DevTools).
-- **Expected:** layout switches to map + bottom sheet with tabs (Orders, Hand,
+- **Expected:** layout switches to map + bottom panel with its tabs down the right side (Orders, Hand,
   Empires, Log, Chronicle); raise/lower the sheet works; every flow below is
   still finishable (no button off-screen). Widen again → desktop layout returns
   without losing an unsent plan.
@@ -1140,7 +1140,12 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 
 ### T3 (R) Ambitions on the empire tooltip, card and hand
 - **Steps:** Hover an empire on the map; look at its card in the Empires dock; hover a card in the hand. Hover an ambition chip on an empire card (a Harvest has just happened).
-- **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
+- **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; on the dock, before the chips, the empire's place by all the glory it has earned (“3rd of 9 · 45 glory”; not while glory is secret); the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
+
+### T3b (R) An empire's artefacts
+- **Setup:** `artefacts-ce`; a few turns in, or raise an empire past a blue marker on the Progress track.
+- **Steps:** Look at the empire's card in the Empires dock (on a phone, Orders or Empires, under “More”) and hover its name.
+- **Expected:** “Artefacts:” lists all it has in one line: its own markers with their area (“in Normandy”), then the blue ones it has by being at or past their marker on the Progress track (“track, level 24”).
 
 ### T4 (R) The Harvest report
 - **Steps:** Read the Harvest preview in Orders (and on the Harvest pill of the action track). Expand ⤢; open Standings, Empires (By player, then By glory) and Categories; press Esc.

@@ -96,8 +96,8 @@ describe('the trader’s trade cards (rules version 28)', () => {
     const s: GameState = { ...arrange(state, (g) => void Object.assign(g, ctx.g)), pendingPlayerIds: ['p1'] }
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId="p1" submitting={false} onAction={(a) => void sent.push(a as GameAction)} platform={platform} />)
-    // The partner's button wears that empire's colour (Lior, 23 Dec 2026).
-    expect(screen.getByRole('button', { name: new RegExp(`^${x.name}`) }).style.background).toBe('rgb(30, 58, 138)')
+    // The partner's button wears that empire's colour, as a band on its left edge (Lior, 23 and 25 Dec 2026).
+    expect(screen.getByRole('button', { name: new RegExp(`^${x.name}`) }).style.borderLeftColor).toBe('rgb(30, 58, 138)')
     const events = screen.getByRole('group', { name: 'Play an event' })
     const question = screen.getByText('Trade with whom?')
     expect(events.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

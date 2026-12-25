@@ -13,6 +13,7 @@ import { contextFor, type GameState } from '../rules.ts'
 import { arrange, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { AreaId, ConflictRound, GameAction } from '../types.ts'
 import { applyPlan, reachers, type PlannedMove } from '../view/movePlanner.ts'
+import { sentMoves } from '../view/sentMoves.ts'
 import { GameView } from '../view/GameView.tsx'
 
 afterEach(cleanup)
@@ -255,5 +256,38 @@ describe('combat to come, in the move plan', () => {
     // Dropping the move takes it away.
     fireEvent.click(screen.getByRole('button', { name: 'Drop move 1' }))
     expect(screen.queryByRole('group', { name: `Combat in ${name}` })).toBeNull()
+  })
+
+  // Lior, 25 Dec 2026: he undid the disorder removal after his moves, and the plan said nothing was planned over a combat to come.
+  it('lists the moves already sent when an Undo took back only the step after them', () => {
+    const { s: start, me, mover, area, plan } = attack(1)
+    // Another area of the mover's in disorder, to remove after moving.
+    const stays = Object.values(start.game.units).find((u) => u.empireId === mover && !plan[0].unitIds.includes(u.id) && start.game.areas[u.area].heldBy === mover)!
+    const s = arrange(start, (g) => {
+      g.areas[stays.area].disordered = true
+      for (let n = 0; n < 5; n++) g.units[`guard${n}`] = { ...stays, id: `guard${n}` }
+    })
+    const moved = play(s, { type: 'MOVES', playerId: me, moves: plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) })
+    const removed = play(moved, { type: 'REMOVE_DISORDER', playerId: me, area: stays.area })
+    // What an Undo leaves: the game as it was, with both entries in the log.
+    const entry = (type: string) => ({ ...removed.actionHistory[removed.actionHistory.length - 1], action: { type, playerId: me } }) as (typeof removed.actionHistory)[number]
+    const undoneOnce = { ...moved, actionHistory: [...removed.actionHistory, entry('UNDO_ACTION')] }
+    const undoneTwice = { ...s, actionHistory: [...removed.actionHistory, entry('UNDO_ACTION'), entry('UNDO_ACTION')] }
+    // The scenario's own moves of this pass come first, if it sent any.
+    const before = sentMoves(s, me)
+    const sent = { moves: [...before.moves, ...plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path }))], submissions: before.submissions + 1 }
+    expect(sentMoves(undoneOnce, me)).toEqual({ ...sent, undoable: true })
+    expect(sentMoves(removed, me)).toEqual({ ...sent, undoable: false })
+    expect(sentMoves(undoneTwice, me)).toEqual(before)
+
+    const name = s.game.map.areas.find((a) => a.id === area)!.name
+    render(<GameView state={undoneOnce} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    const list = screen.getByRole('region', { name: 'Moves already sent' })
+    expect(list.textContent).toContain(`→ ${name}`)
+    expect(list.textContent).toContain('conflict')
+    expect(list.textContent).toMatch(/Undo takes (them back|back the last ones sent)/)
+    expect(screen.queryByText('No moves planned yet.')).toBeNull()
+    expect(screen.getByText('No further moves planned.')).toBeTruthy()
+    expect(screen.getByRole('group', { name: `Combat in ${name}` })).toBeTruthy()
   })
 })

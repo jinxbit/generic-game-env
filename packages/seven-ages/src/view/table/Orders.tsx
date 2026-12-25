@@ -27,7 +27,7 @@ import { CE_ID_BASE } from '../../data/cards/ce/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
 import { marriageTargets } from '../../engine/marriage.ts'
 import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
-import { tradePartners, tradeValue } from '../../engine/trade.ts'
+import { rankedTradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { EmpireCard, empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
@@ -40,6 +40,7 @@ import type { ActionBody, Table } from './context.ts'
 import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
+import { sentMoves } from '../sentMoves.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
@@ -58,7 +59,7 @@ import { playableEventCards, type EventPlay } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
-import { tradePerks } from '../tradePerks.ts'
+import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
@@ -90,15 +91,17 @@ function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
  * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
  * `colourOf`: the empire it picks — the button is filled with its colour (../empireButton.ts).
+ * `edgeOf`: the empire it picks, where the full fill would drown what's on the button — a band of its colour on the left edge.
  */
-function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, colourOf, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; colourOf?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, colourOf, edgeOf, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; colourOf?: EmpireId; edgeOf?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
   const set = colourOf && t.g.empires[colourOf]?.counterSet
   const look = set ? empireButton(set) : null
+  const edge = edgeOf && t.g.empires[edgeOf]?.counterSet
   const base = look ? `${look.className} ${kind === 'primary' ? 'px-3 py-1.5 text-sm shadow' : 'px-2 py-1 text-xs'}` : kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary
   return (
-    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style ?? (edge ? { borderLeft: `10px solid ${unitColour(edge)}` } : undefined)} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -1783,54 +1786,102 @@ function OwnMomentEvents({ t, timing }: { t: Table; timing: 'production' | 'star
 
 // ------------------------------------------------------------------ trade
 
+/** Every row of the partner list: name, trade value and progress in the same three columns, abilities on a line below. */
+// On a span inside the button, not on the button: the keyboard badges (../keyHints.tsx) go into the button beside it.
+const TRADE_ROW = 'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem_3rem] items-center gap-x-1.5 gap-y-1 text-left'
+const TRADE_BUTTON = 'flex w-full items-center text-left'
+const TRADE_FIGURE = 'rounded px-1.5 text-right text-sm leading-5 font-bold tabular-nums'
+
+/** A number with a real minus sign, as wide as a digit in tabular figures. */
+const signed = (n: number) => (n < 0 ? `−${-n}` : `${n}`)
+
+/** What the numbers leave out: Renaissance, Scientists, its special… (../tradePerks.ts). */
+function TradePerks({ perks }: { perks: TradePerk[] }) {
+  if (!perks.length) return null
+  return (
+    <span className="col-span-3 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]">
+      {perks.map((x) => (
+        <span key={`${x.name}|${x.short}`} title={x.text} className="font-normal text-neutral-300">
+          <span className="font-semibold text-amber-200">{x.name}</span> {x.short}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * "Trade with whom?": first the trading empire's own trade value, level and
+ * abilities, then the partners as rows of one width, best first
+ * (engine/trade.ts rankedTradePartners; Lior, 25 Dec 2026). One figure a
+ * column, so they scan downwards: your own value stands once at the top, not
+ * on every row, and theirs is green where yours is higher, red where lower.
+ * The empire's colour is a band on the left edge, not the whole button as
+ * elsewhere: a list of full fills drowned the figures (Lior, same day).
+ */
 function TradePartnerFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (s.kind !== 'tradePartner') return null
   const e = t.g.empires[s.empireId]
-  const partners = e ? tradePartners(t.ctx, e) : []
+  const partners = e ? rankedTradePartners(t.ctx, e) : []
   const mine = e ? tradeValue(t.ctx, e).total : 0
+  const own = e ? ownTradePerks(t.ctx, e) : []
   return (
     <div>
       <TradeStartEvents t={t} />
       <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : t.mode === 'range' ? 'The map shows Range mode: areas in range are darker.' : 'The map’s Range mode shows the areas in range.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid max-w-xl gap-1.5">
+        <div className={`${TRADE_ROW} border border-transparent px-2 text-[10px] text-neutral-400`} aria-hidden>
+          <span>Best for you first</span>
+          <span className="text-right leading-tight">Trade</span>
+          <span className="text-right leading-tight">Level</span>
+        </div>
+        {e && (
+          <div role="group" aria-label={`${e.name} in this trade`} {...empireHover(t, e.id)} className={`${TRADE_ROW} rounded border border-transparent bg-neutral-900 px-2 py-1 text-xs text-neutral-200`} style={{ borderLeft: `10px solid ${unitColour(e.counterSet)}` }}>
+            <span className="min-w-0">
+              <span className="font-semibold">{e.name}</span> <span className="text-neutral-400">(trading)</span>
+            </span>
+            <span className={`${TRADE_FIGURE} bg-neutral-800 text-neutral-300`} aria-label={`Trade value ${mine}`}>
+              {signed(mine)}
+            </span>
+            <span className={`${TRADE_FIGURE} bg-neutral-800 text-neutral-300`} aria-label={`Level ${e.level}`}>
+              {e.level}
+            </span>
+            {own.length ? <TradePerks perks={own} /> : <span className="col-span-3 text-[10px] text-neutral-500">No other trade effects</span>}
+          </div>
+        )}
         {partners.map((p) => {
           // Each side's trade value before the cards (engine/trade.ts tradeValue): yours against theirs.
-          const theirs = t.g.empires[p] ? tradeValue(t.ctx, t.g.empires[p]).total : 0
+          const theirs = tradeValue(t.ctx, t.g.empires[p]).total
           const lead = mine - theirs
           // Their progress level against the trading empire's: ▲ ahead, = same, ▼ behind.
-          const gap = (t.g.empires[p]?.level ?? 0) - (e?.level ?? 0)
-          const perks = e && t.g.empires[p] ? tradePerks(t.ctx, t.g.empires[p], e) : []
+          const gap = t.g.empires[p].level - e.level
           return (
-            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId} colourOf={p} className="text-left">
-              {t.empireName(p)} <span className="font-normal">({t.name(t.g.empires[p]?.owner ?? '')})</span>
-              <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-950 text-emerald-200' : lead < 0 ? 'bg-rose-950 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
-                {mine} vs {theirs}
-              </span>
-              <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-950 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
-                {gap > 0 ? `▲+${gap}` : gap < 0 ? `▼−${-gap}` : '='}
-              </span>
-              {/* What the numbers leave out: Renaissance, Scientists, its special… (../tradePerks.ts); in full in its tooltip. */}
-              {perks.length > 0 && (
-                <span className="mt-1 flex flex-wrap gap-1 text-[10px]">
-                  {perks.map((x) => (
-                    <span key={`${x.name}|${x.short}`} className="rounded bg-neutral-950 px-1 font-normal text-neutral-200">
-                      <span className="font-semibold text-amber-200">{x.name}</span> {x.short}
-                    </span>
-                  ))}
+            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId} edgeOf={p} className={TRADE_BUTTON}>
+              <span className={TRADE_ROW}>
+                <span className="min-w-0">
+                  <span className="font-semibold">{t.empireName(p)}</span> <span className="text-neutral-400">({t.name(t.g.empires[p].owner)})</span>
                 </span>
-              )}
+                <span className={`${TRADE_FIGURE} ${lead > 0 ? 'bg-emerald-950 text-emerald-200' : lead < 0 ? 'bg-rose-950 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
+                  {signed(theirs)}
+                </span>
+                <span className={`${TRADE_FIGURE} ${gap > 0 ? 'bg-sky-950 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
+                  {gap > 0 ? `▲${gap}` : gap < 0 ? `▼${-gap}` : '='}
+                </span>
+                <TradePerks perks={tradePerks(t.ctx, t.g.empires[p], e)} />
+              </span>
             </Act>
           )
         })}
-        <Act t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: 'deck' }}>
-          Distant lands (the deck)
-          <span className="ml-1.5 rounded bg-emerald-900/60 px-1 text-[10px] tabular-nums text-emerald-200" title="The deck has no trade value: only the card it draws." aria-label={`Trade value ${mine} against the deck's card`}>
-            {mine} vs card
+        <Act t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: 'deck' }} className={TRADE_BUTTON}>
+          <span className={TRADE_ROW}>
+            <span className="min-w-0">Distant lands (the deck)</span>
+            <span className={`${TRADE_FIGURE} bg-neutral-800 text-neutral-300`} title="The deck has no trade value: only the card it draws." aria-label={`Trade value ${mine} against the deck's card`}>
+              card
+            </span>
           </span>
         </Act>
         {s.again && (
-          <Act t={t} kind="chip" action={{ type: 'END_ACTION' }}>
+          <Act t={t} kind="chip" action={{ type: 'END_ACTION' }} className={TRADE_BUTTON}>
             No second trade
           </Act>
         )}
@@ -1898,6 +1949,7 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
+  const sent = useMemo(() => sentMoves(t.state, t.me), [t.state, t.me])
   // Destination first, then where from, then which units (./MoveTo.tsx).
   if (!p) {
     return (
@@ -1921,7 +1973,7 @@ function MoveFlow({ t }: { t: Table }) {
   const conflicts = p.arrows.filter((a) => a.danger).length
   // Conflicts already standing (moves submitted this pass): fought when movement ends, before any Strategist's movement (06.074).
   const mover = s.kind === 'move' ? s.empireId : ''
-  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area)).size
+  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area))
   const strategist = s.kind === 'move' && s.strategistOnly
   const dock = (
     <PlanDock
@@ -1945,7 +1997,7 @@ function MoveFlow({ t }: { t: Table }) {
         onDrop: () => p.removeMove(i),
         dropLabel: `Drop move ${i + 1}`,
       }))]}
-      empty="No moves planned yet."
+      empty={sent.moves.length ? 'No further moves planned.' : 'No moves planned yet.'}
       restored={p.restored}
       onClear={p.clear}
       totals={conflicts ? <span className="text-rose-300">{conflicts} conflict{conflicts === 1 ? '' : 's'}</span> : undefined}
@@ -1957,11 +2009,34 @@ function MoveFlow({ t }: { t: Table }) {
           </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
-            {fights ? `End movement and fight ${fights} conflict${fights === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
+            {fights.size ? `End movement and fight ${fights.size} conflict${fights.size === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
           </Act>
         )
       }
     >
+      {sent.moves.length > 0 && (
+        <section className="mt-1.5 border-t border-neutral-800 pt-1.5" aria-label="Moves already sent">
+          <div className="mb-0.5 text-[11px] text-neutral-400">
+            <strong className="text-neutral-200">Already sent</strong>
+            {sent.undoable && (sent.submissions > 1 ? '. Undo takes back the last ones sent.' : '. Undo takes them back.')}
+          </div>
+          <ul className="flex flex-col gap-0.5">
+            {sent.moves.map((mv, i) => {
+              const end = mv.path[mv.path.length - 1]
+              return (
+                <li key={i} {...areaHover(t, end)} className={`flex items-center gap-1 rounded px-0.5 hover:bg-neutral-800 ${fights.has(end) ? 'bg-rose-950/50' : ''}`}>
+                  <span className="min-w-0">
+                    {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
+                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''} → {mv.path.map(name).join(' → ')}
+                    <MovingUnits t={t} unitIds={mv.unitIds} leaderIds={mv.leaderIds} />
+                  </span>
+                  {fights.has(end) && <span className="ml-auto shrink-0 text-rose-300">conflict</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
       <PlanConflicts t={t} p={p} />
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
@@ -1976,7 +2051,7 @@ function MoveFlow({ t }: { t: Table }) {
   return (
     <PlanFlow dock={dock}>
       {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">The conflicts are fought. Now the Strategist’s second movement: only units stacked with a Strategist may move (06.074).</p>}
-      {!strategist && fights > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights} conflict{fights === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
+      {!strategist && fights.size > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights.size} conflict{fights.size === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
       <Question
         sub={
           !p.target

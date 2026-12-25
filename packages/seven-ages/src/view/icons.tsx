@@ -29,6 +29,15 @@ export function MapIcon({ className }: { className?: string }) {
   )
 }
 
+/** Two arrows, one each way: move something to the other side. */
+export function SwapSidesIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M2 5.5h11M10 2.5l3 3-3 3M14 10.5H3M6 7.5l-3 3 3 3" />
+    </Icon>
+  )
+}
+
 /** A framed picture. */
 export function PictureIcon({ className }: { className?: string }) {
   return (

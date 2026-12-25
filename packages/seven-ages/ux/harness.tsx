@@ -4,9 +4,9 @@
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
-//   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would)
+//   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, build, setup, move, area (a move out of a disordered area with a mixed stack, for its details), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
+// Scenes: table, markers, build, setup, move, area (a move out of a disordered area with a mixed stack, for its details), arrows (planned moves by land and by sea, for their lines), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -28,6 +28,7 @@ import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { GameView } from '../src/view/GameView.tsx'
 import { reachers } from '../src/view/movePlanner.ts'
+import { planKey, planStamp, savePlan } from '../src/view/planStore.ts'
 
 const params = new URLSearchParams(location.search)
 const scene = params.get('scene') ?? 'table'
@@ -95,6 +96,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   area: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
+  arrows: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   attack: (s) => attackable(s) !== null,
   'first-conflict': (s) => attackable(s) !== null,
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
@@ -182,6 +184,32 @@ if (scene === 'area' && state.game.step.kind === 'move') {
     g.leaders.har0 = { id: 'har0', counter: 'har0', name: 'Populist', types: ['populist'], named: false, empireId, area: u.area } as (typeof g.leaders)[string]
     g.leaders.har1 = { id: 'har1', counter: 'har1', name: 'Hammurabi', types: ['administrator', 'strategist'], named: true, empireId, area: u.area } as (typeof g.leaders)[string]
   }
+}
+// Arrows scene: ships and an army in Egypt, more in Sicily and Italy, and a plan sending some a sea away, some two, some by land, one leaving nothing behind.
+if (scene === 'arrows' && state.game.step.kind === 'move') {
+  const g = state.game
+  const { empireId, player, pass } = state.game.step
+  const u = Object.values(g.units).find((x) => x.empireId === empireId)
+  g.empires[empireId].level = Math.max(g.empires[empireId].level, 30)
+  g.shipsKeepCoast = true
+  const put = (id: string, type: string, area: AreaId, sea?: AreaId) => {
+    const { coast: _, ...rest } = u!
+    g.units[id] = { ...rest, id, type, area, ...(sea ? { coast: { area, sea } } : {}) } as typeof rest
+  }
+  const id = (name: string) => g.map.areas.find((a) => a.name === name)!.id
+  const [egypt, sicily, apulia, rome, achaea, greece, carthage] = ['Egypt', 'Sicily', 'Apulia', 'Rome', 'Achaea', 'Greece', 'Carthage'].map(id)
+  const [east, central] = ['Eastern Mediterranean', 'Central Mediterranean'].map(id)
+  for (const x of Object.values(g.units)) if ([egypt, sicily, apulia, rome, achaea, greece, carthage, east, central].includes(x.area)) delete g.units[x.id]
+  for (const n of [1, 2, 3]) put(`hs${n}`, 'galley', egypt, east)
+  put('hs4', 'shipOfTheLine', egypt, east)
+  for (const [n, type] of ['cannon', 'sword', 'rifle', 'rifle'].entries()) put(`hl${n}`, type, egypt)
+  for (const n of [1, 2, 3]) put(`hr${n}`, 'rifle', rome)
+  for (const n of [1, 2]) put(`hc${n}`, 'sword', carthage)
+  for (const n of [1, 2]) put(`ha${n}`, 'cannon', achaea)
+  put('hs5', 'shipOfTheLine', id('Western Mediterranean'))
+  const move = (unitIds: string[], ...path: AreaId[]) => ({ unitIds, leaderIds: [], path })
+  const plan = [move(['hs1'], east), move(['hs2'], east, central), move(['hr1', 'hr2'], apulia), move(['ha1'], greece), move(['hs5'], central), move(['hc1'], id('Sahara'))]
+  savePlan(planKey(state, player, empireId, `move:${pass}`), planStamp(state), { events: [], moves: plan })
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
 if (scene === 'realms') {
@@ -306,6 +334,7 @@ if (params.get('zoom')) localStorage.setItem('seven-ages:mapZoom', params.get('z
 else if (scene === 'busy-far') localStorage.setItem('seven-ages:mapZoom', '1')
 else if (scene === 'stacks' || scene === 'leaders') localStorage.setItem('seven-ages:mapZoom', '4')
 else localStorage.setItem('seven-ages:mapZoom', '2')
+if (params.get('gridZoom')) localStorage.setItem('seven-ages:gridZoomX', params.get('gridZoom')!)
 const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout:v2') ?? '{}')
 localStorage.setItem('seven-ages:tableLayout:v2', JSON.stringify({ ...layout, openStacks: scene === 'stacks' || scene === 'leaders', mapView: params.get('view') ?? undefined }))
 
@@ -418,6 +447,7 @@ async function script() {
       click(document.querySelector('button[aria-label*=" going"]'))
     }
   }
+  if (scene === 'arrows') centreOn(g.map.areas.find((a) => a.name === (params.get('at') ?? 'Eastern Mediterranean'))!.id)
   if (attackOn && scene === 'attack') {
     const press = async (label: RegExp) => {
       const b = [...document.querySelectorAll('button')].filter((x) => label.test(x.getAttribute('aria-label') ?? ''))

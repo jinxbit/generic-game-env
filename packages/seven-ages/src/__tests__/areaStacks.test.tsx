@@ -12,7 +12,7 @@ import { HoverCard } from '../view/table/HoverCard.tsx'
 afterEach(cleanup)
 
 /** An empire's area with two galleys, a spear and a leader, disordered; the plan sends one galley away and brings a spear. */
-function moment(mine: boolean) {
+function moment(mine: boolean, contested = false) {
   let s = newGame({ players: 2 })
   const held = () => Object.values(s.game.units).find((u) => u.empireId !== 'kingdom' && s.game.areas[u.area]?.heldBy === u.empireId)
   for (let i = 0; i < 2000 && !held(); i++) s = play(s, simplestMove(s, 1), i)
@@ -24,6 +24,8 @@ function moment(mine: boolean) {
     g.units = Object.fromEntries([unit('g1', 'galley'), unit('g2', 'galley'), unit('s1', 'spear'), unit('s2', 'spear', away.id)].map((u) => [u.id, u]))
     g.leaders = { l1: { id: 'l1', counter: 'l1', name: 'Populist', types: ['populist'], named: false, empireId: base.empireId as string, area } }
     g.areas[area].disordered = true
+    // A neutral kingdom's unit beside them, so the headings alone don't say who holds the area.
+    if (contested) g.units.k1 = { ...unit('k1', 'sword'), empireId: 'kingdom', set: 'kingdom' }
   })
   const now = arrange(was, (g) => {
     g.units.g2.area = away.id
@@ -68,10 +70,21 @@ describe('the stacks in an area’s details', () => {
     expect(screen.getByText('3 counters')).toBeInTheDocument()
   })
 
-  it('puts the stacks on top, right under the area’s name', () => {
+  it('puts the stacks on top, under the area’s name and regions', () => {
     moment(true)
     const list = screen.getAllByTestId('stack-cell')[0].parentElement!.closest('li')!.parentElement!
-    expect(list.previousElementSibling).toBe(list.parentElement!.firstElementChild)
+    const above = [...list.parentElement!.children].slice(0, [...list.parentElement!.children].indexOf(list))
+    expect(above).toHaveLength(2)
+    expect(above[1]).toHaveTextContent(/^Regions?: /)
+  })
+
+  it('names the holder once: "Held by" only when the stacks don’t already say it', () => {
+    moment(true)
+    expect(screen.queryByText(/Held by/)).toBeNull()
+    expect(screen.getByText('No income while disordered')).toBeInTheDocument()
+    cleanup()
+    moment(true, true)
+    expect(screen.getByText(/Held by/)).toBeInTheDocument()
   })
 
   it('puts how to remove a disorder last', () => {

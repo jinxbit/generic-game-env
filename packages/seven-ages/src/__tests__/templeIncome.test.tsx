@@ -54,7 +54,7 @@ describe('a temple halving its area’s income', () => {
     const { t, area, pays } = moment({ temple: true })
     expect(pays).toMatchObject({ value: full / 2, temple: true, halvings: [] })
     const half = `${Math.floor(full / 2)}${full % 2 ? '½' : ''}`
-    expect(text(<HoverCard t={t} area={area} inline />)).toContain(`Income +$${full} to the Shogunate at Production, halved to $${half} (temple)`)
+    expect(text(<HoverCard t={t} area={area} inline />)).toContain(`Income +$${full} at Production, halved to $${half} (temple)`)
   })
 
   it('counts with the empire’s own halvings', () => {

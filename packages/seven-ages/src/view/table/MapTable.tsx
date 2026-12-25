@@ -62,6 +62,7 @@ import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
+import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
@@ -649,6 +650,8 @@ function KeyedOrders({ t }: { t: Table }) {
 }
 
 function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History): RenderPanel {
+  // Held here, so the empire and topic are still there after looking at another tab.
+  const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
@@ -684,6 +687,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <ReligionsPanel t={t} />
       case 'area':
         return <AreaPanel t={t} shown={history.past ?? t} />
+      case 'past':
+        return <EmpireHistoryPanel t={t} history={history} pick={past} setPick={setPast} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -735,6 +740,16 @@ function AreaIcon() {
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
       <path d="M8 14.5C5 10.8 3.5 8.4 3.5 6a4.5 4.5 0 0 1 9 0c0 2.4-1.5 4.8-4.5 8.5Z" />
       <circle cx="8" cy="6" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** Columns rising along a line, drawn in the text colour: the Empire history panel's icon on the folded dock's strip. */
+function PastIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
+      <path d="M1.5 14h13" />
+      <path d="M3 9h2v3H3ZM7 6h2v6H7ZM11 2.5h2V12h-2Z" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -1017,7 +1032,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'area' ? <AreaIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -1103,7 +1118,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    Area tapped last (./AreaPanel.tsx; it stays while the Orders are open), the
  *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Events
  *    (./EventsPanel.tsx; marked with the cards played this turn), the Progress
- *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
+ *    track (./ProgressTrack.tsx), the Empire history (./EmpireHistory.tsx), the Money (./Treasury.tsx), the Log
  *    (with Chat) and the Chronicle. The Combat tab is the nearest of them
  *    (Lior, 17 Dec 2026: "on mobile, the combat panel doesn't exist" — it was
  *    inside the Log): marked while a battle is being fought, it opens the
@@ -1197,6 +1212,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
+    { id: 'past', label: 'Empire history', render: () => render('past') },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     !choosing && harvestTab,
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },

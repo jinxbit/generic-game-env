@@ -86,8 +86,13 @@ export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeader
   // Irrigation (04.013): +1 next to an irrigated river, at most +1.
   if (ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
   if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
-  if (ctx.opts.deusVult && st.temple) v /= 2
+  if (templeHalves(ctx, id)) v /= 2
   return v
+}
+
+/** Whether a temple halves this area's income (option 12, Deus Vult!): already in `areaIncome`'s figure, so the views ask this to say so. */
+export function templeHalves(ctx: Ctx, id: AreaId): boolean {
+  return Boolean(ctx.opts.deusVult && ctx.g.areas[id]?.temple)
 }
 
 /** A sea or ocean area's income to the empire controlling it (rules version 10): sea 3, ocean 2 (New Zealand 3, c140), plus oil in age 7. */
@@ -135,6 +140,8 @@ export interface AreaPays {
   empireId: string
   /** Before the empire's total halvings and the one rounding at the end (04.008); 0 when disordered. */
   value: number
+  /** A temple there has already halved `value` (option 12). */
+  temple: boolean
   /** Paid as tribute (c27) by a neutral area rather than by an area the empire controls. */
   tribute: boolean
   disordered: boolean
@@ -159,14 +166,14 @@ export function areaPays(ctx: Ctx, area: AreaId): AreaPays | null {
     const entry = income.areas.find((x) => x.area === area)
     const disordered = land && Boolean(g.areas[area]?.disordered) && !entry
     if (!entry && !disordered) return null
-    return { empireId: e.id, value: entry?.value ?? 0, tribute: false, disordered, halvings: income.halvings }
+    return { empireId: e.id, value: entry?.value ?? 0, temple: land && templeHalves(ctx, area), tribute: false, disordered, halvings: income.halvings }
   }
   for (const t of g.tributes ?? []) {
     const payee = t.neutral === area ? g.empires[t.empireId] : undefined
     if (!payee) continue
     const income = incomeOf(ctx, payee)
     const entry = income.areas.find((x) => x.area === area)
-    if (entry) return { empireId: payee.id, value: entry.value, tribute: true, disordered: false, halvings: income.halvings }
+    if (entry) return { empireId: payee.id, value: entry.value, temple: templeHalves(ctx, area), tribute: true, disordered: false, halvings: income.halvings }
   }
   return null
 }

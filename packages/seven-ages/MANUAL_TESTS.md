@@ -139,6 +139,13 @@ Chinese for the endgame.
   another area is selected. On a phone the tab follows taps made while the
   Orders are open too.
 
+- **Empire history:** open the Empire history tab (UX harness `?scene=past`) on
+  a desktop and a phone. Its button lists every empire, fallen ones too; each
+  topic has its graphs by turn, and pointing at or tapping a turn reads it out.
+  A picked turn narrows the breakdown and the list under it. Money and Realm
+  say how far the reading is in a long game. A battle's Rounds and a Harvest's
+  Report open their windows, and a line with a place shows it on the map.
+
 - **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
   desktop and a phone. Drag: the ground stays under the finger, a flick keeps
   turning and slows down, a touch stops it. Two fingers or the wheel zoom about

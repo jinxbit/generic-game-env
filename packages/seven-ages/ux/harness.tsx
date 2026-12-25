@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
-// leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -111,6 +111,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   busy,
   'busy-far': busy,
   history: (s) => s.game.turn >= 8,
+  past: (s) => s.game.turn >= 12 && s.game.step.kind === 'flip',
 }
 
 /**
@@ -425,6 +426,12 @@ async function script() {
     if (!button('History')?.hasAttribute('aria-pressed')) click(document.querySelector('[title="Map view, mode and layers"]'))
     await wait(200)
     click([...document.querySelectorAll('[aria-label="Map mode"] button')].find((b) => b.textContent === 'History'))
+  }
+  if (scene === 'past') {
+    // A phone's tabs are folded away at first.
+    click(document.querySelector('button[aria-label^="Open the orders"]'))
+    await wait(300)
+    click([...document.querySelectorAll('[role="tab"]')].find((b) => b.textContent === 'Empire history'))
   }
   if (scene === 'trade') click([...document.querySelectorAll('[aria-label="Your hand"] button')][0])
   if (scene === 'leaders') {

@@ -11,7 +11,8 @@
 // names, units and sites are small elements laid over it, moved with a
 // transform on every frame without React: React only draws them again when
 // the game changes. Zoomed out they shrink and the names go; zoomed in they
-// come back, so Europe is readable from close by.
+// come back, so Europe is readable from close by. The empires' names stay,
+// written over their realms in every mode (Religion has the faiths').
 //
 // Not here, unlike the flat maps: a planned move's head can't be dragged to
 // another area (a click on the move still picks it up again).
@@ -22,7 +23,7 @@ import { KINGDOM_FILL, MOVE_EDGE, realmInk, REALM_FONT, unitColour, type MapProp
 import { stackChips } from '../grid/GridMap.tsx'
 import { REST } from '../grid/whenStill.ts'
 import { keyBlocked } from '../keyHints.tsx'
-import { DEFAULT_LAYERS, SiteRow, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, hasSiteRow, SiteRow, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
 import { NEUTRAL_NAME, realmGroups } from '../realmLabels.ts'
 import { UnitIcon } from '../unitIcons.tsx'
 import { between, clampLat, framing, groundAt, holdAt, rotation, turn, zoomAt, type Camera } from './camera.ts'
@@ -60,8 +61,10 @@ interface Pin {
   at: Vec
   /** Its scale at a globe radius, or 0 to hide it. */
   scale: (r: number) => number
-  /** Pixels it sits above its place. */
-  lift?: number
+  /** Where else it goes at a globe radius, `lift` pixels above that place (a realm's name, clear of the areas' pieces). */
+  put?: (r: number) => { at: Vec; lift: number }
+  /** Its width and height on screen at a globe radius, for a realm's name to keep clear of. */
+  box?: (r: number) => { w: number; h: number }
   /** Shown only from this globe radius on (an area's name). */
   nameFrom?: number
   node: ReactNode
@@ -70,6 +73,9 @@ interface Pin {
 /** Pixels per map unit the pieces are drawn at: their largest size, so scaling only ever shrinks them. */
 const UNIT = 3.4
 
+/** The size of an area's name on screen. */
+const NAME = 12
+
 /** An area's name, sites and stacks, stacked down the middle like on the outlined map. */
 function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], nameless: boolean, layers: Layers): Pin | null {
   const spot = m.spots[m.index.get(area.id) ?? -1]
@@ -77,7 +83,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const { game, me } = p
   const st = game?.areas[area.id]
   const stacks = game && layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+  const hasSite = hasSiteRow(st, layers)
   const badge = p.badges?.[area.id]
   if (nameless && !stacks.length && !hasSite && !badge) return null
   // The Contents list's chips: each kind of unit with its count; else one counter per stack.
@@ -95,14 +101,20 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
     const inRow = Math.min(perRow, count - Math.floor(i / perRow) * perRow)
     return { x: w / 2 - (inRow * cell) / 2 + (i % perRow) * cell + 0.5, y: siteH + 1 + Math.floor(i / perRow) * cell }
   }
-  // The name fits once the area is about as wide as it; what stands there shows from further off, smaller.
-  const nameFrom = Math.min(area.name.length, 11) * 2.5 / Math.sin(spot.room)
+  // The name fits once the area is about as wide as it, and later in a realm, whose own name comes first; what stands there shows from further off, smaller.
+  const nameFrom = Math.min(area.name.length, 11) * 2.5 / Math.sin(spot.room) * (st?.heldBy && st.heldBy !== 'kingdom' && land ? 1.8 : 1)
   const size = Math.max(w * 0.6, h)
+  const scale = (r: number) => Math.max(badge ? 0.45 : pieces ? 0.3 : 0.45, Math.min(0.85, (r * Math.sin(spot.room) * 2.1) / (size * UNIT)))
   return {
     key: area.id,
     at: spot.at,
     nameFrom: nameless ? Infinity : nameFrom,
-    scale: (r) => Math.max(badge ? 0.45 : pieces ? 0.3 : 0.45, Math.min(0.85, (r * Math.sin(spot.room) * 2.1) / (size * UNIT))),
+    scale,
+    box: (r) => {
+      const named = !nameless && r >= nameFrom
+      const k = scale(r)
+      return { w: Math.max(named ? area.name.length * NAME * 0.55 : 0, pieces ? w * UNIT * k : 0), h: (named ? NAME : 0) + (pieces ? h * UNIT * k : 0) + (badge ? 24 * k : 0) }
+    },
     node: (
       <div data-area={area.id} className="flex flex-col items-center" style={{ opacity: p.fade?.includes(area.id) ? 0.35 : undefined }}>
         {badge && (
@@ -137,50 +149,119 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   }
 }
 
-/** A realm's or a faith's name across each connected piece of its land. */
-function groupPins(m: GlobeMesh, lift: number, groups: { name: string; colour: string; ids: AreaId[]; quiet?: boolean }[]): Pin[] {
-  return groups.flatMap(({ name, colour, ids, quiet }) => {
-    const spots = ids.map((id) => m.index.get(id)).filter((i) => i !== undefined).map((i) => m.spots[i])
+type BoxOf = (id: AreaId, r: number) => { w: number; h: number }
+
+/** The largest a realm's name is written: across the land where it is bare, smaller among counters, and an empire's never below `least`. */
+const REALM_SIZE = { bare: 34, busy: 19, quiet: 14, least: 11 }
+
+/**
+ * A realm's or a faith's name on each connected piece of its land, over
+ * everything else. It goes where it covers least at the zoom shown: across the
+ * middle of one of the piece's areas, or just above or below what stands
+ * there, off the other names and as far as it can on its own land.
+ */
+function groupPins(p: MapProps, m: GlobeMesh, boxOf: BoxOf, busy: boolean, groups: { name: string; colour: string; ids: AreaId[]; quiet?: boolean }[]): Pin[] {
+  // On land in the realm's own colour, lettered like the printed map; elsewhere light on a dark edge, readable on any ground.
+  const onRealm = Boolean(p.political || p.contents || p.tintNames)
+  const all = p.map.areas.flatMap((a) => (m.index.has(a.id) ? [{ id: a.id, s: m.spots[m.index.get(a.id)!] }] : []))
+  const pieces = groups.flatMap(({ name, colour, ids, quiet }) => {
+    const own = new Set(ids)
+    const spots = all.filter((a) => own.has(a.id)).map((a) => a.s)
     if (!spots.length) return []
-    const view = framing({ lon: 0, lat: 0, r: 1 }, spots, 1e9, 1e9, 1)
-    const turned = spots.map((s) => ({ s, q: turn(rotation(view), s.at) }))
-    // On the piece's own ground: its area nearest the middle, weighing in the room there.
-    const home = turned.reduce((a, b) => (Math.hypot(b.q[0], b.q[1]) - b.s.room < Math.hypot(a.q[0], a.q[1]) - a.s.room ? b : a))
-    const reach = Math.min(...[1, -1].map((side) => Math.max(...turned.map(({ s, q }) => side * (q[0] - home.q[0]) + s.room))))
+    // Seen from above its middle, one unit being the globe's radius.
+    const turned = rotation(framing({ lon: 0, lat: 0, r: 1 }, spots, 1e9, 1e9, 1))
+    const around = all.map((a) => ({ ...a, q: turn(turned, a.s.at) })).filter((a) => a.q[2] > 0.3)
+    const mine = around.filter((a) => own.has(a.id))
+    if (!mine.length) return []
+    // The piece's area nearest its middle, weighing in the room there: how far the land runs both ways from it is the room for the name.
+    const home = mine.reduce((a, b) => (Math.hypot(b.q[0], b.q[1]) - b.s.room < Math.hypot(a.q[0], a.q[1]) - a.s.room ? b : a))
+    const reach = Math.min(...[1, -1].map((side) => Math.max(...mine.map(({ s, q }) => side * (q[0] - home.q[0]) + s.room))))
     const text = name.toUpperCase()
-    const font = 34
-    const ink = realmInk(colour)
-    return [
-      {
-        key: `${name}:${ids[0]}`,
-        at: home.s.at,
-        lift,
-        scale: (r: number) => {
-          const px = Math.min(quiet ? 14 : font, (r * reach * 2) / (text.length * 0.72))
-          return px < 7 ? 0 : px / font
-        },
-        node: (
-          <span data-realm={name} className="block font-bold whitespace-nowrap" style={{ fontFamily: REALM_FONT, fontSize: font, lineHeight: 1, letterSpacing: '0.06em', color: ink.fill, WebkitTextStroke: `0.8px ${ink.stroke}`, paintOrder: 'stroke', opacity: quiet ? 0.65 : 1 }}>
-            {text}
-          </span>
-        ),
-      },
-    ]
+    const most = quiet ? REALM_SIZE.quiet : busy ? REALM_SIZE.busy : REALM_SIZE.bare
+    const size = (r: number) => {
+      const px = Math.min(most, (r * reach * 2) / (text.length * 0.72))
+      // An empire too small for its name still gets it, running past its land.
+      if (!quiet && r * reach > 7) return Math.max(REALM_SIZE.least, px)
+      return px < 7 ? 0 : px
+    }
+    return [{ key: `${name}:${ids[0]}`, text, colour, quiet, own, turned, around, mine, home, reach, size }]
+  })
+  // The widest realms choose first.
+  const order = [...pieces].sort((a, b) => b.reach - a.reach)
+  type Place = { at: Vec; lift: number }
+  /** Every name's place, worked out once per step of the zoom, so they stay put while the globe turns. */
+  const steps = new Map<number, Map<string, Place>>()
+  const placesAt = (radius: number): Map<string, Place> => {
+    const step = Math.round(Math.log(radius) * 6)
+    const known = steps.get(step)
+    if (known) return known
+    const r = Math.exp(step / 6)
+    const out = new Map<string, Place>()
+    const taken: (Place & { w: number; h: number })[] = []
+    const bare = new Map(all.map((a) => [a.id, boxOf(a.id, r)]))
+    for (const { key, text, own, turned, around, mine, home, reach, size } of order) {
+      const h = size(r)
+      if (!h) continue
+      const w = text.length * h * 0.72
+      const boxes = around.map((a) => ({ x: a.q[0] * r, y: a.q[1] * r, ...bare.get(a.id)! })).filter((b) => b.h > 0)
+      for (const t of taken) {
+        const q = turn(turned, t.at)
+        // Another realm's name is worse to cover than a counter.
+        if (q[2] > 0.3) for (let twice = 0; twice < 2; twice++) boxes.push({ x: q[0] * r, y: q[1] * r + t.lift, w: t.w, h: t.h })
+      }
+      const abroad = (x: number, y: number) => {
+        let near = { d: Infinity, id: '' }
+        for (const a of around) {
+          const d = Math.hypot(a.q[0] * r - x, a.q[1] * r - y) - a.s.room * r
+          if (d < near.d) near = { d, id: a.id }
+        }
+        return !own.has(near.id)
+      }
+      let best = { at: home.s.at, lift: 0, cost: Infinity }
+      for (const a of mine) {
+        const under = bare.get(a.id)!.h
+        for (const lift of under ? [(under + h) / 2 + 2, -(under + h) / 2 - 2] : [0]) {
+          const [x, y] = [a.q[0] * r, a.q[1] * r + lift]
+          const covered = boxes.reduce((t, b) => t + Math.max(0, Math.min(x + w / 2, b.x + b.w / 2) - Math.max(x - w / 2, b.x - b.w / 2)) * Math.max(0, Math.min(y + h / 2, b.y + b.h / 2) - Math.max(y - h / 2, b.y - b.h / 2)), 0)
+          const off = [-0.5, -0.25, 0, 0.25, 0.5].filter((t) => abroad(x + t * w, y)).length / 5
+          const cost = covered / (w * h) + off * 0.6 + Math.hypot(x - home.q[0] * r, y - home.q[1] * r) / (reach * r * 4)
+          if (cost < best.cost) best = { at: a.s.at, lift, cost }
+        }
+      }
+      out.set(key, best)
+      taken.push({ at: best.at, lift: best.lift, w, h })
+    }
+    steps.set(step, out)
+    return out
+  }
+  return pieces.map(({ key, text, colour, quiet, home, size }) => {
+    const ink = onRealm ? realmInk(colour) : { fill: '#fef3c7', stroke: '#0b1220' }
+    return {
+      key,
+      at: home.s.at,
+      put: (r) => placesAt(r).get(key) ?? { at: home.s.at, lift: 0 },
+      scale: (r) => size(r) / REALM_SIZE.bare,
+      node: (
+        <span data-realm={text} className="block font-bold whitespace-nowrap" style={{ fontFamily: REALM_FONT, fontSize: REALM_SIZE.bare, lineHeight: 1, letterSpacing: '0.06em', color: ink.fill, WebkitTextStroke: `${quiet ? 3 : busy ? 7 : 5}px ${ink.stroke}`, paintOrder: 'stroke', opacity: quiet ? 0.65 : 1 }}>
+          {text}
+        </span>
+      ),
+    }
   })
 }
 
-function realmPins(p: MapProps, m: GlobeMesh, game: GameData, layers: Layers): Pin[] {
-  // Clear of the counters in the middle of the area it is written on.
-  const lift = layers.units ? 26 : 0
+/** Each empire's name over its realm, in every mode (Lior, 25 Dec 2026), or each faith's where the map shows those; the kingdoms' land is named on the political map alone. */
+function realmPins(p: MapProps, m: GlobeMesh, game: GameData, boxOf: BoxOf, busy: boolean): Pin[] {
   if (p.tint && p.tintNames) {
     const { tint, tintNames } = p
-    return groupPins(m, lift, [...realmGroups(p.map, game, undefined, { keyOf: (id) => tintNames[id] ?? null, nameOf: (k) => k })].flatMap(([name, groups]) => groups.map((ids) => ({ name, colour: tint[ids[0]] ?? '#94a3b8', ids }))))
+    return groupPins(p, m, boxOf, busy, [...realmGroups(p.map, game, undefined, { keyOf: (id) => tintNames[id] ?? null, nameOf: (k) => k })].flatMap(([name, groups]) => groups.map((ids) => ({ name, colour: tint[ids[0]] ?? '#94a3b8', ids }))))
   }
-  if (!p.political) return []
   return groupPins(
+    p,
     m,
-    lift,
-    [...realmGroups(p.map, game)].flatMap(([id, groups]) => groups.map((ids) => (id === 'kingdom' ? { name: NEUTRAL_NAME, colour: KINGDOM_FILL, ids, quiet: true } : { name: game.empires[id].name, colour: unitColour(game.empires[id].counterSet), ids }))),
+    boxOf,
+    busy,
+    [...realmGroups(p.map, game)].filter(([id]) => p.political || id !== 'kingdom').flatMap(([id, groups]) => groups.map((ids) => (id === 'kingdom' ? { name: NEUTRAL_NAME, colour: KINGDOM_FILL, ids, quiet: true } : { name: game.empires[id].name, colour: unitColour(game.empires[id].counterSet), ids }))),
   )
 }
 
@@ -205,14 +286,16 @@ function GlobeDrawing(props: MapProps) {
   const lines = useMemo(() => linesOf(mesh, props), [mesh, map, game, props.political, props.contents, layers, props.rings, props.selected, props.highlight, props.mergeHighlight, props.dimmed, props.picked, props.destination, props.arrows]) // eslint-disable-line react-hooks/exhaustive-deps
   const moves = useMemo(() => (props.arrows ?? []).map((ar) => movePath(mesh, [ar.from, ...ar.path])), [mesh, props.arrows])
   const pins = useMemo(() => {
-    const realms = game ? realmPins(props, mesh, game, layers) : []
     const named = (id: AreaId) => Boolean(props.political && game?.areas[id]?.heldBy && game.areas[id].heldBy !== 'kingdom' && map.areas.find((a) => a.id === id)?.kind === 'land') || Boolean(props.tintNames?.[id])
     const counts = (props.arrows ?? []).flatMap((ar, i): Pin[] => {
       const line = moves[i]
       if (ar.count < 2 || line.length < 2) return []
       return [{ key: `move-${i}`, at: line[Math.floor(line.length / 2)], scale: () => 1, node: <span className="rounded px-1 text-xs font-bold text-sky-100" style={{ background: `${MOVE_EDGE}b0` }}>{ar.count}</span> }]
     })
-    return [...realms, ...map.areas.map((a) => areaPin(props, mesh, a, named(a.id), layers)).filter((x) => x !== null), ...counts]
+    const areas = map.areas.map((a) => areaPin(props, mesh, a, named(a.id), layers)).filter((x) => x !== null)
+    const byArea = new Map(areas.map((x) => [x.key, x]))
+    const realms = game ? realmPins(props, mesh, game, (id, r) => byArea.get(id)?.box?.(r) ?? { w: 0, h: 0 }, layers.units) : []
+    return [...areas, ...realms, ...counts]
   }, [mesh, map, game, props.me, layers, props.political, props.contents, props.tint, props.tintNames, props.badges, props.fade, props.arrows, moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Draw the globe as the camera has it, and move the pins with it. */
@@ -227,7 +310,8 @@ function GlobeDrawing(props: MapProps) {
     pins.forEach((pin, i) => {
       const el = els?.[i] as HTMLElement | undefined
       if (!el) return
-      const [x, y, z] = turn(m, pin.at)
+      const { at, lift } = pin.put?.(c.r) ?? { at: pin.at, lift: 0 }
+      const [x, y, z] = turn(m, at)
       const [px, py] = [w / 2 + x * c.r, h / 2 - y * c.r]
       const k = z > 0.25 && px > -80 && py > -80 && px < w + 80 && py < h + 80 ? pin.scale(c.r) : 0
       const named = c.r >= (pin.nameFrom ?? 0)
@@ -239,10 +323,10 @@ function GlobeDrawing(props: MapProps) {
       if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
       const name = named ? 'yes' : 'no'
       if (el.dataset.named !== name) el.dataset.named = name
-      el.style.transform = `translate3d(${px.toFixed(1)}px, ${(py - (pin.lift ?? 0)).toFixed(1)}px, 0) scale(${k.toFixed(3)}) translate(-50%, -50%)`
+      el.style.transform = `translate3d(${px.toFixed(1)}px, ${(py - lift).toFixed(1)}px, 0) scale(${k.toFixed(3)}) translate(-50%, -50%)`
       el.style.opacity = z > 0.45 ? '1' : ((z - 0.25) / 0.2).toFixed(2)
       // A name keeps its size on screen while its area's pieces shrink.
-      if (pin.nameFrom !== undefined) el.style.setProperty('--name', `${(12 / k).toFixed(1)}px`)
+      if (pin.nameFrom !== undefined) el.style.setProperty('--name', `${(NAME / k).toFixed(1)}px`)
     })
   }
   const redraw = useRef(() => {

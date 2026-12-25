@@ -34,7 +34,7 @@ import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapArea, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
-import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
@@ -671,7 +671,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const place = (a: MapArea) => {
     const st = game?.areas[a.id]
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+    const hasSite = hasSiteRow(st, layers)
     const isSel = selected === a.id
     const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
     const busy = hasSite || stacks.length > 0

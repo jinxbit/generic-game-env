@@ -31,7 +31,7 @@ import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
 import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
@@ -686,10 +686,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   }
   /** Land an empire's name (Political, History) or a faith's (Religion) is written across, in place of the areas' own names, as on the printed map (Lior, 23 Dec 2026). */
   const nameless = (a: MapArea) => a.kind === 'land' && !contents && Boolean((political && realm(a.id)) || tintNames?.[a.id])
-  const hasSite = (id: AreaId) => {
-    const st = game?.areas[id]
-    return Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
-  }
+  const hasSite = (id: AreaId) => hasSiteRow(game?.areas[id], layers)
   /** How high an area's markers and units stand together, in drawing units. */
   const standing = (site: boolean, units: boolean) => (site ? SITE_H + 0.4 : 0) + (units ? TOKEN + 1.4 : 0)
   // The realms' and faiths' names: across each piece of two tiles or more, keeping clear of the markers (at the foot of
@@ -1283,7 +1280,7 @@ function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: R
   const w = room.w * S
   const st = game.areas[area.id]
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.temple || st.artefacts.length))))
+  const hasSite = hasSiteRow(st, layers)
   const font = 3
   // The name as big as it reads well: a sea has the room for a little more.
   const land = area.kind === 'land'

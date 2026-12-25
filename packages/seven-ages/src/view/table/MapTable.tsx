@@ -502,24 +502,28 @@ const MODES: { id: MapMode; label: string }[] = [
   { id: 'history', label: 'History' },
 ]
 
-const LAYERS: { key: keyof Layers; label: string }[] = [
+const LAYERS: { key: keyof Layers; label: string; title?: string }[] = [
   { key: 'units', label: 'Units' },
-  { key: 'sites', label: 'Sites' },
+  { key: 'cities', label: 'Cities' },
+  { key: 'sites', label: 'Sites', title: 'Forts and disorder' },
   { key: 'artefacts', label: 'Artefacts & temples' },
   { key: 'homelands', label: 'Homelands' },
 ]
 
-/** Contents lists what each area holds, so it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
-const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'sites', 'artefacts']
+/** Contents lists what each area holds, so on the grid it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
+const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'cities', 'sites', 'artefacts']
 
-/** The religion map always shows the temples (they draw with sites and artefacts). */
-const RELIGION_LAYERS: (keyof Layers)[] = ['sites', 'artefacts']
+/** The flat religion maps always show the temples (they draw with sites and artefacts). */
+const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts']
 
-/** The layers the map draws: the player's toggles, with Contents' and Religion's own always on. */
-function shownLayers(layers: Layers, mode: MapMode): Layers {
-  if (mode === 'contents') return { ...layers, units: true, sites: true, artefacts: true }
-  if (mode === 'religion') return { ...layers, sites: true, artefacts: true }
-  return layers
+/** The layers a mode draws whatever the toggles say. None on the globe, where the player may clear any of them to see the realms (Lior, 25 Dec 2026). */
+function fixedLayers(mode: MapMode, view: MapView): (keyof Layers)[] {
+  return view === 'globe' ? [] : mode === 'contents' ? CONTENTS_LAYERS : mode === 'religion' ? RELIGION_LAYERS : []
+}
+
+/** The layers the map draws: the player's toggles, with the mode's own always on. */
+function shownLayers(layers: Layers, mode: MapMode, view: MapView): Layers {
+  return { ...layers, ...Object.fromEntries(fixedLayers(mode, view).map((k) => [k, true])) }
 }
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
@@ -585,10 +589,10 @@ function MapModeBar({ t, api, history, compact = false }: { t: Table; api: Table
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
           const off = l.key === 'homelands' && t.mode !== 'political' && t.mode !== 'history'
-          const always = (t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)) || (t.mode === 'religion' && RELIGION_LAYERS.includes(l.key))
+          const always = fixedLayers(t.mode, mapViewOf(t, api)).includes(l.key)
           const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${t.mode === 'religion' ? 'Religion' : 'Contents'}` : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${t.mode === 'religion' ? 'Religion' : 'Contents'}` : l.title} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -809,7 +813,8 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const tintNames = useMemo(() => modeTintNames(t), [t.mode, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
-  const layers = useMemo(() => shownLayers(api.layout.layers, t.mode), [api.layout.layers, t.mode])
+  const mapView = mapViewOf(t, api)
+  const layers = useMemo(() => shownLayers(api.layout.layers, t.mode, mapView), [api.layout.layers, t.mode, mapView])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
   const [glide, setGlide] = useState<{ areas: AreaId[]; key: number }>({ areas: [], key: 0 })
   useEffect(() => setGlide((x) => ({ areas: marks.focusAreas, key: x.key + 1 })), [focus]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -886,7 +891,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         onMouseLeave={() => setHover(null)}
       >
         <MapInView
-          view={mapViewOf(t, api)}
+          view={mapView}
           contents={t.mode === 'contents'}
           fill
           noZoomButtons

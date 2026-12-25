@@ -572,15 +572,18 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
     <div ref={top} className={`flex flex-col text-sm ${compact ? 'gap-1' : 'gap-2'}`}>
       {pinnedEmpire && (
         <section aria-label={`Current empire: ${pinnedEmpire.name}`} className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 px-0.5 text-[10px] tracking-wide text-amber-200/80 uppercase">
+          {/* `pr-9`, `h-7`: room for the phone panel's pencil (./AheadNote.tsx EmpireNotes), here and over the first player below. */}
+          <div className={`flex items-center gap-1.5 px-0.5 text-[10px] tracking-wide text-amber-200/80 uppercase ${compact ? 'h-7 pr-9' : ''}`}>
             <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? (t.g.step.kind === 'flip' ? 'Act now?' : 'Choosing its action') : 'Your empire'}</span>
             <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
           </div>
           <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} compact={compact} />
         </section>
       )}
-      {order.map((p) => (
-        <PlayerBlock key={p} t={t} p={p} acting={acting} pinned={pinned} compact={compact} />
+      {order.map((p, i) => (
+        <div key={p} className={compact && !pinnedEmpire && i === 0 ? 'pr-9' : 'contents'}>
+          <PlayerBlock t={t} p={p} acting={acting} pinned={pinned} compact={compact} />
+        </div>
       ))}
       {t.g.fallen.length > 0 && <p className="text-xs text-neutral-500">Fallen: {t.g.fallen.map((e) => e.name).join(', ')}</p>}
     </div>

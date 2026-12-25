@@ -14,6 +14,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { currentPlan } from '../../notePlan.ts'
 import type { EmpireId, GameAction, JournalNote, MarkerFace } from '../../types.ts'
 import { actingOwnEmpire } from './AheadNote.tsx'
+import { PhoneOrders } from './PlanDock.tsx'
 import type { Table } from './context.ts'
 
 const MAX = 20000
@@ -100,11 +101,13 @@ const ReopenNote = createContext<(() => void) | null>(null)
 
 /**
  * The Orders with your plan note for the acting empire above them. ✕ closes the note; it then takes no row of its own
- * (Lior, 25 Dec 2026): the step's heading carries a small ✎ that opens it again (PlanHeading).
+ * (Lior, 25 Dec 2026): the step's heading carries a small ✎ that opens it again (PlanHeading). On a phone the panel's
+ * own pencil does that (./AheadNote.tsx EmpireNotes), and the note leaves it its corner.
  */
 export function WithPlanNote({ t, empireId, children }: { t: Table; empireId: EmpireId; children: ReactNode }) {
   const note = t.me ? currentPlan(t.g, t.me, empireId) : null
   const [, redraw] = useState(0)
+  const phone = useContext(PhoneOrders)
   const key = note ? noteKey(t.state.gameId, note) : ''
   const fold = (on: boolean) => {
     setClosed(key, on)
@@ -114,7 +117,7 @@ export function WithPlanNote({ t, empireId, children }: { t: Table; empireId: Em
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       {note && !folded && (
-        <section className="shrink-0 rounded border border-amber-800/70 bg-amber-950/40 px-2 py-1.5" aria-label={`Your note for ${t.empireName(empireId)}`}>
+        <section className={`shrink-0 rounded border border-amber-800/70 bg-amber-950/40 px-2 py-1.5 ${phone ? 'mr-9' : ''}`} aria-label={`Your note for ${t.empireName(empireId)}`}>
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1 text-[11px] font-semibold tracking-wide text-amber-300 uppercase">✎ Your plan for {t.empireName(empireId)}</div>
             <button type="button" className="-my-1.5 -mr-2 px-2.5 py-1.5 text-sm leading-none text-amber-300/80" onClick={() => fold(true)} aria-label="Close your note">
@@ -134,7 +137,8 @@ export function WithPlanNote({ t, empireId, children }: { t: Table; empireId: Em
 /** A step's heading line, with the ✎ of a closed plan note at its end. The button's touch area reaches past the line without making it taller. */
 export function PlanHeading({ children }: { children: ReactNode }) {
   const reopen = useContext(ReopenNote)
-  if (!reopen) return children
+  const phone = useContext(PhoneOrders)
+  if (!reopen || phone) return children
   return (
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">{children}</div>

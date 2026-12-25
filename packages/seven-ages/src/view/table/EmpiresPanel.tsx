@@ -20,7 +20,8 @@
 // player or scrolling. In hotseat that is the empire acting, whoever's seat.
 // On a phone (`compact`) each card is one dense row of name, figures and
 // treasury, its ambitions and marker under it, and the rest behind "More"
-// (unfolded for your own empires).
+// (unfolded for your own empires in this dock; folded on the highlighted
+// empire's card while actions are chosen, ./Orders.tsx, Lior, 25 Dec 2026).
 // Every card shows its leaders against its Leader number, each leader on the
 // map with its types, and the named leaders it could still raise (with their
 // abilities); then its artefacts, those from the Progress track included
@@ -384,10 +385,10 @@ function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
   )
 }
 
-/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
-export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
-  // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
-  const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)
+/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). `folded`: a compact card starts with "More" closed, your own empire's too. */
+export function EmpireCard({ t, e, was, acting, compact = false, folded = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean; folded?: boolean }) {
+  // Your own empires open with their details (Lior, 13 Dec 2026), unless `folded`; the others folded.
+  const [more, setMore] = useState(() => !folded && Boolean(t.me) && e.owner === t.me)
   // Religions and government, as the plan leaves them: kept, taken up, discarded.
   const onCard = (x: Empire) => [...religionsOf(x), ...(governmentOf(x) ? [governmentOf(x)!] : [])] as string[]
   const card = listDiff(onCard(was), onCard(e))

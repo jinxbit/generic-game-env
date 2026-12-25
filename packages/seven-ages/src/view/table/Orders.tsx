@@ -797,7 +797,7 @@ function MarkersFlow({ t }: { t: Table }) {
         {mine.map((e) => (
           <section key={e.id} aria-label={`Marker for ${e.name}`} className="flex flex-col gap-1">
             {/* Only the highlighted empire shows its card; the others are just their marker rows until picked (Lior, 21 Dec 2026). */}
-            {e.id === lit && <EmpireCard t={t} e={t.view.empires[e.id] ?? e} was={e} acting={false} compact />}
+            {e.id === lit && <EmpireCard t={t} e={t.view.empires[e.id] ?? e} was={e} acting={false} compact folded />}
             {markerRow(e)}
           </section>
         ))}

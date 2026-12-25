@@ -95,6 +95,20 @@ describe('phone action selection', () => {
     expect(cards().map((e) => e.id)).toEqual([mine[1].id])
   })
 
+  it('keeps the rest of the highlighted empire\'s card folded until "More" is tapped', () => {
+    const s = afterHarvest(2)
+    const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)
+    render(view(s))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const section = (name: string) => within(screen.getByRole('region', { name: `Marker for ${name}` }))
+    expect(section(mine[0].name).queryByRole('button', { name: /Income and spending/ })).toBeNull()
+    fireEvent.click(section(mine[0].name).getByRole('button', { name: /More/ }))
+    expect(section(mine[0].name).getByRole('button', { name: /Income and spending/ })).toBeTruthy()
+    // The next empire's card starts folded too.
+    fireEvent.click(section(mine[1].name).getByText(mine[1].name))
+    expect(section(mine[1].name).getByRole('button', { name: /More/ }).getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('shows the income beside the treasury after production on the Production button', () => {
     const s = afterHarvest(2)
     render(view(s))

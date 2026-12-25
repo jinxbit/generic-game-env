@@ -1168,7 +1168,7 @@ const LIST_X = 4.2
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
  * with its count as a badge on it, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
- * square gets smaller chips before anything is left out). What
+ * square gets smaller chips, then a smaller name, before anything is left out). What
  * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
  * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. On a
  * tile the terrain band runs along the top and the holder's colour round it; on
@@ -1189,23 +1189,27 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
   const land = area.kind === 'land'
   const name = nameLines(area.name, w - (tile ? 1.4 : 2.4), land ? (tile ? 4 : 3.7) : tile ? SEA_NAME : 4.4)
   const nameY = y0 + (tile && land ? BAND_TOP + BAND_HEIGHT + 0.3 : 2)
-  const nameEnd = nameY + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
   // The site row sits right under the name, clear of the square's edges, where
   // the empire and build outlines run and hid it (Lior, 15 Dec 2026); it draws
   // the map's own city, fort, temple and artefact icons (SiteRow, 17 Dec).
-  const siteH = 3.8
-  const siteY = nameEnd + 0.2 + siteH / 2
-  const top = nameEnd + 0.4 + (hasSite ? siteH + 0.4 : 0)
+  // Name and site row at `scale` of their full size, and where the units start under them.
+  const headAt = (scale: number) => {
+    const size = name.size * scale
+    const siteH = 3.8 * scale
+    const nameEnd = nameY + size * (1 + (name.lines.length - 1) * NAME_LINE)
+    return { size, siteH, siteY: nameEnd + 0.2 + siteH / 2, top: nameEnd + 0.4 + (hasSite ? siteH + 0.4 : 0) }
+  }
   const bottom = y0 + room.h * S - 1.6
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
   // A count badge reaches about a third of the chip past its right edge (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
-  /** The chips in rows of height `h`, wrapping inside the square; `cut` when some don't fit. */
-  const layOut = (h: number) => {
+  /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */
+  const layOut = (h: number, scale = 1) => {
+    const head = headAt(scale)
     const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
-    let y = top
+    let y = head.top
     for (const row of rows) {
-      if (y + h > bottom) return { h, placed, cut: true }
+      if (y + h > bottom) return { h, head, placed, cut: true }
       let x = x0 + LIST_X
       placed.push({ x: x0 + 2.7, y, dot: row.dot })
       for (const c of row.chips) {
@@ -1213,23 +1217,27 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
         if (x + cw > x0 + w - 1.4 && x > x0 + LIST_X) {
           y += h + 0.4
           x = x0 + LIST_X
-          if (y + h > bottom) return { h, placed, cut: true }
+          if (y + h > bottom) return { h, head, placed, cut: true }
         }
         placed.push({ x, y, c })
         x += cw + 0.7
       }
       y += h + 0.4
     }
-    return { h, placed, cut: false }
+    return { h, head, placed, cut: false }
   }
-  // As large as fits; only what is too much for the smallest chips ends in "…".
+  // As large as fits. When the smallest chips still don't, the name and site
+  // row give way: a two-line name over a site row filled a small island's tile
+  // and left its units out (Shikoku & Kyushu; Lior, 25 Dec 2026). Only what is
+  // too much even then ends in "…".
   let fit = layOut(7.4)
   for (const h of [6.4, 5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h)
-  const { h: chipH, placed, cut } = fit
+  for (const scale of [0.85, 0.7]) for (const h of [4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h, scale)
+  const { h: chipH, head, placed, cut } = fit
   return (
     <g pointerEvents="none" data-contents={area.id}>
       {holderColour && !(tile && land) && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
-      <NameText {...name} x={x0 + w / 2} y={nameY} fontWeight={700} fill={area.kind === 'land' ? '#f3f4f6' : '#e0f2fe'} fontStyle={area.kind === 'land' ? undefined : 'italic'} stroke="#0b1220" strokeWidth={area.kind === 'land' ? 0 : 0.4} paintOrder="stroke" />
+      <NameText lines={name.lines} size={head.size} x={x0 + w / 2} y={nameY} fontWeight={700} fill={area.kind === 'land' ? '#f3f4f6' : '#e0f2fe'} fontStyle={area.kind === 'land' ? undefined : 'italic'} stroke="#0b1220" strokeWidth={area.kind === 'land' ? 0 : 0.4} paintOrder="stroke" />
       {placed.map(({ x, y: cy, c, dot }, i) => {
         if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
         if (!c) return null
@@ -1261,7 +1269,7 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
           …
         </text>
       )}
-      {st && hasSite && <SiteRow g={game} area={area.id} cx={x0 + w / 2} cy={siteY} h={siteH} layers={layers} />}
+      {st && hasSite && <SiteRow g={game} area={area.id} cx={x0 + w / 2} cy={head.siteY} h={head.siteH} layers={layers} />}
     </g>
   )
 }

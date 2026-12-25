@@ -295,6 +295,31 @@ describe('cards from the Orders panel', () => {
     expect(result.current?.parts ?? []).toEqual([])
   }, 30000)
 
+  it('Start: the colours and the Start button open right under the picked card (Lior, 25 Dec 2026)', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active' && s.game.step.kind !== 'startEmpire'; i++) s = play(s, simplestMove(s, 1), i)
+    const me = s.pendingPlayerIds[0]
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    const box = screen.getByRole('group', { name: 'Cards to start' })
+    const cards = within(box).getAllByRole('button').filter((b) => !b.hasAttribute('disabled'))
+    expect(cards.length).toBeGreaterThan(0)
+    for (const b of cards) {
+      fireEvent.click(b)
+      const panels = within(box).getAllByRole('group', { name: /^Start / })
+      expect(panels).toHaveLength(1)
+      expect(b.parentElement!.contains(panels[0])).toBe(true)
+    }
+    const panel = within(box).getByRole('group', { name: /^Start / })
+    const colours = within(panel).getAllByRole('button').filter((b) => !/^Start/.test(b.textContent!))
+    fireEvent.click(colours.at(-1)!)
+    fireEvent.click(within(panel).getByRole('button', { name: /^Start/ }))
+    expect(sent.at(-1)).toMatchObject({ type: 'START_EMPIRE', counterSet: colours.at(-1)!.textContent!.trim().replace(' ', '-') })
+    // Picked again: closed.
+    fireEvent.click(cards.at(-1)!)
+    expect(within(box).queryByRole('group', { name: /^Start / })).toBeNull()
+  }, 30000)
+
   it('Start and Trade: cards the step can’t take are disabled with the rules’ reason; a pick plays from the panel', () => {
     // Start an empire.
     let s = newGame({ players: 2 })

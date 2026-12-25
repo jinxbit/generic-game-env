@@ -9,12 +9,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
+import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { runAction } from '../engine/turn.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { tradePerks } from '../view/tradePerks.ts'
+import { ownTradePerks, tradePerks } from '../view/tradePerks.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 if (!('ResizeObserver' in globalThis)) {
@@ -97,5 +98,30 @@ describe('what a trade partner brings beyond its trade number', () => {
     expect(button).toHaveTextContent('Renaissance 2 cards')
     fireEvent.mouseMove(button, { clientX: 10, clientY: 10 })
     expect(screen.getByRole('tooltip', { name: `${x.name} empire` })).toHaveTextContent('May play a second card from hand, added to its total. 2 cards in hand.')
+  })
+
+  it('lists the trading empire’s own effects, with those only a trader has', () => {
+    const { state, ctx, e, x } = trading(41)
+    ctx.g.areas.egypt.artefacts.push({ id: 'renaissance', empireId: e.id })
+    e.cardArtefacts = ['autocracy']
+    expect(ownTradePerks(ctx, e).map((p) => p.name)).toEqual(expect.arrayContaining(['Renaissance', 'Autocracy']))
+    x.cardArtefacts = ['autocracy']
+    expect(tradePerks(ctx, x, e).map((p) => p.name)).not.toContain('Autocracy')
+    const s: GameState = { ...arrange(state, (g) => void Object.assign(g, ctx.g)), pendingPlayerIds: ['p1'] }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId="p1" submitting={false} onAction={() => {}} platform={platform} />)
+    expect(screen.getByRole('group', { name: `${e.name} in this trade` })).toHaveTextContent('Renaissance 2 cards')
+  })
+
+  it('ranks the partners by the lead in trade value, then by progress', () => {
+    const { ctx, e, x } = trading(41)
+    const y = raise(ctx, 92, 'p2', 'cyrenaica')
+    const z = raise(ctx, 114, 'p3', 'nubia')
+    // Two of the same card, so of one trade value: the more advanced comes first.
+    z.cardId = x.cardId
+    z.level = x.level + 2
+    const value = (p: Empire) => tradeValue(ctx, p).total
+    expect(value(x)).toBe(value(z))
+    expect(value(y)).not.toBe(value(x))
+    expect(rankedTradePartners(ctx, e)).toEqual(value(y) < value(x) ? [y.id, z.id, x.id] : [z.id, x.id, y.id])
   })
 })

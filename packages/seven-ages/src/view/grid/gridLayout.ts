@@ -3,7 +3,7 @@
 // apart two areas are on the grid, east-west wrap included.
 
 import { CE_GRID_BARRIERS, CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
-import { CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_SHAPES } from '../../data/maps/ceGridOld.ts'
+import { CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_SHAPES, CE_GRID_OLD_SQUARES } from '../../data/maps/ceGridOld.ts'
 
 export type Cell = readonly [number, number]
 
@@ -58,11 +58,12 @@ const OLD_ISLAND_INSET = 1 / 6
 
 /** The same squares in the earlier shapes: every area's room is its own square (an island's a smaller one). */
 function oldGrid(g: GridLayout): GridLayout {
-  const rooms = new Map([...g.anchor].map(([id, [x, y]]) => {
+  const anchor = new Map([...g.anchor, ...Object.entries(CE_GRID_OLD_SQUARES)])
+  const rooms = new Map([...anchor].map(([id, [x, y]]) => {
     const by = g.islands.has(id) ? OLD_ISLAND_INSET : 0
     return [id, { x: x + by, y: y + by, w: 1 - 2 * by, h: 1 - 2 * by }]
   }))
-  return { ...g, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), barriers: [], old: true }
+  return { ...g, anchor, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), barriers: [], old: true }
 }
 
 const parsePairs = (raw: string) => raw.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])

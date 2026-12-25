@@ -1,12 +1,14 @@
-// The look of a button that picks an empire: filled with that empire's colour
-// (its counters', as on the map), so the choice is read by colour before it is
-// read by name (Lior, 23 Dec 2026). The name is written in whichever of dark
-// and white stands out more on it. Picked: an amber ring set off from the
-// button, which shows on a yellow or orange empire too. Not pressable: greyed,
-// faded, with a dashed edge, since a dark colour alone could pass for "off".
+// The look of a button that picks an empire: a plain dark button with a band of
+// that empire's colour (its counters', as on the map) down its left side (Lior,
+// 25 Dec 2026: "just as a band on the side"; filled buttons, as they were from
+// 23 Dec, made lists hard to scan). Picked: amber, as any picked button. Not
+// pressable: faded and grey, band included, with a dashed edge.
 //
-// Text inside at less than full strength, and coloured tags, must bring their
-// own solid background: the fill can be anything from pale pink to dark green.
+// A button that names an area (ownerButton) is still filled, with its holder's
+// colour: its side band is the terrain (table/MoveTo.tsx). Its text is written
+// in whichever of dark and white stands out more. Text on it at less than full
+// strength, and coloured tags, must bring their own solid background: the fill
+// can be anything from pale pink to dark green.
 
 import type { AreaId, GameData } from '../types.ts'
 import { KINGDOM_FILL, unitColour } from './Board.tsx'
@@ -31,12 +33,18 @@ export function contrast(a: string, b: string): number {
 /** Dark or white, whichever reads better on `fill`. */
 export const inkOn = (fill: string) => (contrast(fill, DARK) >= contrast(fill, '#ffffff') ? DARK : '#ffffff')
 
+/** The band down the left side of an empire's button. */
+export const empireBand = (colour: string) => ({ borderLeft: `10px solid ${colour}` })
+
 /** Class and style of a button that picks the empire with this counter set; `on` = picked. The caller adds the size (padding, text). */
-export function empireButton(counterSet: string, on = false): { className: string; style: { background: string; color: string } } {
-  return filled(unitColour(counterSet), on)
+export function empireButton(counterSet: string, on = false): { className: string; style: { borderLeft: string } } {
+  return {
+    className: `rounded border ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 enabled:not-aria-disabled:hover:bg-neutral-800'} ${OFF}`,
+    style: empireBand(unitColour(counterSet)),
+  }
 }
 
-/** The same look for a button that names an area, by who holds it (Lior, 24 Dec 2026): its empire's colour, the political map's grey for a neutral kingdom; null where nobody does, for the caller's plain look. */
+/** A button that names an area, filled by who holds it (Lior, 24 Dec 2026): its empire's colour, the political map's grey for a neutral kingdom; null where nobody does, for the caller's plain look. */
 export function ownerButton(g: GameData, area: AreaId, on = false): ReturnType<typeof filled> | null {
   const holder = g.areas[area]?.heldBy
   if (!holder) return null

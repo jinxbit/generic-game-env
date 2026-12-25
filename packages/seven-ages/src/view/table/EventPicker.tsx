@@ -82,7 +82,7 @@ export interface EventMute {
   toggle: (id: number, others: number) => void
 }
 
-/** A target's or choice's button: an empire's is filled with its colour, any other is a plain chip. */
+/** A target's or choice's button: an empire's has a band of its colour, any other is a plain chip. */
 const pickLook = (t: Table, id: string, on: boolean) => {
   const e = t.g.empires[id]
   if (!e) return { className: chip(on) }

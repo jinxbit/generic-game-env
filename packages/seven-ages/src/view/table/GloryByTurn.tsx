@@ -13,7 +13,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
-import { inkOn } from '../empireButton.ts'
+import { empireBand } from '../empireButton.ts'
 import { gloryLines, gridStep, type GloryLine } from './GloryGraph.tsx'
 import { glorySecret, type EarnedGlory, type WorldMoment } from './worldHistory.ts'
 
@@ -132,8 +132,8 @@ export function GloryByTurn({ moments, at, compact = false, axis, children }: { 
                 title={`${l.name}: ${signed(row[l.id])} glory in turn ${turn}. Click to keep it lit in every turn.`}
                 onClick={() => setPinned(pinned === l.id ? null : l.id)}
                 onMouseEnter={() => setPointed({ turn, id: l.id })}
-                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 whitespace-nowrap ${lit === l.id ? 'border-white/40 ring-2 ring-amber-300 ring-inset' : 'border-white/40'}`}
-                style={{ background: l.colour, color: inkOn(l.colour) }}
+                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 whitespace-nowrap ${lit === l.id ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200'}`}
+                style={empireBand(l.colour)}
               >
                 <span className="font-semibold">{l.name}</span>
                 <strong className="tabular-nums">{signed(row[l.id])}</strong>

@@ -37,7 +37,7 @@ import { Tooltip } from '../tooltip.tsx'
 import { EmpireSides } from './EmpireSides.tsx'
 import { WhyNotButton } from './WhyNot.tsx'
 
-/** A button that picks an empire, in its colour. */
+/** A button that picks an empire, with a band of its colour. */
 const empireBtn = (e: Empire) => {
   const look = empireButton(e.counterSet)
   return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }

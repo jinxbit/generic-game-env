@@ -1353,6 +1353,13 @@ export interface JournalNote {
    * journals are unchanged; narrative only, the rules never read it.
    */
   plan?: NotePlan
+  /**
+   * A note for next turn: written while this empire takes its action, shown
+   * to its author at the next action selection. One per empire and turn: a
+   * later one takes its place, an empty one takes it back. Absent on every
+   * other note; narrative only, the rules never read it.
+   */
+  ahead?: true
 }
 
 /** See JournalNote.plan. */
@@ -1846,8 +1853,8 @@ export type GameAction =
   | (Base & { type: 'BUY_GLORY'; purchases: Record<EmpireId, number> })
   | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
   // narrative (never affects the rules)
-  /** `plan`: a per-empire note written with the action markers (JournalNote.plan); needs `empireId`. */
-  | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null; plan?: NotePlan })
+  /** `plan`: a per-empire note written with the action markers (JournalNote.plan); needs `empireId`. `ahead`: a note for that empire's next turn (JournalNote.ahead); needs `empireId` too, and an empty text takes it back. */
+  | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null; plan?: NotePlan; ahead?: boolean })
   /** Set one of your empires' stances toward other empires (story only, stances.ts); several at once, one log entry. */
   | (Base & { type: 'STANCE'; empireId: EmpireId; set: { target: EmpireId; stance: Stance; belief?: string }[]; private: boolean })
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */

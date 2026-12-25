@@ -13,6 +13,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { currentPlan } from '../../notePlan.ts'
 import type { EmpireId, GameAction, JournalNote, MarkerFace } from '../../types.ts'
+import { actingOwnEmpire } from './AheadNote.tsx'
 import type { Table } from './context.ts'
 
 const MAX = 20000
@@ -146,8 +147,6 @@ export function PlanHeading({ children }: { children: ReactNode }) {
 
 /** The empire whose action you are taking now, when it is yours and you wrote it a plan note. */
 export function actingPlanEmpire(t: Table): EmpireId | null {
-  const s = t.g.step
-  if (!t.me || !t.myTurn || s.kind === 'markers' || s.kind === 'flip') return null
-  const e = 'empireId' in s && typeof s.empireId === 'string' ? s.empireId : null
-  return e && t.g.empires[e]?.owner === t.me && currentPlan(t.g, t.me, e) ? e : null
+  const e = actingOwnEmpire(t)
+  return e && t.me && currentPlan(t.g, t.me, e) ? e : null
 }

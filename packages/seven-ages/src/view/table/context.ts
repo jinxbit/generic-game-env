@@ -17,6 +17,7 @@ import type { CivilisePlan } from './useCivilisePlan.ts'
 import type { BuildPlan } from './useBuildPlan.ts'
 import type { Placing } from './leaderPlacing.ts'
 import type { TurnNote } from './TurnNote.tsx'
+import type { AheadNotes } from './AheadNote.tsx'
 import type { Stances } from './Stances.tsx'
 
 /** An event's areas to choose from on the map: `picked` are those ticked so far (an event that takes several), `label` the map badge. */
@@ -65,6 +66,8 @@ export interface Table {
   act: Act
   /** The note box under the Orders (./TurnNote.tsx). */
   turnNote: TurnNote
+  /** The notes for your empires' next turn, written during their action (./AheadNote.tsx). */
+  aheadNotes: AheadNotes
   /** The stance window an empire's last move opens (./Stances.tsx). */
   stances: Stances
   players: SeatInfo[]

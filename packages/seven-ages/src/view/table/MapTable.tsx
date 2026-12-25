@@ -67,7 +67,8 @@ import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
-import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
+import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
+import { actingOwnEmpire, AheadNoteInput, useAheadNotes } from './AheadNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
@@ -171,9 +172,12 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
   const stances = useStances(state, me, onAction)
   const turnNote = useTurnNote(state, me, stances.send)
+  // The notes for your empires' next turn go with the move too (./AheadNote.tsx).
+  const aheadNotes = useAheadNotes(state, me)
+  const send = (a: GameAction, before: GameAction[] = []) => turnNote.send(a, isNarrative(a) || a.playerId !== me ? before : [...before, ...aheadNotes.take()])
   const act = (a: ActionBody, before?: GameAction[]) => {
     if (!me) return
-    turnNote.send({ ...a, playerId: me } as GameAction, before)
+    send({ ...a, playerId: me } as GameAction, before)
   }
   const acting = g.step.kind !== 'gameOver' ? ('empireId' in g.step && typeof g.step.empireId === 'string' ? g.step.empireId : null) : null
   const mine = Object.values(g.empires).filter((e) => e.owner === me)
@@ -187,9 +191,10 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     me,
     myTurn,
     submitting,
-    onAction: turnNote.send,
+    onAction: send,
     act,
     turnNote,
+    aheadNotes,
     stances,
     players,
     selected,
@@ -659,6 +664,7 @@ function KeyedOrders({ t }: { t: Table }) {
 function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History): RenderPanel {
   // Held here, so the empire and topic are still there after looking at another tab.
   const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
+  const acting = actingOwnEmpire(t)
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
@@ -672,11 +678,14 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
             ) : (
               <KeyedOrders t={t} />
             )}
-            {t.stances.canRate && (
-              <button type="button" className="shrink-0 self-start rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
-                ⚖ Rate empires
-              </button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-start gap-1.5 empty:hidden">
+              {t.stances.canRate && (
+                <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
+                  ⚖ Rate empires
+                </button>
+              )}
+              {acting && <AheadNoteInput key={acting} t={t} empireId={acting} />}
+            </div>
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

@@ -101,10 +101,10 @@ describe('plan notes', () => {
       if (s.pendingPlayerIds.includes(me) && !actSeen && st.kind !== 'flip' && st.kind !== 'markers' && 'empireId' in st && st.empireId === empire) {
         show(s, me, () => {})
         expect(screen.getByText(`✎ Your plan for ${s.game.empires[empire].name}`)).toBeTruthy()
-        // ✕ closes it to a small button that brings it back.
+        // ✕ closes it to a small ✎ on the heading's line that brings it back.
         fireEvent.click(screen.getAllByRole('button', { name: 'Close your note' })[0])
         expect(screen.queryByText(`✎ Your plan for ${s.game.empires[empire].name}`)).toBeNull()
-        fireEvent.click(screen.getAllByRole('button', { name: '✎ Your plan' })[0])
+        fireEvent.click(screen.getAllByRole('button', { name: 'Open your plan note' })[0])
         expect(screen.getByText(`✎ Your plan for ${s.game.empires[empire].name}`)).toBeTruthy()
         cleanup()
         actSeen = true

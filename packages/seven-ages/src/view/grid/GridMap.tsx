@@ -1129,7 +1129,9 @@ interface Chip {
   ink: string
   /** How many of this unit type, drawn as a badge on the icon itself (UnitIcon). */
   count?: number
-  /** Plain text after the chip ("+3" more under another's top counter, cargo). */
+  /** How many more counters lie under this one, another's top counter: drawn as a pile with a "+3" badge (UnitIcon). */
+  more?: number
+  /** Plain text after the chip (cargo; how many, where there is no icon to carry it). */
   after?: string
   title: string
 }
@@ -1141,20 +1143,20 @@ interface Chip {
  */
 export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
-  const chip = (type: string, after?: string, count?: number): Chip => {
+  const chip = (type: string, count?: number, more?: number): Chip => {
     const t = UNIT_TYPE[type]
     const icon = UNIT_ICONS[type] ? type : undefined
     const name = type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name
     // An icon carries its count as a badge; a text chip (no icon) still says it after itself.
-    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon, fill: sk.colour, ink: fg, count: icon ? count : undefined, after: after ?? (!icon && count ? String(count) : undefined), title: count ? `${count} × ${name}` : name }
+    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon, fill: sk.colour, ink: fg, count: icon ? count : undefined, more: icon ? more : undefined, after: icon ? undefined : more ? `+${more}` : count ? String(count) : undefined, title: count ? `${count} × ${name}` : more ? `${name}, ${more} more under it` : name }
   }
   const out: Chip[] = []
   if (sk.units.length) {
     if (sk.mine) {
-      for (const g of stackContents(sk.units)) out.push(chip(g.type, undefined, g.count > 1 ? g.count : undefined))
+      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? g.count : undefined))
       const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
       if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
-    } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
+    } else out.push(chip(sk.units[0].type, undefined, sk.units.length > 1 ? sk.units.length - 1 : undefined))
   }
   // A leader shows its types' letters, like its counter (Ta·St), so the list says what each one is (Lior, 17 Dec 2026).
   for (const l of sk.leaders) out.push({ text: l.types.length ? l.types.map(leaderAbbr).join('·') : '—', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: l.named ? '#fff' : '#111827', title: `${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}` })
@@ -1201,14 +1203,16 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
   }
   const bottom = y0 + room.h * S - 1.6
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
-  // A count badge reaches about a third of the chip past its right edge (UnitIcon).
-  const chipW = (c: Chip, h: number) => (c.icon ? h * (c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
+  // A count badge reaches about a third of the chip past its right edge, a pile's "+3" more than half (UnitIcon).
+  const chipW = (c: Chip, h: number) => (c.icon ? h * (c.more ? (c.more > 9 ? 1.7 : 1.6) : c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */
   const layOut = (h: number, scale = 1) => {
     const head = headAt(scale)
     const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
     let y = head.top
     for (const row of rows) {
+      // A pile rises above its chip: clear of the name.
+      if (row.chips.some((c) => c.more)) y += h * 0.2
       if (y + h > bottom) return { h, head, placed, cut: true }
       let x = x0 + LIST_X
       placed.push({ x: x0 + 2.7, y, dot: row.dot })
@@ -1247,7 +1251,7 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
           <g key={i}>
             <title>{c.title}</title>
             {c.icon ? (
-              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} count={c.count} />
+              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} count={c.count} more={c.more} />
             ) : (
               <>
                 <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />

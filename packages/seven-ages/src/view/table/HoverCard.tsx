@@ -9,7 +9,9 @@
 // a glance. How to remove
 // a disorder comes last, being the longest text (Lior, 25 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
-// them (top counter, height, leaders), whatever the client happens to hold.
+// them (top counter, height, leaders), whatever the client happens to hold; the
+// counters under the top one have a cell of their own that says how many
+// (Lior, 25 Dec 2026).
 //
 // While you plan (a build, a manoeuvre, Civilise…) it shows the area as your
 // plan leaves it (`t.view`, the same state the map draws), with what the plan
@@ -64,6 +66,18 @@ const StackCell = ({ icon, name, gone = false, children }: { icon: ReactNode; na
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{children}</span>
     </span>
   </li>
+)
+
+/** The counters under someone else's top counter: a pile with how many, as the map writes it ("+8"). */
+const PileMark = ({ count, fill }: { count: number; fill: string }) => (
+  <svg width={28} height={24} viewBox="0 0 28 24" className="shrink-0" aria-hidden>
+    {[0, 3, 6].map((d) => (
+      <rect key={d} x={6.5 - d} y={0.5 + d} width={20} height={16} rx={2.5} fill={fill} stroke="#d4d4d4" />
+    ))}
+    <text x={10.5} y={18.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={ink(fill)}>
+      +{count}
+    </text>
+  </svg>
 )
 
 /** On the counter the map shows, the top one of its stack. */
@@ -294,6 +308,11 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                           {s.units.length > 1 && <TopTag />}
                         </StackCell>
                       )}
+                  {!s.mine && s.units.length > 1 && (
+                    <StackCell icon={<PileMark count={s.units.length - 1} fill={s.colour} />} name={`${s.units.length - 1} more counter${s.units.length === 2 ? '' : 's'}`}>
+                      <span className="text-neutral-400">hidden under the top one</span>
+                    </StackCell>
+                  )}
                   {ch?.added.map((x) => (
                     <StackCell key={`a${x.type}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
                       {values(x.type)}

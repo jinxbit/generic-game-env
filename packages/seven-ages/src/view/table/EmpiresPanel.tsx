@@ -52,6 +52,7 @@ import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
+import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
@@ -236,10 +237,18 @@ function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: stri
   )
 }
 
-/** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026). */
+const TreatyWith = ({ t, side }: { t: Table; side: TreatySide | undefined }) =>
+  side ? (
+    <span>
+      with <strong className="text-neutral-200">{t.empireName(side.other)}</strong>
+    </span>
+  ) : null
+
+/** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026); a Peace treaty names its other side (./treaties.ts). */
 function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
   const owned = Object.entries(t.view.areas).flatMap(([area, st]) => (st?.artefacts ?? []).filter((x) => x.empireId === e.id).map((x) => ({ id: x.id, area })))
-  if (!owned.length) return null
+  const unmarked = unmarkedTreaties(t.view).filter((x) => x.empire === e.id)
+  if (!owned.length && !unmarked.length) return null
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-400" aria-label="Artefacts">
       Artefacts:
@@ -247,6 +256,14 @@ function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
         <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
           <ArtefactBadge id={x.id} />
           <span className="text-neutral-500">in {t.areaName(x.area)}</span>
+          {x.id === 'peaceTreaty' && <TreatyWith t={t} side={treatyOf(t.view, x.area, e.id, owned.slice(0, i).filter((o) => o.id === x.id && o.area === x.area).length)} />}
+        </span>
+      ))}
+      {unmarked.map((x, i) => (
+        <span key={`unmarked-${i}`} className="inline-flex items-center gap-1">
+          <ArtefactBadge id="peaceTreaty" />
+          <span className="text-neutral-500">in {t.areaName(x.area)}</span>
+          <TreatyWith t={t} side={x} />
         </span>
       ))}
     </div>

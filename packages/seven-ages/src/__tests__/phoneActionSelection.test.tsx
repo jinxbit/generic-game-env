@@ -1,5 +1,5 @@
 // The phone while actions are chosen (Lior, 20 Dec 2026): no Plan tab, the
-// Empires right left of the Orders, every empire's marker row in the Orders
+// Empires right left of the Orders and the Progress next to them, every empire's marker row in the Orders
 // (the highlighted empire's card above its row, Lior 21 Dec 2026), and the Harvest laid over the map instead of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -61,7 +61,7 @@ describe('phone action selection', () => {
     const tabs = within(screen.getByRole('tab', { name: 'Orders' }).parentElement!).getAllByRole('tab').map((x) => x.textContent?.replace(/\d+$/, ''))
     expect(tabs).not.toContain('Plan')
     expect(tabs).not.toContain('Harvest')
-    expect(tabs[tabs.indexOf('Orders') - 1]).toBe('Empires')
+    expect(tabs.slice(0, tabs.indexOf('Orders')).slice(-2)).toEqual(['Progress', 'Empires'])
     // The markers' Lock in button is in the Orders themselves.
     expect(screen.getByRole('button', { name: 'Lock in markers' })).toBeTruthy()
   })
@@ -75,7 +75,7 @@ describe('phone action selection', () => {
     if (!screen.queryByRole('tab', { name: 'Orders' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
     const tabs = within(screen.getByRole('tab', { name: 'Orders' }).parentElement!).getAllByRole('tab').map((x) => x.textContent?.replace(/\d+$/, ''))
     expect(tabs).toContain('Plan')
-    expect(tabs[tabs.indexOf('Orders') - 1]).toBe('Empires')
+    expect(tabs.slice(0, tabs.indexOf('Orders')).slice(-2)).toEqual(['Progress', 'Empires'])
   })
 
   it('lists every empire in the Orders, each with its marker row, the card only above the highlighted one', () => {

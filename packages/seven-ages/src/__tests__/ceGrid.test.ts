@@ -8,7 +8,7 @@ import { CE_MAP } from '../data/maps/ce.ts'
 import { LATE_BORDERS, withLateBorders } from '../engine/map.ts'
 import { gameDefinition } from '../rules.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
-import { gridDistance, gridFor, insetShape, seaTones, topBand, touching } from '../view/grid/gridLayout.ts'
+import { gridDistance, gridFor, insetShape, topBand, touching } from '../view/grid/gridLayout.ts'
 
 /** The map a new game starts with. */
 const NOW = withLateBorders(CE_MAP, gameDefinition.rulesVersion)
@@ -204,17 +204,13 @@ describe('the old grid', () => {
   })
 })
 
-describe('the shades of the seas', () => {
-  it.each([false, true])('differ wherever two seas or two oceans meet, with four of each (old grid: %s)', (old) => {
-    const grid = gridFor('ce-world', old)!
+describe('the lines between the seas', () => {
+  it('run where two seas share an edge, round the edge of the map too', () => {
     const kind = new Map(NOW.areas.map((a) => [a.id, a.kind]))
-    const seas = [...grid.cells.keys()].filter((id) => kind.get(id) !== 'land')
-    const meets = touching(grid, seas)
-    // Round the edge of the map too.
-    if (!old) expect(meets.some(([a, b]) => [a, b].sort().join('|') === 'clarion|polynesia')).toBe(true)
-    const same = meets.filter(([a, b]) => kind.get(a) === kind.get(b))
-    const tones = seaTones(seas, same)
-    expect(same.filter(([a, b]) => tones.get(a) === tones.get(b))).toEqual([])
-    expect(Math.max(...tones.values())).toBeLessThan(4)
+    const seas = [...g.cells.keys()].filter((id) => kind.get(id) !== 'land')
+    const pairs = touching(g, seas).map((p) => [...p].sort().join('|')).sort()
+    const expected = seas.flatMap((a, i) => seas.slice(i + 1).filter((b) => sharedEdge(a, b, 0.05) > 0).map((b) => [a, b].sort().join('|'))).sort()
+    expect(pairs).toEqual(expected)
+    expect(pairs).toContain('clarion|polynesia')
   })
 })

@@ -267,25 +267,6 @@ export function touching(g: GridLayout, ids: string[]): [string, string][] {
   return ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => meet(boxes.get(a)!, boxes.get(b)!) && sharedEdges(g, a, b).length > 0).map((b): [string, string] => [a, b]))
 }
 
-/** A shade (0, 1, 2 …) for each sea, never the same for two in `meets`: the most hemmed-in sea picks first. */
-export function seaTones(seas: string[], meets: [string, string][]): Map<string, number> {
-  const near = new Map(seas.map((id) => [id, [] as string[]]))
-  for (const [a, b] of meets) {
-    near.get(a)!.push(b)
-    near.get(b)!.push(a)
-  }
-  const tones = new Map<string, number>()
-  const taken = (id: string) => new Set(near.get(id)!.flatMap((b) => tones.get(b) ?? []))
-  while (tones.size < seas.length) {
-    const [id] = seas.filter((a) => !tones.has(a)).sort((a, b) => taken(b).size - taken(a).size || near.get(b)!.length - near.get(a)!.length)
-    const used = taken(id)
-    let tone = 0
-    while (used.has(tone)) tone++
-    tones.set(id, tone)
-  }
-  return tones
-}
-
 const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()
 
 /** sharedEdges, worked out once per pair: the layout never changes. */

@@ -5,7 +5,7 @@
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
-// before them its place by all the glory it has earned, among the empires on the map;
+// before them its place among the empires on the map by glory income, what a Harvest now would pay;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
 // Dark age carries a ☾ tag, its title saying what it does (no line on the card: the tag
@@ -49,8 +49,7 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { candidates } from '../../engine/turn.ts'
-import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources, ordinal } from '../../engine/harvest.ts'
-import { gloryPlaces } from './empireHistory.ts'
+import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources, gloryIncomePlaces, ordinal } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
@@ -369,15 +368,18 @@ function ambitionsOf(ctx: Ctx, e: Empire) {
   return got
 }
 
-/** "3rd of 9 · 45 glory": the empire's place by all the glory it has earned (gloryPlaces); its title ranks them all. */
+const placesCache = new WeakMap<Ctx, ReturnType<typeof gloryIncomePlaces>>()
+
+/** "3rd of 9 in glory": the empire's place by its glory income, what a Harvest now would pay it (gloryIncomePlaces, like its chips); its title ranks them all. */
 function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
-  const places = gloryPlaces(t.g)
-  const p = places?.get(id)
-  if (!places || !p) return null
-  const all = [...places].sort((a, b) => a[1].rank - b[1].rank).map(([x, q]) => `${ordinal(q.rank)} ${t.empireName(x)} ${q.glory}`)
+  let places = placesCache.get(t.viewCtx)
+  if (!places) placesCache.set(t.viewCtx, (places = gloryIncomePlaces(t.viewCtx)))
+  const p = places.get(id)
+  if (!p) return null
+  const all = [...places].sort((a, b) => a[1].rank - b[1].rank).map(([x, q]) => `${ordinal(q.rank)} ${t.empireName(x)} ${q.income < 0 ? '−' : '+'}${Math.abs(q.income)}`)
   return (
-    <span className="cursor-help font-semibold text-amber-200 tabular-nums" data-glory-rank title={`All the glory each empire on the map has earned so far:\n${all.join('\n')}`}>
-      {ordinal(p.rank)} of {p.of} · {p.glory} glory
+    <span className="cursor-help font-semibold text-amber-200 tabular-nums" data-glory-rank title={`If Harvest came now:\n${all.join('\n')}`}>
+      {ordinal(p.rank)} of {p.of} in glory
     </span>
   )
 }

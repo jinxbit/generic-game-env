@@ -127,7 +127,7 @@ function heldLand(g: GameData): Record<EmpireId, number> {
  * empire that contributed the money"). A player's total never goes below 0,
  * which an empire's own sum doesn't know.
  */
-export function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): Record<EmpireId, number> {
+function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): Record<EmpireId, number> {
   const gains = gloryGains(events)
   if (!gains.length) return soFar
   const out = { ...soFar }

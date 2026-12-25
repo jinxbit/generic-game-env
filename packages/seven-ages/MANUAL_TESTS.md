@@ -1142,6 +1142,11 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 - **Steps:** Hover an empire on the map; look at its card in the Empires dock; hover a card in the hand. Hover an ambition chip on an empire card (a Harvest has just happened).
 - **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; on the dock, before the chips, the empire's place by all the glory it has earned (“3rd of 9 · 45 glory”; not while glory is secret); the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
 
+### T3b (R) An empire's artefacts
+- **Setup:** `artefacts-ce`; a few turns in, or raise an empire past a blue marker on the Progress track.
+- **Steps:** Look at the empire's card in the Empires dock (on a phone, Orders or Empires, under “More”) and hover its name.
+- **Expected:** “Artefacts:” lists all it has in one line: its own markers with their area (“in Normandy”), then the blue ones it has by being at or past their marker on the Progress track (“track, level 24”).
+
 ### T4 (R) The Harvest report
 - **Steps:** Read the Harvest preview in Orders (and on the Harvest pill of the action track). Expand ⤢; open Standings, Empires (By player, then By glory) and Categories; press Esc.
 - **Expected:** Preview: standings with place change and start → after glory, earlier glory this turn marked ◆, your empires’ reasons. Standings split each change into earlier glory, bought glory and Harvest scoring; Empires “By glory” is one ranking of every player’s empires, each with its place and player, bought glory counted for the empire that paid, and the choice is remembered; Categories show how each value was made and who took what; Esc closes.

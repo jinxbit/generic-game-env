@@ -220,6 +220,29 @@ function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | nu
   return sorted.findIndex((x) => x.id === e.id)
 }
 
+/**
+ * The part of an empire's glory in a ranked category that it takes only
+ * because its player comes earlier in the turn order (11.005): `over` are the
+ * empires as good as it in value and Philosophers that seat order alone puts
+ * behind it, `glory` what it would lose were they all ahead. Another empire of
+ * the same player is no such rival: turn order doesn't part those two.
+ */
+export interface TurnOrderGlory {
+  glory: number
+  over: EmpireId[]
+}
+
+/** `e`'s TurnOrderGlory among `values`, `pays` being the glory of a place (0 = most); undefined when turn order wins it nothing. */
+function turnOrderGlory(ctx: Ctx, e: Empire, values: Map<EmpireId, number>, pays: (rank: number) => number): TurnOrderGlory | undefined {
+  const rank = rankOf(ctx, e, values)
+  if (rank === null) return undefined
+  const philosophers = leaderTypeCount(ctx, e.id, 'philosopher')
+  const order = playerOrder(ctx)
+  const over = Object.values(ctx.g.empires).filter((x) => values.get(x.id) === values.get(e.id) && order.indexOf(x.owner) > order.indexOf(e.owner) && leaderTypeCount(ctx, x.id, 'philosopher') === philosophers).map((x) => x.id)
+  const glory = pays(rank) - pays(rank + over.length)
+  return glory > 0 ? { glory, over } : undefined
+}
+
 const BONUS: Partial<Record<GloryKind, string>> = { ships: 'colossus', artefacts: 'hangingGardens', progress: 'greatLibrary', money: 'greatZimbabwe', cities: 'forbiddenCity' }
 
 /**
@@ -397,6 +420,8 @@ export interface AmbitionStanding {
   /** Its place (1 = most) in a ranked category, when it has a value above 0. */
   rank?: number
   value?: number
+  /** The part of `glory` it takes only by turn order. */
+  byTurnOrder?: TurnOrderGlory
 }
 
 /** `gloryCategoriesOf(ctx, e)`, each with its standing (AmbitionStanding), in the same order. */
@@ -406,11 +431,15 @@ export function ambitionStandings(ctx: Ctx, e: Empire): AmbitionStanding[] {
 
 /** How one of `e`'s categories stands now (AmbitionStanding). */
 export function ambitionStanding(ctx: Ctx, e: Empire, cat: GloryCategory): AmbitionStanding {
-  const l = scoreCategory(ctx, e, cat)
+  let values = new Map<EmpireId, number>()
+  const l = scoreCategory(ctx, e, cat, (_what, _cat, v) => {
+    values = v
+  })
   if (!l) return { status: 'out', glory: 0, most: cat.n ?? 1 }
   const most = cat.kind === 'homeland' ? 1 : cat.kind === 'resource' ? [...ix(ctx).area.keys()].filter((a) => resourceCounts(ctx, e, cat.resource!, a)).length : l.places ?? 0
+  const byTurnOrder = turnOrderGlory(ctx, e, values, (rank) => Math.max(0, (l.places ?? 0) - rank))
   const status = l.glory <= 0 ? 'out' : l.glory >= most ? 'maxed' : 'scoring'
-  return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}) }
+  return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}), ...(byTurnOrder ? { byTurnOrder } : {}) }
 }
 
 /**
@@ -454,6 +483,8 @@ export interface AmbitionExtra {
   most?: number
   value?: number
   rank?: number
+  /** The part of `glory` it takes only by turn order (temples). */
+  byTurnOrder?: TurnOrderGlory
   rows: { empireId: EmpireId; value: number; rank?: number }[]
 }
 
@@ -476,6 +507,8 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
   }
   const scored: AmbitionExtra[] = rel.map((l) => {
     const vs = contests.get(l.what)
+    // Only temples are ranked, among all the faithful (`vs` holds each of them).
+    const byTurnOrder = vs && turnOrderGlory(ctx, e, vs, (rank) => templeGlory(vs.size, rank))
     const rows = vs
       ? [...vs]
           .map(([id, value]) => {
@@ -485,7 +518,7 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
           .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
           .map(({ seat: _seat, ...r }) => r)
       : []
-    return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), rows }
+    return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), ...(byTurnOrder ? { byTurnOrder } : {}), rows }
   })
   const out = [...scored, ...unscored]
   if (hasEffect(ctx, e.id, 'hinduism')) {

@@ -24,6 +24,9 @@
 // would score the most it can (1st place, the homeland held, every resource
 // area that counts). Its dots are its places, filled for the glory it would
 // take (a 2-icon category in 2nd place: ●○); a resource shows its count.
+// Glory it would take only because its player comes earlier in the turn order —
+// level with another empire, Philosophers too (11.005) — shows as half-filled
+// dots and a dashed outline round the chip (Lior, 25 Dec 2026).
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
 //
@@ -38,7 +41,7 @@
 
 import { BoltIcon } from './icons.tsx'
 import type { HTMLAttributes } from 'react'
-import type { AmbitionExtra, AmbitionStanding } from '../engine/harvest.ts'
+import type { AmbitionExtra, AmbitionStanding, TurnOrderGlory } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -135,24 +138,50 @@ const STATUS_WORD: Record<AmbitionStanding['status'], string> = { out: 'not scor
 
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
 
+/** Laid over a chip that takes glory only by turn order: a dashed outline in place of the solid ring. */
+const TURN_ORDER_CHIP = 'ring-transparent! outline-1 outline-dashed outline-current'
+
+/** "Now 1st, +2" then " (by turn order)", or " (1 of it by turn order)" when only a part is. */
+function byTurnOrderText(s: { glory: number; byTurnOrder?: TurnOrderGlory }): string {
+  if (!s.byTurnOrder) return ''
+  return s.byTurnOrder.glory >= s.glory ? ' (by turn order)' : ` (${s.byTurnOrder.glory} of it by turn order)`
+}
+
 /** "Now 2nd, +1" — how the ambition stands, in words. */
 export function standingText(s: AmbitionStanding, a: Ambition): string {
   const g = s.glory > 0 ? `+${s.glory}` : s.glory < 0 ? `−${-s.glory}` : 'nothing'
-  if (a.places) return `Now ${s.rank ? ordinal(s.rank) : 'unplaced'}, ${g}`
+  if (a.places) return `Now ${s.rank ? ordinal(s.rank) : 'unplaced'}, ${g}${byTurnOrderText(s)}`
   return `Now ${g}${s.most && !a.homeland ? ` of ${s.most}` : ''}`
 }
 
 /** More dots than this are written as a count. */
 const MAX_DOTS = 5
 
-/** `most` dots, `glory` of them filled in the status's colour; past MAX_DOTS, how many of each: ●×2 ○×5. */
-function DotRow({ glory, most, status }: { glory: number; most: number; status?: AmbitionStanding['status'] }) {
+/** A half-filled dot in the text's colour, drawn: fonts make ◐ far smaller than ● and ○. */
+function HalfDot() {
+  return <span data-dot="half" className="mx-[0.05em] inline-block h-[0.62em] w-[0.62em] rounded-full border border-current bg-[linear-gradient(90deg,currentColor_50%,transparent_50%)]" />
+}
+
+/**
+ * `most` dots, `glory` of them filled in the status's colour — half filled for
+ * the `turnOrder` of them that only turn order wins; past MAX_DOTS, how many of
+ * each: ●×2 ○×5.
+ */
+function DotRow({ glory, most, status, turnOrder = 0 }: { glory: number; most: number; turnOrder?: number; status?: AmbitionStanding['status'] }) {
   const filled = Math.max(0, Math.min(most, glory))
+  const half = Math.min(filled, turnOrder)
+  const many = most > MAX_DOTS
+  const sep = many ? ' ' : ''
   const run = (dot: string, n: number) => (most <= MAX_DOTS ? dot.repeat(n) : n ? `${dot}×${n}` : '')
   return (
     <span className={`ml-0.5 whitespace-nowrap ${most <= MAX_DOTS ? 'tracking-tighter' : 'tabular-nums'}`} aria-hidden>
-      <span className={status ? STATUS_TEXT[status] : ''}>{run('●', filled)}</span>
-      {most > MAX_DOTS && filled > 0 && filled < most ? ' ' : ''}
+      <span className={status ? STATUS_TEXT[status] : ''}>
+        {run('●', filled - half)}
+        {half > 0 && filled > half ? sep : ''}
+        {Array.from({ length: many ? Math.min(1, half) : half }, (_, i) => <HalfDot key={i} />)}
+        {many && half > 0 ? `×${half}` : ''}
+      </span>
+      {filled > 0 && filled < most ? sep : ''}
       <span className="text-neutral-400/70">{run('○', most - filled)}</span>
     </span>
   )
@@ -160,7 +189,7 @@ function DotRow({ glory, most, status }: { glory: number; most: number; status?:
 
 /** The ambition's dots: one per place, filled for the glory it would take now; a resource's count. */
 export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
-  if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} />
+  if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} turnOrder={s?.byTurnOrder?.glory} />
   if (!s) return null
   if (a.homeland) return <span className={`ml-0.5 ${STATUS_TEXT[s.status]}`} aria-hidden>{s.glory > 0 ? '●' : '○'}</span>
   return <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[s.status]}`} aria-hidden>×{s.glory}</span>
@@ -168,7 +197,7 @@ export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
 
 /** An extra's dots (its religion's sites, its temples): the glory it would take now, of the most it could. Hinduism has none. */
 export function ExtraDots({ x }: { x: AmbitionExtra }) {
-  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} /> : null
+  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} turnOrder={x.byTurnOrder?.glory} /> : null
 }
 
 /** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
@@ -178,7 +207,7 @@ export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string
   let m = /^religious sites of (\w+)$/.exec(x.what)
   if (m) return { label: `Religious sites (${cap(m[1])})`, pays: '+1 each', now: `Now ${g}`, status }
   m = /^temples of (\w+)$/.exec(x.what)
-  if (m) return { label: `Temples of ${cap(m[1])}`, pays: 'by place among the faithful', now: `Now ${x.rank ? ordinal(x.rank) : 'unplaced'}, ${g}`, status }
+  if (m) return { label: `Temples of ${cap(m[1])}`, pays: 'by place among the faithful', now: `Now ${x.rank ? ordinal(x.rank) : 'unplaced'}, ${g}${byTurnOrderText(x)}`, status }
   if (x.what === 'Hinduism') return { label: 'Hinduism', pays: '+1 at 1 glory or less, −1 at 7 or more', now: `Now ${g}`, status }
   return { label: cap(x.what), pays: '', now: `Now ${g}`, status }
 }
@@ -231,9 +260,9 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       {list.map((a, i) => (
         <span
           key={i}
-          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
+          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${standings?.[i]?.byTurnOrder ? ` ${TURN_ORDER_CHIP}` : ''}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
           title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
-          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${added(i) ? `, ${added(i)}` : ''}` : undefined}
+          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${byTurnOrderText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
           {...hover?.(cats[i])}
         >
@@ -245,9 +274,9 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       {more.map(({ x, a }) => (
         <span
           key={x.what}
-          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
+          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${x.byTurnOrder ? ` ${TURN_ORDER_CHIP}` : ''}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
           title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
-          aria-label={`${a.label}: ${STATUS_WORD[a.status]}`}
+          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${byTurnOrderText(x)}`}
           data-status={a.status}
           {...extraHover?.(x.what)}
         >

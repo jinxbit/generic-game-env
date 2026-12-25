@@ -34,11 +34,12 @@ import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapArea, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
-import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, siteRowWidth, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
+import { landMarks, LandMarkSign } from './landMarks.tsx'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
@@ -671,7 +672,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const place = (a: MapArea) => {
     const st = game?.areas[a.id]
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = hasSiteRow(st, layers)
+    const hasSite = hasSiteRow(st, a, layers)
     const isSel = selected === a.id
     const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
     const busy = hasSite || stacks.length > 0
@@ -686,7 +687,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const named = !nameless && (isSel || detail !== 'far')
     // The name's room stays when zoomed out, so nothing jumps as the names come and go.
     const nameH = nameless ? 0 : busy ? 4.2 : 5
-    const siteW = hasSite && st ? SITE_ROW_H * 1.25 * (Number(Boolean(st.city || st.disordered)) + Number(st.fort) + Number(Boolean(st.temple)) + Number(st.artefacts.length > 0)) + (st.city ? SITE_ROW_H : 0) : 0
+    const siteW = hasSite && game ? siteRowWidth(game, a, SITE_ROW_H, layers) : 0
     const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
     const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
     const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
@@ -696,7 +697,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
     const stackX = bx - (width - 2.5) / 2
     const stackY = blockTop + (nameH ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
-    return { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY, blockTop, blockH }
+    return { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY }
   }
   /** The stack token of a planned move's empire in an area (outlined maps). */
   const tokenOf = (a: MapArea, empireId: string | undefined) => {
@@ -855,7 +856,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
         const st = game?.areas[a.id]
         if (shapes) {
           // The outlined map: a quiet site and one token per stack (./MapPieces.tsx); details on hover.
-          const { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY, blockTop, blockH } = place(a)
+          const { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY } = place(a)
           stacks.forEach((sk: StackInfo, i) => {
             // Pinned (selected, or kept open) fans stay; a hovered one is a tooltip, shut while Shift is held.
             const open = (sk.mine && (openStacks || isSel)) || (!shiftHeld && hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
@@ -870,15 +871,10 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
                   {a.name}
                 </text>
               )}
-              {hasSite && game && <SiteRow g={game} area={a.id} cx={bx} cy={siteY} h={SITE_ROW_H} layers={layers} />}
+              {hasSite && game && <SiteRow g={game} area={a} cx={bx} cy={siteY} h={SITE_ROW_H} layers={layers} />}
               {stacks.map((sk, i) => (
                 <StackToken key={sk.empireId} s={sk} x={stackX + xs[i]} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
               ))}
-              {detail === 'close' && a.religiousSite && (
-                <text x={bx} y={blockTop + blockH + 3.5} textAnchor="middle" fontSize={3} fill="#fde68a" pointerEvents="none">
-                  ✦ {a.religiousSite}
-                </text>
-              )}
             </g>
           )
         }
@@ -920,7 +916,9 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
               </g>
             )}
             {!!st?.artefacts.length && <text x={a.x - r - 4 * k} y={a.y + r + 2 * k} fontSize={10 * k} fill="#a7f3d0">◆{st.artefacts.length}</text>}
-            {a.religiousSite && <text x={a.x + r - 4 * k} y={a.y + r + 2 * k} fontSize={9 * k} fill="#fde68a">✦</text>}
+            {landMarks(a, st, layers).map((mark, i) => (
+              <LandMarkSign key={mark} mark={mark} cx={a.x + r + (2 + i * 13) * k} cy={a.y + r - 2 * k} size={12 * k} />
+            ))}
             {leaders.length > 0 && <text x={a.x - 4 * k} y={a.y - r - 3 * k} fontSize={10 * k} fill="#fbbf24">{'♛'.repeat(Math.min(3, leaders.length))}</text>}
             {units.slice(0, 8).map((u, i) => (
               <rect key={u.id} x={a.x + (-16 + (i % 4) * 8) * k} y={a.y + r + (4 + Math.floor(i / 4) * 8) * k} width={7 * k} height={7 * k} fill={unitColour(u.set)} stroke="#000" strokeWidth={0.5} />

@@ -29,6 +29,8 @@ import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, AreaState, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
 import { unitColour } from './Board.tsx'
+import { landMarks, LandMarkSign } from './landMarks.tsx'
+import { RELIGION_COLOUR } from './religionColours.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { UnitGlyph } from './unitIcons.tsx'
 
@@ -40,26 +42,21 @@ export interface Layers {
   /** Forts, and disorder where no city shows it. */
   sites: boolean
   artefacts: boolean
+  /** Grain and oil, as printed on the map (./landMarks.tsx). */
+  resources: boolean
+  /** The religions' holy sites. */
+  holySites: boolean
   homelands: boolean
 }
 
-export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, homelands: true }
+export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, resources: true, holySites: true, homelands: true }
 
 /** Whether the layers shown leave an area anything for its row of sites (SiteRow). */
-export function hasSiteRow(st: AreaState | undefined, layers: Layers): boolean {
-  return Boolean(st && ((layers.cities && st.city) || (layers.sites && (st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+export function hasSiteRow(st: AreaState | undefined, area: MapArea, layers: Layers): boolean {
+  return landMarks(area, st, layers).length > 0 || Boolean(st && ((layers.cities && st.city) || (layers.sites && (st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
 }
 
-export const RELIGION_COLOUR: Record<Religion, string> = {
-  buddhism: '#f59e0b',
-  christianity: '#e5e7eb',
-  // Not red: that reads as disorder on the map (Lior, 20 Dec 2026).
-  confucianism: '#c084fc',
-  hinduism: '#f97316',
-  islam: '#22c55e',
-  judaism: '#3b82f6',
-  pantheism: '#a3e635',
-}
+export { RELIGION_COLOUR }
 
 /** "Islam", "Pantheism"… — a religion's name for a label. */
 export const religionName = (r: Religion): string => r[0].toUpperCase() + r.slice(1)
@@ -324,15 +321,39 @@ const DISORDER_RED = '#ef4444'
  * (cx, cy): the city ring with its value (★ a capital, dashed red when
  * disordered, so disorder stands out in Contents: Lior, 19 Dec 2026), the round fort, the temple disc with its religion's sign and
  * the artefacts' diamond — the same pieces the map draws (Site), for the grid
- * map's Contents squares (Lior, 17 Dec 2026). Returns null when there's
- * nothing to show.
+ * map's Contents squares (Lior, 17 Dec 2026) — and first of all what the map
+ * prints there: grain, oil and holy sites (./landMarks.tsx). Smaller when it
+ * would run past `max`. Returns null when there's nothing to show.
  */
-export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: AreaId; cx: number; cy: number; h: number; layers: Layers }): ReactNode {
-  const st = g.areas[area]
-  if (!st) return null
+export function SiteRow({ g, area, cx, cy, h: full, max = Infinity, layers }: { g: GameData; area: MapArea; cx: number; cy: number; h: number; max?: number; layers: Layers }): ReactNode {
+  const h = full * Math.min(1, max / siteRowWidth(g, area, full, layers))
+  const { items, gap, width } = siteItems(g, area, cy, h, layers)
+  if (!items.length) return null
+  let x = cx - width / 2
+  return (
+    <g pointerEvents="none">
+      {items.map((it) => {
+        const el = it.draw(x)
+        x += it.w + gap
+        return el
+      })}
+    </g>
+  )
+}
+
+/** How wide an area's SiteRow is at height `h`. */
+export const siteRowWidth = (g: GameData, area: MapArea, h: number, layers: Layers): number => siteItems(g, area, 0, h, layers).width
+
+/** The markers of a SiteRow, left to right: each one's width, and how it is drawn with its left edge at x. */
+function siteItems(g: GameData, area: MapArea, cy: number, h: number, layers: Layers): { items: { w: number; draw: (x: number) => ReactNode }[]; gap: number; width: number } {
   const r = h / 2
   const gap = h * 0.25
   const items: { w: number; draw: (x: number) => ReactNode }[] = []
+  const done = () => ({ items, gap, width: items.reduce((t, it) => t + it.w, 0) + gap * Math.max(0, items.length - 1) })
+  const st = g.areas[area.id]
+  // A little larger than the rest: they are looked for across the whole map.
+  for (const mark of landMarks(area, st, layers)) items.push({ w: h * 1.2, draw: (x) => <LandMarkSign key={mark} mark={mark} cx={x + h * 0.6} cy={cy} size={h * 1.25} /> })
+  if (!st) return done()
   const city = layers.cities && st.city > 0
   if (layers.cities || layers.sites) {
     const holder = st.heldBy && st.heldBy !== 'kingdom' ? g.empires[st.heldBy] : null
@@ -387,18 +408,7 @@ export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: Are
       })
     }
   }
-  if (!items.length) return null
-  const total = items.reduce((t, it) => t + it.w, 0) + gap * (items.length - 1)
-  let x = cx - total / 2
-  return (
-    <g pointerEvents="none">
-      {items.map((it) => {
-        const el = it.draw(x)
-        x += it.w + gap
-        return el
-      })}
-    </g>
-  )
+  return done()
 }
 
 /**

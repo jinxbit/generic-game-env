@@ -2,7 +2,7 @@
 // Empires dock, ../Ambitions.tsx) shows how that glory category stands now —
 // what a Harvest now would score: every empire competing, by place, with its
 // value, this empire lit, and the glory it would take; glory it takes only by
-// turn order names the empires it is level with. Homeland and resources
+// a tie-breaker (Philosophers, turn order) names the empires it is level with. Homeland and resources
 // are not ranked: they show held/lost or the count.
 //
 // It reads live state (engine/harvest.ts ambitionContest, sharing scoreCategory
@@ -14,7 +14,7 @@
 // ambitionExtras) open the same card with `extra`.
 
 import type { MouseEvent } from 'react'
-import { ambitionContest, ambitionExtras, ambitionStanding, gloryCategoriesOf, gloryCategorySources, harvestWhat, ordinal, type TurnOrderGlory } from '../../engine/harvest.ts'
+import { ambitionContest, ambitionExtras, ambitionStanding, gloryCategoriesOf, gloryCategorySources, harvestWhat, ordinal, type TieGlory } from '../../engine/harvest.ts'
 import type { EmpireId, GloryCategory } from '../../types.ts'
 import { ambitionOf, Dots, ExtraDots, extraAmbitionOf, standingText } from '../Ambitions.tsx'
 import type { Table } from './context.ts'
@@ -68,9 +68,16 @@ function Rows({ t, empire, rows }: { t: Table; empire: EmpireId; rows: { empireI
   )
 }
 
-/** "Level with Rome, ahead only by turn order", when that wins it glory. */
-function TurnOrderLine({ t, by }: { t: Table; by?: TurnOrderGlory }) {
-  return by ? <div className="text-neutral-300">Level with {by.over.map((id) => t.empireName(id)).join(', ')}, ahead only by turn order</div> : null
+/** "Level with Rome, ahead by Philosophers" and "… only by turn order", where a tie-breaker wins it glory. */
+function TieLines({ t, tie }: { t: Table; tie?: TieGlory }) {
+  if (!tie) return null
+  const names = (ids: EmpireId[]) => ids.map((id) => t.empireName(id)).join(', ')
+  return (
+    <>
+      {tie.philosophers.length > 0 && <div className="text-neutral-300">Level with {names(tie.philosophers)}, ahead only by Philosophers</div>}
+      {tie.turnOrder.length > 0 && <div className="text-neutral-300">Level with {names(tie.turnOrder)}, ahead only by turn order</div>}
+    </>
+  )
 }
 
 const BOX = 'flex w-72 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl'
@@ -88,7 +95,7 @@ function ExtraTipCard({ t, peek, extra }: { t: Table; peek: AmbitionPeek; extra:
         <div className="text-neutral-400">{a.pays}</div>
         <div className="text-amber-300/90">✚ Added to the card’s icons{extra === 'Hinduism' ? ' by Hinduism' : ' by its religion'}</div>
         <div className={STATUS_TEXT[a.status]}>{a.now}</div>
-        <TurnOrderLine t={t} by={x.byTurnOrder} />
+        <TieLines t={t} tie={x.byTie} />
       </div>
       <div className="border-t border-neutral-800 pt-1 font-semibold">If Harvest came now</div>
       {x.rows.length ? <Rows t={t} empire={peek.empire} rows={x.rows} /> : <div className="text-neutral-300">{extra === 'Hinduism' ? `${x.value ?? 0} glory from the rest of the Harvest` : `${x.value ?? 0} site${x.value === 1 ? '' : 's'} held`}</div>}
@@ -114,7 +121,7 @@ export function AmbitionTipCard({ t, peek }: { t: Table; peek: AmbitionPeek }) {
         <div className="text-neutral-400">{a.pays}</div>
         {from.length > 0 && <div className="text-amber-300/90">✚ {from.includes('Heimat') ? 'Added by Heimat' : `+${from.length} place${from.length === 1 ? '' : 's'} from ${from.join(', ')}`}</div>}
         {now && <div className={STATUS_TEXT[now.status]}>{standingText(now, a)}</div>}
-        <TurnOrderLine t={t} by={now?.byTurnOrder} />
+        <TieLines t={t} tie={now?.byTie} />
       </div>
       {c && (
         <>

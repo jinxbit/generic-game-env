@@ -1115,10 +1115,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    empires (the stance window, ./Stances.tsx; it comes up by itself after an
  *    empire's last move) and Thoughts (the turn note, ./TurnNote.tsx).
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
- *    Area tapped last (./AreaPanel.tsx; it stays while the Orders are open), the
+ *    Progress track (./ProgressTrack.tsx; Lior, 25 Dec 2026), the Area tapped last (./AreaPanel.tsx; it stays while the Orders are open), the
  *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Events
- *    (./EventsPanel.tsx; marked with the cards played this turn), the Progress
- *    track (./ProgressTrack.tsx), the Empire history (./EmpireHistory.tsx), the Money (./Treasury.tsx), the Log
+ *    (./EventsPanel.tsx; marked with the cards played this turn), the Empire history (./EmpireHistory.tsx), the Money (./Treasury.tsx), the Log
  *    (with Chat) and the Chronicle. The Combat tab is the nearest of them
  *    (Lior, 17 Dec 2026: "on mobile, the combat panel doesn't exist" — it was
  *    inside the Log): marked while a battle is being fought, it opens the
@@ -1220,19 +1219,19 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   // and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
   const choosing = t.g.step.kind === 'markers' || t.g.step.kind === 'draft'
   const harvestTab: SheetTab = { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> }
-  // The game above the Orders, nearest last; the turn below them. The Empires are right before the Orders at every step (Lior, 23 Dec 2026).
+  // The game above the Orders, nearest last; the turn below them. The Empires are right before the Orders at every step (Lior, 23 Dec 2026), the Progress next to them (Lior, 25 Dec 2026).
   const all: (SheetTab | false)[] = [
     { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
     { id: 'past', label: 'Empire history', render: () => render('past') },
-    { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     !choosing && harvestTab,
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
     // The area tapped last: while the Orders are open a tap is part of the plan and shows no sheet, so its details are a tab away.
     { id: 'area', label: 'Area', render: () => render('area') },
+    { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',

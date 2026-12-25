@@ -10,9 +10,9 @@
 // boxes start from the notes already written, and only a changed one is sent
 // again.
 
-import { useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { currentPlan } from '../../notePlan.ts'
-import type { EmpireId, GameAction, MarkerFace } from '../../types.ts'
+import type { EmpireId, GameAction, JournalNote, MarkerFace } from '../../types.ts'
 import type { Table } from './context.ts'
 
 const MAX = 20000
@@ -50,44 +50,97 @@ export function planNoteActions(t: Table, notes: Record<string, string>, faces: 
   })
 }
 
-/** The notes closed at this device, until reopened or rewritten. Outside the component: the Orders are rebuilt at every step, and the note should stay closed. */
-const foldedNotes = new Set<string>()
+const CLOSED_KEY = 'seven-ages:closedPlanNotes'
+/** Closed notes remembered: more than one turn's worth in several games. */
+const CLOSED_MAX = 60
 
-/** Your plan note for an empire this turn, as a reminder; nothing when there is none. ✕ folds it to a small button that opens it again (Lior, 25 Dec 2026). */
-export function PlanReminder({ t, empireId, compact = false }: { t: Table; empireId: EmpireId; compact?: boolean }) {
+/** The notes closed at this device, until reopened or rewritten; kept in the browser, so a reload doesn't open them again. */
+const closedNotes = new Set<string>(readClosed())
+
+function readClosed(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function setClosed(key: string, closed: boolean) {
+  closedNotes.delete(key)
+  if (closed) closedNotes.add(key)
+  try {
+    localStorage.setItem(CLOSED_KEY, JSON.stringify([...closedNotes].slice(-CLOSED_MAX)))
+  } catch {
+    // Storage off or full: closed until the page reloads.
+  }
+}
+
+/** Names a note without its text: a rewritten one (which may reuse the seq after an Undo) reads as another. */
+function noteKey(gameId: string, note: JournalNote): string {
+  let hash = 0
+  for (let i = 0; i < note.text.length; i++) hash = (hash * 31 + note.text.charCodeAt(i)) | 0
+  return `${gameId}|${note.empireId}|${note.turn}|${note.seq}|${hash}`
+}
+
+/** Your plan note for an empire this turn, beside its marker; nothing when there is none. */
+export function PlanReminder({ t, empireId }: { t: Table; empireId: EmpireId }) {
+  const note = t.me ? currentPlan(t.g, t.me, empireId) : null
+  if (!note) return null
+  return (
+    <p className="mt-1 border-l-2 border-amber-700 pl-2 text-xs whitespace-pre-wrap text-amber-100/90 italic" aria-label={`Your note for ${t.empireName(empireId)}`}>
+      ✎ {note.text}
+    </p>
+  )
+}
+
+/** Opens the closed note again; null while there is none to open. */
+const ReopenNote = createContext<(() => void) | null>(null)
+
+/**
+ * The Orders with your plan note for the acting empire above them. ✕ closes the note; it then takes no row of its own
+ * (Lior, 25 Dec 2026): the step's heading carries a small ✎ that opens it again (PlanHeading).
+ */
+export function WithPlanNote({ t, empireId, children }: { t: Table; empireId: EmpireId; children: ReactNode }) {
   const note = t.me ? currentPlan(t.g, t.me, empireId) : null
   const [, redraw] = useState(0)
-  if (!note) return null
-  if (compact) {
-    return (
-      <p className="mt-1 border-l-2 border-amber-700 pl-2 text-xs whitespace-pre-wrap text-amber-100/90 italic" aria-label={`Your note for ${t.empireName(empireId)}`}>
-        ✎ {note.text}
-      </p>
-    )
-  }
-  const key = `${t.state.gameId}|${empireId}|${note.text}`
+  const key = note ? noteKey(t.state.gameId, note) : ''
   const fold = (on: boolean) => {
-    if (on) foldedNotes.add(key)
-    else foldedNotes.delete(key)
+    setClosed(key, on)
     redraw((n) => n + 1)
   }
-  if (foldedNotes.has(key)) {
-    return (
-      <button type="button" className="shrink-0 self-start rounded border border-amber-800/70 px-2 py-0.5 text-[11px] text-amber-300" onClick={() => fold(false)}>
-        ✎ Your plan
-      </button>
-    )
-  }
+  const folded = closedNotes.has(key)
   return (
-    <section className="shrink-0 rounded border border-amber-800/70 bg-amber-950/40 px-2 py-1.5" aria-label={`Your note for ${t.empireName(empireId)}`}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 text-[11px] font-semibold tracking-wide text-amber-300 uppercase">✎ Your plan for {t.empireName(empireId)}</div>
-        <button type="button" className="-my-1.5 -mr-2 px-2.5 py-1.5 text-sm leading-none text-amber-300/80" onClick={() => fold(true)} aria-label="Close your note">
-          ✕
-        </button>
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {note && !folded && (
+        <section className="shrink-0 rounded border border-amber-800/70 bg-amber-950/40 px-2 py-1.5" aria-label={`Your note for ${t.empireName(empireId)}`}>
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1 text-[11px] font-semibold tracking-wide text-amber-300 uppercase">✎ Your plan for {t.empireName(empireId)}</div>
+            <button type="button" className="-my-1.5 -mr-2 px-2.5 py-1.5 text-sm leading-none text-amber-300/80" onClick={() => fold(true)} aria-label="Close your note">
+              ✕
+            </button>
+          </div>
+          <p className="mt-0.5 text-xs whitespace-pre-wrap text-amber-50">{note.text}</p>
+        </section>
+      )}
+      <div className="min-h-0 flex-1">
+        <ReopenNote.Provider value={note && folded ? () => fold(false) : null}>{children}</ReopenNote.Provider>
       </div>
-      <p className="mt-0.5 text-xs whitespace-pre-wrap text-amber-50">{note.text}</p>
-    </section>
+    </div>
+  )
+}
+
+/** A step's heading line, with the ✎ of a closed plan note at its end. The button's touch area reaches past the line without making it taller. */
+export function PlanHeading({ children }: { children: ReactNode }) {
+  const reopen = useContext(ReopenNote)
+  if (!reopen) return children
+  return (
+    <div className="flex items-start gap-1">
+      <div className="min-w-0 flex-1">{children}</div>
+      <button type="button" className="-my-1.5 shrink-0 px-3 py-1.5 text-base leading-snug text-amber-300" onClick={reopen} aria-label="Open your plan note" title="Your plan">
+        ✎
+      </button>
+    </div>
   )
 }
 

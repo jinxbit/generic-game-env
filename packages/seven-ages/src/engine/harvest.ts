@@ -621,24 +621,10 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
   return lines
 }
 
-/** Harvest glory scoring (after any glory buying). */
-export function harvestScoring(ctx: Ctx): void {
+/** Every empire's lines at a Harvest as the game stands, and what they come to: categories, religion, Hinduism and the glory cards played this turn. Changes nothing. */
+function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpire: Map<EmpireId, number> } {
   const g = ctx.g
   const lines: HarvestLine[] = []
-  // Each ranked category once, with every competitor's value itemised (the report's Categories tab).
-  const order = playerOrder(ctx)
-  const contests: HarvestContest[] = []
-  const sink: ContestSink = (what, cat, values) => {
-    if (contests.some((c) => c.what === what)) return
-    const competitors = [...values].map(([id, value]): HarvestCompetitor => {
-      const x = g.empires[id]
-      const rank = rankOf(ctx, x, values)
-      const parts = valueParts(ctx, x, cat)
-      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, id, 'philosopher'), seat: order.indexOf(x.owner) }
-    })
-    competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
-    contests.push({ what, competitors })
-  }
   for (const e of Object.values(g.empires)) lines.push(...scoreEmpire(ctx, e, sink))
   lines.push(...religionLines(ctx, sink))
   const perEmpire = new Map<EmpireId, number>()
@@ -711,6 +697,42 @@ export function harvestScoring(ctx: Ctx): void {
       }
     }
   }
+  return { lines, perEmpire }
+}
+
+/** An empire's place by glory income among the empires on the map: 1 = most, equal income shares the place. */
+export interface GloryPlace {
+  income: number
+  rank: number
+  of: number
+}
+
+/** Where each empire stands by the glory it would take if Harvest came now — for its card in the Empires dock (Lior, 25 Dec 2026: "the rank based on glory income, right now"). */
+export function gloryIncomePlaces(ctx: Ctx): Map<EmpireId, GloryPlace> {
+  const { perEmpire } = scoreAll(ctx)
+  const ids = Object.keys(ctx.g.empires)
+  const income = (id: EmpireId) => perEmpire.get(id) ?? 0
+  return new Map(ids.map((id) => [id, { income: income(id), rank: 1 + ids.filter((x) => income(x) > income(id)).length, of: ids.length }]))
+}
+
+/** Harvest glory scoring (after any glory buying). */
+export function harvestScoring(ctx: Ctx): void {
+  const g = ctx.g
+  // Each ranked category once, with every competitor's value itemised (the report's Categories tab).
+  const order = playerOrder(ctx)
+  const contests: HarvestContest[] = []
+  const sink: ContestSink = (what, cat, values) => {
+    if (contests.some((c) => c.what === what)) return
+    const competitors = [...values].map(([id, value]): HarvestCompetitor => {
+      const x = g.empires[id]
+      const rank = rankOf(ctx, x, values)
+      const parts = valueParts(ctx, x, cat)
+      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, id, 'philosopher'), seat: order.indexOf(x.owner) }
+    })
+    competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
+    contests.push({ what, competitors })
+  }
+  const { lines, perEmpire } = scoreAll(ctx, sink)
   const perPlayer: Record<PlayerId, number> = {}
   for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
   for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n

@@ -109,6 +109,8 @@ export interface Stances {
   held: boolean
   /** The empire whose stances the window shows, else null (closed). */
   holder: EmpireId | null
+  /** Counts up each time a move opens the window again while it is open: the move pressed once more, from where the window doesn't show (a phone's other tabs). */
+  opened: number
   targets: EmpireId[]
   /** Why each listed empire is asked about, when the window opened by itself. */
   why: (target: EmpireId) => string | null
@@ -132,7 +134,7 @@ export interface Stances {
 export function useStances(state: GameState, me: PlayerId | null, onAction: OnAction): Stances {
   const g = state.game
   const acting = stanceHolder(state, me)
-  const [open, setOpen] = useState<{ action: GameAction | null; holder: EmpireId; at: GameState; targets: EmpireId[]; why: Record<EmpireId, string> } | null>(null)
+  const [open, setOpen] = useState<{ action: GameAction | null; holder: EmpireId; at: GameState; targets: EmpireId[]; why: Record<EmpireId, string>; n: number } | null>(null)
   // The window belongs to the state it was opened on: once the game moves on, it closes.
   const live = open && open.at === state ? open : null
   const holder = live?.holder ?? null
@@ -162,13 +164,14 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
   return {
     held: Boolean(live?.action),
     holder,
+    opened: live?.n ?? 0,
     targets,
     why: (t) => live?.why[t] ?? null,
     canRate: acting && !live ? acting : null,
     rate: () => {
       if (!acting) return
       const all = stanceTargets(g, acting)
-      setOpen({ action: null, holder: acting, at: state, targets: stanceReach(state, acting, all), why: {} })
+      setOpen({ action: null, holder: acting, at: state, targets: stanceReach(state, acting, all), why: {}, n: 1 })
     },
     get: (t) => ({ ...draftOf(t), changed: changed(t) }),
     set: (t, change) => {
@@ -201,7 +204,7 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
       if (!me || !acting || isNarrative(a) || a.playerId !== me || !endsAction(state, me, acting, a)) return onAction(a)
       const ask = stancePrompts(state, acting)
       if (!ask.size) return onAction(a)
-      setOpen({ action: a, holder: acting, at: state, targets: [...ask.keys()], why: Object.fromEntries(ask) })
+      setOpen((was) => ({ action: a, holder: acting, at: state, targets: [...ask.keys()], why: Object.fromEntries(ask), n: (was?.n ?? 0) + 1 }))
     },
   }
 }

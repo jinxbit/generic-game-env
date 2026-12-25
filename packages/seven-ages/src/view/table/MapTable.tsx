@@ -1119,7 +1119,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    minimised;
  *  - the plan's send button is mirrored on a slim bar at the very bottom, under
  *    the map and the panel, off the map but in the thumb's reach (Lior, 23 Dec
- *    2026: "in a less intrusive place (but preferably easy to reach)").
+ *    2026: "in a less intrusive place (but preferably easy to reach)"). While an
+ *    empire's last move waits on the Rate empires tab, the bar sends the ratings
+ *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
  * in an online game, the panel opens on the Orders by itself (useHandover).
  * A sideways swipe on the panel's content moves to the next or previous tab.
@@ -1155,7 +1157,6 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     setCurrent('orders')
     setOpen('tabs')
   }, [movingFrom, buildArea])
-  // An empire's last move, held for its stances, brings the Stances tab up.
   // The battle board (or a battle's result) coming up closes the panel, so the board has the screen (Lior, 13 Dec 2026).
   const conflict = t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
   // Whether the board (or a result) is over the map now; if not, a button brings a battle's board back.
@@ -1174,12 +1175,13 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     setCurrent('orders')
     if (!boardUp && t.mode !== 'history') setOpen('tabs')
   }, [handover, handoverDone, resultUp, boardUp, t.mode])
-  const holder = t.stances.holder
+  // An empire's last move, held for its stances, brings the Rate empires tab up, again on each press of the move while it waits: from another tab the press did nothing (Lior, 25 Dec 2026).
+  const { holder, opened } = t.stances
   useEffect(() => {
     if (!holder) return
     setCurrent('stances')
     setOpen('tabs')
-  }, [holder])
+  }, [holder, opened])
   const chatUnread = platform?.chatUnread ?? 0
   const handAsked = handPickMode(t) !== null
   // A long press shows what a hover would (../longPress.tsx).
@@ -1285,6 +1287,9 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   }
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
   const visibleTab = (x: SheetTab) => open === 'tabs' && x.id === current
+  // With the held move's ratings on show, the bottom bar sends them and the move: the plan's own button there would only ask for them again.
+  const rating = t.stances.held && open === 'tabs' && current === 'stances'
+  const send = rating ? { label: t.stances.changes ? 'Send ratings and your move' : 'Skip ratings, send your move', disabled: false, press: t.stances.submit } : submit
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
@@ -1348,16 +1353,16 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
         </div>
       </section>
       {/* The plan's send button, on a slim bar of its own under the map and the panel: in the thumb's reach, off the map. */}
-      {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && submit && (
+      {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && send && (
         <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
-            disabled={submit.disabled || t.submitting}
-            onClick={submit.press}
-            title={submit.label}
+            disabled={send.disabled || t.submitting}
+            onClick={send.press}
+            title={send.label}
             className="block h-9 w-full truncate rounded-md border border-amber-600 bg-amber-900/60 px-3 text-sm font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500"
           >
-            ↵ {submit.label}
+            ↵ {send.label}
           </button>
         </div>
       )}

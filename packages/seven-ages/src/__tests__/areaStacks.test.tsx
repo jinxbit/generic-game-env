@@ -1,6 +1,6 @@
 // The stacks in an area's details (../view/table/HoverCard.tsx): one cell per
-// unit kind and per leader, what a plan moves in cells of its own, and how to
-// remove a disorder after everything else (Lior, 25 Dec 2026).
+// unit kind and per leader, what a plan moves in cells of its own, on top, and
+// how to remove a disorder after everything else (Lior, 25 Dec 2026).
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { contextFor } from '../rules.ts'
@@ -64,6 +64,12 @@ describe('the stacks in an area’s details', () => {
     expect(cells).toHaveLength(2)
     expect(cells[0]).toContain('top')
     expect(screen.getByText('3 counters')).toBeInTheDocument()
+  })
+
+  it('puts the stacks on top, right under the area’s name', () => {
+    moment(true)
+    const list = screen.getAllByTestId('stack-cell')[0].parentElement!.closest('li')!.parentElement!
+    expect(list.previousElementSibling).toBe(list.parentElement!.firstElementChild)
   })
 
   it('puts how to remove a disorder last', () => {

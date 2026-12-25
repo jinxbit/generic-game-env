@@ -1276,6 +1276,8 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
     if (u.aboard || top?.id !== u.id) {
       u.type = HIDDEN_UNIT
       u.mp = 0
+      // Only ships lie on a coast.
+      delete u.coast
     }
   }
   return g

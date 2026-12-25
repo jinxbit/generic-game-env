@@ -26,8 +26,9 @@
 // It zooms like the map: see GridScroller.
 
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
-import type { AreaId, GameData, MapArea } from '../../types.ts'
+import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
+import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
 import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
@@ -1010,7 +1011,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
-        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} room={g.rooms.get(id)} tile={!g.old} me={me} layers={layers} /> : pieces(a)}</g>
+        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList grid={g} game={game} area={a} room={g.rooms.get(id)} tile={!g.old} me={me} layers={layers} /> : pieces(a)}</g>
       })}
       {!contents && fans}
       {badges && (
@@ -1166,6 +1167,84 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
 /** Where a Contents list's chips start, in from the left edge: clear of the empire and build outlines and the stack's dot. */
 const LIST_X = 4.2
 
+/** Ships of one empire lying off one coast of an area: which, and the stretch of the area's edge along that sea (drawing units; `out` points to the sea). */
+interface Docked {
+  sea: AreaId
+  colour: string
+  ships: Unit[]
+  edge: { x: number; y: number; along: 'x' | 'y'; out: 1 | -1 }
+}
+
+/**
+ * The ships in an area between a canal's two seas that came from one of them
+ * and leave only on that side (engine/coasts.ts): drawn off that coast, so
+ * the map says which it is (Lior, 25 Dec 2026). Another empire's only when the
+ * ship is all there is to see: under a top counter anything may lie.
+ */
+function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[] {
+  const out: Docked[] = []
+  const room = g.rooms.get(area)
+  if (!room) return out
+  for (const sk of stacks) {
+    if (!sk.mine && sk.units.length > 1) continue
+    for (const u of sk.units) {
+      const sea = coastOf(u, area)
+      if (!sea) continue
+      const hit = out.find((d) => d.sea === sea && d.colour === sk.colour)
+      if (hit) {
+        hit.ships.push(u)
+        continue
+      }
+      // The longest straight stretch along that sea.
+      const straight = sharedEdges(g, area, sea).filter(([x1, y1, x2, y2]) => Math.abs(x1 - x2) < 1e-6 || Math.abs(y1 - y2) < 1e-6)
+      const long = ([x1, y1, x2, y2]: Seg) => Math.abs(x1 - x2) + Math.abs(y1 - y2)
+      const best = straight.sort((a, b) => long(b) - long(a))[0]
+      if (!best) continue
+      const [x1, y1, x2, y2] = best
+      const along = Math.abs(y1 - y2) < 1e-6 ? 'x' : 'y'
+      const x = (x1 + x2) / 2
+      const y = (y1 + y2) / 2
+      const toSea = along === 'x' ? y - (room.y + room.h / 2) : x - (room.x + room.w / 2)
+      out.push({ sea, colour: sk.colour, ships: [u], edge: { x: x * S, y: y * S, along, out: toSea < 0 ? -1 : 1 } })
+    }
+  }
+  return out
+}
+
+/** Height of a ship's chip off a coast, and how much of it lies over the sea. */
+const DOCK = 6
+const OVER_SEA = 0.7
+
+/** The ships off an area's coasts, in a row along each. Two empires on one coast lie one after the other. */
+function CoastShips({ docked, seaName }: { docked: Docked[]; seaName: (sea: AreaId) => string }) {
+  const coasts = [...new Set(docked.map((d) => d.sea))].map((sea) => docked.filter((d) => d.sea === sea))
+  return (
+    <>
+      {coasts.map((ds) => {
+        const { edge, sea } = ds[0]
+        const chips = ds.flatMap((d) => stackContents(d.ships).map((c) => ({ ...c, colour: d.colour })))
+        const step = edge.along === 'x' ? DOCK * 1.35 : DOCK * 1.15
+        const inward = edge.out < 0 ? DOCK * OVER_SEA : DOCK * (1 - OVER_SEA)
+        return (
+          <g key={sea} data-coast={sea}>
+            {chips.map((c, i) => {
+              const off = (i - chips.length / 2) * step
+              const x = edge.along === 'x' ? edge.x + off : edge.x - inward
+              const y = edge.along === 'x' ? edge.y - inward : edge.y + off
+              return (
+                <g key={`${c.colour}${c.type}`}>
+                  <title>{`${c.count > 1 ? `${c.count} × ` : ''}${UNIT_TYPE[c.type]?.name ?? c.type}, on the ${seaName(sea)} coast`}</title>
+                  <UnitIcon type={c.type} x={x} y={y} size={DOCK} fill={c.colour} ink={ink(c.colour)} count={c.count > 1 ? c.count : undefined} />
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
@@ -1176,7 +1255,7 @@ const LIST_X = 4.2
  * tile the terrain band runs along the top and the holder's colour round it; on
  * the old grid a thin bar along the top in the holder's colour says whose it is.
  */
-function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; area: MapArea; room: Room | undefined; tile: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: GridLayout; game: GameData; area: MapArea; room: Room | undefined; tile: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
   if (!room) return null
   const x0 = room.x * S
   const y0 = room.y * S
@@ -1202,7 +1281,11 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
     return { size, siteH, siteY: nameEnd + 0.2 + siteH / 2, top: nameEnd + 0.4 + (hasSite ? siteH + 0.4 : 0) }
   }
   const bottom = y0 + room.h * S - 1.6
-  const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
+  // Ships held to one coast lie off it instead (CoastShips).
+  const docked = land ? dockedShips(grid, area.id, stacks) : []
+  const atSea = new Set(docked.flatMap((d) => d.ships.map((u) => u.id)))
+  const ashore = stacks.map((sk) => ({ ...sk, units: sk.units.filter((u) => !atSea.has(u.id)) }))
+  const rows = ashore.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) })).filter((r) => r.chips.length)
   // A count badge reaches about a third of the chip past its right edge, a pile's "+3" more than half (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.more ? (c.more > 9 ? 1.7 : 1.6) : c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */
@@ -1273,6 +1356,7 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
           …
         </text>
       )}
+      {docked.length > 0 && <CoastShips docked={docked} seaName={(id) => game.map.areas.find((a) => a.id === id)?.name ?? id} />}
       {st && hasSite && <SiteRow g={game} area={area.id} cx={x0 + w / 2} cy={head.siteY} h={head.siteH} layers={layers} />}
     </g>
   )

@@ -30,8 +30,9 @@ import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea } from '../../engine/map.ts'
 import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId, Leader } from '../../types.ts'
+import type { AreaId, Leader, Unit } from '../../types.ts'
 import type { ReactNode } from 'react'
+import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
@@ -278,6 +279,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
             // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
             const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
+            // Which coast the ships here are held to, beside a canal (engine/coasts.ts).
+            const coasts = (units: Unit[]) => {
+              const seas = units.map((u) => coastOf(u, area))
+              return [...new Set(seas)].flatMap((sea) => (sea ? [`${seas.every((x) => x === sea) ? '' : `${seas.filter((x) => x === sea).length} `}on the ${t.areaName(sea)} coast`] : []))
+            }
+            const coastLine = (units: Unit[]) => coasts(units).map((text) => <div key={text} className="text-sky-300">{text}</div>)
             const values = (type: string) => <UnitValues type={type} set={setOf(type)} />
             // What the plan brings has cells of its own, so the plain ones are the units already here.
             const brought = (type: string) => [...(ch?.added ?? []), ...(ch?.arriving ?? [])].filter((x) => x.type === type).reduce((n, x) => n + x.count, 0)
@@ -296,12 +303,14 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <StackCell key={c.type} icon={<UnitMark type={c.type} fill={s.colour} count={c.count} />} name={unitName(c.type)}>
                           {values(c.type)}
                           {s.units.length > 1 && c.type === top.type && <TopTag />}
+                          {coastLine(s.units.filter((u) => u.type === c.type))}
                         </StackCell>
                       ))
                     : top && (
                         <StackCell icon={<UnitMark type={top.type} fill={s.colour} />} name={unitName(top.type)}>
                           {values(top.type)}
                           {s.units.length > 1 && <TopTag />}
+                          {coastLine([top])}
                         </StackCell>
                       )}
                   {!s.mine && s.units.length > 1 && (

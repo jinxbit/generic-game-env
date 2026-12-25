@@ -14,12 +14,11 @@ export interface TreatySide {
   otherArea: AreaId
 }
 
-/** Every treaty in force from each of its two sides. */
-const sides = (g: GameData): TreatySide[] =>
-  g.peaceTreaties.flatMap((t) => [
-    { empire: t.a, area: t.areaA, other: t.b, otherArea: t.areaB },
-    { empire: t.b, area: t.areaB, other: t.a, otherArea: t.areaA },
-  ])
+/** The first empire's side of every treaty in force: its marker is always on the map. */
+const firstSides = (g: GameData): TreatySide[] => g.peaceTreaties.map((t) => ({ empire: t.a, area: t.areaA, other: t.b, otherArea: t.areaB }))
+
+/** The second empire's side, which has a marker from rules version 37 on (`GameData.printedTreaty`). */
+const secondSides = (g: GameData): TreatySide[] => g.peaceTreaties.map((t) => ({ empire: t.b, area: t.areaB, other: t.a, otherArea: t.areaA }))
 
 /**
  * The treaty the empire's `nth` Peace treaty marker in the area stands for
@@ -27,11 +26,8 @@ const sides = (g: GameData): TreatySide[] =>
  * treaty is over, which stayed on the map before rules version 36.
  */
 export function treatyOf(g: GameData, area: AreaId, empire: EmpireId, nth = 0): TreatySide | undefined {
-  return sides(g).filter((s) => s.area === area && s.empire === empire)[nth]
+  return [...firstSides(g), ...(g.printedTreaty ? secondSides(g) : [])].filter((s) => s.area === area && s.empire === empire)[nth]
 }
 
-/** Treaties whose side has no marker on the map: the second empire's, before rules version 37. */
-export function unmarkedTreaties(g: GameData): TreatySide[] {
-  const marked = (s: TreatySide) => g.areas[s.area]?.artefacts.some((x) => x.id === 'peaceTreaty' && x.empireId === s.empire)
-  return sides(g).filter((s) => !marked(s))
-}
+/** The sides without a marker on the map: every second empire's, before rules version 37. */
+export const unmarkedTreaties = (g: GameData): TreatySide[] => (g.printedTreaty ? [] : secondSides(g))

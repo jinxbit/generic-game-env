@@ -8,6 +8,7 @@ import { landAreasOf } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import { GameView } from '../view/GameView.tsx'
+import { treatyOf, unmarkedTreaties } from '../view/table/treaties.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -40,6 +41,7 @@ function moment(marked: boolean) {
     for (const x of Object.values(g.areas)) x.artefacts = []
     g.areas[areaA].artefacts = [{ id: 'peaceTreaty', empireId: a.id }]
     if (marked) g.areas[areaB].artefacts = [{ id: 'peaceTreaty', empireId: b.id }]
+    g.printedTreaty = marked || undefined
     g.peaceTreaties = [{ a: a.id, b: b.id, areaA, areaB }]
   })
   const { container } = render(<GameView state={state} players={state.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={state.pendingPlayerIds[0]} submitting={false} onAction={() => {}} platform={platform} />)
@@ -68,4 +70,16 @@ describe.each([true, false])('a Peace treaty (marker in both empires: %s)', (mar
     expect(lines).toContainEqual(expect.stringContaining(`in ${name(areaA)}with ${b.name}`))
     expect(lines).toContainEqual(expect.stringContaining(`in ${name(areaB)}with ${a.name}`))
   })
+})
+
+it('before rules version 37, a marker is never taken for a treaty the empire signed second in the same area', () => {
+  const g = structuredClone(newGame({ players: 2 }).game)
+  g.printedTreaty = undefined
+  g.peaceTreaties = [
+    { a: 'x', b: 'b', areaA: 'syria', areaB: 'egypt' },
+    { a: 'b', b: 'y', areaA: 'egypt', areaB: 'persia' },
+  ]
+  g.areas.egypt.artefacts = [{ id: 'peaceTreaty', empireId: 'b' }]
+  expect(treatyOf(g, 'egypt', 'b')?.other).toBe('y')
+  expect(unmarkedTreaties(g).map((s) => [s.empire, s.other])).toEqual([['b', 'x'], ['y', 'b']])
 })

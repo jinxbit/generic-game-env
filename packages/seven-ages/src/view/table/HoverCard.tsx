@@ -2,7 +2,7 @@
 // shows a site and stack tokens — terrain and resources, the city (capital,
 // fort, disorder), what it pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
-// with what each does, the regions and continents it counts in, a temple, whose homeland it is, and the stacks there,
+// with what each does (a Peace treaty with whom it was signed, ./treaties.ts), the regions and continents it counts in, a temple, whose homeland it is, and the stacks there,
 // each unit kind shown with its map icon in the stack's counter colour and
 // its printed values (front-support | movement, ../UnitValues.tsx).
 // Your own stacks are listed in full; anyone else's only as the map shows
@@ -33,6 +33,7 @@ import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
+import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -109,6 +110,13 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
   )
 }
 
+/** The other side of a Peace treaty, under its name. */
+const SignedWith = ({ t, side }: { t: Table; side: TreatySide }) => (
+  <div className="text-neutral-200">
+    Signed with <strong>{t.empireName(side.other)}</strong>, in {t.areaName(side.otherArea)}
+  </div>
+)
+
 /** `inline`: drawn in a panel (the phone's area sheet, ./MapTable.tsx) rather than as a tooltip. */
 export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId; inline?: boolean }) {
   const g = t.view
@@ -133,6 +141,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const regions = regionsOfArea(indexMap(g.map), area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
   const arts = listDiff((g === was ? st : before)?.artefacts.map(artefactKey) ?? [], st?.artefacts.map(artefactKey) ?? [])
+  const artRows = [...arts.kept.map((k) => [k, 'kept'] as const), ...arts.added.map((k) => [k, 'added'] as const), ...arts.gone.map((k) => [k, 'gone'] as const)]
+  const unmarked = unmarkedTreaties(g).filter((x) => x.area === area)
   const artName = (k: string) => {
     const [id, emp] = k.split('|')
     return `${ARTEFACT_BY_ID[id]?.name ?? id} (${t.empireName(emp)})`
@@ -200,23 +210,36 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         </div>
       )}
       <RestoreOrder t={t} area={area} />
-      {arts.kept.length + arts.added.length + arts.gone.length > 0 && (
+      {artRows.length + unmarked.length > 0 && (
         <ul className="mt-0.5">
           <li className="text-neutral-400">Artefacts:</li>
-          {[...arts.kept.map((k) => [k, 'kept'] as const), ...arts.added.map((k) => [k, 'added'] as const), ...arts.gone.map((k) => [k, 'gone'] as const)].map(([k, how]) => {
-            const effect = artefactEffect(ARTEFACT_BY_ID[k.split('|')[0]])
+          {artRows.map(([k, how], i) => {
+            const [id, owner] = k.split('|')
+            const effect = artefactEffect(ARTEFACT_BY_ID[id])
+            const treaty = id === 'peaceTreaty' && how !== 'gone' ? treatyOf(g, area, owner, artRows.slice(0, i).filter(([x]) => x === k).length) : undefined
             return (
-              <li key={k} className="pl-2">
+              <li key={`${k}-${i}`} className="pl-2">
                 <span className="inline-flex items-center gap-1">
-                  <ArtefactIcon id={k.split('|')[0]} />
+                  <ArtefactIcon id={id} />
                   {how === 'gone' ? <span className="text-neutral-500 line-through">{artName(k)}</span> : artName(k)}
                 </span>
                 {how === 'added' && <Planned>planned</Planned>}
                 {how === 'gone' && <Planned>lost (planned)</Planned>}
+                {treaty && <SignedWith t={t} side={treaty} />}
                 {effect && how !== 'gone' && <div className="text-[11px] leading-snug text-neutral-400">{effect}</div>}
               </li>
             )
           })}
+          {unmarked.map((x, i) => (
+            <li key={`unmarked-${i}`} className="pl-2">
+              <span className="inline-flex items-center gap-1">
+                <ArtefactIcon id="peaceTreaty" />
+                {artName(`peaceTreaty|${x.empire}`)}
+              </span>
+              <SignedWith t={t} side={x} />
+              <div className="text-[11px] leading-snug text-neutral-400">{artefactEffect(ARTEFACT_BY_ID.peaceTreaty)}</div>
+            </li>
+          ))}
         </ul>
       )}
       {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}

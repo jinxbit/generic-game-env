@@ -6,7 +6,8 @@
 //
 // The card: who owns the empire, level, age and treasury (and a Dark age, ../DarkAge.tsx), its areas, cities
 // and leaders, religion and government, whether it is Barbarian and what it
-// can't build (../Limits.tsx), its ambitions (what it scores glory
+// can't build (../Limits.tsx), its artefacts, those from the Progress
+// track included (./ArtefactLine.tsx), its ambitions (what it scores glory
 // for at Harvest, ../Ambitions.tsx), its action token, and its trade value
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
 // Trade's reveal adds the played cards to, so the two can't disagree). With
@@ -36,6 +37,7 @@ import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { tradePerks } from '../tradePerks.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
+import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { PlayerTipBody } from './PlayerTip.tsx'
@@ -107,6 +109,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
         {cards.length ? ` · ${cards.join(' · ')}` : ''}
       </div>
       <LimitsLine limits={empireLimits(ctx, e)} />
+      <ArtefactLine t={t} e={e} />
       {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">
           <div className="mb-0.5 font-semibold text-amber-200">Ambitions · glory at Harvest</div>

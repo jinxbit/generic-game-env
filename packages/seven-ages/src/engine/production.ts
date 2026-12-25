@@ -293,6 +293,8 @@ export interface ProductionOutlook {
   tithes: { empireId: string; name: string }[]
   /** 1 per unit, as the rules count it (Autocracy, Barbarians, Universal suffrage). */
   maintenance: number
+  /** What Universal suffrage takes off that, by city area (already out of `maintenance`). */
+  suffrage: { area: AreaId; saved: number }[]
   units: number
   /** Everything Production takes back: maintenance plus 1 per tithe. */
   upkeep: number
@@ -311,21 +313,28 @@ export function productionOutlook(ctx: Ctx, e: Empire): ProductionOutlook {
   const tithes = tithesOwed(ctx, e, afterIncome).map((x) => ({ empireId: x.id, name: x.name }))
   const maintenance = maintenanceCost(ctx, e)
   const upkeep = maintenance + tithes.length
-  return { money: e.money, income, tithes, maintenance, units: unitsOf(ctx, e.id).length, upkeep, remaining: afterIncome - upkeep }
+  return { money: e.money, income, tithes, maintenance, suffrage: suffrageSavings(ctx, e), units: unitsOf(ctx, e.id).length, upkeep, remaining: afterIncome - upkeep }
 }
 
 /** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */
 export function maintenanceCost(ctx: Ctx, e: Empire, without: Set<string> = new Set()): number {
-  if (isBarbarian(ctx, e) || hasEffect(ctx, e.id, 'autocracy')) return 0
-  const suffrage = hasEffect(ctx, e.id, 'universalSuffrage') && !hasEffect(ctx, e.id, 'autocracy')
+  if (paysNoUpkeep(ctx, e)) return 0
+  const units = unitsOf(ctx, e.id).filter((u) => !without.has(u.id)).length
+  return units - suffrageSavings(ctx, e, without).reduce((n, x) => n + x.saved, 0)
+}
+
+const paysNoUpkeep = (ctx: Ctx, e: Empire) => isBarbarian(ctx, e) || hasEffect(ctx, e.id, 'autocracy')
+
+/** What Universal suffrage saves an empire (04.021): in each undisordered city area the city's value, but its units there still cost 1. */
+function suffrageSavings(ctx: Ctx, e: Empire, without: Set<string> = new Set()): { area: AreaId; saved: number }[] {
+  if (paysNoUpkeep(ctx, e) || !hasEffect(ctx, e.id, 'universalSuffrage')) return []
   const perArea = new Map<AreaId, number>()
   for (const u of unitsOf(ctx, e.id)) if (!without.has(u.id)) perArea.set(u.area, (perArea.get(u.area) ?? 0) + 1)
-  let total = 0
-  for (const [area, n] of perArea) {
+  return [...perArea].flatMap(([area, n]) => {
     const st = ctx.g.areas[area]
-    total += suffrage && st.city > 0 && !st.disordered ? Math.max(1, n - st.city) : n
-  }
-  return total
+    const saved = st.disordered ? 0 : Math.min(st.city, n - 1)
+    return saved > 0 ? [{ area, saved }] : []
+  })
 }
 
 /** Choose units not to maintain (04.016-04.018). They go back to the pool and disorder their land areas. */

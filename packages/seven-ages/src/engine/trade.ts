@@ -303,6 +303,17 @@ export function tradeValue(ctx: Ctx, e: Empire): { total: number; parts: NumberP
   return { total: parts.reduce((n, p) => n + p.amount, 0), parts }
 }
 
+/**
+ * The partners as a list for `e` to choose from, best first (Lior, 25 Dec
+ * 2026): by the lead its trade value has over theirs, then the most advanced
+ * empire. The view's order only; the rules never read it.
+ */
+export function rankedTradePartners(ctx: Ctx, e: Empire): EmpireId[] {
+  const g = ctx.g
+  const value = new Map(tradePartners(ctx, e).map((id) => [id, tradeValue(ctx, g.empires[id]).total]))
+  return [...value.keys()].sort((a, b) => value.get(a)! - value.get(b)! || g.empires[b].level - g.empires[a].level)
+}
+
 function sidesOf(ctx: Ctx, t: TradeState): Side[] {
   const g = ctx.g
   const e = g.empires[t.empireId]

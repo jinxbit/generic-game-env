@@ -1,0 +1,75 @@
+// The stacks in an area's details (../view/table/HoverCard.tsx): one row per
+// unit kind and per leader, what a plan moves in rows of its own, and how to
+// remove a disorder after everything else (Lior, 25 Dec 2026).
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { contextFor } from '../rules.ts'
+import { arrange, newGame, play, simplestMove } from '../testing.ts'
+import type { Unit } from '../types.ts'
+import type { Table } from '../view/table/context.ts'
+import { HoverCard } from '../view/table/HoverCard.tsx'
+
+afterEach(cleanup)
+
+/** An empire's area with two galleys, a spear and a leader, disordered; the plan sends one galley away and brings a spear. */
+function moment(mine: boolean) {
+  let s = newGame({ players: 2 })
+  const held = () => Object.values(s.game.units).find((u) => u.empireId !== 'kingdom' && s.game.areas[u.area]?.heldBy === u.empireId)
+  for (let i = 0; i < 2000 && !held(); i++) s = play(s, simplestMove(s, 1), i)
+  const base = held()!
+  const area = base.area
+  const away = s.game.map.areas.find((a) => a.kind === 'land' && a.id !== area)!
+  const unit = (id: string, type: string, at = area): Unit => ({ ...base, id, type, area: at })
+  const was = arrange(s, (g) => {
+    g.units = Object.fromEntries([unit('g1', 'galley'), unit('g2', 'galley'), unit('s1', 'spear'), unit('s2', 'spear', away.id)].map((u) => [u.id, u]))
+    g.leaders = { l1: { id: 'l1', counter: 'l1', name: 'Populist', types: ['populist'], named: false, empireId: base.empireId as string, area } }
+    g.areas[area].disordered = true
+  })
+  const now = arrange(was, (g) => {
+    g.units.g2.area = away.id
+    g.units.s2.area = area
+  })
+  const ctx = contextFor(was, null)
+  const viewCtx = contextFor(now, null)
+  const owner = ctx.g.empires[base.empireId as string].owner
+  const t = {
+    g: ctx.g,
+    view: mine ? viewCtx.g : ctx.g,
+    ctx,
+    viewCtx: mine ? viewCtx : ctx,
+    me: mine ? owner : 'someone else',
+    empireName: (id: string) => ctx.g.empires[id]?.name ?? id,
+    areaName: (id: string) => ctx.g.map.areas.find((a) => a.id === id)?.name ?? id,
+  } as unknown as Table
+  render(<HoverCard t={t} area={area} inline />)
+  return { rows: screen.getAllByTestId('stack-row').map((r) => r.textContent!), away: away.name }
+}
+
+describe('the stacks in an area’s details', () => {
+  it('has a row per kind, leader and planned change', () => {
+    const { rows, away } = moment(true)
+    const spears = rows.filter((r) => r.startsWith('Spear'))
+    expect(rows).toHaveLength(5)
+    // The spear already here, and the one arriving, each once.
+    expect(spears).toHaveLength(2)
+    expect(spears.filter((r) => r.includes(`arriving from ${away} (planned)`))).toHaveLength(1)
+    const galleys = rows.filter((r) => /galley/i.test(r))
+    expect(galleys).toHaveLength(2)
+    expect(galleys.filter((r) => r.includes(`leaving → ${away} (planned)`))).toHaveLength(1)
+    expect(rows.filter((r) => r.endsWith('Populist'))).toHaveLength(1)
+  })
+
+  it('shows only the top counter and the leaders of someone else’s stack', () => {
+    const { rows } = moment(false)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain('top')
+    expect(screen.getByText('3 counters')).toBeInTheDocument()
+  })
+
+  it('puts how to remove a disorder last', () => {
+    moment(true)
+    const help = screen.getByTestId('restore-order')
+    expect(help.nextElementSibling).toBeNull()
+    expect(within(help).getByText('Manoeuvre:')).toBeInTheDocument()
+  })
+})

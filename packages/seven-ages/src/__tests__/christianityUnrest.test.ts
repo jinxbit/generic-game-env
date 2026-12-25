@@ -1,6 +1,6 @@
-// Rules version 44 (GameData.christianityUnrest, RULES.md AMBIG-53): the
-// Christianity card disorders the capital of the empire it is played on;
-// adopting the religion, or a Religious leader starting it, doesn't.
+// Rules version 44 (GameData.christianityUnrest, RULES.md AMBIG-53): an
+// empire that gains Christianity, by its card, by adopting it or by a
+// Religious leader starting it, has its capital disordered.
 
 import { createRandom } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
@@ -46,8 +46,8 @@ function play(ctx: Ctx, artefact = 'christianity'): void {
 
 const disordered = (ctx: Ctx) => Object.keys(ctx.g.areas).filter((a) => ctx.g.areas[a].disordered)
 
-describe('the Christianity card (rules version 44)', () => {
-  it('disorders the capital, and says why', () => {
+describe('gaining Christianity (rules version 44)', () => {
+  it('disorders the capital when the card is played, and says why', () => {
     const { ctx, e } = world()
     play(ctx)
     expect(e.cardArtefacts).toEqual(['christianity'])
@@ -55,26 +55,24 @@ describe('the Christianity card (rules version 44)', () => {
     expect(ctx.g.chronicle.at(-1)!.text).toMatch(/falls into disorder: the coming of Christianity\.$/)
   })
 
-  it('does nothing to a capital when the religion is adopted, started by a leader or there from the start', () => {
+  it('disorders it too when the religion is adopted or started by a leader', () => {
     const adopted = world()
     adopt(adopted.ctx, 'p1', 'christianity', 'e2', undefined)
     const founded = world()
     founded.ctx.g.leaders.l1 = { id: 'l1', counter: 'Re', name: 'Religious', types: ['religious'], named: false, empireId: 'e1', area: 'egypt' }
     foundReligion(founded.ctx, 'p1', 'christianity')
-    const started = world()
-    startWithArtefact(started.ctx, started.e, 'christianity')
-    for (const { ctx, e } of [adopted, founded, started]) {
+    for (const { ctx, e } of [adopted, founded]) {
       expect(e.cardArtefacts).toEqual(['christianity'])
-      expect(disordered(ctx)).toEqual([])
+      expect(disordered(ctx)).toEqual(['egypt'])
     }
   })
 
-  it('spares a Socialist empire, one without a capital, and other religions’ empires', () => {
+  it('spares a Socialist empire, one without a capital (the Crusaders at their start), and one gaining another religion', () => {
     const socialist = world(['socialism'])
     play(socialist.ctx)
     const none = world()
     none.e.capital = null
-    play(none.ctx)
+    startWithArtefact(none.ctx, none.e, 'christianity')
     const jewish = world()
     play(jewish.ctx, 'judaism')
     for (const { ctx } of [socialist, none, jewish]) expect(disordered(ctx)).toEqual([])

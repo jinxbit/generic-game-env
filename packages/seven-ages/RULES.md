@@ -806,20 +806,21 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   (`FALSE_BORDERS`): of the seas it touches only the Cape Basin and the
   Mozambique Channel. Tristan de Cunha then touches no land, so it no longer
   counts as in Africa (11.012).
-- **AMBIG-53 (the Christianity card, rules version 44).** Playing Christianity
-  "disorders its capital" (Players' guide, Christianity). Lior 2026-12-25:
-  only when it is gained by the card, borrowed with Hidden Treasure included.
-  Adopting it, a Religious leader starting it, and an empire that starts with
-  it leave the capital alone (`GameData.christianityUnrest`). Pantheism, Just
-  rule and Confucianism may spare the capital as from any disorder, a
-  Socialist empire takes no religious penalty (13.015), and an empire without
-  a capital has nothing to disorder. Part of option 16, like the religion's
-  other effects.
+- **AMBIG-53 (gaining Christianity, rules version 44).** Playing Christianity
+  "disorders its capital" (Players' guide, Christianity). Lior 2026-12-25: the
+  capital is disordered whenever an empire gains it, no matter which way: by
+  the card, by adopting it (Iran's adoption after its set-up included) or by a
+  Religious leader starting it (`GameData.christianityUnrest`). The Crusaders
+  (c146) start with it before they have a capital, so nothing is disordered.
+  Pantheism, Just rule and Confucianism may spare the capital as from any
+  disorder, and a Socialist empire takes no religious penalty (13.015). Part
+  of option 16, like the religion's other effects.
 - **AMBIG-54 (set-up battles, rules version 45).** The river and invasion
-  bonuses are for an attacker who crosses or lands. A new empire's units start in the area they fight for (03.015), so its
-  set-up battles give the defender neither (`GameData.noStartInvasion`). Until
-  version 44 the engine still counted the crossings and landings of the last
-  Manoeuvre there, whoever made it.
+  bonuses are for an attacker who crosses or lands. A new empire's units start
+  in the area they fight for (03.015), so its set-up battles give the defender
+  neither (`GameData.noStartInvasion`). Until version 44 the
+  engine still counted the crossings and landings of the last Manoeuvre there,
+  whoever made it.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

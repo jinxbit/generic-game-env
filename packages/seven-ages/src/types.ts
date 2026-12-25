@@ -1565,8 +1565,8 @@ export interface GameData {
    */
   shipsKeepCoast?: boolean
   /**
-   * Rules version 44: the Christianity card disorders the capital of the empire
-   * it is played on; adopting or founding the religion doesn't (RULES.md AMBIG-53).
+   * Rules version 44: an empire that gains Christianity, by its card, by
+   * adopting it or by a leader, has its capital disordered (RULES.md AMBIG-53).
    */
   christianityUnrest?: boolean
   /**

@@ -1449,8 +1449,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * coast they came from.
  * Version 43 corrects the Cape Basin's borders on the CE map (LATE_BORDERS and
  * FALSE_BORDERS, engine/map.ts, RULES.md AMBIG-52).
- * Version 44 has the Christianity card disorder the capital of the empire it is
- * played on (`GameData.christianityUnrest`, RULES.md AMBIG-53).
+ * Version 44 has Christianity disorder the capital of an empire that gains it
+ * (`GameData.christianityUnrest`, RULES.md AMBIG-53).
  * Version 45 gives the defender of a set-up battle no river or invasion bonus
  * left over from an earlier Manoeuvre (`GameData.noStartInvasion`, AMBIG-54).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
@@ -1704,7 +1704,7 @@ export const gameDefinitionV41: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 42 — the CE map had The Cape border the West African Coast and Tristan de Cunha, which are the Cape Basin's neighbours. Kept registered so games started under it still replay. */
 export const gameDefinitionV42: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 42 }
 
-/** Rules version 43 — playing the Christianity card left the empire's capital in order. Kept registered so games started under it still replay. */
+/** Rules version 43 — an empire that gained Christianity kept its capital in order. Kept registered so games started under it still replay. */
 export const gameDefinitionV43: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 43 }
 
 /** Rules version 44 — a set-up battle could give the defender the river or invasion bonus of an earlier Manoeuvre into the same area. Kept registered so games started under it still replay. */

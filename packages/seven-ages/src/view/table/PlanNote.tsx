@@ -12,7 +12,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { currentPlan } from '../../notePlan.ts'
-import type { EmpireId, GameAction, MarkerFace } from '../../types.ts'
+import type { EmpireId, GameAction, JournalNote, MarkerFace } from '../../types.ts'
 import type { Table } from './context.ts'
 
 const MAX = 20000
@@ -50,8 +50,38 @@ export function planNoteActions(t: Table, notes: Record<string, string>, faces: 
   })
 }
 
-/** The notes closed at this device, until reopened or rewritten. Outside the component: the Orders are rebuilt at every step, and the note should stay closed. */
-const foldedNotes = new Set<string>()
+const CLOSED_KEY = 'seven-ages:closedPlanNotes'
+/** Closed notes remembered: more than one turn's worth in several games. */
+const CLOSED_MAX = 60
+
+/** The notes closed at this device, until reopened or rewritten; kept in the browser, so a reload doesn't open them again. */
+const closedNotes = new Set<string>(readClosed())
+
+function readClosed(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function setClosed(key: string, closed: boolean) {
+  closedNotes.delete(key)
+  if (closed) closedNotes.add(key)
+  try {
+    localStorage.setItem(CLOSED_KEY, JSON.stringify([...closedNotes].slice(-CLOSED_MAX)))
+  } catch {
+    // Storage off or full: closed until the page reloads.
+  }
+}
+
+/** Names a note without its text: a rewritten one (which may reuse the seq after an Undo) reads as another. */
+function noteKey(gameId: string, note: JournalNote): string {
+  let hash = 0
+  for (let i = 0; i < note.text.length; i++) hash = (hash * 31 + note.text.charCodeAt(i)) | 0
+  return `${gameId}|${note.empireId}|${note.turn}|${note.seq}|${hash}`
+}
 
 /** Your plan note for an empire this turn, beside its marker; nothing when there is none. */
 export function PlanReminder({ t, empireId }: { t: Table; empireId: EmpireId }) {
@@ -74,13 +104,12 @@ const ReopenNote = createContext<(() => void) | null>(null)
 export function WithPlanNote({ t, empireId, children }: { t: Table; empireId: EmpireId; children: ReactNode }) {
   const note = t.me ? currentPlan(t.g, t.me, empireId) : null
   const [, redraw] = useState(0)
-  const key = note ? `${t.state.gameId}|${empireId}|${note.text}` : ''
+  const key = note ? noteKey(t.state.gameId, note) : ''
   const fold = (on: boolean) => {
-    if (on) foldedNotes.add(key)
-    else foldedNotes.delete(key)
+    setClosed(key, on)
     redraw((n) => n + 1)
   }
-  const folded = foldedNotes.has(key)
+  const folded = closedNotes.has(key)
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       {note && !folded && (

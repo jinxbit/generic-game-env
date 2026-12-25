@@ -1140,7 +1140,7 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 
 ### T3 (R) Ambitions on the empire tooltip, card and hand
 - **Steps:** Hover an empire on the map; look at its card in the Empires dock; hover a card in the hand. Hover an ambition chip on an empire card (a Harvest has just happened).
-- **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; on the Empires dock each ranked chip also names the empire's place now (“4th”, a dash when it has nothing to rank); the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
+- **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; on the Empires dock each ranked chip also names the empire's place now (“4th”, “none” when it has nothing to rank); the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
 
 ### T4 (R) The Harvest report
 - **Steps:** Read the Harvest preview in Orders (and on the Harvest pill of the action track). Expand ⤢; open Standings, Empires (By player, then By glory) and Categories; press Esc.

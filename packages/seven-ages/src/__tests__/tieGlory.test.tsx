@@ -112,7 +112,7 @@ describe('glory by a tie-breaker', () => {
     expect(chip('b').textContent).toBe('Most money2nd●○')
     expect(chip('c').textContent).toBe('Most money3rd○○')
     expect(chip('c').getAttribute('aria-label')).toBe('Most money: not scoring, 3rd')
-    expect(chip('broke').textContent).toBe('Most money–○○')
+    expect(chip('broke').textContent).toBe('Most moneynone○○')
     expect(chip('broke').getAttribute('aria-label')).toBe('Most money: not scoring, unplaced')
     // The homeland isn't a contest.
     const home: GloryCategory = { kind: 'homeland' }

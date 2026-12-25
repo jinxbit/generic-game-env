@@ -29,8 +29,8 @@
 // hollow dots; either way the chip has a Ph tag when Philosophers decide it and
 // a flag tag when turn order does (Lior, 25 Dec 2026).
 // Before the dots a chip names the empire's place among the empires competing
-// in the category ("Most money 4th ○○"), also below the paying places; a dash
-// when it has none (a value of 0). The rows say it in words ("Now 4th").
+// in the category ("Most money 4th ○○"), also below the paying places; "none"
+// when it has nothing to rank (a value of 0). The rows say it in words ("Now 4th").
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
 //
@@ -174,9 +174,9 @@ export function standingText(s: AmbitionStanding, a: Ambition): string {
   return `Now ${g}${s.most && !a.homeland ? ` of ${s.most}` : ''}`
 }
 
-/** Its place in a ranked ambition, on the chip: "4th", or a dash when it has none. */
+/** Its place in a ranked ambition, on the chip: "4th", or "none" when it has nothing to rank. */
 function Place({ rank, status }: { rank?: number; status: AmbitionStanding['status'] }) {
-  return <span className={`ml-1 font-semibold tabular-nums ${rank ? STATUS_TEXT[status] : 'text-neutral-400'}`} aria-hidden data-place>{rank ? ordinal(rank) : '–'}</span>
+  return <span className={`ml-1 font-semibold tabular-nums ${rank ? STATUS_TEXT[status] : 'text-neutral-400'}`} aria-hidden data-place>{rank ? ordinal(rank) : 'none'}</span>
 }
 
 /** ", 4th": the same for a screen reader. */

@@ -29,6 +29,15 @@ export function MapIcon({ className }: { className?: string }) {
   )
 }
 
+/** A pencil: write, or read, your notes. */
+export function PencilIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="m2.5 13.5.8-3.3 7.9-7.9 2.5 2.5-7.9 7.9ZM9.4 4.1l2.5 2.5" />
+    </Icon>
+  )
+}
+
 /** Two arrows, one each way: move something to the other side. */
 export function SwapSidesIcon({ className }: { className?: string }) {
   return (

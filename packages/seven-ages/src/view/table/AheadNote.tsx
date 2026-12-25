@@ -1,6 +1,7 @@
 // Notes for next turn (../../notePlan.ts, JournalNote.ahead; Lior, 25 Dec
 // 2026): while one of your empires takes its action, a small button under the
-// Orders (on a phone, at their end) opens a box for what it should do next turn. The note is shown beside that
+// Orders (on a phone, the pencil always at the panel's top right, which opens
+// EmpireNotes for any of your empires at any time) opens a box for what it should do next turn. The note is shown beside that
 // empire's marker at the next action selection (AheadReminder).
 //
 // Like the turn note (./TurnNote.tsx) it adds no step: what is written goes
@@ -16,9 +17,10 @@
 // the next action selection on this device.
 
 import { useState } from 'react'
-import { aheadNote } from '../../notePlan.ts'
+import { aheadNote, currentPlan } from '../../notePlan.ts'
 import type { EmpireId, GameAction, PlayerId } from '../../types.ts'
 import type { GameState } from '../../rules.ts'
+import { unitColour } from '../Board.tsx'
 import type { Table } from './context.ts'
 
 const MAX = 20000
@@ -117,7 +119,6 @@ export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }
   const [open, setOpen] = useState(false)
   const name = t.empireName(empireId)
   const text = t.aheadNotes.text(empireId)
-  const unsaved = t.aheadNotes.unsaved(empireId)
   if (!open) {
     return (
       <button type="button" data-keys-skip className="max-w-full min-w-0 self-start truncate rounded border border-neutral-700 px-2 py-0.5 text-left text-xs text-neutral-300 hover:bg-neutral-800 pointer-coarse:py-1.5" onClick={() => setOpen(true)} aria-label={`Note for ${name} next turn`} title={text || 'Shown beside this empire when you next choose actions'}>
@@ -125,15 +126,23 @@ export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }
       </button>
     )
   }
+  return <AheadNoteBox t={t} empireId={empireId} close={() => setOpen(false)} focus />
+}
+
+/** The box itself. `close`: after saving, or without anything to save. `focus`: ready to type at once (not under the pencil: a phone's keyboard would cover what one came to read). */
+function AheadNoteBox({ t, empireId, close, focus = false }: { t: Table; empireId: EmpireId; close: () => void; focus?: boolean }) {
+  const name = t.empireName(empireId)
+  const text = t.aheadNotes.text(empireId)
+  const unsaved = t.aheadNotes.unsaved(empireId)
   const save = () => {
     const [n] = t.aheadNotes.take(empireId)
     if (n) t.onAction(n)
-    setOpen(false)
+    close()
   }
   return (
     <section data-keys-skip className="w-full shrink-0 rounded border border-neutral-800 bg-neutral-900/80 px-2 py-1.5" aria-label={`Note for ${name} next turn`}>
       <textarea
-        autoFocus
+        autoFocus={focus}
         aria-label={`Your note for ${name} next turn`}
         className="h-16 w-full resize-none rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
         placeholder={`What ${name} should do next turn`}
@@ -157,6 +166,46 @@ export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }
         </span>
       </div>
     </section>
+  )
+}
+
+/** Whether the acting empire of yours has a note to read: its plan this turn, or one for its next. The phone's pencil is lit then. */
+export function hasEmpireNote(t: Table): boolean {
+  const e = actingOwnEmpire(t)
+  return Boolean(e && t.me && (currentPlan(t.g, t.me, e) || t.aheadNotes.text(e).trim()))
+}
+
+/**
+ * Your empires' notes, laid over the phone's panel by the pencil at its top right (Lior, 25 Dec 2026: "always there"; ./MapTable.tsx MobileTable).
+ * It opens on the acting empire (while choosing actions, on the highlighted one), and any other of yours is a tap away: its plan for this turn,
+ * and the box for its next.
+ */
+export function EmpireNotes({ t, close }: { t: Table; close: () => void }) {
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
+  const [picked, setPicked] = useState<EmpireId | null>(null)
+  const start = actingOwnEmpire(t) ?? t.markerFocus
+  const shown = mine.find((e) => e.id === picked) ?? mine.find((e) => e.id === start) ?? mine[0]
+  if (!shown || !t.me) return <p className="pr-9 text-neutral-400">You have no empire to write a note for.</p>
+  const plan = currentPlan(t.g, t.me, shown.id)
+  const before = t.g.step.kind === 'markers' ? t.aheadNotes.fromLastTurn(shown.id) : ''
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-1 pr-9" role="group" aria-label="Empire notes">
+        {mine.map((e) => (
+          <button key={e.id} type="button" aria-pressed={e.id === shown.id} onClick={() => setPicked(e.id)} className={`flex items-center gap-1.5 rounded border px-2 py-1.5 ${e.id === shown.id ? 'border-amber-400 bg-amber-950/60 text-amber-100' : 'border-neutral-700 text-neutral-300'}`}>
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} />
+            {e.name}
+          </button>
+        ))}
+      </div>
+      {plan && (
+        <p className="border-l-2 border-amber-700 pl-2 whitespace-pre-wrap text-amber-100/90 select-text">
+          <span className="font-semibold text-amber-300">This turn:</span> {plan.text}
+        </p>
+      )}
+      {before && <AheadReminder t={t} empireId={shown.id} />}
+      <AheadNoteBox key={shown.id} t={t} empireId={shown.id} close={close} />
+    </div>
   )
 }
 

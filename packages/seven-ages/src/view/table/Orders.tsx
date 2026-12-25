@@ -12,7 +12,7 @@
 // common choices inside a flow) fall back to the generic forms of
 // ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
@@ -42,7 +42,7 @@ import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { sentMoves } from '../sentMoves.ts'
-import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
+import { PhoneOrders, PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
@@ -62,7 +62,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
-import { actingOwnEmpire, AheadNoteInput, AheadReminder } from './AheadNote.tsx'
+import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
@@ -247,23 +247,11 @@ function OrdersBody({ t }: { t: Table }) {
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
   // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
   const planned = actingPlanEmpire(t)
-  const acting = actingOwnEmpire(t)
-  const phone = useContext(PhoneOrders)
-  const flow = planned ? (
+  if (!planned) return <OrdersFlow t={t} />
+  return (
     <WithPlanNote t={t} empireId={planned}>
       <OrdersFlow t={t} />
     </WithPlanNote>
-  ) : (
-    <OrdersFlow t={t} />
-  )
-  if (!acting || !phone) return flow
-  // On a phone the note for that empire's next turn (./AheadNote.tsx) comes last, on the left: nothing on top of the panel, in reach of the left thumb
-  // (Lior, 25 Dec 2026). On a desktop it sits under the Orders (./MapTable.tsx).
-  return (
-    <div className="flex flex-col gap-2">
-      <div>{flow}</div>
-      <AheadNoteInput key={acting} t={t} empireId={acting} />
-    </div>
   )
 }
 
@@ -597,9 +585,6 @@ const FACES: { face: MarkerFace; letter: string; label: string }[] = [
   { face: 'wild', letter: 'W', label: 'Wild' },
 ]
 
-/** True in a phone's Orders tab (./MapTable.tsx MobileTable): flows that lay out differently there read it. */
-export const PhoneOrders = createContext(false)
-
 /**
  * Placing markers: a face for each of your empires and the ones in front of you, secret until flipped.
  * On a phone (Lior, 20 Dec 2026) each empire comes as its card from the Empires panel with its marker row
@@ -642,7 +627,7 @@ function MarkersFlow({ t }: { t: Table }) {
     </ul>
   )
   const header = (title: string) => (
-    <div className="mb-1.5 flex flex-wrap items-center gap-1">
+    <div className={`mb-1.5 flex flex-wrap items-center gap-1 ${phone ? 'pr-9 [&>h3]:pr-0!' : ''}`}>
       <h3 className="text-sm font-semibold text-neutral-50">{title}</h3>
       {status}
     </div>

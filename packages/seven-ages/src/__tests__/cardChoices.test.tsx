@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { areasOf } from '../engine/query.ts'
 import { startAge } from '../engine/start.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
@@ -203,6 +204,36 @@ describe('cards from the Orders panel', () => {
     // Joined to the plan, or sent with it where another player could cancel it.
     if (seen) expect(seen).toContain(`"choice":"${ph.id}:3"`)
     else expect(document.body.textContent).toContain('take $3 from the Phoenicians, who keep $3')
+  }, 30000)
+
+  it('Hidden Treasure: every empire with the artefact on its card, greyed when no counter is left (Lior, 25 Dec 2026)', () => {
+    let s = buildCase(CASES.find((c) => c.id === 'Q1')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('not a flip')
+    const me = st.player
+    s = play(s, { type: 'FLIP', playerId: me, markerId: s.game.markers.find((m) => m.owner === me && !m.flipped && (m.face === 'civilise' || m.face === 'wild'))!.id })
+    for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
+    const treasure = CE_ID_BASE + 133
+    const artefact = (id: string) => ARTEFACT_BY_ID[cardById(s.game.empires[id].cardId).artefact]
+    const spent = Object.keys(s.game.empires).find((id) => artefact(id).colour !== 'black')!
+    s = withHand(arrange(s, (g) => {
+      for (let i = 0; i < 6; i++) g.areas.egypt.artefacts.push({ id: artefact(spent).id, empireId: spent })
+    }), me, [treasure])
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(events).getByRole('button', { name: /^Hidden Treasure/ }))
+    const list = within(events).getByRole('group', { name: 'Empires and their artefacts' })
+    const open = eventTargets(s, me, treasure).empires
+    expect(open.length).toBeGreaterThan(0)
+    expect(open).not.toContain(spent)
+    for (const id of open) expect(within(list).getByRole('button', { name: `Play Hidden Treasure on ${s.game.empires[id].name}: ${artefact(id).name}` }).textContent).toContain(artefact(id).name)
+    const off = within(list).getAllByRole('button').find((b) => b.textContent!.includes(s.game.empires[spent].name))!
+    expect(off.getAttribute('aria-disabled')).toBe('true')
+    expect(off.textContent).toContain('none left')
+    fireEvent.click(off)
+    expect(sent).toEqual([])
+    expect(screen.getByRole('tooltip').textContent).toContain('has no counter left')
   }, 30000)
 
   it('an event good for its empire folds the other players’ empires, a harmful one the player’s own (Lior, 24 Dec 2026)', () => {

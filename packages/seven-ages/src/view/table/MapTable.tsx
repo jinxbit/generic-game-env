@@ -1141,8 +1141,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * A sideways swipe on the panel's content moves to the next or previous tab,
  * which slides in beside the one on show under the finger (usePager).
  * The phone is held in the left hand (Lior, 25 Dec 2026: "assume left thumb
- * control"), so what is pressed most sits at the bottom left: a short step's
- * choices at the foot of the Orders, the main button of a row first from the left.
+ * control"), so the main button of a row is the first from the left. The Orders
+ * still start at the panel's top, however short.
  * The tabs run down the panel's left side, under ▴ and ✕ (Lior, 25 Dec 2026;
  * they were a row along its top): more of them show at once, in reach of that
  * thumb, and the content starts at the panel's top. The column scrolls on
@@ -1245,10 +1245,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       render: () => (
         <PlanDockTarget.Provider value={planTarget}>
           <PhoneOrders.Provider value>
-            {/* A short step sits at the foot of the panel, its buttons near the thumb; a long one fills it and scrolls. */}
-            <div className="flex min-h-full flex-col justify-end">
-              <Orders t={t} />
-            </div>
+            <Orders t={t} />
           </PhoneOrders.Provider>
         </PlanDockTarget.Provider>
       ),

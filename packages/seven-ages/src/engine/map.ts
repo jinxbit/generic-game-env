@@ -45,6 +45,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
   // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
   // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
   // And the Tasman Sea to the areas round it, New Zealand to the Pacific Islands (read off the printed map 2026-12-24, AMBIG-48).
+  // And the Cape Basin to the areas west of it (Lior 2026-12-25, AMBIG-52; FALSE_BORDERS below).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
@@ -53,14 +54,33 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
     { a: 'tasmanSea', b: 'tasmania', since: 38 },
     { a: 'tasmanSea', b: 'newZealand', since: 38 },
     { a: 'pacificIslands', b: 'newZealand', since: 38 },
+    { a: 'capeBasin', b: 'westAfricanCoast', since: 43 },
+    { a: 'capeBasin', b: 'tristanDeCunha', since: 43 },
+    { a: 'capeBasin', b: 'namibia', since: 43 },
   ],
 }
 
-/** The map with the late borders (LATE_BORDERS) that rules versions `from` to `version` added, as a new object; the map itself when it has none to add. */
+/**
+ * Borders a built-in map had that the printed one doesn't, taken off a game's
+ * copy from the rules version `since`, the same way LATE_BORDERS are added.
+ * The digitising gave the Cape Basin's western half to the West African Coast
+ * and Tristan de Cunha, so both reached The Cape (AMBIG-52).
+ */
+export const FALSE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
+  'ce-world': [
+    { a: 'theCape', b: 'westAfricanCoast', since: 43 },
+    { a: 'theCape', b: 'tristanDeCunha', since: 43 },
+  ],
+}
+
+/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) and without those they took off (FALSE_BORDERS), as a new object; the map itself when nothing changes. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
-  const have = new Set(map.borders.map((b) => key(b.a, b.b)))
-  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
-  return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
+  const now = (b: { since: number }) => b.since >= from && b.since <= version
+  const gone = new Set((FALSE_BORDERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
+  const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b)))
+  const have = new Set(kept.map((b) => key(b.a, b.b)))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => now(b) && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
+  return extra.length || kept.length < map.borders.length ? { ...map, borders: [...kept, ...extra] } : map
 }
 
 function key(a: AreaId, b: AreaId): string {

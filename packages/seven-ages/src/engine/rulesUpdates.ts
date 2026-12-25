@@ -93,6 +93,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 40, note: 'Before a Manoeuvre, nobody else is asked for a card that only helps the empire moving, such as Shortcut or Conservator: its own player plays it while planning.', takeOn: ({ g }) => void (g.moverCardsInPlan = true) },
   { version: 41, note: 'Ships can’t cross the land at the Suez or Panama canal from sea to sea until a Great Canal opens it.', takeOn: ({ g }) => void (g.shipsKeepCoast = true) },
   { version: 42, note: 'That also holds for ships that were already there: they stay on the side they came from.', takeOn: settleCoasts },
+  { version: 43, note: 'The Cape Basin borders the West African Coast, Tristan de Cunha and Namibia; The Cape no longer borders the West African Coast or Tristan de Cunha.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 43, 43)) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

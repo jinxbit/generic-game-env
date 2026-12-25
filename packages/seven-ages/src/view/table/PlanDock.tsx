@@ -85,8 +85,8 @@ export function PlanDock({
   error?: string | null
   /** More about the plan, under the list (what it will do). */
   children?: ReactNode
-  /** The send button (and any next to it). */
-  actions: ReactNode
+  /** The send button (and any next to it); none while a question in the choices must be answered first. */
+  actions?: ReactNode
   /** Why the send button is disabled, under it. */
   reason?: string | null
 }) {
@@ -127,7 +127,7 @@ export function PlanDock({
           {children}
         </div>
       )}
-      <div className="shrink-0 border-t border-neutral-800 px-2 py-1.5">
+      <div className="shrink-0 border-t border-neutral-800 px-2 py-1.5" hidden={!actions}>
         {/* Enter presses the first button here, the one that sends the plan (../keyHints.tsx). */}
         <div className="flex flex-wrap items-center gap-2" data-key-submit>
           {actions}

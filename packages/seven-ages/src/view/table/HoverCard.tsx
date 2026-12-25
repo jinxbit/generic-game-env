@@ -126,6 +126,9 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const upkeep = t.g.step.kind === 'maintain'
   // What the area pays now, from the real state (not the plan): the same figure Production adds.
   const pays = areaPays(t.ctx, area)
+  // Its temple's halving is already in `value`: shown from the full figure, first among the halvings (Lior, 25 Dec 2026).
+  const halvings = pays ? [...(pays.temple ? ['temple'] : []), ...pays.halvings] : []
+  const full = pays ? pays.value * (pays.temple ? 2 : 1) : 0
   // Regions and continents (a sea counts in those of the land it touches, 11.012): what region-wide cards and glory read.
   const regions = regionsOfArea(indexMap(g.map), area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
@@ -158,16 +161,16 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       {pays && (
         <div>
           {pays.disordered ? (
-            <span className="text-rose-300">No income to the {t.empireName(pays.empireId)} while disordered</span>
+            <span className="text-rose-300">No income to the {t.empireName(pays.empireId).replace(/^The /, '')} while disordered</span>
           ) : (
             <>
               {pays.tribute ? 'Pays tribute ' : 'Income '}
-              <strong className="text-emerald-300">+{money(pays.value)}</strong>
-              {` to the ${t.empireName(pays.empireId)} at Production`}
-              {pays.halvings.length > 0 && (
+              <strong className="text-emerald-300">+{money(full)}</strong>
+              {` to the ${t.empireName(pays.empireId).replace(/^The /, '')} at Production`}
+              {halvings.length > 0 && full > 0 && (
                 <span className="text-amber-300">
                   {/* The empire's total is halved and rounded once (04.008), so an area's halved share is only near what it adds. */}
-                  , {pays.halvings.length > 1 ? `halved ${pays.halvings.length} times` : 'halved'} to {money(Math.round((pays.value / 2 ** pays.halvings.length) * 2) / 2)} ({pays.halvings.join(', ')})
+                  , {halvings.length > 1 ? `halved ${halvings.length} times` : 'halved'} to {money(Math.round((full / 2 ** halvings.length) * 2) / 2)} ({halvings.join(', ')})
                 </span>
               )}
             </>

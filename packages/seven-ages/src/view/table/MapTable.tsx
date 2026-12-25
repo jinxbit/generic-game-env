@@ -1140,9 +1140,12 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * in an online game, the panel opens on the Orders by itself (useHandover).
  * A sideways swipe on the panel's content moves to the next or previous tab,
  * which slides in beside the one on show under the finger (usePager).
- * The tabs run down the panel's right side, under ▴ and ✕ (Lior, 25 Dec 2026;
- * they were a row along its top): more of them show at once, in reach of the
- * right thumb, and the content starts at the panel's top. The column scrolls on
+ * The phone is held in the left hand (Lior, 25 Dec 2026: "assume left thumb
+ * control"), so what is pressed most sits at the bottom left: a short step's
+ * choices at the foot of the Orders, the main button of a row first from the left.
+ * The tabs run down the panel's left side, under ▴ and ✕ (Lior, 25 Dec 2026;
+ * they were a row along its top): more of them show at once, in reach of that
+ * thumb, and the content starts at the panel's top. The column scrolls on
  * its own, apart from the content, so a far tab is a flick and a tap away; it is
  * scrolled to the tab on show when that changes. "Switch side", after the last
  * tab, moves the column to the panel's other side; the choice is kept in this
@@ -1242,7 +1245,10 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       render: () => (
         <PlanDockTarget.Provider value={planTarget}>
           <PhoneOrders.Provider value>
-            <Orders t={t} />
+            {/* A short step sits at the foot of the panel, its buttons near the thumb; a long one fills it and scrolls. */}
+            <div className="flex min-h-full flex-col justify-end">
+              <Orders t={t} />
+            </div>
           </PhoneOrders.Provider>
         </PlanDockTarget.Provider>
       ),
@@ -1433,12 +1439,12 @@ const SEND_BUTTON = 'border border-amber-600 bg-amber-900/60 font-semibold text-
 
 const TABS_SIDE_KEY = 'seven-ages:phoneTabsSide'
 
-/** The side of the phone's panel its tabs are on: the right unless this browser was told the left. */
+/** The side of the phone's panel its tabs are on: the left, in reach of the left thumb (Lior, 25 Dec 2026), unless this browser was told the right. */
 function readTabsSide(): 'left' | 'right' {
   try {
-    return localStorage.getItem(TABS_SIDE_KEY) === 'left' ? 'left' : 'right'
+    return localStorage.getItem(TABS_SIDE_KEY) === 'right' ? 'right' : 'left'
   } catch {
-    return 'right'
+    return 'left'
   }
 }
 

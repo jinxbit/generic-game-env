@@ -5,10 +5,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { LATE_BORDERS } from '../engine/map.ts'
+import { LATE_BORDERS, withLateBorders } from '../engine/map.ts'
+import { gameDefinition } from '../rules.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
 import { gridDistance, gridFor, insetShape, topBand } from '../view/grid/gridLayout.ts'
 
+/** The map a new game starts with. */
+const NOW = withLateBorders(CE_MAP, gameDefinition.rulesVersion)
 const g = gridFor('ce-world')!
 type Seg = [number, number, number, number]
 
@@ -140,12 +143,13 @@ describe('CE grid map', () => {
     const connectors = new Set(g.connectors.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]))
     const missing: string[] = []
     let shared = 0
-    for (const b of CE_MAP.borders) {
+    // The Black Sea meets the Eastern Mediterranean at the crossing arrow between Asia Minor and Thracia.
+    for (const b of NOW.borders.filter((x) => !(x.a === 'blackSea' && x.b === 'easternMediterranean'))) {
       if (sharedEdge(b.a, b.b) > 0) shared++
       else if (!connectors.has(`${b.a}|${b.b}`)) missing.push(`${b.a}-${b.b}`)
     }
     expect(missing).toEqual([])
-    // 943 borders, 29 of them crossing arrows and canals, which are meant to have water (or a gap) between.
+    // 951 borders, 29 of them crossing arrows and canals, which are meant to have water (or a gap) between.
     expect(shared).toBeGreaterThanOrEqual(910)
   })
 
@@ -158,7 +162,7 @@ describe('CE grid map', () => {
   })
 
   it('draws the late borders touching, and a barrier line only between areas that touch and never border', () => {
-    const borders = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id]].map((b) => [b.a, b.b].sort().join('|')))
+    const borders = new Set(NOW.borders.map((b) => [b.a, b.b].sort().join('|')))
     for (const b of LATE_BORDERS[CE_MAP.id].filter((l) => l.since >= 26)) expect(sharedEdge(b.a, b.b, 0.15), `${b.a}-${b.b}`).toBeGreaterThan(0)
     for (const [a, b] of g.barriers) {
       expect(sharedEdge(a, b), `${a}-${b}`).toBeGreaterThan(0)
@@ -168,7 +172,7 @@ describe('CE grid map', () => {
 
   it('gives no other two non-neighbouring areas a shared edge', () => {
     // Nor a barrier line, which says so.
-    const nb = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id], ...g.barriers.map(([a, b]) => ({ a, b }))].flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
+    const nb = new Set([...NOW.borders, ...g.barriers.map(([a, b]) => ({ a, b }))].flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
     const all = [...g.shapes.keys()]
     const wrong: string[] = []
     for (let i = 0; i < all.length; i++)

@@ -58,6 +58,7 @@ import { playableEventCards, type EventPlay } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
+import { tradePerks } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
@@ -1799,8 +1800,9 @@ function TradePartnerFlow({ t }: { t: Table }) {
           const lead = mine - theirs
           // Their progress level against the trading empire's: ▲ ahead, = same, ▼ behind.
           const gap = (t.g.empires[p]?.level ?? 0) - (e?.level ?? 0)
+          const perks = e && t.g.empires[p] ? tradePerks(t.ctx, t.g.empires[p], e) : []
           return (
-            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId} colourOf={p}>
+            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId} colourOf={p} className="text-left">
               {t.empireName(p)} <span className="font-normal">({t.name(t.g.empires[p]?.owner ?? '')})</span>
               <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-950 text-emerald-200' : lead < 0 ? 'bg-rose-950 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
                 {mine} vs {theirs}
@@ -1808,6 +1810,16 @@ function TradePartnerFlow({ t }: { t: Table }) {
               <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-950 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
                 {gap > 0 ? `▲+${gap}` : gap < 0 ? `▼−${-gap}` : '='}
               </span>
+              {/* What the numbers leave out: Renaissance, Scientists, its special… (../tradePerks.ts); in full in its tooltip. */}
+              {perks.length > 0 && (
+                <span className="mt-1 flex flex-wrap gap-1 text-[10px]">
+                  {perks.map((x) => (
+                    <span key={`${x.name}|${x.short}`} className="rounded bg-neutral-950 px-1 font-normal text-neutral-200">
+                      <span className="font-semibold text-amber-200">{x.name}</span> {x.short}
+                    </span>
+                  ))}
+                </span>
+              )}
             </Act>
           )
         })}

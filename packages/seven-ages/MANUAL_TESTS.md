@@ -127,7 +127,7 @@ Chinese for the endgame.
 
 ### A4 (R) Map modes and layers
 - **Steps:** switch Terrain → Political → Range → Religion; toggle the layers
-  (Artefacts & temples, Homelands, …).
+  (Artefacts & temples, Grain & oil, Holy sites, Homelands, …).
 - **Expected:** Political colours areas by controlling empire, with homelands
   hatched; Range lights what the acting empire can reach; Religion colours by
   religion / sites. The map opens on Contents and stays in the mode you pick:
@@ -153,7 +153,7 @@ Chinese for the endgame.
   Every mode colours it like the flat map; a thick dark line between two seas
   means they touch here but are no neighbours in the game. Turning stays smooth,
   and it comes back after switching apps. Units, Cities, Sites (forts and
-  disorder) and Artefacts & temples switch off one by one in every mode,
+  disorder), Artefacts & temples, Grain & oil and Holy sites switch off one by one in every mode,
   Contents too. Each empire's name stands over its realm in every mode but
   Religion, clear of the counters and of the other names; with the units off it
   is written larger.

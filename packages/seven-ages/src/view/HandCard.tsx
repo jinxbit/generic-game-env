@@ -12,6 +12,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { cardById } from '../data/cards/index.ts'
 import { startAge } from '../engine/start.ts'
 import { gameAge } from '../engine/query.ts'
+import type { Ctx } from '../engine/context.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { Card, EmpireSide, MapData } from '../types.ts'
 import { agesText } from './agesText.ts'
@@ -138,7 +139,7 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
 
 type StartInfo = { age: number; level: number } | { problem: string }
 
-function HandCardView({ card, map, start, defaultOpen, focused, onFocus, specials }: { card: Card; map: MapData; start: StartInfo | null; defaultOpen?: boolean; focused?: boolean; onFocus?: (id: number | null) => void; specials: boolean }) {
+function HandCardView({ card, ctx, map, start, defaultOpen, focused, onFocus, specials }: { card: Card; ctx: Ctx; map: MapData; start: StartInfo | null; defaultOpen?: boolean; focused?: boolean; onFocus?: (id: number | null) => void; specials: boolean }) {
   const [open, setOpen] = useState(!!defaultOpen)
   const noFixedStart = card.empire.starts.length === 0
   const e = card.empire
@@ -163,7 +164,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             )}
           </span>
           <span className="block truncate text-[11px] text-neutral-400">
-            <ArtefactBadge id={card.artefact} /> · <span className="text-sky-300">{card.event.name}</span>
+            <ArtefactBadge id={card.artefact} ctx={ctx} /> · <span className="text-sky-300">{card.event.name}</span>
           </span>
           {!open && <ArtefactEffect id={card.artefact} lines={1} />}
           {start && (
@@ -187,7 +188,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             {start && 'problem' in start && <div className="mt-0.5 text-neutral-500">{start.problem}</div>}
           </section>
           <section>
-            <ArtefactDetails id={card.artefact} />
+            <ArtefactDetails id={card.artefact} ctx={ctx} />
           </section>
           <section>
             <div className="font-semibold text-sky-300">
@@ -230,7 +231,7 @@ export function HandList({ state, hand, expanded, focused, onFocus }: { state: G
           } catch {
             start = null
           }
-          return <HandCardView key={`${c.id}-${i}`} card={c} map={g.map} start={start} defaultOpen={expanded} focused={focused === c.id} onFocus={onFocus} specials={Boolean(g.specials)} />
+          return <HandCardView key={`${c.id}-${i}`} card={c} ctx={ctx} map={g.map} start={start} defaultOpen={expanded} focused={focused === c.id} onFocus={onFocus} specials={Boolean(g.specials)} />
         })}
       </div>
     </div>

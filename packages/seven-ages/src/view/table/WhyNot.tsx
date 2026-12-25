@@ -46,9 +46,10 @@ export function WhyNot({ name, cost, reasons, children }: { name: string; cost: 
  * A button that can't be pressed but says why: on hover, a long press, and a tap or Enter
  * (Lior plays on a phone, 24 Dec 2026). `aria-disabled` rather than `disabled`, since a
  * disabled button gets no tap at all. A press anywhere closes the pop-up. Opened by a tap it
- * ignores mouseleave: a phone may send one right after the tap's click.
+ * ignores mouseleave: a phone may send one right after the tap's click. `children`: what it
+ * shows, when that is more than its name.
  */
-export function WhyNotButton({ name, cant, reasons, className, style }: { name: string; cant: string; reasons: string[]; className: string; style?: CSSProperties }) {
+export function WhyNotButton({ name, cant, reasons, className, style, children }: { name: string; cant: string; reasons: string[]; className: string; style?: CSSProperties; children?: ReactNode }) {
   const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   const touched = useRef(false)
   const tapped = useRef(false)
@@ -81,7 +82,7 @@ export function WhyNotButton({ name, cant, reasons, className, style }: { name: 
         setAt(e.detail === 0 ? { x: box.left, y: box.bottom, anchor: e.currentTarget } : { x: e.clientX, y: e.clientY, anchor: e.currentTarget })
       }}
     >
-      {name}
+      {children ?? name}
       {at && (
         <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
           <WhyNotCard name={name} cost={null} cant={cant} reasons={reasons} />

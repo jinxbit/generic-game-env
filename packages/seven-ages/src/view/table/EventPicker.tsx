@@ -36,6 +36,9 @@
 // likely side's empires and folds the other's (./EmpireSides.tsx,
 // ../eventSides.ts; Lior, 24 Dec 2026).
 //
+// Hidden Treasure plays the artefact on the card of the empire picked, so its
+// empires are listed with that artefact (TreasureButtons; Lior, 25 Dec 2026).
+//
 // In a reaction window ("Play a card?") a right-click on a card stops you
 // being asked about it (`mute`, ./muteReaction.ts).
 
@@ -44,12 +47,14 @@ import { cardById } from '../../data/cards/index.ts'
 import type { ActionBody, Table } from './context.ts'
 import { reactionPossible } from '../../engine/reactions.ts'
 import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
-import type { GameState } from '../../rules.ts'
+import { contextFor, type GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ArtefactBadge, noCounterLeft } from '../ArtefactBadge.tsx'
+import { WhyNotButton } from './WhyNot.tsx'
 import { rightClick } from './muteReaction.ts'
 import { groupAreasByContinent } from '../areaGroups.ts'
 import { eventSummary } from '../eventSummaries.ts'
@@ -212,11 +217,13 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       {targets.free && (
         <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
           {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
-          {takes && <>: take <TakenCard id={takes} /></>}
+          {takes && <>: take <TakenCard t={t} id={takes} /></>}
         </button>
       )}
       {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
-      {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
+      {ev.name === HIDDEN_TREASURE ? (
+        <TreasureButtons t={t} state={state} can={targets.empires} onPlay={play} />
+      ) : on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
       {targets.areas.length > 0 && (
         <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
       )}
@@ -298,8 +305,8 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
                 setFrom(null)
                 setSum(null)
               }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
-                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
-                {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
+                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
+                {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard t={t} id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
               </button>
               {chosen === id && details}
             </Fragment>
@@ -310,13 +317,59 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   )
 }
 
+const HIDDEN_TREASURE = 'Hidden Treasure'
+
+/**
+ * Hidden Treasure's empires, each with the artefact on its card, which is what
+ * the event is played for (Lior, 25 Dec 2026). An empire it can't go on because
+ * no counter of its artefact is left comes last, greyed, its pop-up saying where
+ * the counters are.
+ */
+function TreasureButtons({ t, state, can, onPlay }: { t: Table; state: GameState; can: string[]; onPlay: (id: string) => void }) {
+  const ctx = useMemo(() => contextFor(state, null), [state])
+  const artefactOf = (id: string) => cardById(state.game.empires[id].cardId).artefact
+  const spent = Object.keys(state.game.empires).flatMap((id) => {
+    const why = can.includes(id) ? null : noCounterLeft(ctx, artefactOf(id))
+    return why ? [{ id, why }] : []
+  })
+  if (!can.length && !spent.length) return null
+  const look = (id: string) => {
+    const { className, style } = pickLook(t, id, false)
+    return { className: `${className} flex flex-wrap items-center gap-x-2 gap-y-1 text-left`, style }
+  }
+  // The badge brings its own dark background: the button is filled with the empire's colour.
+  const face = (id: string) => (
+    <>
+      <span>{t.empireName(id)}</span>
+      <ArtefactBadge id={artefactOf(id)} ctx={ctx} className="ml-auto rounded bg-neutral-950 px-1.5 py-0.5" />
+    </>
+  )
+  return (
+    <div role="group" aria-label="Empires and their artefacts">
+      <div className="mb-1 text-[11px] text-neutral-400">On an empire, for the artefact on its card</div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-1.5">
+        {can.map((id) => (
+          <button key={id} type="button" {...empireHover(t, id)} {...look(id)} disabled={t.submitting} onClick={() => onPlay(id)} aria-label={`Play ${HIDDEN_TREASURE} on ${t.empireName(id)}: ${ARTEFACT_BY_ID[artefactOf(id)]?.name ?? artefactOf(id)}`}>
+            {face(id)}
+          </button>
+        ))}
+        {spent.map(({ id, why }) => (
+          <WhyNotButton key={id} name={`${t.empireName(id)}: ${ARTEFACT_BY_ID[artefactOf(id)].name}`} cant="has no counter left" reasons={[why]} {...look(id)}>
+            {face(id)}
+          </WhyNotButton>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** The card a Vizier takes, on its buttons: its empire, event and artefact, as the hand's cards are named. */
-function TakenCard({ id }: { id: number }) {
+function TakenCard({ t, id }: { t: Table; id: number }) {
   const c = cardById(id)
   return (
     <>
       <strong className="text-amber-100">{c.empire.name}</strong> <span className="text-[10px] text-neutral-400">· {c.event.name} · </span>
-      <ArtefactBadge id={c.artefact} className="text-[10px]" />
+      <ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
     </>
   )
 }

@@ -114,7 +114,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
           <SpecialText card={c} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
         </div>
       )}
-      <ArtefactDetails id={c.artefact} className="border-t border-neutral-800 pt-1" />
+      <ArtefactDetails id={c.artefact} ctx={t.ctx} className="border-t border-neutral-800 pt-1" />
       <div className="border-t border-neutral-800 pt-1">
         <div className="text-sky-300">
           Event: {c.event.name} <span className="text-neutral-500">({c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})</span>

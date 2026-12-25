@@ -19,6 +19,7 @@ import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
+import { policingUnit } from '../../engine/manoeuvre.ts'
 import { areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
@@ -1952,7 +1953,7 @@ function MoveFlow({ t }: { t: Table }) {
   if (!p) {
     return (
       <div>
-        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over.' : undefined}>Manoeuvre</Question>
+        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over.' : undefined}>{t.disorderAsk.areas.length ? 'Remove more disorder?' : 'Manoeuvre'}</Question>
         <DisorderButtons t={t} />
         <ReserveButtons t={t} />
         {s.kind === 'move' && (
@@ -1973,6 +1974,7 @@ function MoveFlow({ t }: { t: Table }) {
   const mover = s.kind === 'move' ? s.empireId : ''
   const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area))
   const strategist = s.kind === 'move' && s.strategistOnly
+  const endLabel = fights.size ? `End movement and fight ${fights.size} conflict${fights.size === 1 ? '' : 's'}` : strategist ? 'End the Strategist’s movement' : 'End manoeuvre'
   const dock = (
     <PlanDock
       t={t}
@@ -2005,9 +2007,14 @@ function MoveFlow({ t }: { t: Table }) {
           <button type="button" className={primary} disabled={t.submitting || Boolean(p.error)} onClick={() => t.onAction(p.action())}>
             Submit {[p.events.length ? `${p.events.length} card${p.events.length === 1 ? '' : 's'}` : '', p.plan.length ? `${p.plan.length} move${p.plan.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')}
           </button>
+        ) : t.disorderAsk.open ? null : t.disorderAsk.areas.length ? (
+          // Disorder can still be removed: that is asked first (./useDisorderAsk.ts).
+          <button type="button" className={primary} disabled={t.submitting} onClick={t.disorderAsk.ask}>
+            {endLabel}
+          </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
-            {fights.size ? `End movement and fight ${fights.size} conflict${fights.size === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
+            {endLabel}
           </Act>
         )
       }
@@ -2046,6 +2053,24 @@ function MoveFlow({ t }: { t: Table }) {
       )}
     </PlanDock>
   )
+  if (t.disorderAsk.open) {
+    return (
+      <PlanFlow dock={dock}>
+        <Question sub="No more movement once you start.">Remove disorder before you end?</Question>
+        <DisorderButtons t={t} asked />
+        <div className="mb-2 flex flex-wrap gap-2 border-t border-neutral-800 pt-2">
+          {p.starts.length > 0 && (
+            <button type="button" className={secondary} onClick={t.disorderAsk.later}>
+              Move more units
+            </button>
+          )}
+          <Act t={t} action={{ type: 'END_MOVEMENT' }}>
+            Leave it. {endLabel}
+          </Act>
+        </div>
+      </PlanFlow>
+    )
+  }
   return (
     <PlanFlow dock={dock}>
       {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">Only units stacked with a Strategist may move now.</p>}
@@ -2144,9 +2169,10 @@ function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
  * Manoeuvre began, a button each — disabled with the rules' reason when they'd
  * refuse it (too few units there, a fort counting one), the reason also shown
  * beside it. It ends movement, so while moves are planned it waits for them to
- * be submitted or cleared.
+ * be submitted or cleared. Beside each is the unit the policing costs (06.031).
+ * `asked`: under the question about it (./useDisorderAsk.ts), which says the rest.
  */
-function DisorderButtons({ t }: { t: Table }) {
+function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
   const s = t.g.step
   if (s.kind !== 'move') return null
   const areas = s.startControl.filter((a) => t.g.areas[a]?.disordered)
@@ -2154,10 +2180,11 @@ function DisorderButtons({ t }: { t: Table }) {
   const planned = Boolean(t.moving && t.moving.plan.length + t.moving.events.length)
   return (
     <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
-      <div className="mb-1 text-[11px] text-neutral-400">Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
+      <div className="mb-1 text-[11px] text-neutral-400" hidden={asked}>Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
       <div className="flex flex-col items-start gap-1">
         {areas.map((a) => {
           const reason = planned ? 'Submit or clear your plan first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
+          const cost = reason ? null : policingUnit(t.ctx, t.g.empires[s.empireId], a)
           return (
             <div key={a} className="flex flex-wrap items-center gap-2">
               {planned ? (
@@ -2170,6 +2197,7 @@ function DisorderButtons({ t }: { t: Table }) {
                 </Act>
               )}
               {reason && <span className="text-[11px] text-rose-300">{reason}</span>}
+              {!reason && <span className="text-[11px] text-neutral-400">{cost ? `costs 1 ${UNIT_TYPE[cost.type]?.name ?? cost.type}` : 'costs no unit'}</span>}
             </div>
           )
         })}

@@ -12,6 +12,7 @@ import type { ActionKind, AreaId, EmpireId, GameAction, GameData, PlayerId } fro
 import { hasGrid } from '../grid/gridLayout.ts'
 import type { BuildOptions } from '../buildOptions.ts'
 import type { MovePlan } from '../useMovePlan.ts'
+import type { DisorderAsk } from './useDisorderAsk.ts'
 import type { CivilisePlan } from './useCivilisePlan.ts'
 import type { BuildPlan } from './useBuildPlan.ts'
 import type { Placing } from './leaderPlacing.ts'
@@ -80,6 +81,8 @@ export interface Table {
   /** The empire Range mode measures from: the acting one, or the viewer's selection. */
   rangeFrom: EmpireId | null
   moving: MovePlan | null
+  /** Whether to ask about removing disorder before the movement ends (./useDisorderAsk.ts). */
+  disorderAsk: DisorderAsk
   /** Plan Christianity's conversion move with the Manoeuvre planner (`moving` then has source 'christianity'), or stop. Resets when the game moves on. */
   setConverting: (on: boolean) => void
   building: BuildOptions | null

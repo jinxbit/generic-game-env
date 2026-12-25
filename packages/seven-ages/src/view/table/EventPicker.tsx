@@ -87,7 +87,7 @@ export interface EventMute {
   toggle: (id: number, others: number) => void
 }
 
-/** A target's or choice's button: an empire's is filled with its colour, any other is a plain chip. */
+/** A target's or choice's button: an empire's has a band of its colour, any other is a plain chip. */
 const pickLook = (t: Table, id: string, on: boolean) => {
   const e = t.g.empires[id]
   if (!e) return { className: chip(on) }
@@ -337,11 +337,10 @@ function TreasureButtons({ t, state, can, onPlay }: { t: Table; state: GameState
     const { className, style } = pickLook(t, id, false)
     return { className: `${className} flex flex-wrap items-center gap-x-2 gap-y-1 text-left`, style }
   }
-  // The badge brings its own dark background: the button is filled with the empire's colour.
   const face = (id: string) => (
     <>
       <span>{t.empireName(id)}</span>
-      <ArtefactBadge id={artefactOf(id)} ctx={ctx} className="ml-auto rounded bg-neutral-950 px-1.5 py-0.5" />
+      <ArtefactBadge id={artefactOf(id)} ctx={ctx} className="ml-auto" />
     </>
   )
   return (

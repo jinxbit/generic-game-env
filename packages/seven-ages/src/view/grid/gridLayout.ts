@@ -258,6 +258,33 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
   return out
 }
 
+/** The pairs of `ids` whose shapes share an edge, round the wrap too. */
+export function touching(g: GridLayout, ids: string[]): [string, string][] {
+  // Only shapes whose boxes meet are compared edge by edge, which is slow.
+  const boxes = new Map(ids.map((id) => [id, boundsOf(g.shapes.get(id) ?? '')]))
+  const meet = (a: Room, b: Room) => a.y <= b.y + b.h + 0.01 && b.y <= a.y + a.h + 0.01 && [0, g.w, -g.w].some((s) => a.x <= b.x + s + b.w + 0.01 && b.x + s <= a.x + a.w + 0.01)
+  return ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => meet(boxes.get(a)!, boxes.get(b)!) && sharedEdges(g, a, b).length > 0).map((b): [string, string] => [a, b]))
+}
+
+/** A shade (0, 1, 2 …) for each sea, never the same for two in `meets`: the most hemmed-in sea picks first. */
+export function seaTones(seas: string[], meets: [string, string][]): Map<string, number> {
+  const near = new Map(seas.map((id) => [id, [] as string[]]))
+  for (const [a, b] of meets) {
+    near.get(a)!.push(b)
+    near.get(b)!.push(a)
+  }
+  const tones = new Map<string, number>()
+  const taken = (id: string) => new Set(near.get(id)!.flatMap((b) => tones.get(b) ?? []))
+  while (tones.size < seas.length) {
+    const [id] = seas.filter((a) => !tones.has(a)).sort((a, b) => taken(b).size - taken(a).size || near.get(b)!.length - near.get(a)!.length)
+    const used = taken(id)
+    let tone = 0
+    while (used.has(tone)) tone++
+    tones.set(id, tone)
+  }
+  return tones
+}
+
 const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()
 
 /** sharedEdges, worked out once per pair: the layout never changes. */

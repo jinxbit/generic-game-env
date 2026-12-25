@@ -34,7 +34,7 @@ import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, He
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
+import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, seaTones, sharedEdges, topBand, touching, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
 import { boxEdge, closest, middle, moveRoute, type Box as Spot, type Point } from './moveLine.ts'
@@ -50,9 +50,18 @@ const ZOOM_KEY = 'seven-ages:gridZoomX'
 const WHEEL_RATE = 0.0018
 /** The +/− buttons' factor. */
 const STEP = 1.5
-/** The map's own sea and ocean colours (../Board.tsx). */
-const SEA = '#0369a1'
-const OCEAN = '#0c4a6e'
+/**
+ * The seas' and the oceans' shades, the map's own colour (../Board.tsx) first.
+ * No two that meet have the same one (gridLayout.ts seaTones), so a border
+ * shows as a change of colour and a sea's narrow arm between two others reads
+ * as part of it: a dashed line on one flat blue was too faint, and an arm
+ * looked like a double line (Lior, 25 Dec 2026). Every ocean shade is darker
+ * than every sea shade, so the two kinds still differ at a glance.
+ */
+const SEA_SHADES = ['#0369a1', '#0b7db3', '#255a9e', '#0a7c90']
+const OCEAN_SHADES = ['#0c4a6e', '#0a304b', '#1c3a6e', '#0a4c5a']
+/** The line where two seas meet: solid, light, under the land. */
+const SEAM_COLOUR = '#bae6fd'
 /** The line where the printed map ends, thicker than any border (drawing units). */
 const BARRIER_WIDTH = 2.2
 
@@ -151,7 +160,16 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
           const [top, height] = riverOnTop(a.id) ? [RIVER_BED / 2 + 1, BAND_HEIGHT - 0.4] : [BAND_TOP, BAND_HEIGHT]
           tiles.set(a.id, { face: scalePath(insetShape(g, a.id, TILE_GAP / S), S), band: scalePath(topBand(g, a.id, top / S, height / S), S) })
         }
-    return { byId, outline, tiles, connectors, barrier, crossings, rivers, riverPairs, banks }
+    // Where two seas meet, and the shade of each. Both sides of the wrap, like the barrier.
+    const seas = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
+    const meets = touching(g, seas)
+    const seams = segPath(meets.flatMap(([a, b]) => [...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]))
+    const tones = seaTones(seas, meets.filter(([a, b]) => byId.get(a)?.kind === byId.get(b)?.kind))
+    const seaFill = new Map(seas.map((id) => {
+      const shades = byId.get(id)?.kind === 'ocean' ? OCEAN_SHADES : SEA_SHADES
+      return [id, shades[(tones.get(id) ?? 0) % shades.length]]
+    }))
+    return { byId, outline, tiles, seams, seaFill, connectors, barrier, crossings, rivers, riverPairs, banks }
   }, [g, map])
 }
 
@@ -666,7 +684,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, tiles, connectors, barrier, crossings, rivers, riverPairs, banks } = useStatic(g, map)
+  const { byId, outline, tiles, seams, seaFill, connectors, barrier, crossings, rivers, riverPairs, banks } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -834,7 +852,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a quiet dashed line where two meet. */}
+      {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), each in another shade than those it meets, a solid line between. */}
       {political && game && (
         <defs>
           {[...new Set(seaIds.filter((id) => realm(id)).map((id) => `${byId.get(id)?.kind}|${realm(id)}`))].map((k) => {
@@ -844,8 +862,9 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
         </defs>
       )}
       {seaIds.map((id) => (
-        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.55} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : seaFill.get(id)} opacity={faded(id) ? 0.3 : 1} />
       ))}
+      <path data-seams d={seams} pointerEvents="none" fill="none" stroke={SEAM_COLOUR} strokeOpacity={0.8} strokeWidth={0.6} strokeLinecap="round" />
       {/* An empire's sea: a thick line in its colour just inside its edge, over the stripes and under the land (Lior, 20 Dec 2026). */}
       {political && game && (
         <g pointerEvents="none">

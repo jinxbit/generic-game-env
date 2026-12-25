@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would)
 //
-// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
+// Scenes: table, markers, build, setup, move, area (a move out of a disordered area with a mixed stack, for its details), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -94,6 +94,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
+  area: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   attack: (s) => attackable(s) !== null,
   'first-conflict': (s) => attackable(s) !== null,
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
@@ -157,7 +158,7 @@ if (cards.length) {
   state.game.players[state.pendingPlayerIds[0]]?.hand.push(...cards)
 }
 // Move scene: the moving empire also stands in the areas round it, two units in each (one must stay), so a destination can be reached from several.
-if (scene === 'move' && state.game.step.kind === 'move') {
+if ((scene === 'move' || scene === 'area') && state.game.step.kind === 'move') {
   const g = state.game
   const { empireId } = state.game.step
   const u = Object.values(g.units).find((x) => x.empireId === empireId)
@@ -167,6 +168,20 @@ if (scene === 'move' && state.game.step.kind === 'move') {
       const n = b.a === u.area ? b.b : b.b === u.area ? b.a : null
       if (n && land.has(n) && !Object.values(g.units).some((x) => x.area === n)) for (const k of [1, 2]) g.units[`hm-${n}-${k}`] = { ...u, id: `hm-${n}-${k}`, area: n }
     }
+}
+// Area scene: on top of that, a disordered area with a fort, three kinds of unit, a cup leader and a named one, and a neighbour's stack beside them.
+if (scene === 'area' && state.game.step.kind === 'move') {
+  const g = state.game
+  const { empireId } = state.game.step
+  const u = Object.values(g.units).find((x) => x.empireId === empireId)
+  const other = Object.values(g.units).find((x) => x.empireId !== empireId && x.empireId !== 'kingdom')
+  if (u) {
+    ;['galley', 'galley', 'galley', 'rifle', 'shipOfTheLine', 'shipOfTheLine'].forEach((type, i) => (g.units[`har${i}`] = { ...u, id: `har${i}`, type }))
+    if (other) for (const i of [0, 1]) g.units[`hao${i}`] = { ...other, id: `hao${i}`, area: u.area }
+    Object.assign(g.areas[u.area], { disordered: true, fort: true, city: Math.max(1, g.areas[u.area].city) })
+    g.leaders.har0 = { id: 'har0', counter: 'har0', name: 'Populist', types: ['populist'], named: false, empireId, area: u.area } as (typeof g.leaders)[string]
+    g.leaders.har1 = { id: 'har1', counter: 'har1', name: 'Hammurabi', types: ['administrator', 'strategist'], named: true, empireId, area: u.area } as (typeof g.leaders)[string]
+  }
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
 if (scene === 'realms') {
@@ -390,7 +405,7 @@ async function script() {
       click([...document.querySelectorAll('button')].find((x) => /\$\d/.test(x.textContent ?? '') && !x.disabled && !(x.textContent ?? '').includes('elite')))
     }
   }
-  if (scene === 'move' && s.kind === 'move') {
+  if ((scene === 'move' || scene === 'area') && s.kind === 'move') {
     // Destination first: the one most areas can send units to, then one of those areas and one of its units, so the map shows a To, a From and areas still to add.
     const [to, from] = [...reachers(state, s.player, [])].map(([a, rs]) => [a, [...new Set(rs.map((r) => r.start))]] as const).sort((a, b) => b[1].length - a[1].length)[0] ?? []
     if (to && from) {

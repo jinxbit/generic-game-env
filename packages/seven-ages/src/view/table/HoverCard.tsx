@@ -2,9 +2,11 @@
 // shows a site and stack tokens — terrain and resources, the city (capital,
 // fort, disorder), what it pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
-// with what each does (a Peace treaty with whom it was signed, ./treaties.ts), the regions and continents it counts in, a temple, whose homeland it is, and the stacks there,
-// each unit kind shown with its map icon in the stack's counter colour and
-// its printed values (front-support | movement, ../UnitValues.tsx).
+// with what each does (a Peace treaty with whom it was signed, ./treaties.ts), the regions and continents it counts in, a temple, whose homeland it is, and the stacks there:
+// a row per unit kind and per leader, in columns (map icon in the stack's
+// counter colour, name, printed values front-support | movement from
+// ../UnitValues.tsx), so a stack can be read down at a glance. How to remove
+// a disorder comes last, being the longest text (Lior, 25 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold.
 //
@@ -25,8 +27,9 @@ import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea } from '../../engine/map.ts'
 import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId } from '../../types.ts'
-import { ink, stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
+import type { AreaId, Leader } from '../../types.ts'
+import type { ReactNode } from 'react'
+import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
 import type { Table } from './context.ts'
@@ -44,25 +47,33 @@ const money = (v: number) => {
   return `$${whole || !half ? whole : ''}${half}`
 }
 
-/**
- * A unit kind as the map draws it, in the stack's counter colour, sized to sit in a line of text;
- * with `count` above 1 the number sits on the icon as a badge (UnitIcon), so it needs a little more room on its right.
- */
+/** A unit kind as the map draws it, in the stack's counter colour; with `count` above 1 the number sits on the icon as a badge (UnitIcon). */
 const UnitMark = ({ type, fill, count }: { type: string; fill: string; count?: number }) => (
-  <svg width={14} height={14} overflow="visible" className={`${count && count > 1 ? 'mr-1.5' : 'mr-0.5'} inline-block shrink-0 align-[-3px]`} aria-hidden>
-    <UnitIcon type={type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} count={count} />
+  <svg width={18} height={18} overflow="visible" className="shrink-0" aria-hidden>
+    <UnitIcon type={type} x={0} y={0} size={18} fill={fill} ink={ink(fill)} count={count} />
   </svg>
 )
 
-/** A unit kind's printed values beside its name: "(2-1 | 3)", front-support | movement. */
-const Values = ({ type, set }: { type: string; set: string | undefined }) => (
-  <span className="text-[10px] text-neutral-400">
-    {' ('}
-    <UnitValues type={type} set={set} />)
-  </span>
+/** One line of a stack, in the columns of its grid: icon, name, then its values and notes. `gone`: leaving in the plan, so faded and struck through. */
+const StackRow = ({ icon, name, gone = false, children }: { icon: ReactNode; name: string; gone?: boolean; children?: ReactNode }) => (
+  <li className="col-span-3 grid grid-cols-subgrid items-center" data-testid="stack-row">
+    <span className={`flex w-6 ${gone ? 'opacity-50' : ''}`}>{icon}</span>
+    <span className={gone ? 'text-neutral-500 line-through' : 'text-neutral-100'}>{name}</span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">{children}</span>
+  </li>
 )
 
-const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
+/** On the counter the map shows, the top one of its stack. */
+const TopTag = () => <span className="rounded bg-neutral-800 px-1 text-[10px] text-neutral-400">top</span>
+
+const LeaderRow = ({ l, gone, children }: { l: Leader; gone?: boolean; children?: ReactNode }) => (
+  <StackRow icon={<LeaderChip named={l.named} types={l.types} name={l.name} />} name={l.named ? l.name : leaderTypesText(l.types)} gone={gone}>
+    {l.named && <LeaderTags types={l.types} full />}
+    {children}
+  </StackRow>
+)
+
+const Planned = ({ children }: { children: string }) => <span className="ml-0.5 inline-block rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
 
 /**
  * How the area's own empire can remove its disorder by actions, with the
@@ -78,7 +89,7 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
   const who = mine ? 'You have' : `The ${t.empireName(h.empireId)} have`
   const short = h.need - h.have
   return (
-    <div className="mt-0.5 text-[11px] leading-snug" data-testid="restore-order">
+    <div className="mt-1.5 border-t border-neutral-800 pt-1 text-[11px] leading-snug" data-testid="restore-order">
       <div className="text-neutral-400">To remove the disorder:</div>
       <div className="pl-2">
         <strong className="text-neutral-200">Manoeuvre:</strong>{' '}
@@ -209,7 +220,6 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           )}
         </div>
       )}
-      <RestoreOrder t={t} area={area} />
       {artRows.length + unmarked.length > 0 && (
         <ul className="mt-0.5">
           <li className="text-neutral-400">Artefacts:</li>
@@ -246,7 +256,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       {greatTemple && <div>Great Temple: {cap(greatTemple)}</div>}
       {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
       {(stacks.length > 0 || stacksBefore.length > 0) && (
-        <ul className="mt-1 flex flex-col gap-0.5 border-t border-neutral-800 pt-1">
+        <ul className="mt-1 flex flex-col gap-1.5 border-t border-neutral-800 pt-1">
           {[...stacks, ...stacksBefore.filter((b) => !stacks.some((s) => s.empireId === b.empireId))].map((s) => {
             const gone = !stacks.includes(s)
             const now = gone ? [] : stackContents(s.units)
@@ -255,97 +265,72 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
             // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
             const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
+            const values = (type: string) => <UnitValues type={type} set={setOf(type)} />
+            // What the plan brings has rows of its own, so the plain ones are the units already here.
+            const brought = (type: string) => [...(ch?.added ?? []), ...(ch?.arriving ?? [])].filter((x) => x.type === type).reduce((n, x) => n + x.count, 0)
+            const here = now.map((c) => ({ ...c, count: c.count - brought(c.type) })).filter((c) => c.count > 0)
+            const top = s.units[0]
             return (
-              <li key={s.empireId} className="flex gap-1.5">
-                <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
-                <span className="min-w-0">
+              <li key={s.empireId}>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
                   <strong>{s.name}</strong>
-                  {s.mine ? (
-                    <>
-                      {': '}
-                      {now.length === 0 && (gone ? 'none left' : 'no units')}
-                      {now.map((c, i) => (
-                        <span key={c.type}>
-                          {i > 0 ? ', ' : ''}
-                          <UnitMark type={c.type} fill={s.colour} count={c.count} />
-                          {unitName(c.type)}
-                          <Values type={c.type} set={setOf(c.type)} />
-                        </span>
-                      ))}
-                      {!gone && s.units[0] && <span className="text-neutral-500"> (top: <UnitMark type={s.units[0].type} fill={s.colour} />{unitName(s.units[0].type)})</span>}
-                      {s.leaders.length > 0 && (
-                        <span>
-                          {' · leaders: '}
-                          {s.leaders.map((l) => (
-                            <span key={l.id} className="mr-1 whitespace-nowrap">
-                              <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : leaderTypesText(l.types)}
-                              {l.named && (
-                                <>
-                                  {' '}
-                                  <LeaderTags types={l.types} full />
-                                </>
-                              )}
-                              {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
-                            </span>
-                          ))}
-                        </span>
+                  <span className="text-neutral-500">{gone ? 'none left' : s.units.length ? `${s.units.length} ${s.mine ? 'unit' : 'counter'}${s.units.length === 1 ? '' : 's'}` : 'no units'}</span>
+                </div>
+                <ul className="mt-0.5 grid grid-cols-[auto_auto_1fr] gap-x-2 gap-y-0.5 pl-4">
+                  {s.mine
+                    ? here.map((c) => (
+                        <StackRow key={c.type} icon={<UnitMark type={c.type} fill={s.colour} count={c.count} />} name={unitName(c.type)}>
+                          {values(c.type)}
+                          {s.units.length > 1 && c.type === top.type && <TopTag />}
+                        </StackRow>
+                      ))
+                    : top && (
+                        <StackRow icon={<UnitMark type={top.type} fill={s.colour} />} name={unitName(top.type)}>
+                          {values(top.type)}
+                          {s.units.length > 1 && <TopTag />}
+                        </StackRow>
                       )}
-                      {ch && (
-                        <span className="block">
-                          {ch.added.map((x) => (
-                            <span key={`a${x.type}`} className="mr-1.5 inline-block text-sky-200">
-                              + <UnitMark type={x.type} fill={s.colour} count={x.count} />{unitName(x.type)}<Values type={x.type} set={setOf(x.type)} />{' '}
-                              <Planned>new (planned)</Planned>
-                            </span>
-                          ))}
-                          {ch.arriving.map((x) => (
-                            <span key={`i${x.type}${x.other}`} className="mr-1.5 inline-block text-sky-200">
-                              <UnitMark type={x.type} fill={s.colour} count={x.count} />
-                              {unitName(x.type)}
-                              <Values type={x.type} set={setOf(x.type)} />
-                              <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
-                            </span>
-                          ))}
-                          {ch.leaving.map((x) => (
-                            <span key={`l${x.type}${x.other}`} className="mr-1.5 inline-block">
-                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} count={x.count} /></span>
-                              <span className="text-neutral-500 line-through">{unitName(x.type)}</span>
-                              <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
-                            </span>
-                          ))}
-                          {ch.removed.map((x) => (
-                            <span key={`r${x.type}`} className="mr-1.5 inline-block">
-                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} count={x.count} /></span>
-                              <span className="text-neutral-500 line-through">{unitName(x.type)}</span>
-                              <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
-                            </span>
-                          ))}
-                          {ch.leadersLeaving.map(({ leader: l, to }) => (
-                            <span key={l.id} className="mr-1.5 inline-block whitespace-nowrap">
-                              <span className="opacity-50">
-                                <LeaderChip named={l.named} types={l.types} name={l.name} />
-                              </span>{' '}
-                              <span className="text-neutral-500 line-through">{l.named ? `${l.name} (${leaderTypesText(l.types)})` : leaderTypesText(l.types)}</span>
-                              <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-neutral-300">
-                      {' — '}
-                      {s.units[0] && <UnitMark type={s.units[0].type} fill={s.colour} />}
-                      {stackSummary(s) || 'nothing visible'}
-                      {s.units[0] && <Values type={s.units[0].type} set={s.units[0].set} />}
-                    </span>
-                  )}
-                </span>
+                  {ch?.added.map((x) => (
+                    <StackRow key={`a${x.type}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      {values(x.type)}
+                      <Planned>new (planned)</Planned>
+                    </StackRow>
+                  ))}
+                  {ch?.arriving.map((x) => (
+                    <StackRow key={`i${x.type}${x.other}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      {values(x.type)}
+                      <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
+                    </StackRow>
+                  ))}
+                  {!gone &&
+                    s.leaders.map((l) => (
+                      <LeaderRow key={l.id} l={l}>
+                        {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
+                      </LeaderRow>
+                    ))}
+                  {ch?.leaving.map((x) => (
+                    <StackRow key={`l${x.type}${x.other}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
+                    </StackRow>
+                  ))}
+                  {ch?.removed.map((x) => (
+                    <StackRow key={`r${x.type}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
+                    </StackRow>
+                  ))}
+                  {ch?.leadersLeaving.map(({ leader: l, to }) => (
+                    <LeaderRow key={l.id} l={l} gone>
+                      <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
+                    </LeaderRow>
+                  ))}
+                </ul>
               </li>
             )
           })}
         </ul>
       )}
+      <RestoreOrder t={t} area={area} />
     </div>
   )
 }

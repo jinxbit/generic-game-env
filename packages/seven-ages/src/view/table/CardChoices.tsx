@@ -9,7 +9,7 @@
 
 import { cardById } from '../../data/cards/index.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect, noCounterLeft } from '../ArtefactBadge.tsx'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
@@ -35,7 +35,7 @@ export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Ta
                 type="button"
                 disabled={Boolean(reason)}
                 aria-pressed={on}
-                aria-label={`${c.empire.name}, value ${c.value}, ages ${c.empire.ages.join(' ')}, artefact ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact}: ${c.event.name}`}
+                aria-label={`${c.empire.name}, value ${c.value}, ages ${c.empire.ages.join(' ')}, artefact ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact}${noCounterLeft(t.ctx, c.artefact) ? ' (no counter left)' : ''}: ${c.event.name}`}
                 onClick={() => toggle(c.id)}
                 {...cardHover(t, c.id)}
                 className={`flex items-center gap-2 rounded border px-1.5 py-1 text-left text-xs disabled:cursor-not-allowed disabled:opacity-45 ${on ? 'border-amber-400 bg-amber-900/50' : 'border-neutral-700 hover:bg-neutral-800'}`}
@@ -47,7 +47,7 @@ export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Ta
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-1.5">
                     <span className="truncate font-semibold text-neutral-100">{c.empire.name}</span>
-                    <ArtefactBadge id={c.artefact} className="text-[10px]" />
+                    <ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
                   </span>
                   <ArtefactEffect id={c.artefact} lines={1} />
                   <span className="block truncate text-[10px] text-sky-300">

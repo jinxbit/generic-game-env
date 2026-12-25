@@ -796,6 +796,16 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   rulebook's example), also once Panama is open: ships go by the canal. The
   Kiel canal stays open water (AMBIG-28). With option 16 off canals open at age
   5, as before.
+- **AMBIG-52 (the Cape Basin, rules version 43).** On the printed map the line
+  between the West African Coast and the Cape Basin meets the coast in
+  Namibia, north of The Cape. The digitising gave the sea south of that line
+  to the West African Coast and Tristan de Cunha. From version 43 (Lior
+  2026-12-25; a running game when it moves to these rules) the Cape Basin
+  borders the West African Coast, Tristan de Cunha and Namibia
+  (`LATE_BORDERS`), and The Cape no longer borders the first two
+  (`FALSE_BORDERS`): of the seas it touches only the Cape Basin and the
+  Mozambique Channel. Tristan de Cunha then touches no land, so it no longer
+  counts as in Africa (11.012).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

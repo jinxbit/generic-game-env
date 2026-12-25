@@ -89,7 +89,7 @@ describe('glory by a tie-breaker', () => {
     const show = (ctx: Ctx, rows = false) => render(<Ambitions cats={[MONEY]} immediate={[]} map={null} standings={[standing(ctx, 'a')]} rows={rows} />).container
     const tied = world([['a', 'p1', 5], ['b', 'p2', 5]])
     const chip = show(tied).querySelector('[data-status]')!
-    expect(chip.textContent).toBe('Most money1st●⚑')
+    expect(chip.textContent).toBe('Most money●⚑')
     expect(chip.querySelectorAll('[data-dot=won]')).toHaveLength(1)
     expect(chip.querySelector('[data-tie]')).not.toBeNull()
     expect(chip.getAttribute('aria-label')).toContain('1 of it by turn order')
@@ -99,24 +99,10 @@ describe('glory by a tie-breaker', () => {
     expect(missed.querySelector('[data-tie]')).not.toBeNull()
     expect(missed.getAttribute('aria-label')).toContain('1 lost by turn order')
     philosopher(tied, 'a')
-    expect(show(tied).querySelector('[data-status]')!.textContent).toBe('Most money1st●Ph')
+    expect(show(tied).querySelector('[data-status]')!.textContent).toBe('Most money●Ph')
     expect(show(tied, true).textContent).toContain('Now 1st, +2 (1 of it by Philosophers)')
     const clear = show(world([['a', 'p1', 6], ['b', 'p2', 5]])).querySelector('[data-status]')!
-    expect(clear.textContent).toBe('Most money1st●●')
+    expect(clear.textContent).toBe('Most money●●')
     expect(clear.querySelector('[data-tie]')).toBeNull()
-  })
-
-  it('names the place on the chip, also where it pays nothing', () => {
-    const ctx = world([['a', 'p1', 9], ['b', 'p2', 8], ['c', 'p3', 7], ['broke', 'p1', 0]])
-    const chip = (id: string) => render(<Ambitions cats={[MONEY]} immediate={[]} map={null} standings={[standing(ctx, id)]} />).container.querySelector('[data-status]')!
-    expect(chip('b').textContent).toBe('Most money2nd●○')
-    expect(chip('c').textContent).toBe('Most money3rd○○')
-    expect(chip('c').getAttribute('aria-label')).toBe('Most money: not scoring, 3rd')
-    expect(chip('broke').textContent).toBe('Most moneynone○○')
-    expect(chip('broke').getAttribute('aria-label')).toBe('Most money: not scoring, unplaced')
-    // The homeland isn't a contest.
-    const home: GloryCategory = { kind: 'homeland' }
-    const { container } = render(<Ambitions cats={[home]} immediate={[]} map={null} standings={[ambitionStanding(ctx, ctx.g.empires.a, home)]} />)
-    expect(container.querySelector('[data-place]')).toBeNull()
   })
 })

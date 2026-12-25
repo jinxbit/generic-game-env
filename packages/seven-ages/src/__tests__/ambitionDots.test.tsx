@@ -15,7 +15,7 @@ const text = (x: AmbitionExtra, rows = false) => render(<Ambitions cats={[]} imm
 describe('temple and holy site dots', () => {
   it('fills the glory it would take, in chips and in rows', () => {
     const x: AmbitionExtra = { what: 'temples of islam', glory: 2, most: 3, rank: 2, rows: [] }
-    expect(text(x)).toContain('Temples of Islam2nd●●○')
+    expect(text(x)).toContain('Temples of Islam●●○')
     expect(text(x, true)).toContain('Temples of Islam●●○')
   })
 

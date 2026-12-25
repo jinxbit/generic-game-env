@@ -1,6 +1,6 @@
 // Notes for next turn (../../notePlan.ts, JournalNote.ahead; Lior, 25 Dec
-// 2026): while one of your empires takes its action, a line above the Orders
-// opens a box for what it should do next turn. The note is shown beside that
+// 2026): while one of your empires takes its action, a small button under the
+// Orders (on a phone, at their end) opens a box for what it should do next turn. The note is shown beside that
 // empire's marker at the next action selection (AheadReminder).
 //
 // Like the turn note (./TurnNote.tsx) it adds no step: what is written goes
@@ -112,7 +112,7 @@ export function actingOwnEmpire(t: Table): EmpireId | null {
   return e && t.g.empires[e]?.owner === t.me ? e : null
 }
 
-/** One quiet line above the Orders, opening into the box. It takes none of the keyboard's keys (../keyHints.tsx), so those of the moves stay where they are. */
+/** A small button under the Orders, opening into the box. It takes none of the keyboard's keys (../keyHints.tsx), so those of the moves stay where they are. */
 export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }) {
   const [open, setOpen] = useState(false)
   const name = t.empireName(empireId)
@@ -120,7 +120,7 @@ export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }
   const unsaved = t.aheadNotes.unsaved(empireId)
   if (!open) {
     return (
-      <button type="button" data-keys-skip className="w-full shrink-0 truncate text-left text-xs text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(true)} aria-label={`Note for ${name} next turn`} title={text || 'Shown beside this empire when you next choose actions'}>
+      <button type="button" data-keys-skip className="max-w-full min-w-0 self-start truncate rounded border border-neutral-700 px-2 py-0.5 text-left text-xs text-neutral-300 hover:bg-neutral-800 pointer-coarse:py-1.5" onClick={() => setOpen(true)} aria-label={`Note for ${name} next turn`} title={text || 'Shown beside this empire when you next choose actions'}>
         ✎ {text.trim() ? <>Next turn: <span className="text-amber-100/90 italic">{text}</span></> : `Note for ${name} next turn`}
       </button>
     )
@@ -131,7 +131,7 @@ export function AheadNoteInput({ t, empireId }: { t: Table; empireId: EmpireId }
     setOpen(false)
   }
   return (
-    <section data-keys-skip className="shrink-0 rounded border border-neutral-800 bg-neutral-900/80 px-2 py-1.5" aria-label={`Note for ${name} next turn`}>
+    <section data-keys-skip className="w-full shrink-0 rounded border border-neutral-800 bg-neutral-900/80 px-2 py-1.5" aria-label={`Note for ${name} next turn`}>
       <textarea
         autoFocus
         aria-label={`Your note for ${name} next turn`}

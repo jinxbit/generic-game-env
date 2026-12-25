@@ -67,7 +67,7 @@ import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveS
 import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
-import { useAheadNotes } from './AheadNote.tsx'
+import { actingOwnEmpire, AheadNoteInput, useAheadNotes } from './AheadNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
@@ -657,6 +657,7 @@ function KeyedOrders({ t }: { t: Table }) {
 function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History): RenderPanel {
   // Held here, so the empire and topic are still there after looking at another tab.
   const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
+  const acting = actingOwnEmpire(t)
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
@@ -670,11 +671,14 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
             ) : (
               <KeyedOrders t={t} />
             )}
-            {t.stances.canRate && (
-              <button type="button" className="shrink-0 self-start rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
-                ⚖ Rate empires
-              </button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-start gap-1.5 empty:hidden">
+              {t.stances.canRate && (
+                <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
+                  ⚖ Rate empires
+                </button>
+              )}
+              {acting && <AheadNoteInput key={acting} t={t} empireId={acting} />}
+            </div>
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

@@ -249,6 +249,7 @@ function OrdersBody({ t }: { t: Table }) {
   // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
   const planned = actingPlanEmpire(t)
   const acting = actingOwnEmpire(t)
+  const phone = useContext(PhoneOrders)
   const flow = planned ? (
     <WithPlanNote t={t} empireId={planned}>
       <OrdersFlow t={t} />
@@ -256,12 +257,13 @@ function OrdersBody({ t }: { t: Table }) {
   ) : (
     <OrdersFlow t={t} />
   )
-  if (!acting) return flow
-  // Above it, a line to note something for that empire's next turn (./AheadNote.tsx).
+  if (!acting || !phone) return flow
+  // On a phone the note for that empire's next turn (./AheadNote.tsx) comes last, on the left: nothing on top of the panel, in reach of the left thumb
+  // (Lior, 25 Dec 2026). On a desktop it sits under the Orders (./MapTable.tsx).
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
+      <div>{flow}</div>
       <AheadNoteInput key={acting} t={t} empireId={acting} />
-      <div className="min-h-0 flex-1">{flow}</div>
     </div>
   )
 }

@@ -60,7 +60,7 @@ import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
-import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
+import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
@@ -77,10 +77,12 @@ const primary = 'rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-whi
 const secondary = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40'
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
-function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+/** A step's question. `inner`: one inside another step's, which already carries the closed plan note's ✎. */
+function Question({ children, sub, inner = false }: { children: ReactNode; sub?: ReactNode; inner?: boolean }) {
+  const heading = <h3 className="text-base leading-snug font-semibold text-neutral-50">{children}</h3>
   return (
     <div className="mb-2">
-      <h3 className="text-base leading-snug font-semibold text-neutral-50">{children}</h3>
+      {inner ? heading : <PlanHeading>{heading}</PlanHeading>}
       {sub && <p className="mt-0.5 text-xs text-neutral-400">{sub}</p>}
     </div>
   )
@@ -247,12 +249,9 @@ function OrdersBody({ t }: { t: Table }) {
   const planned = actingPlanEmpire(t)
   if (!planned) return <OrdersFlow t={t} />
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
-      <PlanReminder t={t} empireId={planned} />
-      <div className="min-h-0 flex-1">
-        <OrdersFlow t={t} />
-      </div>
-    </div>
+    <WithPlanNote t={t} empireId={planned}>
+      <OrdersFlow t={t} />
+    </WithPlanNote>
   )
 }
 
@@ -893,7 +892,7 @@ function FlipFlow({ t }: { t: Table }) {
             <span className="text-sm">
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
               <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
-              {m.empireId && <PlanReminder t={t} empireId={m.empireId} compact />}
+              {m.empireId && <PlanReminder t={t} empireId={m.empireId} />}
             </span>
             <span className="ml-auto flex gap-1">
               <Opt t={t} action={{ type: 'FLIP', markerId: m.id, forumPass: true, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
@@ -970,7 +969,7 @@ function ConvertPlanner({ t }: { t: Table }) {
   return (
     <div className="w-full">
       <PlanFlow dock={dock}>
-        <Question sub={!p.origin ? 'Pick where it goes from.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the area it converts.'}>Christianity: move one unit into a neutral area</Question>
+        <Question inner sub={!p.origin ? 'Pick where it goes from.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the area it converts.'}>Christianity: move one unit into a neutral area</Question>
         <MoveStarts t={t} p={p} />
         {p.origin && <MoveSteps t={t} p={p} />}
         {p.origin && (

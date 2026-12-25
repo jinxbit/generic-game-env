@@ -115,4 +115,17 @@ describe('phone action selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the Harvest' }))
     expect(screen.getByRole('region', { name: 'Harvest on the map' })).toBeTruthy()
   })
+
+  it('runs the tabs down the side of the panel, under the buttons that raise and close it', () => {
+    render(view(afterHarvest()))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const panel = screen.getByRole('region', { name: 'Panel' })
+    const list = within(panel).getByRole('tablist')
+    expect(list.getAttribute('aria-orientation')).toBe('vertical')
+    fireEvent.click(within(list).getByRole('tab', { name: 'Log' }))
+    expect(within(list).getByRole('tab', { selected: true }).textContent).toBe('Log')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Raise the panel' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close the panel' }))
+    expect(screen.queryByRole('region', { name: 'Panel' })).toBeNull()
+  })
 })

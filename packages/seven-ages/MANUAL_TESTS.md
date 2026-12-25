@@ -112,7 +112,7 @@ Chinese for the endgame.
 
 ### A2 (E) Narrow window and phone
 - **Setup:** same room; shrink the window below 900 px (or phone DevTools).
-- **Expected:** layout switches to map + bottom sheet with tabs (Orders, Hand,
+- **Expected:** layout switches to map + bottom panel with its tabs down the right side (Orders, Hand,
   Empires, Log, Chronicle); raise/lower the sheet works; every flow below is
   still finishable (no button off-screen). Widen again → desktop layout returns
   without losing an unsent plan.

@@ -28,6 +28,9 @@
 // shows as half-filled dots, glory it misses only by one as struck-through
 // hollow dots; either way the chip has a Ph tag when Philosophers decide it and
 // a flag tag when turn order does (Lior, 25 Dec 2026).
+// Before the dots a chip names the empire's place among the empires competing
+// in the category ("Most money 4th ○○"), also below the paying places; a dash
+// when it has none (a value of 0). The rows say it in words ("Now 4th").
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
 //
@@ -171,6 +174,14 @@ export function standingText(s: AmbitionStanding, a: Ambition): string {
   return `Now ${g}${s.most && !a.homeland ? ` of ${s.most}` : ''}`
 }
 
+/** Its place in a ranked ambition, on the chip: "4th", or a dash when it has none. */
+function Place({ rank, status }: { rank?: number; status: AmbitionStanding['status'] }) {
+  return <span className={`ml-1 font-semibold tabular-nums ${rank ? STATUS_TEXT[status] : 'text-neutral-400'}`} aria-hidden data-place>{rank ? ordinal(rank) : '–'}</span>
+}
+
+/** ", 4th": the same for a screen reader. */
+const placeText = (rank?: number) => `, ${rank ? ordinal(rank) : 'unplaced'}`
+
 /** More dots than this are written as a count. */
 const MAX_DOTS = 5
 
@@ -228,6 +239,9 @@ export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
 export function ExtraDots({ x }: { x: AmbitionExtra }) {
   return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} ties={x} /> : null
 }
+
+/** Of the extras only temples are ranked, among the faithful. */
+const isRanked = (x: AmbitionExtra) => x.what.startsWith('temples of ')
 
 /** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
 export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string; now: string; status: AmbitionStanding['status'] } {
@@ -293,11 +307,12 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           key={i}
           className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
           title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
-          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
+          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${a.places ? placeText(standings[i].rank) : ''}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
           {...hover?.(cats[i])}
         >
           {a.label}
+          {a.places > 0 && standings?.[i] && <Place rank={standings[i].rank} status={standings[i].status} />}
           <Dots a={a} s={standings?.[i]} />
           <TieMarks s={standings?.[i]} />
           {added(i) && <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>}
@@ -308,11 +323,12 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           key={x.what}
           className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
           title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
-          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${tieText(x)}`}
+          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${isRanked(x) ? placeText(x.rank) : ''}${tieText(x)}`}
           data-status={a.status}
           {...extraHover?.(x.what)}
         >
           {a.label}
+          {isRanked(x) && <Place rank={x.rank} status={a.status} />}
           <ExtraDots x={x} />
           <TieMarks s={x} />
           <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>

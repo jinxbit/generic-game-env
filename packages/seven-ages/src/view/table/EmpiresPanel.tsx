@@ -5,6 +5,7 @@
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
+// before them its place by all the glory it has earned, among the empires on the map;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
 // Dark age carries a ☾ tag, its title saying what it does (no line on the card: the tag
@@ -47,7 +48,8 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { candidates } from '../../engine/turn.ts'
-import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources } from '../../engine/harvest.ts'
+import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources, ordinal } from '../../engine/harvest.ts'
+import { gloryPlaces } from './empireHistory.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
@@ -399,6 +401,19 @@ function ambitionsOf(ctx: Ctx, e: Empire) {
   return got
 }
 
+/** "3rd of 9 · 45 glory": the empire's place by all the glory it has earned (gloryPlaces); its title ranks them all. */
+function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
+  const places = gloryPlaces(t.g)
+  const p = places?.get(id)
+  if (!places || !p) return null
+  const all = [...places].sort((a, b) => a[1].rank - b[1].rank).map(([x, q]) => `${ordinal(q.rank)} ${t.empireName(x)} ${q.glory}`)
+  return (
+    <span className="cursor-help font-semibold text-amber-200 tabular-nums" data-glory-rank title={`All the glory each empire on the map has earned so far:\n${all.join('\n')}`}>
+      {ordinal(p.rank)} of {p.of} · {p.glory} glory
+    </span>
+  )
+}
+
 /** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
 export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
@@ -432,7 +447,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <Income t={t} e={e} compact />
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
-          <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+          <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
@@ -494,7 +509,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
-        <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+        <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>
       {(card.kept.length + card.added.length + card.gone.length > 0) && (
         <div className="mt-1 text-xs text-neutral-300">

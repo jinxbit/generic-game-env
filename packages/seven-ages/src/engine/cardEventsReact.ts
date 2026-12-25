@@ -6,7 +6,7 @@
 import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, beforeBuilding, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
+import { addActionEffect, beforeBuilding, onlyHelpsMover, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
 import { chronicle, fail, laterDid, list, playerName, RuleError, say, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -234,10 +234,11 @@ function assassinCard(name: string, picks: number, attempts: number): CeEventEff
   }
 }
 
-/** A card on the empire starting its Manoeuvre, for the rest of that action. */
-function manoeuvreCard(effect: string, name: string, what: string): CeEventEffect {
+/** A card on the empire starting its Manoeuvre, for the rest of that action. `forMover`: it can only help that empire. */
+function manoeuvreCard(effect: string, name: string, what: string, forMover = false): CeEventEffect {
   return {
     at: ['manoeuvreStart'],
+    forMover,
     run(ctx, play) {
       const e = actingTarget(ctx, play)
       addActionEffect(e, effect, play.marker)
@@ -289,13 +290,14 @@ function satrapChoices(ctx: Ctx): AreaId[] {
 
 const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
 
-/** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
-function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
+/** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. `asking`: only those worth asking this player about. */
+function infiltrable(ctx: Ctx, moment: EventMoment, asking?: { player: PlayerId; acting: Empire | null }): Empire[] {
   return Object.values(ctx.g.empires).filter((e) => {
     const card = cardById(e.cardId)
     if (card.event.name === 'Infiltration') return false
     const effect = ceEventEffect(ctx.g, e.cardId)
     if (!effect || effect.pick || !playedAt(ctx.g, effect, moment)) return false
+    if (asking && onlyHelpsMover(ctx, effect, asking.player, moment, asking.acting)) return false
     // A Start empire card moved to once the empire is chosen (rules versions 16, 18) isn't played early through Infiltration either.
     // From rules version 25 no card is offered here that couldn't be played from the hand now, such as Crack Trader before the partner is chosen (RULES.md AMBIG-37).
     const asks = ctx.g.exactCards || moment === 'startStart' || moment === 'startPicked' || moment === 'startChosen'
@@ -576,6 +578,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // ---- Manoeuvre (rules version 12): played at the start of the empire's Manoeuvre, on it (AMBIG-22).
   breakthrough: {
     at: ['manoeuvreStart'],
+    forMover: true,
     choices(ctx, play) {
       const e = play.acting
       if (!e || play.target !== e.id) return []
@@ -589,15 +592,15 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       announce(ctx, `Breakthrough!: the ${e.name} may move through the ${other.name}’s areas, leaving a unit in each, this Manoeuvre.`, e)
     },
   },
-  blitzkrieg: manoeuvreCard('blitzkrieg', 'Blitzkrieg', 'every leader is a Tactician and a Strategist'),
-  shortcut: manoeuvreCard('shortcut', 'Shortcut', 'every area costs 1 movement point'),
-  forcedMarch: manoeuvreCard('forcedMarch', 'Forced March', '+2 movement for cavalry, ships and aircraft and +1 for the rest'),
-  massMigration: manoeuvreCard('massMigration', 'Mass Migration', 'its units and leaders may leave any area empty'),
+  blitzkrieg: manoeuvreCard('blitzkrieg', 'Blitzkrieg', 'every leader is a Tactician and a Strategist', true),
+  shortcut: manoeuvreCard('shortcut', 'Shortcut', 'every area costs 1 movement point', true),
+  forcedMarch: manoeuvreCard('forcedMarch', 'Forced March', '+2 movement for cavalry, ships and aircraft and +1 for the rest', true),
+  massMigration: manoeuvreCard('massMigration', 'Mass Migration', 'its units and leaders may leave any area empty', true),
   godWillProtect: manoeuvreCard('godWillProtect', 'God will protect', 'the areas of empires of its religion are closed to it'),
   lost: manoeuvreCard('lost', 'Lost!', 'every area costs +1 movement point to enter'),
-  veniVidiVici: manoeuvreCard('veniVidiVici', 'Veni! Vidi! Vici!', 'the cities it liberates are neither reduced nor disordered'),
+  veniVidiVici: manoeuvreCard('veniVidiVici', 'Veni! Vidi! Vici!', 'the cities it liberates are neither reduced nor disordered', true),
   guerillas: manoeuvreCard('guerillas', 'Guerillas', 'it loses a unit in each area it liberates'),
-  shipsInTheNight: manoeuvreCard('shipsInTheNight', 'Ships in the Night', 'its ships and their cargo slip through seas held by others'),
+  shipsInTheNight: manoeuvreCard('shipsInTheNight', 'Ships in the Night', 'its ships and their cargo slip through seas held by others', true),
   // c129 Stolen March: on an area of the holder's own empire; its units (bar the last) move to an adjacent area of either empire. Moving units there stay put this Manoeuvre.
   stolenMarch: {
     at: ['manoeuvreStart'],
@@ -811,7 +814,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     },
   },
   // c46 Conservator: played at the start of the empire's Manoeuvre; areas it liberates keep their fort and artefacts, now its own.
-  conservator: manoeuvreCard('conservator', 'Conservator', 'the areas it liberates keep their fort and artefacts'),
+  conservator: manoeuvreCard('conservator', 'Conservator', 'the areas it liberates keep their fort and artefacts', true),
   // c9, c19, c116: an assassination attempt in the player's own Civilise, with 4, 3 or 3 picks (c116: against two leaders, one after the other).
   accidentProne: assassinCard('I’m very accident prone Officer', 4, 1),
   openWindow: assassinCard('Open window?', 3, 1),
@@ -983,7 +986,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c104 Infiltration: any time, the event on an empire's card in play, if it could be played now; the card stays.
   infiltration: {
     at: ALL_MOMENTS,
-    can: (ctx, _player, moment) => infiltrable(ctx, moment).length > 0,
+    can: (ctx, player, moment, acting = null) => infiltrable(ctx, moment, { player, acting }).length > 0,
     choices(ctx, play) {
       const out: EventChoice[] = []
       for (const e of infiltrable(ctx, play.moment)) {

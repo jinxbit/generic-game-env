@@ -96,7 +96,9 @@ export interface CeEventEffect {
   pick?: number
   run: (ctx: Ctx, play: CeEventPlay) => void
   /** Whether the player could play it at this window at all (rules version 12): a card that needs something to have happened (a leader lost, a card drawn) isn't asked about otherwise. Absent = always. */
-  can?: (ctx: Ctx, player: PlayerId, moment: EventMoment) => boolean
+  can?: (ctx: Ctx, player: PlayerId, moment: EventMoment, acting?: Empire | null) => boolean
+  /** A card of the start of a Manoeuvre that only helps the empire moving: from rules version 40 no other player is asked for it (RULES.md AMBIG-50). */
+  forMover?: boolean
 }
 
 // ---------------------------------------------------------------- helpers
@@ -245,6 +247,11 @@ export function playedAt(g: { cardsInPlan?: boolean }, effect: CeEventEffect, mo
   if (effect.at.includes(moment)) return true
   if (!g.cardsInPlan || !effect.inPlan) return false
   return (moment === 'production' && effect.at.includes('productionStart')) || (moment === 'destiny' && effect.at.includes('destinyStart'))
+}
+
+/** Whether an effect only helps the empire moving, which isn't this player's: not worth a question before the Manoeuvre (rules version 40, RULES.md AMBIG-50). */
+export function onlyHelpsMover(ctx: Ctx, effect: CeEventEffect, player: PlayerId, moment: EventMoment, acting: Empire | null): boolean {
+  return Boolean(ctx.g.moverCardsInPlan && effect.forMover && moment === 'manoeuvreStart' && acting && acting.owner !== player)
 }
 
 /** Card effects in force for one action (`Empire.eventEffects`). */

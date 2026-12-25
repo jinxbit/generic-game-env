@@ -1435,12 +1435,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * lacked (LATE_BORDERS, engine/map.ts, RULES.md AMBIG-48).
  * Version 39 has an Artist raise its empire's artefacts glory category rather
  * than its count of artefacts (`GameData.artistCategory`, RULES.md AMBIG-49).
+ * Version 40 asks no other player, before a Manoeuvre, for a card that could
+ * only help the empire moving (`GameData.moverCardsInPlan`, RULES.md AMBIG-50).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V38`), so a game replays exactly as it was played.
+ * `V6`-`V39`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 39,
+  rulesVersion: 40,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1501,6 +1503,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
       game.manifestUnits = true
     }
     if (lobby.rulesVersion >= 39) game.artistCategory = true
+    if (lobby.rulesVersion >= 40) game.moverCardsInPlan = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1671,3 +1674,4 @@ export const gameDefinitionV37: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 38 — an Artist counted as one more artefact instead of raising the artefacts glory category. Kept registered so games started under it still replay. */
 export const gameDefinitionV38: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 38 }
+export const gameDefinitionV39: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 39 }

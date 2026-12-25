@@ -634,7 +634,7 @@ function templeChange(t: Table, e: Empire, religion: Religion, part: CivilisePar
   return religiousValue(contextFor(after, null), after.game.empires[e.id], religion) - religiousValue(contextFor(plan.preview, null), plan.preview.game.empires[e.id], religion)
 }
 
-/** The areas a part would throw into disorder (a rival temple next door, a torn-down temple and its outraged neighbours, 08.047; the Christianity card's capital, AMBIG-53), from the plan's own outcome, so a leader or a pick that spares one isn't warned about. */
+/** The areas a part would throw into disorder (a rival temple next door, a torn-down temple and its outraged neighbours, 08.047; the capital of an empire gaining Christianity, AMBIG-53), from the plan's own outcome, so a leader or a pick that spares one isn't warned about. */
 function partDisorder(t: Table, part: CivilisePart): AreaId[] {
   const plan = t.civilising!
   const after = plan.outcome(part)
@@ -1026,11 +1026,13 @@ export function CivilisePlanner({ t }: { t: Table }) {
               {adoptable.map((part) => part.type === 'ADOPT' && (
                 <Add key={part.artefact} t={t} part={part} artefact={part.artefact}>
                   Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
+                  <PartDisorder t={t} part={part} />
                 </Add>
               ))}
               {foundable.map((part) => part.type === 'FOUND_RELIGION' && (
                 <Add key={`found-${part.artefact}`} t={t} part={part} artefact={part.artefact}>
                   Start {ARTEFACT_BY_ID[part.artefact]?.name} (Religious leader)
+                  <PartDisorder t={t} part={part} />
                 </Add>
               ))}
               {holyWarTargets.map((a) => (

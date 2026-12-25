@@ -401,6 +401,8 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
     areas: area ? [area] : undefined,
     data: { artefact: def.id, colour: def.colour, first },
   })
+  // However it is gained (RULES.md AMBIG-53); a Socialist empire takes no religious penalty (13.015).
+  if (def.id === 'christianity' && g.christianityUnrest && ctx.opts.artefactEffects && e.capital && !holds(ctx, e.id, 'socialism')) disorder(ctx, e.capital, 'the coming of Christianity')
 }
 
 export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered: false | 'trying' | 'stands' = false): void {
@@ -462,8 +464,6 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     g.discard.push(cardId)
   }
   placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
-  // Only the card does this, not adopting or founding the religion (RULES.md AMBIG-53); a Socialist empire takes no religious penalty (13.015).
-  if (def.id === 'christianity' && g.christianityUnrest && ctx.opts.artefactEffects && e.capital && !holds(ctx, e.id, 'socialism')) disorder(ctx, e.capital, 'the coming of Christianity')
   // The treaty's second marker is an artefact arriving on the other empire (RULES.md AMBIG-46).
   if (signs && g.printedTreaty) placeArtefact(ctx, def, signs, secondArea, 'artefact')
   if (artefactEndsGame(ctx, def.id)) endByArtefact(ctx, def, e)
@@ -695,7 +695,7 @@ export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId
 
 /**
  * Religious leader (living rules, Leaders: Religious): during its Civilise the
- * empire may start a religion as if it played that religion's artefact card (but Christianity's disorder, AMBIG-53),
+ * empire may start a religion as if it played that religion's artefact card,
  * provided it could have played it. Same checks, glory and markers as the
  * card; it is the Civilise's one religion (08.011).
  */

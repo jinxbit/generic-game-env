@@ -76,10 +76,9 @@ export function ArtefactIcon({ id, className = '' }: { id: string; className?: s
 /**
  * A card's artefact: its diamond, name and ages, details on hover. Give `card` (a
  * card id; a hidden or unknown card shows nothing) or `id` (an artefact id).
- * `iconOnly` keeps just the diamond, for a card face too small for a name;
- * `ages={false}` leaves out the ages, for an artefact already in play.
+ * `iconOnly` keeps just the diamond, for a card face too small for a name.
  */
-export function ArtefactBadge({ card, id, iconOnly, ages: showAges = true, className = '' }: { card?: number | null; id?: string; iconOnly?: boolean; ages?: boolean; className?: string }) {
+export function ArtefactBadge({ card, id, iconOnly, className = '' }: { card?: number | null; id?: string; iconOnly?: boolean; className?: string }) {
   const artefact = id ?? (card && hasCard(card) ? cardById(card).artefact : null)
   if (!artefact) return null
   const name = ARTEFACT_BY_ID[artefact]?.name ?? artefact
@@ -95,7 +94,7 @@ export function ArtefactBadge({ card, id, iconOnly, ages: showAges = true, class
       ) : (
         <>
           <span className="truncate">{name}</span>
-          {showAges && ages && <span className="shrink-0 font-normal whitespace-nowrap text-neutral-400">{ages}</span>}
+          {ages && <span className="shrink-0 font-normal whitespace-nowrap text-neutral-400">{ages}</span>}
         </>
       )}
     </span>

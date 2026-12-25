@@ -22,9 +22,8 @@
 // (unfolded for your own empires).
 // Every card shows its leaders against its Leader number, each leader on the
 // map with its types, and the named leaders it could still raise (with their
-// abilities); then the artefact markers it owns (Lior, 21 Dec 2026), and the
-// blue artefacts it has, those from the Progress track included
-// (./BlueArtefacts.tsx; Lior, 25 Dec 2026). Its name
+// abilities); then its artefacts, those from the Progress track included
+// (./ArtefactLine.tsx; Lior, 21 and 25 Dec 2026). Its name
 // glides the map to the capital, and its "Areas" list to any area it holds,
 // each row with what the area pays at Production, its leaders' types and its
 // artefacts by name (Lior, 21 Dec 2026; hovering a row lights the area and
@@ -67,7 +66,7 @@ import { areaPays, productionOutlook } from '../../engine/production.ts'
 import { ProductionLines, productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
-import { BlueArtefactsLine } from './BlueArtefacts.tsx'
+import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -236,23 +235,6 @@ function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: stri
       <span className="text-neutral-500">→</span>
       <strong className={total > printed ? 'text-emerald-300' : 'text-rose-300'}>{total}</strong>
     </span>
-  )
-}
-
-/** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026); the blue ones have their own line (./BlueArtefacts.tsx). */
-function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
-  const owned = Object.entries(t.view.areas).flatMap(([area, st]) => (st?.artefacts ?? []).filter((x) => x.empireId === e.id && ARTEFACT_BY_ID[x.id]?.colour !== 'blue').map((x) => ({ id: x.id, area })))
-  if (!owned.length) return null
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-400" aria-label="Artefacts">
-      Artefacts:
-      {owned.map((x, i) => (
-        <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
-          <ArtefactBadge id={x.id} />
-          <span className="text-neutral-500">in {t.areaName(x.area)}</span>
-        </span>
-      ))}
-    </div>
   )
 }
 
@@ -436,8 +418,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
               </div>
             )}
             <LeaderLine t={t} e={e} />
-            <ArtefactLine t={t} e={e} />
-            <BlueArtefactsLine t={t} e={e} className="mt-1 text-[11px]" />
+            <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
             <AreaList t={t} e={e} />
             <IncomeSpending t={t} e={e} />
             <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
@@ -508,8 +489,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
         </div>
       )}
       <LeaderLine t={t} e={e} />
-      <ArtefactLine t={t} e={e} />
-      <BlueArtefactsLine t={t} e={e} className="mt-1 text-[11px]" />
+      <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
       <IncomeSpending t={t} e={e} />

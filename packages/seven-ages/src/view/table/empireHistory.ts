@@ -11,7 +11,7 @@
 
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData } from '../../types.ts'
-import { gloryAfter, type WorldMoment } from './worldHistory.ts'
+import type { WorldMoment } from './worldHistory.ts'
 
 /** The panel's views; all but the overview have graphs. */
 export type HistoryTopic = 'all' | 'glory' | 'money' | 'realm' | 'battles' | 'trades'
@@ -96,37 +96,6 @@ export function gloryOf(chronicle: ChronicleEvent[], id: EmpireId): GloryRow[] {
     if (e.kind === 'gloryBought') add(e.turn, 'bought', e.data.glory)
   }
   return [...turns.values()]
-}
-
-/** An empire's place by glory among the empires on the map. */
-export interface GloryPlace {
-  glory: number
-  /** 1 = most; equal glory shares the place. */
-  rank: number
-  of: number
-}
-
-const placesOf = new WeakMap<ChronicleEvent[], { empires: GameData['empires']; places: Map<EmpireId, GloryPlace> | null }>()
-
-/**
- * Where each empire on the map stands by all the glory it has earned so far —
- * counted as the History glory graph does (gloryAfter: Harvests, immediate
- * glory and penalties, glory bought with its money) — for its card in the
- * Empires dock (Lior, 25 Dec 2026). Null while glory is secret (option 11) and
- * before anyone has earned any. Kept per chronicle: it reads all of it.
- */
-export function gloryPlaces(g: GameData): Map<EmpireId, GloryPlace> | null {
-  if (g.gloryBank !== null && !g.ended) return null
-  const known = placesOf.get(g.chronicle)
-  if (known?.empires === g.empires) return known.places
-  const total = gloryAfter({}, g.chronicle)
-  const ids = Object.keys(g.empires)
-  const glory = (id: EmpireId) => total[id] ?? 0
-  const places = ids.some((id) => glory(id) !== 0)
-    ? new Map(ids.map((id) => [id, { glory: glory(id), rank: 1 + ids.filter((x) => glory(x) > glory(id)).length, of: ids.length }]))
-    : null
-  placesOf.set(g.chronicle, { empires: g.empires, places })
-  return places
 }
 
 /** A Harvest category as words: 'landUnits' is "land units". */

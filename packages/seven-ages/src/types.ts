@@ -660,6 +660,8 @@ export interface Unit {
   aboard?: UnitId
   /** Moved off a ship this action — can't move again (06.010). */
   landed?: boolean
+  /** A ship in a land area whose seas a canal parts: the sea it came from, whose side it leaves on while the canal is closed (rules version 41, engine/coasts.ts). `area` is the area it holds for. */
+  coast?: { area: AreaId; sea: AreaId }
 }
 
 export interface Leader {
@@ -1550,6 +1552,11 @@ export interface GameData {
    * Conservator; its own player plays it while planning (RULES.md AMBIG-50).
    */
   moverCardsInPlan?: boolean
+  /**
+   * Rules version 41: a ship in a land area between a canal's two seas leaves
+   * only on the side it came from while the canal is closed (RULES.md AMBIG-51).
+   */
+  shipsKeepCoast?: boolean
   /**
    * Rules version 37: every colour has the unit counters of the CE counter
    * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light

@@ -1437,12 +1437,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * than its count of artefacts (`GameData.artistCategory`, RULES.md AMBIG-49).
  * Version 40 asks no other player, before a Manoeuvre, for a card that could
  * only help the empire moving (`GameData.moverCardsInPlan`, RULES.md AMBIG-50).
+ * Version 41 lets no ship cross the land beside a closed canal from sea to sea
+ * (`GameData.shipsKeepCoast`, RULES.md AMBIG-51).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V39`), so a game replays exactly as it was played.
+ * `V6`-`V40`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 40,
+  rulesVersion: 41,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1504,6 +1506,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     }
     if (lobby.rulesVersion >= 39) game.artistCategory = true
     if (lobby.rulesVersion >= 40) game.moverCardsInPlan = true
+    if (lobby.rulesVersion >= 41) game.shipsKeepCoast = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1675,3 +1678,6 @@ export const gameDefinitionV37: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 38 — an Artist counted as one more artefact instead of raising the artefacts glory category. Kept registered so games started under it still replay. */
 export const gameDefinitionV38: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 38 }
 export const gameDefinitionV39: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 39 }
+
+/** Rules version 40 — a ship could cross Egypt or Central America from sea to sea without a Great Canal. Kept registered so games started under it still replay. */
+export const gameDefinitionV40: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 40 }

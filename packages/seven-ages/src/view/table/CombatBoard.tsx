@@ -130,7 +130,7 @@ export function CombatBoard({ t }: { t: Table }) {
   const retreatSide = pendingRetreatSide(c)
   const myRetreat = !interrupted && retreatSide && c[retreatSide].player === t.me
   const retreating = myRetreat ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === c[retreatSide].empireId) : []
-  const retreatGroups = groups(retreating).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
+  const retreatGroups = [...new Set(retreating.map((u) => u.coast?.sea))].flatMap((sea) => groups(retreating.filter((u) => u.coast?.sea === sea))).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
   const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
   const to: Record<UnitId, AreaId> = {}
   for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)

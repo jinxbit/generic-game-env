@@ -90,7 +90,7 @@ function shipKinds(g: GameData, area: AreaId, empireId: string): Unit[] {
   const kinds = new Map<string, Unit>()
   for (const x of Object.values(g.units)) {
     if (x.area !== area || x.empireId !== empireId || UNIT_TYPE[x.type].cls !== 'ship' || x.landed || movesLeft(x) <= 0) continue
-    const k = `${x.type}|${x.set}|${x.mp}`
+    const k = `${x.type}|${x.set}|${x.mp}|${x.coast?.sea ?? ''}`
     if (!kinds.has(k)) kinds.set(k, x)
   }
   return [...kinds.values()]
@@ -179,7 +179,7 @@ export function without(plan: PlannedMove[], units: UnitId[], leaders: LeaderId[
 /** Alike units that can reach an area: from where they really stand (`start`), along the cheapest path. */
 export interface Reacher {
   start: AreaId
-  /** All the alike units there (same type, counter set, movement spent, aboard or not, planned or not). */
+  /** All the alike units there (same type, counter set, movement spent, aboard or not, planned or not, coast). */
   unitIds: UnitId[]
   path: AreaId[]
   /** Already part of the plan: sending them here replaces their move. */
@@ -218,7 +218,7 @@ function* reachersInSteps(state: GameState, me: PlayerId, plan: PlannedMove[]): 
   const groups = new Map<string, Unit[]>()
   for (const u of Object.values(g.units)) {
     if (u.empireId !== s.empireId || u.landed || movesLeft(u) <= 0) continue
-    const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}`
+    const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}|${u.coast?.sea ?? ''}`
     groups.set(k, [...(groups.get(k) ?? []), u])
   }
   // The same for every unit not in the plan.

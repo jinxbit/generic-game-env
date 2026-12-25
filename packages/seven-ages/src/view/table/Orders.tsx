@@ -12,7 +12,7 @@
 // common choices inside a flow) fall back to the generic forms of
 // ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
@@ -42,7 +42,7 @@ import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { sentMoves } from '../sentMoves.ts'
-import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
+import { PhoneOrders, PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
@@ -62,7 +62,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
-import { actingOwnEmpire, AheadNoteInput, AheadReminder } from './AheadNote.tsx'
+import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
@@ -218,7 +218,7 @@ function LateralKeep({ t }: { t: Table }) {
       <div className="flex flex-wrap gap-1">
         {l.cards.map((c) => (
           <button key={c} type="button" onClick={() => setPicked(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c].slice(-l.keep))} className={`rounded border px-2 py-1 text-xs ${picked.includes(c) ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
-            {cardById(c).empire.name} ({cardById(c).value}) <ArtefactBadge card={c} />
+            {cardById(c).empire.name} ({cardById(c).value}) <ArtefactBadge card={c} ctx={t.ctx} />
           </button>
         ))}
       </div>
@@ -249,23 +249,11 @@ function OrdersBody({ t }: { t: Table }) {
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
   // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
   const planned = actingPlanEmpire(t)
-  const acting = actingOwnEmpire(t)
-  const phone = useContext(PhoneOrders)
-  const flow = planned ? (
+  if (!planned) return <OrdersFlow t={t} />
+  return (
     <WithPlanNote t={t} empireId={planned}>
       <OrdersFlow t={t} />
     </WithPlanNote>
-  ) : (
-    <OrdersFlow t={t} />
-  )
-  if (!acting || !phone) return flow
-  // On a phone the note for that empire's next turn (./AheadNote.tsx) comes last, on the left: nothing on top of the panel, in reach of the left thumb
-  // (Lior, 25 Dec 2026). On a desktop it sits under the Orders (./MapTable.tsx).
-  return (
-    <div className="flex flex-col gap-2">
-      <div>{flow}</div>
-      <AheadNoteInput key={acting} t={t} empireId={acting} />
-    </div>
   )
 }
 
@@ -364,7 +352,7 @@ function ReactionFlow({ t }: { t: Table }) {
       <div className="flex flex-wrap gap-2">
         {mine.map((id) => (
           <Act key={id} t={t} kind="primary" action={{ type: 'REACT', cardId: id }} menu={menu(id)} className={off(id, 'cancel') ? 'line-through opacity-60' : undefined}>
-            <span {...cardHover(t, id)}>Cancel it with {ev(id)} <ArtefactBadge card={id} className="text-xs font-normal" /></span>
+            <span {...cardHover(t, id)}>Cancel it with {ev(id)} <ArtefactBadge card={id} ctx={t.ctx} className="text-xs font-normal" /></span>
           </Act>
         ))}
         <Act t={t} action={{ type: 'REACT' }}>
@@ -416,7 +404,7 @@ function ChangeEvent({ t }: { t: Table }) {
           <div className="flex flex-wrap gap-2">
             {[iv, ...hand.filter((id) => id !== iv)].map((id) => (
               <Act key={id} t={t} kind="chip" action={{ type: 'REACT', cardId: iv, choice: String(id) }}>
-                <span {...cardHover(t, id)}>{id === iv ? 'Intervention itself' : cardById(id).event.name} ({cardById(id).value}) <ArtefactBadge card={id} /></span>
+                <span {...cardHover(t, id)}>{id === iv ? 'Intervention itself' : cardById(id).event.name} ({cardById(id).value}) <ArtefactBadge card={id} ctx={t.ctx} /></span>
               </Act>
             ))}
           </div>
@@ -500,7 +488,7 @@ function NineLivesFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question>
-        Nine Lives: keep <span {...cardHover(t, n.cardId)}>{cardById(n.cardId).event.name} <ArtefactBadge card={n.cardId} className="text-sm font-normal" /></span>, the card you drew?
+        Nine Lives: keep <span {...cardHover(t, n.cardId)}>{cardById(n.cardId).event.name} <ArtefactBadge card={n.cardId} ctx={t.ctx} className="text-sm font-normal" /></span>, the card you drew?
       </Question>
       <div className="flex flex-wrap gap-2">
         <Act t={t} kind="primary" action={{ type: 'NINE_LIVES', redraw: true }}>
@@ -599,9 +587,6 @@ const FACES: { face: MarkerFace; letter: string; label: string }[] = [
   { face: 'wild', letter: 'W', label: 'Wild' },
 ]
 
-/** True in a phone's Orders tab (./MapTable.tsx MobileTable): flows that lay out differently there read it. */
-export const PhoneOrders = createContext(false)
-
 /**
  * Placing markers: a face for each of your empires and the ones in front of you, secret until flipped.
  * On a phone (Lior, 20 Dec 2026) each empire comes as its card from the Empires panel with its marker row
@@ -644,7 +629,7 @@ function MarkersFlow({ t }: { t: Table }) {
     </ul>
   )
   const header = (title: string) => (
-    <div className="mb-1.5 flex flex-wrap items-center gap-1">
+    <div className={`mb-1.5 flex flex-wrap items-center gap-1 ${phone ? 'pr-9 [&>h3]:pr-0!' : ''}`}>
       <h3 className="text-sm font-semibold text-neutral-50">{title}</h3>
       {status}
     </div>
@@ -1145,7 +1130,7 @@ function StartFlow({ t }: { t: Table }) {
           <div className="flex items-center gap-2">
             {'age' in age ? <span className="rounded bg-emerald-700 px-2 py-1 text-lg font-bold text-white">Age {age.age}</span> : null}
             <div>
-              <strong>{card.empire.name}</strong> <ArtefactBadge id={card.artefact} className="text-xs" />
+              <strong>{card.empire.name}</strong> <ArtefactBadge id={card.artefact} ctx={t.ctx} className="text-xs" />
               <ArtefactEffect id={card.artefact} lines={0} />
               <div className="text-xs text-neutral-400">{'age' in age ? `enters at level ${age.level}` : age.problem}</div>
             </div>
@@ -2351,7 +2336,7 @@ function DestinyFlow({ t }: { t: Table }) {
       <div className="flex flex-col gap-2">
         <Question sub={`${s.kismet.want} card${s.kismet.want === 1 ? '' : 's'} still to draw; ${s.kismet.left} discard${s.kismet.left === 1 ? '' : 's'} left.`}>Kismet: keep this card?</Question>
         <p className="text-sm">
-          <strong>{c.empire.name}</strong> ({c.value}) · <ArtefactBadge id={c.artefact} />{c.event.name ? ` · ${c.event.name}` : ''}
+          <strong>{c.empire.name}</strong> ({c.value}) · <ArtefactBadge id={c.artefact} ctx={t.ctx} />{c.event.name ? ` · ${c.event.name}` : ''}
         </p>
         <ArtefactEffect id={c.artefact} lines={0} className="-mt-1 text-xs" />
         <div className="flex gap-1">
@@ -2642,7 +2627,7 @@ function SubdeckFlow({ t }: { t: Table }) {
       <div className="flex flex-wrap gap-1">
         {mine.map((id) => (
           <button key={id} type="button" disabled={id === other} className={chip(p[key] === id)} onClick={() => set({ [key]: p[key] === id ? null : id })}>
-            {cardById(id).empire.name} <ArtefactBadge card={id} />
+            {cardById(id).empire.name} <ArtefactBadge card={id} ctx={t.ctx} />
           </button>
         ))}
       </div>

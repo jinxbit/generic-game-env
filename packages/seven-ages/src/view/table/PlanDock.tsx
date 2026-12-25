@@ -27,6 +27,9 @@ import type { Table } from './context.ts'
 /** Where the dock is drawn instead of under the choices (the phone's Plan tab); null: in place. */
 export const PlanDockTarget = createContext<HTMLElement | null>(null)
 
+/** True in a phone's Orders tab (./MapTable.tsx MobileTable): flows that lay out differently there read it. */
+export const PhoneOrders = createContext(false)
+
 /** One planned item: what it is, an optional figure on the right, and how to drop it. */
 export type PlanItem = {
   label: ReactNode
@@ -94,7 +97,8 @@ export function PlanDock({
   const target = useContext(PlanDockTarget)
   const dock = (
     <section className="flex max-h-[55%] min-h-0 flex-none flex-col rounded border border-amber-700/50 bg-neutral-900 shadow-[0_-6px_14px_rgba(0,0,0,0.4)]" aria-label={title}>
-      <div className="flex shrink-0 items-center gap-2 border-b border-neutral-800 px-2 py-1">
+      {/* In the phone's Plan tab the header leaves room for the panel's pencil (./MapTable.tsx MobileTable). */}
+      <div className={`flex shrink-0 items-center gap-2 border-b border-neutral-800 py-1 pl-2 ${target ? 'pr-10' : 'pr-2'}`}>
         <button type="button" className="text-xs font-semibold text-amber-200 hover:text-amber-100" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? '▾' : '▸'} {title}
           {items.length ? <span className="ml-1 rounded-full bg-amber-700 px-1.5 text-[10px] text-white">{items.length}</span> : null}

@@ -2,7 +2,7 @@
 // while an empire takes its action, sent with the next move, and shown beside
 // the empire at the next action selection.
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { newGame, play, rejection, simplestMove } from '../testing.ts'
@@ -115,5 +115,51 @@ describe('notes for next turn', () => {
     cleanup()
     render(view(nextSelection(play(next, simplestMove(next, 1)), me), me, () => {}))
     expect(screen.queryByLabelText(`Your note from last turn for ${name}`)).toBeNull()
+  })
+
+  it('on a phone are behind one pencil at the panel’s top right, on every tab, with the plan of this turn', () => {
+    const { s, me, empire, name } = acting()
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    try {
+      const sent: GameAction[] = []
+      const planned = play(s, { type: 'NOTE', playerId: me, text: 'Raise a leader.', private: true, empireId: empire, plan: { action: null } })
+      render(view(planned, me, (a) => void sent.push(a)))
+      if (!screen.queryByRole('tab', { name: 'Orders' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close your note' }))
+      expect(screen.queryByRole('button', { name: 'Open your plan note' })).toBeNull()
+      expect(screen.queryByRole('button', { name: `Note for ${name} next turn` })).toBeNull()
+      for (const tab of ['Progress', 'Orders']) {
+        fireEvent.click(screen.getByRole('tab', { name: tab }))
+        expect(screen.queryByLabelText(`Your note for ${name} next turn`)).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Empire notes' }))
+        expect(within(screen.getByRole('group', { name: 'Empire notes' }).parentElement!).getByText('Raise a leader.')).toBeTruthy()
+        expect(screen.getByLabelText(`Your note for ${name} next turn`)).toBeTruthy()
+      }
+      fireEvent.change(screen.getByLabelText(`Your note for ${name} next turn`), { target: { value: 'Trade next.' } })
+      fireEvent.click(within(screen.getByRole('region', { name: `Note for ${name} next turn` })).getByText('Save now'))
+      expect(sent).toMatchObject([{ type: 'NOTE', text: 'Trade next.', empireId: empire, ahead: true }])
+      expect(screen.queryByLabelText(`Your note for ${name} next turn`)).toBeNull()
+    } finally {
+      cleanup()
+      window.innerWidth = wide
+    }
+  })
+
+  it('on a phone can be written while you wait for the others', () => {
+    let { s } = acting()
+    const { me } = acting()
+    for (let i = 0; i < 2000 && s.status === 'active' && s.pendingPlayerIds.includes(me); i++) s = play(s, simplestMove(s, 1), i)
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    try {
+      render(view(s, me, () => {}))
+      if (!screen.queryByRole('tab', { name: 'Orders' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Empire notes' }))
+      expect(screen.getByLabelText(/^Your note for .* next turn$/)).toBeTruthy()
+    } finally {
+      cleanup()
+      window.innerWidth = wide
+    }
   })
 })

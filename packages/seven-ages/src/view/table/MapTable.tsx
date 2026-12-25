@@ -65,17 +65,17 @@ import { HoverCard } from './HoverCard.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { Orders, PhoneOrders } from './Orders.tsx'
-import { PlanDockTarget } from './PlanDock.tsx'
+import { Orders } from './Orders.tsx'
+import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
-import { actingOwnEmpire, AheadNoteInput, useAheadNotes } from './AheadNote.tsx'
+import { actingOwnEmpire, AheadNoteInput, EmpireNotes, hasEmpireNote, useAheadNotes } from './AheadNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
-import { MapIcon, ScrollIcon, SwapSidesIcon } from '../icons.tsx'
+import { MapIcon, PencilIcon, ScrollIcon, SwapSidesIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -512,14 +512,16 @@ const LAYERS: { key: keyof Layers; label: string; title?: string }[] = [
   { key: 'cities', label: 'Cities' },
   { key: 'sites', label: 'Sites', title: 'Forts and disorder' },
   { key: 'artefacts', label: 'Artefacts & temples' },
+  { key: 'resources', label: 'Grain & oil', title: 'Areas with grain or oil' },
+  { key: 'holySites', label: 'Holy sites', title: 'The religions’ holy sites' },
   { key: 'homelands', label: 'Homelands' },
 ]
 
 /** Contents lists what each area holds, so on the grid it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
 const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'cities', 'sites', 'artefacts']
 
-/** The flat religion maps always show the temples (they draw with sites and artefacts). */
-const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts']
+/** The flat religion maps always show the temples (they draw with sites and artefacts) and the holy sites. */
+const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts', 'holySites']
 
 /** The layers a mode draws whatever the toggles say. None on the globe, where the player may clear any of them to see the realms (Lior, 25 Dec 2026). */
 function fixedLayers(mode: MapMode, view: MapView): (keyof Layers)[] {
@@ -1185,6 +1187,10 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const [open, setOpen] = useState<'tabs' | 'area' | null>(null)
   const [area, setArea] = useState<AreaId | null>(null)
   const [current, setCurrent] = useState('orders')
+  // Your empires' notes over the tabs (./AheadNote.tsx EmpireNotes), opened by the pencil; any turn to a tab puts them away.
+  // Held with the tab they were opened over, so a tab brought up by the game (or a swipe) shows.
+  const [notesOver, setNotesOver] = useState<string | null>(null)
+  const notes = open === 'tabs' && notesOver === current
   const tabColumn = useRef<HTMLDivElement>(null)
   const [tall, setTall] = useState(false)
   const [tabsSide, setTabsSide] = useState(readTabsSide)
@@ -1207,6 +1213,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   // (Lior, 17 Dec 2026: one build panel, the Orders, rather than a Build tab of its own).
   useEffect(() => {
     if (!movingFrom && !buildArea) return
+    setNotesOver(null)
     setCurrent('orders')
     setOpen('tabs')
   }, [movingFrom, buildArea])
@@ -1225,6 +1232,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   useEffect(() => {
     if (!handover || resultUp) return
     handoverDone()
+    setNotesOver(null)
     setCurrent('orders')
     if (!boardUp && t.mode !== 'history') setOpen('tabs')
   }, [handover, handoverDone, resultUp, boardUp, t.mode])
@@ -1239,6 +1247,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const { open: disorderOpen, asked: disorderAsked } = t.disorderAsk
   useEffect(() => {
     if (!disorderOpen) return
+    setNotesOver(null)
     setCurrent('orders')
     setOpen('tabs')
   }, [disorderOpen, disorderAsked])
@@ -1263,7 +1272,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
     // The area tapped last: while the Orders are open a tap is part of the plan and shows no sheet, so its details are a tab away.
     { id: 'area', label: 'Area', render: () => render('area') },
-    { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
+    { id: 'progress', label: 'Progress', render: () => <div className="pr-9"><ProgressTrack t={t} /></div> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',
@@ -1329,6 +1338,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const contents = useMemo(() => new Map(tabs.map((x) => [x.id, x.render()])), [t, history, api, platform, render, planTarget]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The corner button: open the tabs on the Orders (the Hand while the step asks for a card), or close them. */
   const press = (start: string) => {
+    setNotesOver(null)
     if (open === 'tabs') return setOpen(null)
     setCurrent(start)
     setOpen('tabs')
@@ -1339,6 +1349,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
     if (a && t.mode !== 'history' && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
+      setNotesOver(null)
       setCurrent('orders')
       setOpen('tabs')
     } else if (a) {
@@ -1361,6 +1372,21 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   // With the held move's ratings on show, the mirrored button sends them and the move: the plan's own button there would only ask for them again.
   const rating = t.stances.held && open === 'tabs' && current === 'stances'
   const send = rating ? { label: t.stances.changes ? 'Send ratings and your move' : 'Skip ratings, send your move', disabled: false, press: t.stances.submit } : submit
+  const canNote = t.me !== null && t.state.status === 'active'
+  const pencil = canNote && (
+    <button
+      type="button"
+      onClick={() => {
+        setOpen('tabs')
+        setNotesOver(notes ? null : current)
+      }}
+      aria-label={notes ? 'Close the empire notes' : 'Empire notes'}
+      aria-expanded={notes}
+      className={`flex h-8 w-8 items-center justify-center rounded-full border ${notes ? 'border-amber-400 bg-amber-900 text-amber-100' : hasEmpireNote(t) ? 'border-amber-600 bg-neutral-900 text-amber-300' : 'border-neutral-700 bg-neutral-900 text-neutral-300'}`}
+    >
+      <PencilIcon className="h-4 w-4" />
+    </button>
+  )
   const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history'
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
@@ -1398,7 +1424,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
             <div ref={tabColumn} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
               <div role="tablist" aria-orientation="vertical" className="flex flex-col">
                 {tabs.map((x) => (
-                  <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`${tabsSide === 'right' ? 'border-r-2' : 'border-l-2'} px-1 py-2 text-[11px] leading-tight ${x.id === current ? 'border-amber-400 bg-neutral-800 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
+                  <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => (setNotesOver(null), setCurrent(x.id))} className={`${tabsSide === 'right' ? 'border-r-2' : 'border-l-2'} px-1 py-2 text-[11px] leading-tight ${x.id === current ? 'border-amber-400 bg-neutral-800 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
                     {x.label}
                     {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
                   </button>
@@ -1420,6 +1446,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
         ) : (
           <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
             <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
+            {pencil}
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setOpen(null)} aria-label="Close the panel">
               ✕
             </button>
@@ -1433,17 +1460,22 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
         {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible (and, during a swipe, the one beside it), it scrolls, and a sideways swipe turns to the next.
             The swipe is caught around all the tabs, not on the one on show: the Plan tab's dock is portalled from the Orders tab (./PlanDock.tsx),
             so React hands its touches to the Orders, never to the Plan tab; this wrapper holds both (Lior, 17 Dec 2026). */}
-        <div hidden={open !== 'tabs'} {...pager.handlers} className="relative min-h-0 min-w-0 flex-1 overflow-clip">
-          <div ref={track} className="absolute inset-0">
-            {tabs.map((x) => {
-              const side = x.id === current ? 0 : pager.beside?.id === x.id ? pager.beside.side : null
-              return (
-                <div key={x.id} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
-                  {contents.get(x.id)}
-                </div>
-              )
-            })}
+        <div hidden={open !== 'tabs'} className="relative min-h-0 min-w-0 flex-1">
+          <div {...pager.handlers} className="absolute inset-0 overflow-clip">
+            <div ref={track} className="absolute inset-0">
+              {tabs.map((x) => {
+                const side = x.id === current ? 0 : pager.beside?.id === x.id ? pager.beside.side : null
+                return (
+                  <div key={x.id} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:pr-9 [&_h3]:text-sm!">
+                    {contents.get(x.id)}
+                  </div>
+                )
+              })}
+            </div>
           </div>
+          {notes && <div className="absolute inset-0 overflow-y-auto overscroll-contain bg-neutral-950 p-2 text-xs"><EmpireNotes t={t} close={() => setNotesOver(null)} /></div>}
+          {/* The pencil, always at the panel's top right, over whatever tab is on show: it takes no row (Lior, 25 Dec 2026). The headings leave it room. */}
+          <div className="absolute top-1 right-1">{pencil}</div>
         </div>
       </section>
       {/* With the tabs shut there is no column to hold it: a small button on that side, on a slim bar of its own under the map. */}

@@ -704,7 +704,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   }
   /** Land an empire's name (Political, History) or a faith's (Religion) is written across, in place of the areas' own names, as on the printed map (Lior, 23 Dec 2026). */
   const nameless = (a: MapArea) => a.kind === 'land' && !contents && Boolean((political && realm(a.id)) || tintNames?.[a.id])
-  const hasSite = (id: AreaId) => hasSiteRow(game?.areas[id], layers)
+  const hasSite = (id: AreaId) => hasSiteRow(game?.areas[id], byId.get(id)!, layers)
   /** How high an area's markers and units stand together, in drawing units. */
   const standing = (site: boolean, units: boolean) => (site ? SITE_H + 0.4 : 0) + (units ? TOKEN + 1.4 : 0)
   // The realms' and faiths' names: across each piece of two tiles or more, keeping clear of the markers (at the foot of
@@ -790,7 +790,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
         )}
         {site && game && (
           <g pointerEvents="none">
-            <SiteRow g={game} area={a.id} cx={cx} cy={siteY} h={SITE_H} layers={layers} />
+            <SiteRow g={game} area={a} cx={cx} cy={siteY} h={SITE_H} max={room.w * S - 2} layers={layers} />
           </g>
         )}
         {stacks.map((sk, i) => (
@@ -1299,7 +1299,7 @@ function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: R
   const w = room.w * S
   const st = game.areas[area.id]
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = hasSiteRow(st, layers)
+  const hasSite = hasSiteRow(st, area, layers)
   const font = 3
   // The name as big as it reads well: a sea has the room for a little more.
   const land = area.kind === 'land'
@@ -1415,7 +1415,7 @@ function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: Grid
         </text>
       )}
       {docked.length > 0 && <CoastShips docked={docked} seaName={(id) => game.map.areas.find((a) => a.id === id)?.name ?? id} />}
-      {st && hasSite && <SiteRow g={game} area={area.id} cx={x0 + w / 2} cy={head.siteY} h={head.siteH} layers={layers} />}
+      {st && hasSite && <SiteRow g={game} area={area} cx={x0 + w / 2} cy={head.siteY} h={head.siteH} max={w - 3} layers={layers} />}
     </g>
   )
 }

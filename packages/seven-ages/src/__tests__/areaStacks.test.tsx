@@ -1,5 +1,5 @@
-// The stacks in an area's details (../view/table/HoverCard.tsx): one row per
-// unit kind and per leader, what a plan moves in rows of its own, and how to
+// The stacks in an area's details (../view/table/HoverCard.tsx): one cell per
+// unit kind and per leader, what a plan moves in cells of its own, and how to
 // remove a disorder after everything else (Lior, 25 Dec 2026).
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -42,27 +42,27 @@ function moment(mine: boolean) {
     areaName: (id: string) => ctx.g.map.areas.find((a) => a.id === id)?.name ?? id,
   } as unknown as Table
   render(<HoverCard t={t} area={area} inline />)
-  return { rows: screen.getAllByTestId('stack-row').map((r) => r.textContent!), away: away.name }
+  return { cells: screen.getAllByTestId('stack-cell').map((r) => r.textContent!), away: away.name }
 }
 
 describe('the stacks in an area’s details', () => {
-  it('has a row per kind, leader and planned change', () => {
-    const { rows, away } = moment(true)
-    const spears = rows.filter((r) => r.startsWith('Spear'))
-    expect(rows).toHaveLength(5)
+  it('has a cell per kind, leader and planned change', () => {
+    const { cells, away } = moment(true)
+    const spears = cells.filter((r) => r.startsWith('Spear'))
+    expect(cells).toHaveLength(5)
     // The spear already here, and the one arriving, each once.
     expect(spears).toHaveLength(2)
     expect(spears.filter((r) => r.includes(`arriving from ${away} (planned)`))).toHaveLength(1)
-    const galleys = rows.filter((r) => /galley/i.test(r))
+    const galleys = cells.filter((r) => /galley/i.test(r))
     expect(galleys).toHaveLength(2)
     expect(galleys.filter((r) => r.includes(`leaving → ${away} (planned)`))).toHaveLength(1)
-    expect(rows.filter((r) => r.endsWith('Populist'))).toHaveLength(1)
+    expect(cells.filter((r) => r.endsWith('Populist'))).toHaveLength(1)
   })
 
   it('shows only the top counter and the leaders of someone else’s stack', () => {
-    const { rows } = moment(false)
-    expect(rows).toHaveLength(2)
-    expect(rows[0]).toContain('top')
+    const { cells } = moment(false)
+    expect(cells).toHaveLength(2)
+    expect(cells[0]).toContain('top')
     expect(screen.getByText('3 counters')).toBeInTheDocument()
   })
 

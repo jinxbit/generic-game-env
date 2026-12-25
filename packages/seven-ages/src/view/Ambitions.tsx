@@ -25,8 +25,9 @@
 // area that counts). Its dots are its places, filled for the glory it would
 // take (a 2-icon category in 2nd place: ●○); a resource shows its count.
 // Glory it would take only by a tie-breaker (11.005), level with another empire,
-// shows as half-filled dots and a dashed outline round the chip, with a Ph tag
-// when Philosophers win it and a flag when turn order does (Lior, 25 Dec 2026).
+// shows as half-filled dots, glory it misses only by one as dashed hollow dots;
+// either way the chip has a dashed outline, with a Ph tag when Philosophers
+// decide it and a flag when turn order does (Lior, 25 Dec 2026).
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
 //
@@ -41,8 +42,8 @@
 
 import { BoltIcon } from './icons.tsx'
 import { LeaderTags } from './LeaderTags.tsx'
-import type { HTMLAttributes } from 'react'
-import type { AmbitionExtra, AmbitionStanding, TieGlory } from '../engine/harvest.ts'
+import { Fragment, type HTMLAttributes, type ReactNode } from 'react'
+import type { AmbitionExtra, AmbitionStanding, TieGlory, TieOutcome } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -139,23 +140,30 @@ const STATUS_WORD: Record<AmbitionStanding['status'], string> = { out: 'not scor
 
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
 
-/** Laid over a chip that takes glory only by a tie-breaker: a dashed outline in place of the solid ring. */
+/** Laid over a chip whose glory a tie-breaker decides, won or lost: a dashed outline in place of the solid ring. */
 const TIE_CHIP = 'ring-transparent! outline-1 outline-dashed outline-current'
+const tied = (s?: TieOutcome) => Boolean(s?.wonByTie || s?.lostByTie)
 
-/** "Now 1st, +2" then " (by turn order)", or " (1 of it by Philosophers)" when only a part is. */
-function byTieText({ glory, byTie }: { glory: number; byTie?: TieGlory }): string {
-  if (!byTie) return ''
-  const how = [...(byTie.philosophers.length ? ['Philosophers'] : []), ...(byTie.turnOrder.length ? ['turn order'] : [])].join(' and ')
-  return byTie.glory >= glory ? ` (by ${how})` : ` (${byTie.glory} of it by ${how})`
+/** "Philosophers and turn order": the tie-breakers that part it from the empires it is level with. */
+const breakers = (tie: TieGlory) => [...(tie.philosophers.length ? ['Philosophers'] : []), ...(tie.turnOrder.length ? ['turn order'] : [])].join(' and ')
+
+/** After "Now 1st, +2": " (by turn order)", " (1 of it by Philosophers)" when only a part is, " (1 lost by turn order)" for glory it misses. */
+function tieText({ glory, wonByTie, lostByTie }: { glory: number } & TieOutcome): string {
+  const won = wonByTie && `${wonByTie.glory >= glory ? '' : `${wonByTie.glory} of it `}by ${breakers(wonByTie)}`
+  const lost = lostByTie && `${lostByTie.glory} lost by ${breakers(lostByTie)}`
+  return won || lost ? ` (${[won, lost].filter(Boolean).join('; ')})` : ''
 }
 
-/** Which tie-breakers win it glory: the Philosopher's Ph tag, the First player's flag for turn order. */
-export function TieMarks({ tie }: { tie?: TieGlory }) {
-  if (!tie) return null
+/** Which tie-breakers decide its glory: the Philosopher's Ph tag, the First player's flag for turn order. */
+function TieMarks({ s }: { s?: TieOutcome }) {
+  const ties = [s?.wonByTie, s?.lostByTie]
+  const philosophers = ties.some((x) => x?.philosophers.length)
+  const turnOrder = ties.some((x) => x?.turnOrder.length)
+  if (!philosophers && !turnOrder) return null
   return (
     <span className="ml-1" aria-hidden>
-      {tie.philosophers.length > 0 && <LeaderTags types={['philosopher']} />}
-      {tie.turnOrder.length > 0 && <span className={tie.philosophers.length ? 'ml-0.5' : ''}>⚑</span>}
+      {philosophers && <LeaderTags types={['philosopher']} />}
+      {turnOrder && <span className={philosophers ? 'ml-0.5' : ''}>⚑</span>}
     </span>
   )
 }
@@ -163,46 +171,53 @@ export function TieMarks({ tie }: { tie?: TieGlory }) {
 /** "Now 2nd, +1" — how the ambition stands, in words. */
 export function standingText(s: AmbitionStanding, a: Ambition): string {
   const g = s.glory > 0 ? `+${s.glory}` : s.glory < 0 ? `−${-s.glory}` : 'nothing'
-  if (a.places) return `Now ${s.rank ? ordinal(s.rank) : 'unplaced'}, ${g}${byTieText(s)}`
+  if (a.places) return `Now ${s.rank ? ordinal(s.rank) : 'unplaced'}, ${g}${tieText(s)}`
   return `Now ${g}${s.most && !a.homeland ? ` of ${s.most}` : ''}`
 }
 
 /** More dots than this are written as a count. */
 const MAX_DOTS = 5
 
-/** A half-filled dot in the text's colour, drawn: fonts make ◐ far smaller than ● and ○. */
-function HalfDot() {
-  return <span data-dot="half" className="mx-[0.05em] inline-block h-[0.62em] w-[0.62em] rounded-full border border-current bg-[linear-gradient(90deg,currentColor_50%,transparent_50%)]" />
+/** A dot a tie-breaker decides, drawn (fonts make ◐ far smaller than ● and ○): half filled in the text's colour when won, a dashed ring when lost. */
+function TieDot({ won }: { won: boolean }) {
+  return <span data-dot={won ? 'won' : 'lost'} className={`mx-[0.05em] inline-block rounded-full border border-current ${won ? 'h-[0.62em] w-[0.62em] bg-[linear-gradient(90deg,currentColor_50%,transparent_50%)]' : 'h-[0.7em] w-[0.7em] border-dashed'}`} />
 }
 
 /**
- * `most` dots, `glory` of them filled in the status's colour — half filled for
- * the `tied` of them that only a tie-breaker wins; past MAX_DOTS, how many of
- * each: ●×2 ○×5.
+ * `most` dots, `glory` of them filled in the status's colour, the rest hollow;
+ * of the filled ones `ties` turns those only a tie-breaker wins half filled,
+ * of the hollow ones those only a tie-breaker loses dashed. Past MAX_DOTS, how
+ * many of each: ●×2 ○×5.
  */
-function DotRow({ glory, most, status, tied = 0 }: { glory: number; most: number; tied?: number; status?: AmbitionStanding['status'] }) {
+function DotRow({ glory, most, status, ties }: { glory: number; most: number; ties?: TieOutcome; status?: AmbitionStanding['status'] }) {
   const filled = Math.max(0, Math.min(most, glory))
-  const half = Math.min(filled, tied)
+  const won = Math.min(filled, ties?.wonByTie?.glory ?? 0)
+  const lost = Math.min(most - filled, ties?.lostByTie?.glory ?? 0)
   const many = most > MAX_DOTS
-  const sep = many ? ' ' : ''
-  const run = (dot: string, n: number) => (most <= MAX_DOTS ? dot.repeat(n) : n ? `${dot}×${n}` : '')
+  const runs: { n: number; dot: ReactNode; tone: string }[] = [
+    { n: filled - won, dot: '●', tone: status ? STATUS_TEXT[status] : '' },
+    { n: won, dot: <TieDot won />, tone: status ? STATUS_TEXT[status] : '' },
+    { n: lost, dot: <TieDot won={false} />, tone: 'text-neutral-100' },
+    { n: most - filled - lost, dot: '○', tone: 'text-neutral-400/70' },
+  ].filter((r) => r.n > 0)
   return (
-    <span className={`ml-0.5 whitespace-nowrap ${most <= MAX_DOTS ? 'tracking-tighter' : 'tabular-nums'}`} aria-hidden>
-      <span className={status ? STATUS_TEXT[status] : ''}>
-        {run('●', filled - half)}
-        {half > 0 && filled > half ? sep : ''}
-        {Array.from({ length: many ? Math.min(1, half) : half }, (_, i) => <HalfDot key={i} />)}
-        {many && half > 0 ? `×${half}` : ''}
-      </span>
-      {filled > 0 && filled < most ? sep : ''}
-      <span className="text-neutral-400/70">{run('○', most - filled)}</span>
+    <span className={`ml-0.5 whitespace-nowrap ${many ? 'tabular-nums' : 'tracking-tighter'}`} aria-hidden>
+      {runs.map((r, i) => (
+        <Fragment key={i}>
+          {many && i > 0 ? ' ' : ''}
+          <span className={r.tone}>
+            {many ? r.dot : Array.from({ length: r.n }, (_, k) => <Fragment key={k}>{r.dot}</Fragment>)}
+            {many ? `×${r.n}` : ''}
+          </span>
+        </Fragment>
+      ))}
     </span>
   )
 }
 
 /** The ambition's dots: one per place, filled for the glory it would take now; a resource's count. */
 export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
-  if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} tied={s?.byTie?.glory} />
+  if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} ties={s} />
   if (!s) return null
   if (a.homeland) return <span className={`ml-0.5 ${STATUS_TEXT[s.status]}`} aria-hidden>{s.glory > 0 ? '●' : '○'}</span>
   return <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[s.status]}`} aria-hidden>×{s.glory}</span>
@@ -210,7 +225,7 @@ export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
 
 /** An extra's dots (its religion's sites, its temples): the glory it would take now, of the most it could. Hinduism has none. */
 export function ExtraDots({ x }: { x: AmbitionExtra }) {
-  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} tied={x.byTie?.glory} /> : null
+  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} ties={x} /> : null
 }
 
 /** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
@@ -220,7 +235,7 @@ export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string
   let m = /^religious sites of (\w+)$/.exec(x.what)
   if (m) return { label: `Religious sites (${cap(m[1])})`, pays: '+1 each', now: `Now ${g}`, status }
   m = /^temples of (\w+)$/.exec(x.what)
-  if (m) return { label: `Temples of ${cap(m[1])}`, pays: 'by place among the faithful', now: `Now ${x.rank ? ordinal(x.rank) : 'unplaced'}, ${g}${byTieText(x)}`, status }
+  if (m) return { label: `Temples of ${cap(m[1])}`, pays: 'by place among the faithful', now: `Now ${x.rank ? ordinal(x.rank) : 'unplaced'}, ${g}${tieText(x)}`, status }
   if (x.what === 'Hinduism') return { label: 'Hinduism', pays: '+1 at 1 glory or less, −1 at 7 or more', now: `Now ${g}`, status }
   return { label: cap(x.what), pays: '', now: `Now ${g}`, status }
 }
@@ -242,7 +257,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
             <span className={standings?.[i] ? STATUS_TEXT[standings[i].status] : undefined}>
               {a.label}
               <Dots a={a} s={standings?.[i]} />
-              <TieMarks tie={standings?.[i]?.byTie} />
+              <TieMarks s={standings?.[i]} />
               {added(i) && <span className="ml-1 text-[10px] text-amber-300/90">✚ {added(i)}</span>}
             </span>
             <span className="text-right text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
@@ -253,7 +268,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
             <span className={STATUS_TEXT[a.status]}>
               {a.label}
               <ExtraDots x={x} />
-              <TieMarks tie={x.byTie} />
+              <TieMarks s={x} />
               <span className="ml-1 text-[10px] text-amber-300/90">✚</span>
             </span>
             <span className="text-right text-neutral-400">
@@ -275,30 +290,30 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       {list.map((a, i) => (
         <span
           key={i}
-          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${standings?.[i]?.byTie ? ` ${TIE_CHIP}` : ''}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
+          className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${tied(standings?.[i]) ? ` ${TIE_CHIP}` : ''}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
           title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
-          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${byTieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
+          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
           {...hover?.(cats[i])}
         >
           {a.label}
           <Dots a={a} s={standings?.[i]} />
-          <TieMarks tie={standings?.[i]?.byTie} />
+          <TieMarks s={standings?.[i]} />
           {added(i) && <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>}
         </span>
       ))}
       {more.map(({ x, a }) => (
         <span
           key={x.what}
-          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${x.byTie ? ` ${TIE_CHIP}` : ''}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
+          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${tied(x) ? ` ${TIE_CHIP}` : ''}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
           title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
-          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${byTieText(x)}`}
+          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${tieText(x)}`}
           data-status={a.status}
           {...extraHover?.(x.what)}
         >
           {a.label}
           <ExtraDots x={x} />
-          <TieMarks tie={x.byTie} />
+          <TieMarks s={x} />
           <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>
         </span>
       ))}

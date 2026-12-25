@@ -221,11 +221,11 @@ function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | nu
 }
 
 /**
- * The part of an empire's glory in a ranked category that it takes only by a
- * tie-breaker (11.005): `glory` is what it would lose were every empire of the
- * same value ahead of it. `philosophers` are those behind it for having fewer
- * Philosophers, `turnOrder` those with as many whose player comes later in the
- * turn order. Two empires of one player aren't parted by turn order.
+ * Glory a tie-breaker (11.005) decides for an empire in a ranked category, and
+ * the empires of the same value it is decided against: `philosophers` those
+ * parted from it by the number of Philosophers, `turnOrder` those with as many,
+ * parted by whose player comes first in the turn order (never two empires of
+ * one player).
  */
 export interface TieGlory {
   glory: number
@@ -233,17 +233,30 @@ export interface TieGlory {
   turnOrder: EmpireId[]
 }
 
-/** `e`'s TieGlory among `values`, `pays` being the glory of a place (0 = most); undefined when no tie-breaker wins it glory. */
-function tieGlory(ctx: Ctx, e: Empire, values: Map<EmpireId, number>, pays: (rank: number) => number): TieGlory | undefined {
+/** What the tie-breakers do for an empire: glory it would lose were every level empire ahead of it, and glory it would gain were they all behind. */
+export interface TieOutcome {
+  wonByTie?: TieGlory
+  lostByTie?: TieGlory
+}
+
+/** `e`'s TieOutcome among `values`, `pays` being the glory of a place (0 = most). */
+function tieOutcome(ctx: Ctx, e: Empire, values: Map<EmpireId, number>, pays: (rank: number) => number): TieOutcome {
   const rank = rankOf(ctx, e, values)
-  if (rank === null) return undefined
+  if (rank === null) return {}
   const order = playerOrder(ctx)
   const mine = leaderTypeCount(ctx, e.id, 'philosopher')
-  const level = Object.values(ctx.g.empires).filter((x) => x.id !== e.id && values.get(x.id) === values.get(e.id)).map((x) => ({ x, n: leaderTypeCount(ctx, x.id, 'philosopher') }))
-  const philosophers = level.filter(({ n }) => n < mine).map(({ x }) => x.id)
-  const turnOrder = level.filter(({ x, n }) => n === mine && order.indexOf(x.owner) > order.indexOf(e.owner)).map(({ x }) => x.id)
-  const glory = pays(rank) - pays(rank + philosophers.length + turnOrder.length)
-  return glory > 0 ? { glory, philosophers, turnOrder } : undefined
+  const level = Object.values(ctx.g.empires)
+    .filter((x) => x.id !== e.id && values.get(x.id) === values.get(e.id))
+    .map((x) => ({ id: x.id, philosophers: mine - leaderTypeCount(ctx, x.id, 'philosopher'), seats: order.indexOf(x.owner) - order.indexOf(e.owner) }))
+  // side 1: the level empires behind it; -1: those ahead.
+  const against = (side: 1 | -1): TieGlory => {
+    const philosophers = level.filter((x) => x.philosophers * side > 0).map((x) => x.id)
+    const turnOrder = level.filter((x) => x.philosophers === 0 && x.seats * side > 0).map((x) => x.id)
+    return { glory: Math.abs(pays(rank) - pays(rank + side * (philosophers.length + turnOrder.length))), philosophers, turnOrder }
+  }
+  const won = against(1)
+  const lost = against(-1)
+  return { ...(won.glory ? { wonByTie: won } : {}), ...(lost.glory ? { lostByTie: lost } : {}) }
 }
 
 const BONUS: Partial<Record<GloryKind, string>> = { ships: 'colossus', artefacts: 'hangingGardens', progress: 'greatLibrary', money: 'greatZimbabwe', cities: 'forbiddenCity' }
@@ -414,7 +427,7 @@ function scoreCategory(ctx: Ctx, e: Empire, cat: GloryCategory, contest?: Contes
  *   ranked one, the homeland held, every area of the map that would count
  *   for the resource.
  */
-export interface AmbitionStanding {
+export interface AmbitionStanding extends TieOutcome {
   status: 'out' | 'scoring' | 'maxed'
   /** Glory it would score (−1 for a lost homeland). */
   glory: number
@@ -423,8 +436,6 @@ export interface AmbitionStanding {
   /** Its place (1 = most) in a ranked category, when it has a value above 0. */
   rank?: number
   value?: number
-  /** The part of `glory` it takes only by a tie-breaker. */
-  byTie?: TieGlory
 }
 
 /** `gloryCategoriesOf(ctx, e)`, each with its standing (AmbitionStanding), in the same order. */
@@ -440,9 +451,9 @@ export function ambitionStanding(ctx: Ctx, e: Empire, cat: GloryCategory): Ambit
   })
   if (!l) return { status: 'out', glory: 0, most: cat.n ?? 1 }
   const most = cat.kind === 'homeland' ? 1 : cat.kind === 'resource' ? [...ix(ctx).area.keys()].filter((a) => resourceCounts(ctx, e, cat.resource!, a)).length : l.places ?? 0
-  const byTie = tieGlory(ctx, e, values, (rank) => Math.max(0, (l.places ?? 0) - rank))
+  const ties = tieOutcome(ctx, e, values, (rank) => Math.max(0, (l.places ?? 0) - rank))
   const status = l.glory <= 0 ? 'out' : l.glory >= most ? 'maxed' : 'scoring'
-  return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}), ...(byTie ? { byTie } : {}) }
+  return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}), ...ties }
 }
 
 /**
@@ -479,15 +490,13 @@ export function ambitionContest(ctx: Ctx, e: Empire, cat: GloryCategory): { line
  * An empire whose religion has a holy site it could score but doesn't gets the
  * religious sites too, at 0, though the Harvest writes no line for them.
  */
-export interface AmbitionExtra {
+export interface AmbitionExtra extends TieOutcome {
   what: string
   glory: number
   /** The most it could pay now: 1st place among the faithful for temples, every site of the religion on the map; absent for Hinduism. */
   most?: number
   value?: number
   rank?: number
-  /** The part of `glory` it takes only by a tie-breaker (temples). */
-  byTie?: TieGlory
   rows: { empireId: EmpireId; value: number; rank?: number }[]
 }
 
@@ -511,7 +520,7 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
   const scored: AmbitionExtra[] = rel.map((l) => {
     const vs = contests.get(l.what)
     // Only temples are ranked, among all the faithful (`vs` holds each of them).
-    const byTie = vs && tieGlory(ctx, e, vs, (rank) => templeGlory(vs.size, rank))
+    const ties = vs ? tieOutcome(ctx, e, vs, (rank) => templeGlory(vs.size, rank)) : {}
     const rows = vs
       ? [...vs]
           .map(([id, value]) => {
@@ -521,7 +530,7 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
           .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
           .map(({ seat: _seat, ...r }) => r)
       : []
-    return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), ...(byTie ? { byTie } : {}), rows }
+    return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), ...ties, rows }
   })
   const out = [...scored, ...unscored]
   if (hasEffect(ctx, e.id, 'hinduism')) {

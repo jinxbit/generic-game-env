@@ -1,11 +1,12 @@
 // Canals and the land between their seas (RULES.md AMBIG-51, rules version
-// 41): a ship in Egypt stays on the coast it came from until a Great Canal
-// opens Suez, and the same at Panama.
+// 41, and 42 for ships already there): a ship in Egypt stays on the coast it
+// came from until a Great Canal opens Suez, and the same at Panama.
 
 import { describe, expect, it } from 'vitest'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { retreatOptions } from '../engine/conflict.ts'
 import { contextFor } from '../rules.ts'
+import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { arrange, play, rejection } from '../testing.ts'
 import type { GameAction, GameData, Unit } from '../types.ts'
 import { destinations } from '../view/movePlanner.ts'
@@ -102,6 +103,30 @@ describe('ships that may cross', () => {
   it('pass Schleswig from the Baltic to the North Sea: Kiel is open water', () => {
     const { s, go } = fleet('balticSea')
     expect(play(rested(play(s, go('schleswig'))), go('northSea')).game.units.s1.area).toBe('northSea')
+  })
+
+  it('keep the coast they came from when a running game takes on the rule', () => {
+    const { s, go } = fleet('sicily', (g) => delete g.shipsKeepCoast)
+    const before = play(s, go('centralMediterranean', 'easternMediterranean', 'egypt'))
+    const updated = arrange(before, (g) => {
+      const { coast: _, ...u } = g.units.s1
+      g.units.built = { ...u, id: 'built' }
+      takeOnRules({ ...contextFor(before, null), g }, 40, 42)
+    })
+    expect(updated.game.units.s1.coast).toEqual({ area: 'egypt', sea: 'easternMediterranean' })
+    expect(rejection(rested(updated), go('redSea'))).toMatch(/Suez canal is closed/)
+    // No move brought this one there: it still picks its side.
+    expect(updated.game.units.built.coast).toBeUndefined()
+    // A game that had already moved to version 41.
+    const from41 = arrange(before, (g) => {
+      g.shipsKeepCoast = true
+      takeOnRules({ ...contextFor(before, null), g }, 41, 42)
+    })
+    expect(from41.game.units.s1.coast).toEqual({ area: 'egypt', sea: 'easternMediterranean' })
+    // By way of Palestine, between the same two seas.
+    const hopped = play(rested(before), go('palestine'))
+    const after = arrange(hopped, (g) => takeOnRules({ ...contextFor(hopped, null), g }, 40, 42))
+    expect(after.game.units.s1.coast).toEqual({ area: 'palestine', sea: 'easternMediterranean' })
   })
 
   it('still cross in a game on older rules', () => {

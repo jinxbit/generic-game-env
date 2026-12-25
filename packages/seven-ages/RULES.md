@@ -788,7 +788,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   coast it came from (`GameData.shipsKeepCoast`, `Unit.coast`,
   engine/coasts.ts): it leaves by sea, hugs the coast (AMBIG-27), retreats and
   reinforces only on that side. A ship built there picks its side with its
-  first move, and so does one already there when a game takes on these rules.
+  first move. One already there when a running game takes on these rules lies on
+  the coast its last move brought it to (Lior, same day; rules version 42,
+  `settleCoasts`).
   The land beside the canal is closed the same way (Mexico and Yucatan, the
   rulebook's example), also once Panama is open: ships go by the canal. The
   Kiel canal stays open water (AMBIG-28). With option 16 off canals open at age

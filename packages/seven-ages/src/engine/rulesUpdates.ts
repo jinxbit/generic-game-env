@@ -22,6 +22,7 @@
 // new room starts with. This replaces the `…FromTurn` options (../types.ts),
 // which stay for the games that have them.
 
+import { settleCoasts } from './coasts.ts'
 import type { Ctx } from './context.ts'
 import { withLateBorders } from './map.ts'
 import { passZeroHeresy } from './turn.ts'
@@ -91,6 +92,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 39, note: 'Each Artist adds 1 to its empire’s artefacts glory, also when its card has no artefacts icon, instead of counting as an artefact.', takeOn: ({ g }) => void (g.artistCategory = true) },
   { version: 40, note: 'Before a Manoeuvre, nobody else is asked for a card that only helps the empire moving, such as Shortcut or Conservator: its own player plays it while planning.', takeOn: ({ g }) => void (g.moverCardsInPlan = true) },
   { version: 41, note: 'Ships can’t cross the land at the Suez or Panama canal from sea to sea until a Great Canal opens it.', takeOn: ({ g }) => void (g.shipsKeepCoast = true) },
+  { version: 42, note: 'That also holds for ships that were already there: they stay on the side they came from.', takeOn: settleCoasts },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

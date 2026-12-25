@@ -61,6 +61,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
+import { actingOwnEmpire, AheadNoteInput, AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
@@ -247,11 +248,21 @@ function OrdersBody({ t }: { t: Table }) {
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
   // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
   const planned = actingPlanEmpire(t)
-  if (!planned) return <OrdersFlow t={t} />
-  return (
+  const acting = actingOwnEmpire(t)
+  const flow = planned ? (
     <WithPlanNote t={t} empireId={planned}>
       <OrdersFlow t={t} />
     </WithPlanNote>
+  ) : (
+    <OrdersFlow t={t} />
+  )
+  if (!acting) return flow
+  // Above it, a line to note something for that empire's next turn (./AheadNote.tsx).
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-1.5">
+      <AheadNoteInput key={acting} t={t} empireId={acting} />
+      <div className="min-h-0 flex-1">{flow}</div>
+    </div>
   )
 }
 
@@ -744,6 +755,7 @@ function MarkersFlow({ t }: { t: Table }) {
       undefined,
       <>
         {e.id === lit && !phone && <HarvestGloryLine t={t} id={e.id} last={harvested} />}
+        <AheadReminder t={t} empireId={e.id} />
         <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
       </>,
     )

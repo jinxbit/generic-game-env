@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, area (a move out of a disordered area with a mixed stack, for its details), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
-// leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -140,7 +140,23 @@ function planScene(which: string): GameState {
 }
 
 const CE_FINNS = CE_ID_BASE + 94
-const state = scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
+/**
+ * Notes for next turn (../src/view/table/AheadNote.tsx): written while an empire
+ * manoeuvres ('ahead-act'), and back at the next action selection ('ahead-markers').
+ */
+function aheadScene(which: string): GameState {
+  let s = playUntil(STOPS.move)
+  const st = s.game.step
+  if (st.kind !== 'move') return s
+  const turn = s.game.turn
+  s = play(s, { type: 'NOTE', playerId: st.player, text: 'Trade next: the treasury is thin. Then take the coast before the Hittites do.', private: true, empireId: st.empireId, ahead: true })
+  for (let i = 0; which === 'ahead-markers' && i < 4000 && s.status === 'active' && !(s.game.turn > turn && s.game.step.kind === 'markers' && s.pendingPlayerIds.includes(st.player)); i++) s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
+  aheadSeat = st.player
+  return s
+}
+let aheadSeat: string | null = null
+
+const state = scene.startsWith('ahead-') ? aheadScene(scene) : scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
 // Limits scene: make the viewer's empires show the Barbarian badge and a "Can't build" line
 // (view/Limits.tsx) — the first plays the Early Finns (c94, Barbarian in every age), and none
 // may build cavalry yet.
@@ -298,7 +314,7 @@ if (scene === 'upkeep' && state.game.step.kind === 'build') {
   g.step = { kind: 'maintain', marker: st.marker, player: st.player, empireId: st.empireId }
   g.empires[st.empireId].money = 1
 }
-const seat = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
+const seat = params.get('seat') ?? aheadSeat ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
 // The viewer sees what the server would send them.
 const viewed: GameState = { ...state, game: redact({ ...state, hiddenInformationEnabled: true }, seat) }
 

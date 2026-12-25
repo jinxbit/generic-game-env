@@ -66,7 +66,8 @@ import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
-import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
+import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
+import { useAheadNotes } from './AheadNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
@@ -169,9 +170,12 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
   const stances = useStances(state, me, onAction)
   const turnNote = useTurnNote(state, me, stances.send)
+  // The notes for your empires' next turn go with the move too (./AheadNote.tsx).
+  const aheadNotes = useAheadNotes(state, me)
+  const send = (a: GameAction, before: GameAction[] = []) => turnNote.send(a, isNarrative(a) || a.playerId !== me ? before : [...before, ...aheadNotes.take()])
   const act = (a: ActionBody, before?: GameAction[]) => {
     if (!me) return
-    turnNote.send({ ...a, playerId: me } as GameAction, before)
+    send({ ...a, playerId: me } as GameAction, before)
   }
   const acting = g.step.kind !== 'gameOver' ? ('empireId' in g.step && typeof g.step.empireId === 'string' ? g.step.empireId : null) : null
   const mine = Object.values(g.empires).filter((e) => e.owner === me)
@@ -185,9 +189,10 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     me,
     myTurn,
     submitting,
-    onAction: turnNote.send,
+    onAction: send,
     act,
     turnNote,
+    aheadNotes,
     stances,
     players,
     selected,

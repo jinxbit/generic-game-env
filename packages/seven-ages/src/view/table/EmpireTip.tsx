@@ -34,6 +34,7 @@ import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
 import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { tradePerks } from '../tradePerks.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import type { Table } from './context.ts'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
@@ -86,6 +87,8 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
   const trade = tradeValue(ctx, e)
   const other = peek.vs ? g.empires[peek.vs] : null
   const otherTrade = other ? tradeValue(ctx, other) : null
+  // What it brings beyond that value, as the partner of `vs` (../tradePerks.ts).
+  const perks = other ? tradePerks(ctx, e, other) : []
   const dark = darkAgeOf(ctx, e)
   return (
     <div className="flex w-72 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} empire`}>
@@ -142,6 +145,18 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
             {other.name} <strong className="text-sky-300">{otherTrade.total}</strong> vs {e.name} <strong className="text-sky-300">{trade.total}</strong>
             <span className={otherTrade.total >= trade.total ? ' text-emerald-300' : ' text-rose-300'}> ({signed(otherTrade.total - trade.total)} for {other.name})</span>
           </div>
+          {perks.length > 0 && (
+            <>
+              <div className="mt-1 font-semibold">{e.name} in this trade</div>
+              <ul className="flex flex-col gap-0.5">
+                {perks.map((x) => (
+                  <li key={`${x.name}|${x.short}`}>
+                    <strong className="text-amber-200">{x.name}:</strong> {x.text}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="mt-1 font-semibold">Progress level</div>
           <div>
             {other.name} {other.level} vs {e.name} {e.level}:{' '}

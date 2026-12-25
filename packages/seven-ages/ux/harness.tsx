@@ -261,6 +261,17 @@ if (scene.endsWith('-autocracy') && state.game.step.kind === 'civilise') {
   const near = Object.values(state.game.empires).find((e) => e.id !== empireId && inRangeOfEmpire(contextFor(state, null), state.game.empires[empireId!], e.id))
   state.game.empires[scene === 'discard-autocracy' || !near ? empireId! : near.id].cardArtefacts.push('autocracy')
 }
+// Trade partner scene: the partners have abilities their trade number leaves out (src/view/tradePerks.ts), the first of them the most.
+if (scene === 'tradePartner' && state.game.step.kind === 'tradePartner') {
+  const g = state.game
+  Object.assign(state.options, { artefactEffects: true })
+  tradePartners(contextFor(state, null), g.empires[state.game.step.empireId]).forEach((id, i) => {
+    const area = Object.values(g.units).find((u) => u.empireId === id)?.area
+    if (!area) return
+    for (const a of i === 0 ? ['renaissance', 'printing', 'computing'] : ['renaissance']) g.areas[area].artefacts.push({ id: a, empireId: id })
+    if (i === 0) g.leaders.ht0 = { id: 'ht0', counter: 'ht0', name: 'Archimedes', types: ['scientist'], named: true, empireId: id, area } as (typeof g.leaders)[string]
+  })
+}
 // Upkeep scene: the bots rarely run short, so turn the Production into one whose
 // treasury can't pay upkeep, with a few alike units to leave unpaid.
 if (scene === 'upkeep' && state.game.step.kind === 'build') {

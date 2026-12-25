@@ -139,7 +139,6 @@ function BuildPanel({ options, me, submitting, onAction, selected, onSelect }: {
       <legend className="px-1 text-sm font-semibold text-neutral-200">
         {options.inSetup ? 'Build starting units' : 'Build'} · {options.empireName} · treasury <span className="text-amber-300">{options.money}</span>
       </legend>
-      <p className="mb-1 text-xs text-neutral-400">Choose where to build (or click a highlighted area on the map), then click a unit to build one there.</p>
       <div className="flex flex-wrap gap-1">
         {options.areas.map((a) => {
           const full = a.choices.length === 0
@@ -358,7 +357,7 @@ function FieldInput({ field, value, onChange, state, me, selected, onSelect }: {
       const units = Object.values(g.units).filter((u) => (!where || u.area === where) && (side ? u.empireId === side.empireId && !side.setAside.includes(u.id) : u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === me))
       return label(
         <div className="flex max-h-60 flex-col gap-0.5 overflow-auto">
-          {!where && <span className="text-neutral-500">Select an area on the map to list its units.</span>}
+          {!where && <span className="text-neutral-500">No area selected.</span>}
           {/* Identical units are one shield with a count; click it to commit one more of them (past all of them it goes back to none), − to take one back. */}
           <div className="flex flex-wrap gap-2">
             {groupUnits(units.map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support, id: u.id, aboard: Boolean(u.aboard) }))).map(({ unit }) => {

@@ -42,7 +42,7 @@ export function PlanConflicts({ t, p }: { t: Table; p: MovePlan }) {
   return (
     <section className="mt-1.5 border-t border-neutral-800 pt-1.5" aria-label="Combat to come">
       <div className="mb-1 text-[11px] text-neutral-400">
-        <strong className="text-rose-200">Combat to come</strong>, first round, if every unit shown is committed. Each side also adds a card. Rules that may apply are listed, not counted.
+        <strong className="text-rose-200">Combat to come</strong>, first round, all units committed, before cards
       </div>
       <div className="flex flex-col gap-1.5">
         {fights.map((area) => (
@@ -143,7 +143,7 @@ function Side({ t, side, role }: { t: Table; side: ConflictPreviewSide; role: st
           </dd>
         </div>
       </dl>
-      {side.range && <p className="mt-0.5 text-[10px] text-neutral-500">Hidden: from the weakest to the strongest units the {t.empireName(side.who)} can build by now.</p>}
+      {side.range && <p className="mt-0.5 text-[10px] text-neutral-500">Hidden: weakest to strongest possible.</p>}
       {side.notes.map((n) => (
         <p key={n} className="mt-0.5 text-[10px] text-amber-200/80">
           {n}

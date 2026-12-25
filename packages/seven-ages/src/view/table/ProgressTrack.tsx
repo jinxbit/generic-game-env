@@ -181,7 +181,7 @@ export function ProgressTrack({ t }: { t: Table }) {
         {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
       </ol>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-500">
-        <p>Shaded spaces are Dark ages. The big ringed marker is the current empire.{showUnits ? ' Icons in a corner are the units gained there.' : ''}</p>
+        <p>Shaded: Dark ages</p>
         <label className="flex cursor-pointer items-center gap-1 text-neutral-400">
           <input type="checkbox" checked={showUnits} onChange={(e) => setShowUnits(e.target.checked)} className="accent-amber-400" />
           Units gained

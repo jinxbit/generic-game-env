@@ -481,7 +481,7 @@ function ReligionKey({ t, compact = false }: { t: Table; compact?: boolean }) {
               </div>
             </div>
           ))}
-          {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Each empire in its own shade of its faith. Faint: a temple in land whose holder has no religion.</div>}
+          {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Faint: a temple in land whose holder has no religion.</div>}
         </div>
       )}
     </div>
@@ -1131,10 +1131,10 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
  *    minimised;
- *  - the plan's send button is mirrored on a slim bar at the very bottom, under
- *    the map and the panel, off the map but in the thumb's reach (Lior, 23 Dec
- *    2026: "in a less intrusive place (but preferably easy to reach)"). While an
- *    empire's last move waits on the Rate empires tab, the bar sends the ratings
+ *  - the plan's send button is mirrored small at the foot of the tab column (Lior,
+ *    25 Dec 2026: "smaller and only on the panel header side"), or, with the tabs
+ *    shut, on a slim bar under the map on that side, off the map. While an
+ *    empire's last move waits on the Rate empires tab, it sends the ratings
  *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
  * in an online game, the panel opens on the Orders by itself (useHandover).
@@ -1154,7 +1154,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * scrolls, and ▴ raises it from about a third of the screen (Lior, 25 Dec 2026:
  * "make the panel lower by default"; it was half) to most of it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
- * keeps its state. The button that sends the plan is mirrored on the bottom bar
+ * keeps its state. The button that sends the plan is mirrored
  * while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
@@ -1175,7 +1175,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       // Not remembered, then.
     }
   }
-  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored on the bottom bar.
+  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored in the tab column.
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planTarget)
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
@@ -1253,7 +1253,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       render: () => (
         <div className="flex h-full min-h-0 flex-col">
           <div ref={setPlanTarget} className="peer flex min-h-0 flex-1 flex-col gap-2 [&>section]:max-h-none [&>section]:flex-1" />
-          <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan at this step: the Orders tab has the question.</p>
+          <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan now.</p>
         </div>
       ),
     },
@@ -1267,13 +1267,12 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
           <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
         ) : t.stances.canRate ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="text-neutral-400">How this empire sees the empires in reach: a threat, shared interests… (story only)</p>
             <button type="button" className="rounded border border-neutral-600 px-3 py-1.5 text-neutral-200" onClick={t.stances.rate}>
               ⚖ Rate empires
             </button>
           </div>
         ) : (
-          <p className="text-neutral-500">None of your empires is acting now. Its stances come up after its last move.</p>
+          <p className="text-neutral-500">None of your empires is acting now.</p>
         ),
     },
     {
@@ -1330,9 +1329,10 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   )
   const topBar = useMemo(() => <TopBar t={t} platform={platform} />, [t, platform])
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
-  // With the held move's ratings on show, the bottom bar sends them and the move: the plan's own button there would only ask for them again.
+  // With the held move's ratings on show, the mirrored button sends them and the move: the plan's own button there would only ask for them again.
   const rating = t.stances.held && open === 'tabs' && current === 'stances'
   const send = rating ? { label: t.stances.changes ? 'Send ratings and your move' : 'Skip ratings, send your move', disabled: false, press: t.stances.submit } : submit
+  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history'
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
@@ -1380,6 +1380,13 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
                 Switch side
               </button>
             </div>
+            {showSend && (
+              <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 px-0.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+                <button type="button" disabled={send.disabled || t.submitting} onClick={send.press} title={send.label} className={`w-full rounded-md py-1.5 text-[10px] leading-tight ${SEND_BUTTON}`}>
+                  <span className="line-clamp-3">↵ {send.label}</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
@@ -1410,16 +1417,10 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
           </div>
         </div>
       </section>
-      {/* The plan's send button, on a slim bar of its own under the map and the panel: in the thumb's reach, off the map. */}
-      {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && send && (
-        <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            disabled={send.disabled || t.submitting}
-            onClick={send.press}
-            title={send.label}
-            className="block h-9 w-full truncate rounded-md border border-amber-600 bg-amber-900/60 px-3 text-sm font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500"
-          >
+      {/* With the tabs shut there is no column to hold it: a small button on that side, on a slim bar of its own under the map. */}
+      {showSend && open !== 'tabs' && (
+        <div role="group" aria-label="Send the plan" className={`flex shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] ${tabsSide === 'right' ? 'justify-end' : 'justify-start'}`}>
+          <button type="button" disabled={send.disabled || t.submitting} onClick={send.press} title={send.label} className={`h-8 max-w-[70%] truncate rounded-md px-3 text-xs ${SEND_BUTTON}`}>
             ↵ {send.label}
           </button>
         </div>
@@ -1427,6 +1428,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     </div>
   )
 }
+
+const SEND_BUTTON = 'border border-amber-600 bg-amber-900/60 font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500'
 
 const TABS_SIDE_KEY = 'seven-ages:phoneTabsSide'
 

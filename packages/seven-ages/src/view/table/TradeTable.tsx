@@ -116,7 +116,7 @@ export function TradeTable({ t }: { t: Table }) {
       <div className="border-t border-neutral-800 px-3 py-2 text-sm">
         {waiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-neutral-400">{tr.round === 3 ? (staged ? 'Trade this card instead?' : me && tr.swapFrom?.[me] ? 'You may trade the card you drew instead: pick it in your hand tray, or keep yours.' : 'You may change your card for one in your hand, or keep it.') : staged ? 'Laid in your slot — take it back or play it.' : 'Pick a card in your hand tray.'}</span>
+            <span className="text-xs text-neutral-400">{tr.round === 3 ? (staged ? 'Trade this card instead?' : me && tr.swapFrom?.[me] ? 'Trade the card you drew instead?' : 'Change your card?') : staged ? 'Play this card?' : 'Pick a card in your hand.'}</span>
             {staged && (
               <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => t.setHandPick([])}>
                 Take back

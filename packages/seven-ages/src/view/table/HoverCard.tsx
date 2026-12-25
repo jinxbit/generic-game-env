@@ -111,29 +111,25 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
       <div className="pl-2">
         <strong className="text-neutral-200">Manoeuvre:</strong>{' '}
         {h.populist ? (
-          <>the Populist here removes it with no units needed and none lost (see Leaders).</>
+          <>the Populist here removes it, no unit lost.</>
         ) : (
           <>
-            have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}; a fort counts as 1). {who} {h.have}
+            have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}). {who} {h.have}
             {short > 0 ? <span className="text-rose-300">, {short} short</span> : <span className="text-emerald-300">, enough</span>}.{' '}
-            {h.fort ? 'The fort keeps the order, so no unit is lost.' : 'One unit, the weakest, is lost to the policing.'}
+            {h.fort ? 'No unit is lost (fort).' : 'The weakest unit is lost.'}
           </>
         )}
-        {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: only in areas held when it began.</span> : ' Only in an area held when the Manoeuvre begins.'}
+        {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: not held when it began.</span> : null}
       </div>
       <div className="pl-2">
-        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong> (its income, at least $5{h.populistIncomeIgnored ? '; the Populist’s doubling is not charged' : ''}). {who} ${h.money}
+        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong>. {who} ${h.money}
         {h.money < h.cost ? <span className="text-rose-300">, ${h.cost - h.money} short</span> : <span className="text-emerald-300">, enough</span>}.
       </div>
-      <div className="pl-2">
-        <strong className="text-neutral-200">Leaders:</strong>{' '}
-        {h.populist
-          ? 'a Populist here removes it in a Manoeuvre with no units needed and none lost.'
-          : h.populistsElsewhere.length
-            ? `move ${h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here in a Manoeuvre, then remove it there with no units needed and none lost.`
-            : 'a Populist here would remove it in a Manoeuvre with no units needed; the empire has none on the map.'}{' '}
-        Leaders don’t count as units.
-      </div>
+      {!h.populist && h.populistsElsewhere.length > 0 && (
+        <div className="pl-2">
+          <strong className="text-neutral-200">Leaders:</strong> move {h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here.
+        </div>
+      )}
     </div>
   )
 }

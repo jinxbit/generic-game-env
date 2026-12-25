@@ -41,7 +41,6 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
-import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
 import { reactionPossible } from '../../engine/reactions.ts'
 import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
@@ -112,7 +111,6 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   // Hotseat (rules version 11): another player could cancel it, so it can't be planned past either.
   const answerable = chosen !== null && me ? reactionPossible(state.game, me, chosen) : false
   const random = (chosen !== null && eventRandom(state, chosen)) || (answerable && !plan?.answered)
-  const opens = chosen !== null && Boolean(ceEventEffect(state.game, chosen)?.sends)
   const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
   const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
   const tickedProblem = chosen !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: chosen, target: aim, choice: tickedNow.join('|') }, probe) : null
@@ -209,7 +207,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       <p className="text-xs text-neutral-300">
         <strong>{ev.name}</strong>: {ev.text}
         {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-        {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(a card decides it: it is played at once, and your plan stays)' : answerable ? '(joins your plan; if another player can answer it, it is played at once and your plan stays)' : '(joins your plan)') : random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
+        {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(played at once)' : answerable ? '(joins your plan, or played at once if it can be answered)' : '(joins your plan)') : random ? '(sends your plan so far with it)' : '(joins your plan)'}</span>}
       </p>
       {targets.free && (
         <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>

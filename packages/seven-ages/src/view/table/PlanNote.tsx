@@ -50,9 +50,13 @@ export function planNoteActions(t: Table, notes: Record<string, string>, faces: 
   })
 }
 
-/** Your plan note for an empire this turn, as a reminder; nothing when there is none. */
+/** The notes closed at this device, until reopened or rewritten. Outside the component: the Orders are rebuilt at every step, and the note should stay closed. */
+const foldedNotes = new Set<string>()
+
+/** Your plan note for an empire this turn, as a reminder; nothing when there is none. ✕ folds it to a small button that opens it again (Lior, 25 Dec 2026). */
 export function PlanReminder({ t, empireId, compact = false }: { t: Table; empireId: EmpireId; compact?: boolean }) {
   const note = t.me ? currentPlan(t.g, t.me, empireId) : null
+  const [, redraw] = useState(0)
   if (!note) return null
   if (compact) {
     return (
@@ -61,9 +65,27 @@ export function PlanReminder({ t, empireId, compact = false }: { t: Table; empir
       </p>
     )
   }
+  const key = `${t.state.gameId}|${empireId}|${note.text}`
+  const fold = (on: boolean) => {
+    if (on) foldedNotes.add(key)
+    else foldedNotes.delete(key)
+    redraw((n) => n + 1)
+  }
+  if (foldedNotes.has(key)) {
+    return (
+      <button type="button" className="shrink-0 self-start rounded border border-amber-800/70 px-2 py-0.5 text-[11px] text-amber-300" onClick={() => fold(false)}>
+        ✎ Your plan
+      </button>
+    )
+  }
   return (
     <section className="shrink-0 rounded border border-amber-800/70 bg-amber-950/40 px-2 py-1.5" aria-label={`Your note for ${t.empireName(empireId)}`}>
-      <div className="text-[11px] font-semibold tracking-wide text-amber-300 uppercase">✎ Your plan for {t.empireName(empireId)}</div>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1 text-[11px] font-semibold tracking-wide text-amber-300 uppercase">✎ Your plan for {t.empireName(empireId)}</div>
+        <button type="button" className="-my-1.5 -mr-2 px-2.5 py-1.5 text-sm leading-none text-amber-300/80" onClick={() => fold(true)} aria-label="Close your note">
+          ✕
+        </button>
+      </div>
       <p className="mt-0.5 text-xs whitespace-pre-wrap text-amber-50">{note.text}</p>
     </section>
   )

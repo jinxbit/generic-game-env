@@ -58,7 +58,6 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
     <div className="flex flex-col gap-4 text-sm text-neutral-200">
       <section>
         <h3 className="mb-1 text-base font-semibold">The annals</h3>
-        <p className="mb-2 text-xs text-neutral-500">What happened, as dated history with nothing of the game in it. Each round is told once and binds every later telling.</p>
         {annals.length === 0 && <p className="text-neutral-400">No annals have been written yet.</p>}
         {byTurn.map(([turn, entries]) => (
           <div key={turn} className="mb-3">

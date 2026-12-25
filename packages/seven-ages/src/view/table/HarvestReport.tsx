@@ -536,11 +536,6 @@ function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: Chronicl
         ))}
       </div>
       {order === 'glory' ? <EmpiresRanked t={t} d={d} event={event} /> : <EmpiresByPlayer t={t} d={d} event={event} />}
-      {(d.lines ?? []).length > 0 && (
-        <p className="text-[11px] text-neutral-500">
-          <span className="text-emerald-300">●</span>○ the places that score in a category, filled for the glory taken. Dimmed: nothing scored.
-        </p>
-      )}
     </div>
   )
 }
@@ -608,7 +603,7 @@ function EmpiresByPlayer({ t, d, event }: { t: Table; d: HarvestData; event: Chr
                 {bought ? `bought ${bought} + harvest ${signed(harvest)} = ` : ''}
                 <strong className={`text-sm ${total < 0 ? 'text-rose-400' : 'text-amber-200'}`}>{signed(total)}</strong> glory
               </span>
-              {applied !== undefined && applied !== total && <span className="w-full text-[11px] text-amber-300">Gained {signed(applied)}: glory can't fall below 0, and the glory bank can run out.</span>}
+              {applied !== undefined && applied !== total && <span className="w-full text-[11px] text-amber-300">Gained {signed(applied)} (0 glory or an empty bank is the limit).</span>}
             </div>
             {(mine.length > 0 || bought > 0) && (
               <table className="w-full table-fixed border-collapse tabular-nums">
@@ -716,9 +711,6 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
           </section>
         )
       })}
-      <p className="col-span-full text-[11px] text-neutral-500">
-        <span className="font-semibold text-amber-200">★ highlighted</span>: its card scores the category, so it could earn glory here. 2p +1: its card scores 2 places and it took 1 glory. Dimmed, n/a: it competes, so it can push others down, but its card doesn't score it.
-      </p>
     </div>
   )
 }

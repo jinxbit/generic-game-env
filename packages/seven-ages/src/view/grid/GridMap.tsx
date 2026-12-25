@@ -1211,8 +1211,8 @@ function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; 
     const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
     let y = head.top
     for (const row of rows) {
-      // A pile rises above its chip: clear of the name.
-      if (row.chips.some((c) => c.more)) y += h * 0.2
+      // A pile rises above its chip: clear of the name, where there is room (a full square needs all of it for its chips).
+      if (h > 5 && row.chips.some((c) => c.more)) y += h * 0.2
       if (y + h > bottom) return { h, head, placed, cut: true }
       let x = x0 + LIST_X
       placed.push({ x: x0 + 2.7, y, dot: row.dot })

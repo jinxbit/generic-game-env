@@ -54,7 +54,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
   if (g.window) return [{ type: 'PASS_WINDOW', label: 'Pass (play no card now)', fields: [] }]
   switch (s.kind) {
     case 'subdeck':
-      out.push({ type: 'SUBDECK_PICK', label: 'Pick from your sub-deck', help: 'Keep one card in the middle, discard one out of the game, pass the rest on (Option 2).', fixed: { prompt: s.prompt }, fields: [{ key: 'middle', label: 'Into the middle', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'discard', label: 'Discard', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'happy', label: 'Happy with the deck', kind: 'bool' }] })
+      out.push({ type: 'SUBDECK_PICK', label: 'Pick from your sub-deck', fixed: { prompt: s.prompt }, fields: [{ key: 'middle', label: 'Into the middle', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'discard', label: 'Discard', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'happy', label: 'Happy with the deck', kind: 'bool' }] })
       break
     case 'redemption':
       out.push({ type: 'REDEEM', label: 'Redeem cards', help: 'Discard any cards and draw replacements (Option 3).', fields: [{ key: 'discard', label: 'Discard', kind: 'cards' }] })
@@ -72,7 +72,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'DRAFT_MARKER', label: 'Draft a marker', fields: [{ key: 'face', label: 'Marker', kind: 'select', options: opt([...new Set(s.pool)]) }] })
       break
     case 'markers':
-      out.push({ type: 'PLACE_MARKERS', label: 'Place your action markers', help: 'One face-down marker on each of your empires; spares in front of you (01.001-01.003).', fixed: { prompt: s.prompt }, fields: [] })
+      out.push({ type: 'PLACE_MARKERS', label: 'Place your action markers', fixed: { prompt: s.prompt }, fields: [] })
       break
     case 'cadence':
       out.push({ type: 'PLACE_CADENCE', label: 'Place cadence markers', fields: [{ key: 'noProgress', label: 'No progress', kind: 'select', options: opt(ACTIONS) }, { key: 'noProgressIfTradeNeg', label: 'No progress if trade < 0', kind: 'select', options: opt(ACTIONS) }, { key: 'extraIfTradeHigh', label: 'Extra if trade high', kind: 'select', options: opt(ACTIONS) }] })
@@ -125,7 +125,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       break
     }
     case 'move':
-      out.push({ type: 'MOVE', label: 'Move units', help: 'Select an area on the map, tick units, then add the areas of the path in order.', fields: [{ key: 'unitIds', label: 'Units', kind: 'units' }, { key: 'path', label: 'Path', kind: 'path' }] })
+      out.push({ type: 'MOVE', label: 'Move units', fields: [{ key: 'unitIds', label: 'Units', kind: 'units' }, { key: 'path', label: 'Path', kind: 'path' }] })
       out.push({ type: 'REMOVE_DISORDER', label: 'Remove disorder', fields: [{ key: 'area', label: 'Area', kind: 'area' }] })
       out.push({ type: 'END_MOVEMENT', label: 'End movement', fields: [] })
       break
@@ -186,7 +186,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'BUY_GLORY', label: 'Buy glory', help: '50 money each (30 with Renaissance).', fields: [{ key: 'purchases', label: 'Glory per empire', kind: 'numbers' }] })
       break
     case 'hocking':
-      out.push({ type: 'HOCK', label: 'Hock the crown jewels', help: 'Sell glory for 5 money each, up to each empire’s undisordered cities.', fields: [{ key: 'sales', label: 'Glory per empire', kind: 'numbers' }] })
+      out.push({ type: 'HOCK', label: 'Hock the crown jewels', help: '5 money per glory, up to each empire’s undisordered cities.', fields: [{ key: 'sales', label: 'Glory per empire', kind: 'numbers' }] })
       break
     case 'gameOver':
       break

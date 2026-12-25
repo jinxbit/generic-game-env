@@ -1,6 +1,7 @@
-// The conflicts a planned manoeuvre leads to, in the plan under its moves
+// The conflicts a planned manoeuvre — or a new empire's set-up build in
+// start areas where others stand (03.015) — leads to, in the plan under its list
 // (Lior, 24 Dec 2026): for each area where the moving empire will stand with
-// someone else once movement ends — by the plan or by moves already sent —
+// someone else once movement (or the build) ends — by the plan or by moves already sent —
 // both sides next to each other: the units, the leaders there, every modifier
 // known now, and what they add up to before the cards. A rule that hangs on
 // what is committed or hidden counts only when it is certain; otherwise it is
@@ -20,11 +21,10 @@ import { statsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { previewConflict, type ConflictPreviewSide } from '../../engine/conflict.ts'
 import { areasWithConflict } from '../../engine/manoeuvre.ts'
 import type { Ctx } from '../../engine/context.ts'
-import type { AreaId, Unit } from '../../types.ts'
+import type { AreaId, EmpireId, GameData, Unit } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
-import type { MovePlan } from '../useMovePlan.ts'
 import { UnitIcon } from '../unitIcons.tsx'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
@@ -33,10 +33,11 @@ import type { Table } from './context.ts'
 const span = (low: string | number, high: string | number) => (low === high ? String(low) : `${low} to ${high}`)
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '')
 
-export function PlanConflicts({ t, p }: { t: Table; p: MovePlan }) {
-  const ctx: Ctx = { ...t.ctx, g: p.preview }
-  const e = p.preview.empires[p.empireId]
-  if (p.source !== 'manoeuvre' || !e) return null
+/** `g`: the game as the plan leaves it; `empireId`: whose plan it is. */
+export function PlanConflicts({ t, g, empireId }: { t: Table; g: GameData; empireId: EmpireId }) {
+  const ctx: Ctx = { ...t.ctx, g }
+  const e = g.empires[empireId]
+  if (!e) return null
   const fights = areasWithConflict(ctx, e)
   if (!fights.length) return null
   return (

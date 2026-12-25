@@ -20,7 +20,7 @@ import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
-import { areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
+import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
 import { allowedCounterSets, artefactLabel, nativesAreas, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
@@ -1291,15 +1291,6 @@ function SetupSpecialFlow({ t }: { t: Table }) {
 
 // ------------------------------------------------------------------ build
 
-/** What each planned build is and cost, for the plan list. */
-const plannedPrice = new WeakMap<BuildPlanPart, { what: string; price: number }>()
-
-/** Add a planned build (with its name and price for the list). */
-function plan(t: Table, part: BuildPlanPart, what: string, price: number): void {
-  plannedPrice.set(part, { what, price })
-  t.buildPlan?.add(part)
-}
-
 /** The planned part for a choice in an area. */
 function partFor(area: AreaId, c: BuildChoice): BuildPlanPart {
   return c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
@@ -1370,12 +1361,7 @@ function pickedChoices(picks: BuildArea[], money: number): PickedChoice[] {
 
 /** Add a choice to the plan in every picked area that takes it, as far as the rules allow (counters, treasury, each area's limit). */
 function buildInPicked(t: Table, pc: PickedChoice): void {
-  const parts = pc.can.map(({ area, choice }) => {
-    const part = partFor(area.id, choice)
-    plannedPrice.set(part, { what: choice.name, price: choice.cost })
-    return part
-  })
-  t.buildPlan?.addAll(parts)
+  t.buildPlan?.addAll(pc.can.map(({ area, choice }) => partFor(area.id, choice)))
 }
 
 /**
@@ -1561,12 +1547,19 @@ function eventPartName(t: Table, p: EventPlay): string {
   return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}`
 }
 
+/** A named leader of the empire being set up, with the types it has in its age: "Bolivar (tactician)". */
+function leaderWithTypes(t: Table, name: string): string {
+  const s = t.g.step
+  const e = s.kind === 'setup' ? t.g.empires[s.empireId] : undefined
+  const l = e && cardById(e.cardId).empire.namedLeaders?.find((x) => x.name === name && x.age === ageOfEmpire(e))
+  return l ? `${name} (${l.types.join('/')})` : name
+}
+
 function partName(t: Table, p: BuildPlanPart): string {
   if (p.type === 'PLAY_EVENT') return eventPartName(t, p)
-  const known = plannedPrice.get(p)?.what
-  if (p.type === 'BUILD_ELITE') return known ?? 'Elite marker'
+  if (p.type === 'BUILD_ELITE') return 'Elite marker'
   if (p.type === 'DISBAND') return `${p.unitIds.length} unit(s) not maintained`
-  const what = known ?? (p.type === 'BUILD' ? (UNIT_TYPE[p.unitType]?.name ?? p.unitType) : p.type === 'BUILD_FORT' ? 'Fort' : p.name)
+  const what = p.type === 'BUILD' ? (UNIT_TYPE[p.unitType]?.name ?? p.unitType) : p.type === 'BUILD_FORT' ? 'Fort' : leaderWithTypes(t, p.name)
   return `${what} in ${t.areaName(p.area)}`
 }
 
@@ -1729,7 +1722,7 @@ function BuildFlow({ t }: { t: Table }) {
       items={bp.parts.flatMap((p, i) =>
         p.type === 'DISBAND'
           ? []
-          : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: plannedPrice.get(p)?.price ? <span className="text-rose-300">−${plannedPrice.get(p)!.price}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
+          : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: p.type !== 'PLAY_EVENT' && bp.costs[i] ? <span className="text-rose-300">−${bp.costs[i]}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
       )}
       empty="Nothing planned yet."
       restored={bp.restored}
@@ -1746,7 +1739,9 @@ function BuildFlow({ t }: { t: Table }) {
           {built.length ? ` (${built.length})` : ''}
         </button>
       }
-    />
+    >
+      {s.kind === 'setup' && <PlanConflicts t={t} g={pg} empireId={s.empireId} />}
+    </PlanDock>
   )
   return (
     <PlanFlow dock={dock}>
@@ -1756,7 +1751,7 @@ function BuildFlow({ t }: { t: Table }) {
       <BuildPicker t={t} />
       {elite !== null && (
         <div className="mt-2">
-          <button type="button" className={secondary} disabled={t.submitting} onClick={() => plan(t, { type: 'BUILD_ELITE' }, 'Elite marker', elite)}>
+          <button type="button" className={secondary} disabled={t.submitting} onClick={() => bp.add({ type: 'BUILD_ELITE' })}>
             Add an elite <strong className="text-amber-300">${elite}</strong>
           </button>
         </div>
@@ -2044,7 +2039,7 @@ function MoveFlow({ t }: { t: Table }) {
           </ul>
         </section>
       )}
-      <PlanConflicts t={t} p={p} />
+      {p.source === 'manoeuvre' && <PlanConflicts t={t} g={p.preview} empireId={p.empireId} />}
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
           <div className="mb-0.5 font-semibold">What this will do</div>

@@ -9,7 +9,9 @@
 // Financier, Patrie en Danger, Brilliant Birth…, rules version 7) join the
 // plan too, after the upkeep and before every build, since income events
 // must come first. Until it is sent, the plan is kept in this browser
-// (../planStore.ts), so a reload opens it again.
+// (../planStore.ts), so a reload opens it again. What each part costs is read
+// off the plan itself (`costs`), so a plan opened again — after a reload or an
+// Undo — lists the same as one just made (Lior, 25 Dec 2026).
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
@@ -20,6 +22,8 @@ import type { BuildPlanPart, GameAction, PlayerId, UnitId } from '../../types.ts
 
 export interface BuildPlan {
   parts: BuildPlanPart[]
+  /** What each part takes from the treasury in its place in the plan; 0 for a part the rules refuse, or that brings money. */
+  costs: number[]
   /** The plan is the one an Undo just took back (nothing changed since). */
   restored: boolean
   /** The game as the plan leaves it. */
@@ -56,6 +60,21 @@ function run(state: GameState, me: PlayerId, parts: BuildPlanPart[]): { state: G
   }
 }
 
+/** What each part in turn takes from the treasury, tried on the game the parts before it leave. */
+export function partCosts(state: GameState, me: PlayerId, parts: BuildPlanPart[]): number[] {
+  const s = state.game.step
+  const empireId = 'empireId' in s ? s.empireId : null
+  const money = (x: GameState) => (empireId && x.game.empires[empireId]?.money) || 0
+  let at = state
+  return parts.map((part) => {
+    const next = run(at, me, [part]).state
+    if (!next) return 0
+    const cost = money(at) - money(next)
+    at = next
+    return Math.max(0, cost)
+  })
+}
+
 export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan | null {
   const s = state.game.step
   const active = Boolean(me) && state.status === 'active' && ((s.kind === 'setup' && s.stage === 'build') || s.kind === 'build' || s.kind === 'maintain') && s.player === me
@@ -71,6 +90,7 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
   const [raw, setRaw] = useState<{ at: number; parts: BuildPlanPart[] }>({ at, parts: seed })
   const parts = raw.at === at ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
+  const costs = useMemo(() => (active && me ? partCosts(state, me, parts) : []), [active, me, state, parts])
   if (!active || !me || !result) return null
   const set = (next: BuildPlanPart[]) => {
     setRaw({ at, parts: next })
@@ -78,6 +98,7 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
   }
   return {
     parts,
+    costs,
     restored: !saved && seed.length > 0 && parts === seed,
     preview: result.state ?? state,
     error: result.error,

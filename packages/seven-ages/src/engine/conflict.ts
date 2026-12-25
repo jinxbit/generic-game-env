@@ -1072,9 +1072,9 @@ const surely = (x: Fieldable, fits: (t: UnitType) => boolean) => !x.hidden && x.
 const possibly = (x: Fieldable, fits: (t: UnitType) => boolean) => x.types.some(fits)
 
 /**
- * For the move plan and the choice of which conflict to fight first: the first
- * round of the conflict the manoeuvring empire has (or would have, if its
- * movement ended with the game as it stands here, the planner's preview) in an
+ * For the move plan, a new empire's set-up build and the choice of which conflict to fight first: the first
+ * round of the conflict the acting empire has (or would have, if its
+ * movement or build ended with the game as it stands here, the planner's preview) in an
  * area, as far as the viewer may know it. Of another
  * player's stack that is its top counter and its height, whatever the state
  * holds; a kingdom's units are open to all (as `redact` in ../rules.ts has
@@ -1085,7 +1085,8 @@ const possibly = (x: Fieldable, fits: (t: UnitType) => boolean) => x.types.some(
  */
 export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null): { active: ConflictPreviewSide; defender: ConflictPreviewSide } | null {
   const step = ctx.g.step
-  if (step.kind !== 'move' && !(step.kind === 'conflicts' && !step.conflict)) return null
+  const setup = step.kind === 'setup' && step.stage === 'build'
+  if (step.kind !== 'move' && !setup && !(step.kind === 'conflicts' && !step.conflict)) return null
   const e = ctx.g.empires[step.empireId]
   const who = defenderIn(ctx, area, e)
   if (!who || !unitsIn(ctx, area, e.id).length) return null
@@ -1097,14 +1098,14 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   const [mine, theirs] = [known(e.id), known(who)]
   const active: ConflictSide = { ...newSide(e.id, e.owner), committed: mine.ids }
   const defender: ConflictSide = { ...newSide(who, e.owner), committed: theirs.ids }
-  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: step.kind === 'conflicts' && step.after === 'setup', controllerBefore: ctx.g.areas[area].heldBy }
-  // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement): what the defence reads of the movement.
+  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: setup || (step.kind === 'conflicts' && step.after === 'setup'), controllerBefore: ctx.g.areas[area].heldBy }
+  // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement; the end of a set-up build leaves the memory as it is): what the defence reads of the movement.
   const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, startControl: s.startControl })
   const at: Ctx = {
     ...ctx,
     g: {
       ...ctx.g,
-      step: { kind: 'conflicts', marker: step.marker, player: step.player, empireId: e.id, areas: [area], conflict: c, after: step.kind === 'conflicts' ? step.after : 'move' },
+      step: { kind: 'conflicts', marker: step.marker, player: step.player, empireId: e.id, areas: [area], conflict: c, after: step.kind === 'conflicts' ? step.after : setup ? 'setup' : 'move' },
       moveMemory: step.kind === 'move' ? moved(step) : ctx.g.moveMemory,
     },
   }

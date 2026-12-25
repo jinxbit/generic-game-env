@@ -56,7 +56,7 @@ export function TreasuryPanel({ t, compact = false }: { t: Table; compact?: bool
   const total = empires.reduce((n, e) => n + money(e), 0)
   return (
     <div className="flex flex-col gap-2 text-xs">
-      <div className="flex items-center gap-1" role="group" aria-label="Order">
+      <div className={`flex items-center gap-1 ${compact ? 'pr-9' : ''}`} role="group" aria-label="Order">
         {(
           [
             ['player', 'By player'],

@@ -39,18 +39,31 @@ describe('ships beside a closed canal', () => {
     expect(icons(egypt).sort()).toEqual(['galley', 'galley', 'shipOfTheLine', 'spear'])
   })
 
+  it('show no coast to another player, not even a lone ship', () => {
+    const { state, other } = inEgypt()
+    const alone = arrange(state, (g) => { g.units = { g1: g.units.g1 } })
+    const { container } = render(<GridMap map={alone.game.map} game={alone.game} me={other} contents />)
+    const egypt = container.querySelector('[data-contents="egypt"]')!
+    expect(egypt.querySelector('[data-coast]')).toBeNull()
+    expect(icons(egypt)).toEqual(['galley'])
+    const ctx = contextFor(alone, null)
+    const t = { g: ctx.g, view: ctx.g, ctx, viewCtx: ctx, me: other, empireName: (id: string) => id, areaName: (id: string) => id } as unknown as Table
+    render(<HoverCard t={t} area="egypt" inline />)
+    expect(screen.getAllByTestId('stack-cell').map((c) => c.textContent).join()).not.toContain('coast')
+  })
+
   it('stay in another player’s pile, which may hold anything', () => {
     const { state, other } = inEgypt()
     const { container } = render(<GridMap map={state.game.map} game={state.game} me={other} contents />)
     expect(container.querySelector('[data-contents="egypt"] [data-coast]')).toBeNull()
   })
 
-  it('don’t give themselves away under a top counter', () => {
+  it('keep their coast from other players’ browsers', () => {
     const { state, other } = inEgypt()
     const seen = gameDefinition.redactGame!(state, other)
     const units = Object.values(seen.units)
     expect(units.filter((u) => u.type === 'hidden').length).toBe(4)
-    expect(units.filter((u) => u.type === 'hidden' && u.coast)).toEqual([])
+    expect(units.filter((u) => u.coast)).toEqual([])
   })
 
   it('have their coast named in the area’s details', () => {

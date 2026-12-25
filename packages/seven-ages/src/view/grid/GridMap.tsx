@@ -1178,15 +1178,15 @@ interface Docked {
 /**
  * The ships in an area between a canal's two seas that came from one of them
  * and leave only on that side (engine/coasts.ts): drawn off that coast, so
- * the map says which it is (Lior, 25 Dec 2026). Another empire's only when the
- * ship is all there is to see: under a top counter anything may lie.
+ * the map says which it is (Lior, 25 Dec 2026). Only the viewer's own: it would
+ * tell the others what they can't see, so theirs stand in the area like any unit.
  */
 function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[] {
   const out: Docked[] = []
   const room = g.rooms.get(area)
   if (!room) return out
   for (const sk of stacks) {
-    if (!sk.mine && sk.units.length > 1) continue
+    if (!sk.mine) continue
     for (const u of sk.units) {
       const sea = coastOf(u, area)
       if (!sea) continue
@@ -1215,7 +1215,7 @@ function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[]
 const DOCK = 6
 const OVER_SEA = 0.7
 
-/** The ships off an area's coasts, in a row along each. Two empires on one coast lie one after the other. */
+/** The ships off an area's coasts, in a row along each. */
 function CoastShips({ docked, seaName }: { docked: Docked[]; seaName: (sea: AreaId) => string }) {
   const coasts = [...new Set(docked.map((d) => d.sea))].map((sea) => docked.filter((d) => d.sea === sea))
   return (

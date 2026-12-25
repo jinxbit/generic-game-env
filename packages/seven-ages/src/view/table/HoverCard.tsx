@@ -310,7 +310,6 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <StackCell icon={<UnitMark type={top.type} fill={s.colour} />} name={unitName(top.type)}>
                           {values(top.type)}
                           {s.units.length > 1 && <TopTag />}
-                          {coastLine([top])}
                         </StackCell>
                       )}
                   {!s.mine && s.units.length > 1 && (

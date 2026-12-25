@@ -1271,13 +1271,14 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
   // except in a conflict being fought, where both armies are on the table.
   const fighting = s.kind === 'conflicts' && s.conflict ? s.conflict.area : null
   for (const u of Object.values(g.units)) {
-    if (u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === viewer || u.area === fighting) continue
+    if (u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === viewer) continue
+    // Which coast a ship lies on is its owner's to know (Lior, 25 Dec 2026).
+    delete u.coast
+    if (u.area === fighting) continue
     const top = stackOf(g, u.area, u.empireId)[0]
     if (u.aboard || top?.id !== u.id) {
       u.type = HIDDEN_UNIT
       u.mp = 0
-      // Only ships lie on a coast.
-      delete u.coast
     }
   }
   return g

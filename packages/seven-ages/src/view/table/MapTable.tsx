@@ -694,7 +694,7 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} uploadImage={platform?.uploadImage ?? null} />
       case 'cards':
         // The hand is a panel, not a tray over the map (Lior, 15 Dec 2026: no card overlay on a desktop) — the same tray the phone's Hand tab shows.
-        // Its cards wrap and the panel scrolls top to bottom (Lior, 19 Dec 2026); the phone's tab keeps one sideways row.
+        // Its cards wrap and the panel scrolls top to bottom (Lior, 19 Dec 2026); the phone's tab lists them, a full-width row each (Lior, 25 Dec 2026).
         return t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} wrap /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }
   }

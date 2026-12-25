@@ -288,7 +288,7 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
                       {st?.fort && <span title="Fort">▣</span>}
                       {st?.disordered && <span className="text-rose-300" title="Disordered">⚠</span>}
                       {units > 0 && <span title={e.owner === t.me ? 'Your units' : 'Stack height'}>{units}▮</span>}
-                      {pays && pays.empireId === e.id && <span className={`tabular-nums ${pays.value > 0 ? 'text-amber-300' : 'text-neutral-500'}`} title="Income: what it pays at Production">${pays.value}</span>}
+                      {pays && pays.empireId === e.id && <span className={`tabular-nums ${pays.value > 0 ? 'text-amber-300' : 'text-neutral-500'}`} title={`Income: what it pays at Production${pays.temple ? ', halved by its temple' : ''}`}>${pays.value}</span>}
                     </span>
                   </span>
                   {(leaders.length > 0 || arts.length > 0) && (

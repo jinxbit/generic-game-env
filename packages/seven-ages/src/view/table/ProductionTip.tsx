@@ -21,7 +21,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../../engine/context.ts'
-import { isWaterArea, productionBuilds, productionOutlook, type BuildForecast } from '../../engine/production.ts'
+import { isWaterArea, productionBuilds, productionOutlook, templeHalves, type BuildForecast } from '../../engine/production.ts'
 import type { Empire } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { modernOnly } from '../modernUnits.ts'
@@ -54,7 +54,7 @@ export const coins = (v: number) => (Number.isInteger(v) ? `${v}` : v.toFixed(1)
 /**
  * An empire's income and what a Production does with it, line by line: the
  * very parts `productionOutlook` adds up — each area's income (land, sea or
- * tribute), any halvings, each tithe, upkeep for its units, and what is left.
+ * tribute; one its temple halves says so), any halvings, each tithe, upkeep for its units, and what is left.
  * `areas` caps the area lines (the rest summed as "N more areas"); `ctx` is
  * the game to read (the table's, or the plan's preview). Shared by the
  * Production card here and the empire tooltip, so the two can't disagree.
@@ -76,6 +76,7 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
             <dt className="truncate pl-2">
               {t.areaName(a.area)}
               {tribute(a.area) ? ' (tribute)' : isWaterArea(ctx, a.area) ? ' (sea)' : ''}
+              {a.value > 0 && templeHalves(ctx, a.area) && <span className="text-amber-300"> (halved: temple)</span>}
             </dt>
             <dd className="text-right">{coins(a.value)}</dd>
           </span>

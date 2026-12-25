@@ -1,0 +1,137 @@
+// The Empire history panel (../view/table/EmpireHistory.tsx): one empire's
+// battles, trades, glory and realm by turn (../view/table/empireHistory.ts).
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { applyLoggedAction, resolveHistory } from '@game-platform/sdk'
+import type { PastStates, PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { GameState } from '../rules.ts'
+import { arrange, newGame, play, simplestMove } from '../testing.ts'
+import type { ChronicleEvent } from '../types.ts'
+import { GameView } from '../view/GameView.tsx'
+import { battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf } from '../view/table/empireHistory.ts'
+import { worldHistory } from '../view/table/worldHistory.ts'
+
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+const genesis = newGame({ players: 3 })
+let live: GameState = genesis
+for (let i = 0; i < 1500 && live.status === 'active' && live.game.turn < 10; i++) live = play(live, simplestMove(live, i % 3), i)
+const log = live.game.chronicle
+
+const past = (): PastStates => ({
+  start: genesis,
+  steps: resolveHistory(live.actionHistory).effective.map((entry) => ({ entry, inEffect: true })),
+  next: (before, { entry }) => {
+    const r = applyLoggedAction(before, entry)
+    if (!r.ok) throw new Error(r.error)
+    return r.state
+  },
+})
+
+const event = (e: Partial<ChronicleEvent>): ChronicleEvent => ({ seq: 1, turn: 1, when: 'manoeuvre', kind: 'x', text: 'x', ...e })
+const total = (rows: { parts: { n: number }[] }[]) => rows.flatMap((r) => r.parts).reduce((n, p) => n + p.n, 0)
+
+describe('one empire’s history', () => {
+  it('tells a battle from each side', () => {
+    const b = [event({ kind: 'battle', empires: ['a', 'b'], areas: ['rome'], data: { losses: { active: 1, defender: 3 }, winner: 'active' } })]
+    expect(battlesOf(b, 'a')[0]).toMatchObject({ other: 'b', attacked: true, outcome: 'won', lost: 1, destroyed: 3 })
+    expect(battlesOf(b, 'b')[0]).toMatchObject({ other: 'a', attacked: false, outcome: 'lost', lost: 3, destroyed: 1 })
+    expect(battlesOf(b, 'c')).toEqual([])
+    const kingdom = [event({ kind: 'battle', empires: ['a'], data: { losses: { active: 2, defender: 2 }, winner: null } })]
+    expect(battlesOf(kingdom, 'a')[0]).toMatchObject({ other: 'kingdom', outcome: 'even', area: null })
+  })
+
+  it('tells a trade from each side, and one with the deck', () => {
+    const trade = [event({ kind: 'trade', empires: ['a', 'b'], data: { winner: 'b', advanced: { b: 2 } } })]
+    expect(tradesOf(trade, 'a')[0]).toMatchObject({ other: 'b', outcome: 'lost', levels: 0 })
+    expect(tradesOf(trade, 'b')[0]).toMatchObject({ other: 'a', outcome: 'won', levels: 2 })
+    expect(tradesOf([event({ kind: 'trade', empires: ['a'], data: { winner: null, advanced: { a: 1 } } })], 'a')[0]).toMatchObject({ other: 'deck', outcome: 'even', levels: 1 })
+  })
+
+  it('adds up to the players’ glory, and matches the world as it was', async () => {
+    const all = everyEmpire(live.game)
+    for (const p of Object.keys(live.game.players)) expect(all.filter((x) => x.empire.owner === p).reduce((n, x) => n + total(gloryOf(log, x.empire.id)), 0)).toBe(live.game.players[p].glory)
+    const moments = (await worldHistory().read(past()))!
+    for (const { empire, fallen } of all) {
+      const rows = realmOf(moments, empire.id)
+      expect(rows.map((r) => r.turn)).toEqual([...new Set(rows.map((r) => r.turn))].sort((a, b) => a - b))
+      if (fallen) continue
+      expect(rows.at(-1)).toEqual({
+        turn: live.game.turn,
+        level: empire.level,
+        units: Object.values(live.game.units).filter((u) => u.empireId === empire.id).length,
+        land: live.game.map.areas.filter((a) => a.kind === 'land' && live.game.areas[a.id].heldBy === empire.id).length,
+        cities: Object.values(live.game.areas).filter((a) => a.heldBy === empire.id && a.city > 0).length,
+      })
+    }
+  }, 30000)
+
+  it('lists its own events by topic, without its glory while that is secret', () => {
+    const events = [event({ kind: 'movement', empires: ['b', 'a'] }), event({ kind: 'movement', empires: ['a'] }), event({ kind: 'event', data: { cardId: 1, target: 'a' } }), event({ kind: 'glory', empires: ['a'], data: { glory: 2 } }), event({ kind: 'action', empires: ['a'] })]
+    const kinds = (topic: 'all' | 'realm' | 'glory', secret = false) => eventsOf(events, 'a', topic, secret).map((e) => e.kind)
+    expect(kinds('all')).toEqual(['event', 'glory'])
+    expect(kinds('realm')).toEqual(['movement'])
+    expect(kinds('all', true)).toEqual(['event'])
+    expect(kinds('glory', true)).toEqual([])
+  })
+})
+
+describe('the Empire history panel', () => {
+  const show = (state: GameState, pastStates: PlatformSlots['pastStates']) =>
+    render(
+      <GameView
+        state={state}
+        players={state.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#888' }))}
+        myPlayerId={state.pendingPlayerIds[0]}
+        submitting={false}
+        onAction={() => {}}
+        platform={{ title: 'x', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null, pastStates }}
+      />,
+    )
+  const open = () => fireEvent.click(screen.getByRole('tab', { name: 'Empire history' }))
+  const topic = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Topic' })).getByRole('button', { name }))
+
+  it('reads the past only once open, and keeps the empire, topic and turn picked', async () => {
+    const pastStates = vi.fn(async () => past())
+    show(live, pastStates)
+    expect(pastStates).not.toHaveBeenCalled()
+    open()
+    // An empire that scored in a turn, a fallen one if there is one.
+    const { empire, fallen } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
+    fireEvent.click(screen.getByTitle(/^Pick another empire/))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Empire' })).getByRole('button', { name: `${empire.name}${fallen ? ' (fallen)' : ''}` }))
+    topic('Glory')
+    const row = gloryOf(log, empire.id)[0]
+    fireEvent.click(within(screen.getByRole('figure', { name: 'Glory by turn' })).getByRole('button', { name: new RegExp(`^Turn ${row.turn}:`) }))
+    expect(screen.getByText(`What happened in turn ${row.turn}`)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Area' }))
+    open()
+    expect(screen.getByText(`What happened in turn ${row.turn}`)).toBeTruthy()
+    topic('Realm')
+    expect(await screen.findByRole('figure', { name: 'Land areas' }, { timeout: 20000 })).toBeTruthy()
+    topic('Money')
+    expect(screen.getByRole('figure', { name: 'Money by turn' })).toBeTruthy()
+  }, 40000)
+
+  it('has no glory topic while glory is secret, and says when there is no empire yet', () => {
+    show(arrange(live, (g) => void (g.gloryBank = 50)), null)
+    open()
+    expect(within(screen.getByRole('group', { name: 'Topic' })).queryByRole('button', { name: 'Glory' })).toBeNull()
+    cleanup()
+    show(genesis, null)
+    open()
+    expect(screen.getByText(/No empires yet/)).toBeTruthy()
+  })
+})

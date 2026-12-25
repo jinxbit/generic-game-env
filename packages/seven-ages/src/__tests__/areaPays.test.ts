@@ -2,7 +2,7 @@
 // share is exactly what Production's incomeOf counts for it.
 import { describe, expect, it } from 'vitest'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
-import { areaPays, incomeOf } from '../engine/production.ts'
+import { areaPays, incomeOf, templeHalves } from '../engine/production.ts'
 import { areasOf } from '../engine/query.ts'
 import { contextFor } from '../rules.ts'
 
@@ -17,7 +17,7 @@ describe('areaPays', () => {
         const pays = areaPays(ctx, area)
         const entry = income.areas.find((x) => x.area === area)
         if (!entry) continue
-        expect(pays).toEqual({ empireId: e.id, value: entry.value, tribute: false, disordered: false, halvings: income.halvings })
+        expect(pays).toEqual({ empireId: e.id, value: entry.value, temple: templeHalves(ctx, area), tribute: false, disordered: false, halvings: income.halvings })
         checked++
       }
     }

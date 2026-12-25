@@ -11,7 +11,9 @@
 //
 // On a narrow screen everything after the menu scrolls sideways (Lior, 13 Dec
 // 2026: on a phone the undo / redo buttons at the end were out of reach); the
-// popovers sit outside the scroller so it doesn't clip them.
+// popovers sit outside the scroller so it doesn't clip them. When another player
+// becomes the active one, it scrolls to put their chip in the middle (Lior, 25
+// Dec 2026); until the next change it stays wherever it is dragged.
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -23,7 +25,7 @@ import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
 import { HarvestPopover, lastTurnGain } from './HarvestReport.tsx'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 /** H: the empire acting now if it is yours, else your first; its homeland, or its card's start areas while it has none. */
 function homelandAreas(t: Table): AreaId[] {
@@ -63,6 +65,34 @@ function tableHotkeys(t: Table, treasury?: () => void): Hotkey[] {
   ]
 }
 
+/** The player to show as active: the one whose step it is, unless the game waits for others (a card window); of several, you first. */
+export function activePlayer(t: Table): string | null {
+  const waiting = t.state.pendingPlayerIds
+  const s = t.g.step
+  if ('player' in s && typeof s.player === 'string' && waiting.includes(s.player)) return s.player
+  if (t.me && waiting.includes(t.me)) return t.me
+  return waiting[0] ?? null
+}
+
+/** Keeps the active player's chip in the middle of the sideways-scrolling bar: at once on opening, gliding when the player changes. */
+function useActiveInView(active: string | null) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const chip = useRef<HTMLLIElement>(null)
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    const box = scroller.current
+    const li = chip.current
+    if (!box || !li) return
+    // Not scrollIntoView: that could also move the page around the table.
+    const b = box.getBoundingClientRect()
+    const c = li.getBoundingClientRect()
+    const left = box.scrollLeft + c.left + c.width / 2 - (b.left + b.width / 2)
+    box.scrollTo?.({ left, behavior: opened.current ? 'smooth' : 'instant' })
+    opened.current = true
+  }, [active])
+  return { scroller, chip }
+}
+
 /** `treasury`: float the Treasury window over the map, or put it back (M); absent, no button and no key. */
 export function TopBar({ t, platform, treasury }: { t: Table; platform?: PlatformSlots; treasury?: { open: boolean; toggle: () => void } }) {
   const { g, state } = t
@@ -71,6 +101,8 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
   const s = g.step
   const markersLeft = g.markers.filter((m) => !m.flipped).length
   const waiting = state.pendingPlayerIds
+  const active = activePlayer(t)
+  const { scroller, chip } = useActiveInView(active)
   const over = state.status === 'completed' || s.kind === 'gameOver'
   const gained = s.kind === 'markers' ? lastTurnGain(t) : null
   const keys = tableHotkeys(t, treasury?.toggle)
@@ -81,7 +113,7 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
       {platform?.menu}
-      <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+      <div ref={scroller} className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
         <div className="flex shrink-0 flex-col leading-tight">
           <span className="font-semibold text-neutral-100">
             Turn {g.turn} · Age {gameAge(t.ctx)}
@@ -136,7 +168,7 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
               const seat = t.players.find((x) => x.id === p)
               const glory = g.players[p]?.glory ?? 0
               return (
-                <li key={p} className={`rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`}>
+                <li key={p} ref={p === active ? chip : undefined} data-active-player={p === active || undefined} className={`rounded-full border px-2 py-0.5 text-xs ${p === active ? 'border-amber-400 bg-amber-950 ring-1 ring-amber-400' : waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`}>
                   <PlayerHover t={t} p={p}>
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
                     <span className="max-w-20 truncate">{t.name(p)}</span>

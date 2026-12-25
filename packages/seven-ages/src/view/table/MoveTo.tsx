@@ -14,8 +14,8 @@
 // 2. Origins: the areas with units that can get there, as buttons and outlined
 //    on the map. Each one picked adds a box with its own units, and can be
 //    taken out again with the units it sends. The boxes are on top, the areas
-//    still to pick under them (Lior, 24 Dec 2026), so on a phone the units
-//    of the area just pressed are in view.
+//    still to pick under them (Lior, 24 Dec 2026), and the area just picked
+//    comes first (Lior, 25 Dec 2026), so on a phone its units are in view.
 // 3. Units: a click on a kind sends one more of it, at once: the plan and its
 //    arrow change with each click. A kind is shown as its icon and values, not
 //    its name (./UnitChoice.tsx). Past the last that can go it is back to
@@ -29,6 +29,7 @@
 // from, to change them. The planned moves and Submit are in the plan dock
 // (./Orders.tsx MoveFlow).
 
+import { useEffect, useRef } from 'react'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { DESTINATION_COLOUR } from '../Board.tsx'
@@ -49,6 +50,15 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
   const mover = p.empireId
   const { target } = p
   const conflictAt = (a: AreaId) => Object.values(g.units).some((u) => u.area === a && !u.aboard && u.empireId !== mover)
+  // The box just added is on top, but the area may have been picked from the list under them: bring it into view
+  // (its scroll margin keeps the ✕ clear of the phone panel's corner button).
+  const newest = useRef<HTMLDivElement>(null)
+  const had = useRef({ target, n: p.origins.length })
+  const n = p.origins.length
+  useEffect(() => {
+    if (had.current.target === target && n > had.current.n) newest.current?.scrollIntoView?.({ block: 'nearest' }) // absent in jsdom
+    had.current = { target, n }
+  }, [target, n])
 
   if (!target) {
     const reach = p.reachable()
@@ -110,13 +120,13 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
           {p.note}
         </div>
       )}
-      {p.origins.map((start) => {
+      {p.origins.map((start, i) => {
         const rows = rowsOf(start)
         const here = sent.get(start) ?? { start, unitIds: [], leaderIds: [] }
         const path = p.plan.find((mv) => mv.path[mv.path.length - 1] === target && t.g.units[mv.unitIds[0]]?.area === start)?.path ?? rows[0]?.path ?? []
         const leaders = Object.values(t.g.leaders).filter((l) => l.empireId === mover && l.area === start)
         return (
-          <div key={start} role="group" aria-label={`From ${t.areaName(start)}`} className="rounded border border-neutral-800 p-1.5">
+          <div key={start} ref={i === 0 ? newest : undefined} role="group" aria-label={`From ${t.areaName(start)}`} className="scroll-mt-14 rounded border border-neutral-800 p-1.5">
             <div className="mb-1 flex items-start gap-2 text-[11px] text-neutral-400">
               <span>
                 <span {...areaHover(t, start)} className="font-semibold text-neutral-200">
@@ -212,7 +222,7 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
               className={chip(false)}
               onClick={() => {
                 const r = sendAll(t.state, me, p.plan, target, p.reaching)
-                p.replacePlan(r.plan, r.note, [...new Set([...p.origins, ...sentTo(t.state, r.plan, target).keys()])])
+                p.replacePlan(r.plan, r.note, [...[...sentTo(t.state, r.plan, target).keys()].filter((a) => !p.origins.includes(a)), ...p.origins])
               }}
             >
               Add all units

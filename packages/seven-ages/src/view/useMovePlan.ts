@@ -128,7 +128,7 @@ export interface MovePlan {
   setTarget: (area: AreaId | null) => void
   /** The areas they are sent from, each with its own units (./movePlanner.ts sentTo). */
   origins: AreaId[]
-  /** Add an area to the origins, or take it out again with the units it sends. */
+  /** Add an area to the origins, on top of the others, or take it out again with the units it sends. */
   toggleOrigin: (area: AreaId) => void
   /** Who can reach the target, by the plan without the moves to it, so sending units there doesn't change the list. */
   reaching: Reacher[]
@@ -291,10 +291,10 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
   const empireId = convert ? convert.empireId : s.kind === 'move' ? s.empireId : ''
   const withUnits = starts.map((x) => x.area)
   const planned = new Set(draft.plan.flatMap((mv) => mv.unitIds))
-  const setTarget = (target: AreaId | null) => update({ ...NOTHING, target, origins: target ? [...sentTo(state, draft.plan, target).keys()] : [] })
+  const setTarget = (target: AreaId | null) => update({ ...NOTHING, target, origins: target ? [...sentTo(state, draft.plan, target).keys()].reverse() : [] })
   const toggleOrigin = (area: AreaId) => {
     if (!draft.target) return
-    if (!draft.origins.includes(area)) return update({ origins: [...draft.origins, area] })
+    if (!draft.origins.includes(area)) return update({ origins: [area, ...draft.origins] })
     const { plan, error } = setSent(state, me, draft.plan, draft.target, { start: area, unitIds: [], leaderIds: [] })
     if (error) update({ note: error })
     else update({ plan, origins: draft.origins.filter((a) => a !== area) })

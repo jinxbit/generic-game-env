@@ -182,6 +182,45 @@ describe('Manoeuvre planning order', () => {
     expect(screen.queryByRole('button', { name: /^Submit \d/ })).toBeNull()
   })
 
+  it('the area just added is on top of the others and brought into view; opened again, still newest first (Lior, 25 Dec 2026)', () => {
+    let s = newGame({ players: 2 })
+    let found: { target: string; starts: string[] } | null = null
+    for (let i = 0; i < 3000 && s.status === 'active' && !found; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && !s.game.disorderRemovedThisPass) {
+        for (const [target, rs] of reachers(s, st.player, [])) {
+          const starts = [...new Set(rs.filter((r) => !r.byShip && !r.redirect).map((r) => r.start))]
+          if (starts.length > 1) found = { target, starts: starts.slice(0, 3) }
+        }
+      }
+      if (!found) s = play(s, simplestMove(s, 1), i)
+    }
+    const { target, starts } = found!
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    view(s)
+    const box = () => screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    const order = () => within(box()).getAllByRole('group', { name: /^From / }).map((x) => x.getAttribute('aria-label'))
+    press(target)
+    const seen: (string | null)[] = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push(this.getAttribute('aria-label'))
+    })
+    try {
+      for (const a of starts) {
+        fireEvent.click(within(box()).getByRole('button', { name: new RegExp(`^From ${name(a)}: `) }))
+        expect(seen.at(-1)).toBe(`From ${name(a)}`)
+        fireEvent.click(chips(within(box()).getByRole('group', { name: `From ${name(a)}` }))[0])
+      }
+    } finally {
+      scroll.mockRestore()
+    }
+    const newestFirst = [...starts].reverse().map((a) => `From ${name(a)}`)
+    expect(order()).toEqual(newestFirst)
+    press(target)
+    press(target)
+    expect(order()).toEqual(newestFirst)
+  })
+
   it('any area can be the destination: one nothing can reach says so', () => {
     const s = manoeuvre()
     const st = view(s)

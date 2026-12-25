@@ -8,7 +8,7 @@ import { CE_MAP } from '../data/maps/ce.ts'
 import { LATE_BORDERS, withLateBorders } from '../engine/map.ts'
 import { gameDefinition } from '../rules.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
-import { gridDistance, gridFor, insetShape, topBand } from '../view/grid/gridLayout.ts'
+import { gridDistance, gridFor, insetShape, topBand, touching } from '../view/grid/gridLayout.ts'
 
 /** The map a new game starts with. */
 const NOW = withLateBorders(CE_MAP, gameDefinition.rulesVersion)
@@ -165,7 +165,7 @@ describe('CE grid map', () => {
     const borders = new Set(NOW.borders.map((b) => [b.a, b.b].sort().join('|')))
     for (const b of LATE_BORDERS[CE_MAP.id].filter((l) => l.since >= 26)) expect(sharedEdge(b.a, b.b, 0.15), `${b.a}-${b.b}`).toBeGreaterThan(0)
     for (const [a, b] of g.barriers) {
-      expect(sharedEdge(a, b), `${a}-${b}`).toBeGreaterThan(0)
+      expect(sharedEdge(a, b, 0.05), `${a}-${b}`).toBeGreaterThan(0)
       expect(borders.has([a, b].sort().join('|')), `${a}-${b}`).toBe(false)
     }
   })
@@ -190,7 +190,9 @@ describe('the old grid', () => {
   const old = gridFor('ce-world', true)!
 
   it('keeps the squares and draws every area in its earlier shape', () => {
-    expect(old.cells).toBe(g.cells)
+    expect([...old.cells.keys()]).toEqual([...g.cells.keys()])
+    expect(old.anchor.get('gaul')).toEqual(g.anchor.get('gaul'))
+    expect(old.islands.get('tahiti')).toEqual([38, 3])
     expect([...old.shapes.keys()].sort()).toEqual([...g.shapes.keys()].sort())
     expect(old.shapes.get('gaul')).not.toBe(g.shapes.get('gaul'))
   })
@@ -199,5 +201,16 @@ describe('the old grid', () => {
     const [x, y] = old.anchor.get('gaul')!
     expect(old.rooms.get('gaul')).toEqual({ x, y, w: 1, h: 1 })
     expect(old.rooms.get('crete')!.w).toBeCloseTo(2 / 3)
+  })
+})
+
+describe('the lines between the seas', () => {
+  it('run where two seas share an edge, round the edge of the map too', () => {
+    const kind = new Map(NOW.areas.map((a) => [a.id, a.kind]))
+    const seas = [...g.cells.keys()].filter((id) => kind.get(id) !== 'land')
+    const pairs = touching(g, seas).map((p) => [...p].sort().join('|')).sort()
+    const expected = seas.flatMap((a, i) => seas.slice(i + 1).filter((b) => sharedEdge(a, b, 0.05) > 0).map((b) => [a, b].sort().join('|'))).sort()
+    expect(pairs).toEqual(expected)
+    expect(pairs).toContain('clarion|polynesia')
   })
 })

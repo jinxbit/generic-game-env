@@ -1110,59 +1110,70 @@ function nativesNote(t: Table, card: Card): string | null {
   return `Friendly Natives: once it starts, you may play it to win over ${shown.join(', ')}${more}.`
 }
 
+/**
+ * What it takes to start a card: its age, the colour of its counters and the
+ * Start button. Opens right under the picked card (Lior, 25 Dec 2026: not at
+ * the foot of the list), in the Orders and in the phone's Hand tab alike;
+ * `inHand`: says here what the Orders say on every card's row, why it can't
+ * start or what Friendly Natives could win over.
+ */
+export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; inHand?: boolean }) {
+  const age = startAge(t.ctx, card)
+  if (!('age' in age)) return inHand ? <p className="text-[11px] text-rose-300">{age.problem}</p> : null
+  const sets = allowedCounterSets(t.ctx, t.me!)
+  const counterSet = t.startColour && sets.includes(t.startColour) ? t.startColour : sets[0]
+  // Hellenes, Novgorod (c5, c159): may start with democracy, with its glory (rules version 8).
+  const startWith = specialsOfCard(t.g, card).mayStartWith
+  return (
+    <div role="group" aria-label={`Start ${card.empire.name}`} className="rounded border border-emerald-800 bg-emerald-950/30 p-2">
+      <div className="text-xs text-neutral-300">
+        <span className="mr-1.5 rounded bg-emerald-700 px-1.5 py-0.5 font-bold text-white">Age {age.age}</span>
+        enters at level {age.level}
+      </div>
+      {inHand && nativesNote(t, card) && <p className="mt-1 text-xs text-sky-300">{nativesNote(t, card)}</p>}
+      <div className="mt-2 text-xs text-neutral-400">Counters</div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {sets.map((cs) => (
+          <button key={cs} type="button" className={chip(cs === counterSet)} onClick={() => t.setStartColour(cs)}>
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(cs) }} />
+            {cs.replace('-', ' ')}
+          </button>
+        ))}
+      </div>
+      {card.empire.startRule ? (
+        <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-1">
+          <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
+            Start {card.empire.name}
+          </Act>
+          {startWith && (!startWith.ages || startWith.ages.includes(age.age)) && (
+            <Act t={t} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, startsWith: startWith.artefact }}>
+              Start with {artefactLabel(startWith.artefact)}
+            </Act>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StartFlow({ t }: { t: Table }) {
   const me = t.me!
   const hand = (t.g.players[me]?.hand ?? []).filter(Boolean)
-  const sets = allowedCounterSets(t.ctx, me)
-  const [set, setSet] = useState<string | null>(null)
   const startable = hand.filter((id) => 'age' in startAge(t.ctx, cardById(id)))
-  const pick = t.handPick.find((id) => hand.includes(id)) ?? null
-  const card = pick ? cardById(pick) : null
-  const age = card ? startAge(t.ctx, card) : null
-  const counterSet = set && sets.includes(set) ? set : sets[0]
-  // Hellenes, Novgorod (c5, c159): may start with democracy, with its glory (rules version 8).
-  const startWith = card ? specialsOfCard(t.g, card).mayStartWith : undefined
   return (
     <div>
       <Question>Start an empire?</Question>
       {startable.length === 0 && <p className="mb-1 text-xs text-neutral-500">No card in your hand can start now.</p>}
-      <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} note={(id) => ('age' in startAge(t.ctx, cardById(id)) ? nativesNote(t, cardById(id)) : null)} />
-      {card && age && (
-        <div className="mt-2 rounded border border-emerald-800 bg-emerald-950/30 p-2">
-          <div className="flex items-center gap-2">
-            {'age' in age ? <span className="rounded bg-emerald-700 px-2 py-1 text-lg font-bold text-white">Age {age.age}</span> : null}
-            <div>
-              <strong>{card.empire.name}</strong> <ArtefactBadge id={card.artefact} ctx={t.ctx} className="text-xs" />
-              <ArtefactEffect id={card.artefact} lines={0} />
-              <div className="text-xs text-neutral-400">{'age' in age ? `enters at level ${age.level}` : age.problem}</div>
-            </div>
-          </div>
-          {'age' in age && nativesNote(t, card) && <p className="mt-1 text-xs text-sky-300">{nativesNote(t, card)}</p>}
-          <div className="mt-2 text-xs text-neutral-400">Counters</div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {sets.map((cs) => (
-              <button key={cs} type="button" className={chip(cs === counterSet)} onClick={() => setSet(cs)}>
-                <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(cs) }} />
-                {cs.replace('-', ' ')}
-              </button>
-            ))}
-          </div>
-          {card.empire.startRule && 'age' in age ? (
-            <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
-          ) : (
-            <div className="mt-2 flex flex-wrap gap-1">
-              <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
-                Start {card.empire.name}
-              </Act>
-              {startWith && 'age' in age && (!startWith.ages || startWith.ages.includes(age.age)) && (
-                <Act t={t} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, startsWith: startWith.artefact }}>
-                  Start with {artefactLabel(startWith.artefact)}
-                </Act>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      <CardChoices
+        t={t}
+        many={false}
+        label="Cards to start"
+        why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }}
+        note={(id) => ('age' in startAge(t.ctx, cardById(id)) ? nativesNote(t, cardById(id)) : null)}
+        under={(id) => <StartPanel t={t} card={cardById(id)} />}
+      />
       <OwnMomentEvents t={t} timing="start" />
       <div className="mt-3">
         <Act t={t} action={{ type: 'END_ACTION' }}>

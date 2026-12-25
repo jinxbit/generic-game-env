@@ -6,7 +6,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cardById } from '../data/cards/index.ts'
-import { newGame } from '../testing.ts'
+import { newGame, play, simplestMove } from '../testing.ts'
+import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { eventSummary } from '../view/eventSummaries.ts'
 
@@ -55,4 +56,22 @@ describe('phone hand', () => {
     fireEvent.click(row(c))
     expect(row(c).getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('Start empire: the colours and the Start button open under the picked card (Lior, 25 Dec 2026)', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active' && s.game.step.kind !== 'startEmpire'; i++) s = play(s, simplestMove(s, 1), i)
+    const me = s.pendingPlayerIds[0]
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => void sent.push(a)} platform={platform} />)
+    if (!screen.queryByRole('tab', { name: 'Hand' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
+    const hand = screen.getByLabelText('Your hand')
+    const row = within(hand).getAllByRole('button', { name: /can start now$/ })[0]
+    fireEvent.click(row)
+    const panel = within(row.parentElement!).getByRole('group', { name: /^Start / })
+    const colour = within(panel).getAllByRole('button').filter((b) => !/^Start/.test(b.textContent!)).at(-1)!
+    fireEvent.click(colour)
+    fireEvent.click(within(panel).getByRole('button', { name: /^Start/ }))
+    expect(sent.at(-1)).toMatchObject({ type: 'START_EMPIRE', counterSet: colour.textContent!.trim().replace(' ', '-') })
+  }, 30000)
 })

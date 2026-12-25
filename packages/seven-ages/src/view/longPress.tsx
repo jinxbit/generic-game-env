@@ -7,7 +7,10 @@
 // finger), and a button's `title`, if nothing else opened, shows as a small
 // bubble. Letting go keeps it up to be read; the next touch anywhere sends the
 // mouseout that closes it. The click the browser would send on release is
-// swallowed, so a long press never presses the button, and the browser's own
+// swallowed, so a long press never presses the button, and so are the mouse
+// events a phone may make up on release (Safari's mousemove, mousedown… for
+// the lifted finger): each of them closes a tooltip, and on Lior's phone the
+// popups shut as the finger lifted (25 Dec 2026). The browser's own
 // long-press menu (copy, open link…) stays shut; the table is unselectable
 // (but its text boxes), so a hold never starts a text selection either
 // (./table/MapTable.tsx). The popup opens where the finger doesn't hide it:
@@ -19,6 +22,8 @@ import { setTouchPlacement, Tooltip } from './tooltip.tsx'
 
 const LONG_MS = 450
 const SLOP = 10
+/** The mouse events a phone may send for a lifted finger (the click is dealt with apart). */
+const MADE_UP = ['mouseover', 'mouseout', 'mousemove', 'mousedown', 'mouseup'] as const
 
 /** Long press = hover under `root` (touch only; a mouse is untouched). Returns the title bubble to render. */
 export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNode {
@@ -30,11 +35,18 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
     let start: { x: number; y: number; target: Element } | null = null
     let hovered: Element | null = null
     let swallow = false
-    const mouse = (type: string, target: Element, x: number, y: number) =>
+    // From a long press to the next touch: only this hook's own mouse events reach the table.
+    let guard = false
+    let sending = false
+    const mouse = (type: string, target: Element, x: number, y: number) => {
+      sending = true
       target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+      sending = false
+    }
     const unhover = () => {
       if (hovered) mouse('mouseout', hovered, 0, 0)
       hovered = null
+      guard = false
       setBubble(null)
       setTouchPlacement(null)
     }
@@ -55,6 +67,7 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
         const { x, y, target } = start
         timer = null
         swallow = true
+        guard = true
         hovered = target
         const panel = target.closest('section[aria-label="Panel"]')
         setTouchPlacement({ x, y, above: panel ? panel.getBoundingClientRect().top : y - 30 })
@@ -86,6 +99,18 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
       e.preventDefault()
       e.stopPropagation()
     }
+    const onMadeUpMouse = (e: Event) => {
+      if (!guard || sending) return
+      e.preventDefault() // No focus change either: a popup may close on blur.
+      e.stopPropagation()
+    }
+    // A touch outside the table closes the popup too, and a real mouse on a device that has both takes over.
+    const onAnyTouch = () => {
+      if (guard) unhover()
+    }
+    const onAnyPointer = (e: PointerEvent) => {
+      if (guard && e.pointerType === 'mouse') unhover()
+    }
     const onMenu = (e: Event) => {
       if (swallow || timer) e.preventDefault()
     }
@@ -95,7 +120,13 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
     el.addEventListener('touchcancel', cancel)
     el.addEventListener('click', onClick, true)
     el.addEventListener('contextmenu', onMenu)
+    for (const type of MADE_UP) window.addEventListener(type, onMadeUpMouse, true)
+    window.addEventListener('touchstart', onAnyTouch, { capture: true, passive: true })
+    window.addEventListener('pointermove', onAnyPointer, { capture: true, passive: true })
     return () => {
+      for (const type of MADE_UP) window.removeEventListener(type, onMadeUpMouse, true)
+      window.removeEventListener('touchstart', onAnyTouch, true)
+      window.removeEventListener('pointermove', onAnyPointer, true)
       cancel()
       setTouchPlacement(null)
       el.removeEventListener('touchstart', onStart)

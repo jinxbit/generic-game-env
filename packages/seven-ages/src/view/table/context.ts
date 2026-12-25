@@ -129,6 +129,9 @@ export interface Table {
   /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */
   handPick: number[]
   setHandPick: (ids: number[]) => void
+  /** The counter set picked for the empire to start (Orders.tsx StartPanel); null = the first free one. */
+  startColour: string | null
+  setStartColour: (set: string) => void
   /** The battle board is shown (not minimised). */
   combatOpen: boolean
   setCombatOpen: (open: boolean) => void

@@ -3,7 +3,7 @@
 // apart two areas are on the grid, east-west wrap included.
 
 import { CE_GRID_BARRIERS, CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
-import { CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_SHAPES, CE_GRID_OLD_SQUARES } from '../../data/maps/ceGridOld.ts'
+import { CE_GRID_OLD_CELLS, CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_ISLANDS, CE_GRID_OLD_SHAPES, CE_GRID_OLD_SQUARES } from '../../data/maps/ceGridOld.ts'
 
 export type Cell = readonly [number, number]
 
@@ -47,7 +47,7 @@ export function hasGrid(mapId: string): boolean {
 /** A grid by map id, in its present shapes or the earlier ones (`old`); only the CE world map ('ce-world') has one. */
 export function gridFor(mapId: string, old = false): GridLayout | null {
   if (mapId !== 'ce-world') return null
-  if (old) return (CE_OLD ??= oldGrid(gridFor(mapId)!))
+  if (old) return (CE_OLD ??= oldGrid())
   return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_ROOMS, CE_GRID_CONNECTORS, CE_GRID_BARRIERS))
 }
 let CE: GridLayout | null = null
@@ -56,14 +56,15 @@ let CE_OLD: GridLayout | null = null
 /** How far an island's square is inset from its cell in the old shapes, in grid units. */
 const OLD_ISLAND_INSET = 1 / 6
 
-/** The same squares in the earlier shapes: every area's room is its own square (an island's a smaller one). */
-function oldGrid(g: GridLayout): GridLayout {
+/** The earlier shapes on the squares they were drawn round: every area's room is its own square (an island's a smaller one). */
+function oldGrid(): GridLayout {
+  const g = build(CE_GRID_W, CE_GRID_H, { ...CE_GRID_CELLS, ...CE_GRID_OLD_CELLS }, { ...CE_GRID_ISLANDS, ...CE_GRID_OLD_ISLANDS }, CE_GRID_OLD_SHAPES, {}, CE_GRID_OLD_CONNECTORS, '')
   const anchor = new Map([...g.anchor, ...Object.entries(CE_GRID_OLD_SQUARES)])
   const rooms = new Map([...anchor].map(([id, [x, y]]) => {
     const by = g.islands.has(id) ? OLD_ISLAND_INSET : 0
     return [id, { x: x + by, y: y + by, w: 1 - 2 * by, h: 1 - 2 * by }]
   }))
-  return { ...g, anchor, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), barriers: [], old: true }
+  return { ...g, anchor, rooms, old: true }
 }
 
 const parsePairs = (raw: string) => raw.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
@@ -256,6 +257,14 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
         if (o) out.push(o)
       }
   return out
+}
+
+/** The pairs of `ids` whose shapes share an edge, round the wrap too. */
+export function touching(g: GridLayout, ids: string[]): [string, string][] {
+  // Only shapes whose boxes meet are compared edge by edge, which is slow.
+  const boxes = new Map(ids.map((id) => [id, boundsOf(g.shapes.get(id) ?? '')]))
+  const meet = (a: Room, b: Room) => a.y <= b.y + b.h + 0.01 && b.y <= a.y + a.h + 0.01 && [0, g.w, -g.w].some((s) => a.x <= b.x + s + b.w + 0.01 && b.x + s <= a.x + a.w + 0.01)
+  return ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => meet(boxes.get(a)!, boxes.get(b)!) && sharedEdges(g, a, b).length > 0).map((b): [string, string] => [a, b]))
 }
 
 const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()

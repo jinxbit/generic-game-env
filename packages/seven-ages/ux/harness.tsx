@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -20,6 +20,7 @@ import { createRoot } from 'react-dom/client'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
 import { areasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
+import { startAge } from '../src/engine/start.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, BuildPlanPart, GameAction } from '../src/types.ts'
@@ -90,9 +91,18 @@ function civilisingNear(s: GameState): boolean {
   return Boolean(e.capital) && areasOf(ctx, e.id).length >= 2 && Object.values(s.game.empires).some((x) => x.id !== e.id && inRangeOfEmpire(ctx, e, x.id))
 }
 
+/** How many cards the player starting an empire could start now (0 outside that step). */
+function startableCards(s: GameState): number {
+  const st = s.game.step
+  if (st.kind !== 'startEmpire') return 0
+  const hand = new Set(s.game.players[st.player].hand.filter((id): id is number => Boolean(id)))
+  return [...hand].filter((id) => 'age' in startAge(contextFor(s, null), cardById(id))).length
+}
+
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
+  start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   'undone-setup': (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build' && Object.values(s.game.units).some((u) => s.game.empires[u.empireId] && s.game.empires[u.empireId].owner !== (s.game.step as { player: string }).player),

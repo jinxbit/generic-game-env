@@ -5,30 +5,36 @@
 // when it may be played — kept in step with the tray (both read and write
 // `t.handPick`). A card the step can't take is disabled with the rules'
 // reason beside it. A card's full text is in its tooltip (./CardTip.tsx);
-// on a phone that needs tap-to-show (todo.md, "Phone / no-hover").
+// on a phone that needs tap-to-show (todo.md, "Phone / no-hover"). A step
+// may open its own controls right under the picked card (`under`).
 
+import type { ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { ArtefactBadge, ArtefactEffect, noCounterLeft } from '../ArtefactBadge.tsx'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
+import { useShowUnder } from './useShowUnder.ts'
 import { eventSummary } from '../eventSummaries.ts'
 
-export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; /** A line under a card that can be picked (Start empire: what Friendly Natives could win over). */ note?: (id: number) => string | null; label?: string }) {
+export function CardChoices({ t, many, why, note, under, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; /** A line under a card that can be picked (Start empire: what Friendly Natives could win over). */ note?: (id: number) => string | null; /** What opens right under a picked card (Start empire: its colour and Start button). */ under?: (id: number) => ReactNode; label?: string }) {
+  const { list, tapped } = useShowUnder(t.handPick)
   const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((id): id is number => Boolean(id))
   const cards = [...new Set(hand)].map(cardById).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
   if (!cards.length) return <span className="text-xs text-neutral-500">Your hand is empty.</span>
   const toggle = (id: number) => {
+    tapped()
     const on = t.handPick.includes(id)
     t.setHandPick(many ? (on ? t.handPick.filter((x) => x !== id) : [...t.handPick, id]) : on ? [] : [id])
   }
   return (
-    <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label={label}>
+    <div ref={list} className="mb-2 flex flex-col gap-1.5" role="group" aria-label={label}>
       <div className="flex flex-col gap-1">
         {cards.map((c) => {
           const reason = why?.(c.id) ?? null
           const on = t.handPick.includes(c.id)
+          const opened = on ? under?.(c.id) : null
           return (
             <div key={c.id} className="flex flex-col">
               <button
@@ -60,6 +66,7 @@ export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Ta
               </button>
               {reason && <span className="ml-1 text-[11px] text-rose-300">{reason}</span>}
               {!reason && note?.(c.id) && <span className="ml-1 text-[11px] text-sky-300">{note(c.id)}</span>}
+              {opened && <div data-under-card className="mt-1 mb-1">{opened}</div>}
             </div>
           )
         })}

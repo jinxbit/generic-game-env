@@ -21,7 +21,7 @@
 // Either way a card's event shows its one-line summary (../eventSummaries.ts)
 // under its name (Lior, 25 Dec 2026).
 
-import { useMemo, type MouseEvent } from 'react'
+import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
@@ -32,6 +32,7 @@ import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 import { allMuted, askedParts, toggleCardMute } from './muteReaction.ts'
 import { cancelText, effectText, muted } from '../../engine/reactions.ts'
+import { useShowUnder } from './useShowUnder.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import type { Card } from '../../types.ts'
 
@@ -122,19 +123,24 @@ function OpenCard({ t, card }: { t: Table; card: Card }) {
 const TIMING_WORD: Record<string, string> = { start: 'Start empire', production: 'Production', trade: 'Trade', manoeuvre: 'Manoeuvre', destiny: 'Destiny', civilise: 'Civilise', discard: 'Discard empire', harvest: 'Harvest', any: 'any time' }
 
 /** The phone's hand: one card per row, full width; a tapped card opens under its own row (or is picked, when the step asks for cards). */
-function HandRows({ t, cards, mode, startable, focus, click }: { t: Table; cards: Card[]; mode: ReturnType<typeof handPickMode>; startable: Set<number>; focus: number | null; click: (id: number) => void }) {
+function HandRows({ t, cards, mode, startable, focus, click, under }: { t: Table; cards: Card[]; mode: ReturnType<typeof handPickMode>; startable: Set<number>; focus: number | null; click: (id: number) => void; under?: (card: Card) => ReactNode }) {
+  const { list, tapped } = useShowUnder(t.handPick)
   return (
-    <div className="flex flex-col gap-1.5">
+    <div ref={list} className="flex flex-col gap-1.5">
       {mode && <div className="sticky top-0 z-10 rounded bg-amber-900 px-2 py-1 text-xs text-amber-100">{mode.label}</div>}
       <div className="flex flex-col gap-1.5" aria-label="Your hand">
         {cards.map((c, i) => {
           const picked = Boolean(mode) && t.handPick.includes(c.id)
           const open = !mode && focus === c.id
+          const opened = picked ? under?.(c) : null
           return (
             <div key={`${c.id}-${i}`} className={`rounded-lg border bg-neutral-900 ${picked ? 'border-amber-300 ring-1 ring-amber-300' : open ? 'border-sky-400' : mode ? 'border-emerald-700' : 'border-neutral-700'}`}>
               <button
                 type="button"
-                onClick={() => click(c.id)}
+                onClick={() => {
+                  tapped()
+                  click(c.id)
+                }}
                 aria-pressed={mode ? picked : undefined}
                 aria-expanded={mode ? undefined : open}
                 aria-label={cardLabel(t, c, startable.has(c.id))}
@@ -175,6 +181,7 @@ function HandRows({ t, cards, mode, startable, focus, click }: { t: Table; cards
                   <OpenCard t={t} card={c} />
                 </div>
               )}
+              {opened && <div data-under-card className="px-2 pb-2">{opened}</div>}
             </div>
           )
         })}
@@ -183,7 +190,7 @@ function HandRows({ t, cards, mode, startable, focus, click }: { t: Table; cards
   )
 }
 
-export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus: number | null; setFocus: (id: number | null) => void; wrap?: boolean }) {
+export function HandTray({ t, focus, setFocus, wrap = false, under }: { t: Table; focus: number | null; setFocus: (id: number | null) => void; wrap?: boolean; /** On a phone: what opens right under a picked card (Start empire: its colour and Start button). */ under?: (card: Card) => ReactNode }) {
   const hand = useMemo(() => (t.me ? (t.g.players[t.me]?.hand ?? []) : []), [t.me, t.g.players])
   const mode = handPickMode(t)
   const startable = useMemo(() => {
@@ -206,7 +213,7 @@ export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus
       t.setHandPick(mode.many ? (on ? t.handPick.filter((x) => x !== id) : [...t.handPick, id]) : on ? [] : [id])
     } else setFocus(focus === id ? null : id)
   }
-  if (!wrap) return <HandRows t={t} cards={cards} mode={mode} startable={startable} focus={focus} click={click} />
+  if (!wrap) return <HandRows t={t} cards={cards} mode={mode} startable={startable} focus={focus} click={click} under={under} />
   const focused = focus ? cardById(focus) : null
   return (
     <div className="pointer-events-auto flex max-w-full flex-col items-stretch gap-1">

@@ -65,7 +65,7 @@ import { HoverCard } from './HoverCard.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { Orders } from './Orders.tsx'
+import { Orders, StartPanel } from './Orders.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { actingOwnEmpire, AheadNoteInput, EmpireNotes, hasEmpireNote, useAheadNotes } from './AheadNote.tsx'
@@ -104,6 +104,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [buildPicks, setBuildPicks] = useState<{ at: number; ids: AreaId[] }>({ at, ids: [] })
   const [mode, setMode] = useState<MapMode>(() => defaultMode(g.map.id))
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
+  const [startColour, setStartColour] = useState<{ at: number; set: string | null }>({ at, set: null })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
   // Not tied to the history length like the others: the event picker publishes and clears it itself, on every change of its question (./EventPicker.tsx).
@@ -215,6 +216,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     undo: platform?.undo ?? null,
     handPick: pick.at === at ? pick.ids : [],
     setHandPick: (ids) => setPick({ at, ids }),
+    startColour: startColour.at === at ? startColour.set : null,
+    setStartColour: (set) => setStartColour({ at, set }),
     placing: placing.at === at ? placing.p : null,
     goTo: (area) => {
       setAreaFocus((f) => ({ areas: [area], n: (f?.n ?? 0) + 1 }))
@@ -1296,7 +1299,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       ),
     },
     // The hand right after the plan (Lior, 17 Dec 2026).
-    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
+    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} under={t.g.step.kind === 'startEmpire' ? (card) => <StartPanel t={t} card={card} inHand /> : undefined} /> : render('cards')) },
     {
       id: 'stances',
       label: 'Rate empires',

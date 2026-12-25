@@ -54,7 +54,8 @@ export const coins = (v: number) => (Number.isInteger(v) ? `${v}` : v.toFixed(1)
 /**
  * An empire's income and what a Production does with it, line by line: the
  * very parts `productionOutlook` adds up — each area's income (land, sea or
- * tribute; one its temple halves says so), any halvings, each tithe, upkeep for its units, and what is left.
+ * tribute; one its temple halves says so), any halvings, each tithe, upkeep for its units
+ * (with what Universal suffrage already took off it, by city), and what is left.
  * `areas` caps the area lines (the rest summed as "N more areas"); `ctx` is
  * the game to read (the table's, or the plan's preview). Shared by the
  * Production card here and the empire tooltip, so the two can't disagree.
@@ -103,6 +104,12 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
         ))}
         <dt className="text-neutral-400">Upkeep for {plural(o.units, 'unit')}</dt>
         <dd className="text-right text-rose-300">−${o.maintenance}</dd>
+        {o.suffrage.map((x) => (
+          <span key={x.area} className="contents text-emerald-300">
+            <dt className="pl-2">Universal suffrage: city in {t.areaName(x.area)}</dt>
+            <dd className="text-right">${x.saved} less</dd>
+          </span>
+        ))}
         <dt className="border-t border-neutral-800 pt-0.5 font-semibold text-neutral-200">{o.remaining >= 0 ? 'After production' : 'Short for upkeep'}</dt>
         <dd className={`border-t border-neutral-800 pt-0.5 text-right font-bold ${o.remaining >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>{o.remaining >= 0 ? `$${o.remaining}` : `$${-o.remaining}`}</dd>
       </dl>

@@ -33,6 +33,9 @@
 // when the move ends where another empire stands, and `narration` is what
 // the rules say the plan will do — the Orders panel's consequences box.
 //
+// Which areas each unit can reach is worked out ahead, while the player thinks,
+// so a press on an area finds its answer ready (./movePlanner.ts ReachAhead).
+//
 // Cards join the plan too (rules version 32; Lior, 24 Dec 2026): `events` are
 // played before the first move, so everything here — who reaches what, the
 // preview, the conflicts — is worked out on the game as those cards leave it
@@ -45,11 +48,11 @@
 // areas it allows, and the plan is a single move sent as one PRE_ACTION.
 
 import { createRandom } from '@game-platform/sdk'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../rules.ts'
 import type { AreaId, GameAction, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { convertMoves, convertPreview } from './christianityPlan.ts'
-import { applyPlan, canMove, destinations, movesLeft, reachers, routes, sentTo, setSent, without, type Leg, type PlannedMove, type Reacher } from './movePlanner.ts'
+import { applyPlan, canMove, destinations, movesLeft, planBesides, ReachAhead, routes, sentTo, setSent, without, type Leg, type PlannedMove, type Reacher } from './movePlanner.ts'
 import type { EventPlay } from './eventTargets.ts'
 import { problem } from './probe.ts'
 import { undone } from './undone.ts'
@@ -84,6 +87,9 @@ function playEvents(state: GameState, me: PlayerId | null, events: EventPlay[]):
   }
   return { state: at, error: null }
 }
+
+/** How long one piece of working out ahead may hold the page: short, so a press or a scroll meanwhile isn't held up. */
+const AHEAD_MS = 6
 
 const NOTHING = { origin: null, target: null, origins: [], units: [], leaders: [], note: null }
 
@@ -261,13 +267,23 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     }
     return [...counts].map(([area, count]) => ({ area, count })).sort((a, b) => b.count - a.count || a.area.localeCompare(b.area))
   }, [active, convert, me, applied, s, g, state, draft.plan])
-  // Who can reach the target, with the plan's moves to it left out: worked out again only when the target or the rest of the plan changes.
-  const rest = useMemo(() => JSON.stringify(draft.target ? draft.plan.filter((mv) => mv.path[mv.path.length - 1] !== draft.target) : []), [draft.plan, draft.target])
-  const reaching = useMemo(() => (manoeuvring && me && draft.target ? (reachers(state, me, JSON.parse(rest) as PlannedMove[]).get(draft.target) ?? []) : []), [manoeuvring, state, me, draft.target, rest])
-  const reachable = useMemo(() => {
-    let known: Map<AreaId, Reacher[]> | null = null
-    return () => (known ??= manoeuvring && me ? reachers(state, me, draft.plan) : new Map())
-  }, [manoeuvring, state, me, draft.plan])
+  // Who can reach what, kept per plan and worked out ahead in short pieces between frames, while the player thinks (./movePlanner.ts ReachAhead).
+  const ahead = useMemo(() => (manoeuvring && me ? new ReachAhead(state, me) : null), [manoeuvring, state, me])
+  useEffect(() => {
+    if (!ahead) return
+    // The plan as it is (any area nobody is sent to yet), then the areas it already sends units to.
+    const plans = [draft.plan, ...[...new Set(draft.plan.map((mv) => mv.path[mv.path.length - 1]))].map((to) => planBesides(draft.plan, to))]
+    let timer = setTimeout(function piece() {
+      const until = performance.now() + AHEAD_MS
+      let more = true
+      while (more && performance.now() < until) more = ahead.work(plans)
+      if (more) timer = setTimeout(piece, 0)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [ahead, draft.plan])
+  // With the plan's moves to the target left out, so sending units there doesn't change the list.
+  const reaching = useMemo(() => (ahead && draft.target ? (ahead.get(planBesides(draft.plan, draft.target)).get(draft.target) ?? []) : []), [ahead, draft.plan, draft.target])
+  const reachable = () => ahead?.get(draft.plan) ?? new Map<AreaId, Reacher[]>()
   if (!active || !me || !applied) return null
   const preview = applied.g
   const empireId = convert ? convert.empireId : s.kind === 'move' ? s.empireId : ''

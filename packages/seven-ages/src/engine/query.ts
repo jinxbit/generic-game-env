@@ -213,6 +213,10 @@ export function statsOf(unit: Unit): UnitStats {
 }
 
 export function unitsIn(ctx: Ctx, area: AreaId, empireId?: EmpireId | 'kingdom'): Unit[] {
+  if (ctx.unitsByArea) {
+    const here = ctx.unitsByArea.get(area) ?? []
+    return empireId === undefined ? [...here] : here.filter((u) => u.empireId === empireId)
+  }
   return Object.values(ctx.g.units).filter((u) => u.area === area && (empireId === undefined || u.empireId === empireId))
 }
 
@@ -231,6 +235,10 @@ export function leadersIn(ctx: Ctx, area: AreaId, empireId?: EmpireId): Leader[]
 /** Empires (and 'kingdom') with units in an area. */
 export function presentIn(ctx: Ctx, area: AreaId): (EmpireId | 'kingdom')[] {
   const out: (EmpireId | 'kingdom')[] = []
+  if (ctx.unitsByArea) {
+    for (const u of ctx.unitsByArea.get(area) ?? []) if (!out.includes(u.empireId)) out.push(u.empireId)
+    return out
+  }
   const units = ctx.g.units
   for (const k in units) {
     const u = units[k]

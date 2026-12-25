@@ -4,13 +4,15 @@
 // move() on a scratch copy of the game, so the planner can only offer what the
 // rules would accept.
 //
-// The scratch copy is light on purpose: move() changes units, leaders, areas,
-// the step and the narration, so only those are copied; the map keeps its
-// identity, so the engine's map index (cached per map object) is reused.
+// The scratch copy is light on purpose: only what move() can change is copied
+// (units, leaders, areas, the step, the narration; and for a special it sets
+// off, empires, players and the chronicle); the map keeps its identity, so the
+// engine's map index (cached per map object) is reused. Trying whether a move
+// is legal (destinations, canMove) copies nothing: checkMove only reads.
 
 import type { GameState } from '../rules.ts'
 import { clone, type Ctx } from '../engine/context.ts'
-import { move } from '../engine/manoeuvre.ts'
+import { checkMove, move } from '../engine/manoeuvre.ts'
 import { ix, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import type { AreaId, GameData, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 
@@ -22,14 +24,36 @@ export interface PlannedMove {
   from?: AreaId
 }
 
-function scratch(state: GameState, g: GameData): Ctx {
+/** The engine's context over `g` itself, not a copy. */
+function planning(state: GameState, g: GameData): Ctx {
   return {
-    g: { ...g, units: clone(g.units), leaders: clone(g.leaders), areas: clone(g.areas), step: clone(g.step), lastEvents: [] },
+    g,
     rng: {} as Ctx['rng'],
     opts: state.options,
     seats: state.turnOrder,
     names: Object.fromEntries(state.players.map((p) => [p.id, p.displayName])),
   }
+}
+
+/** A context for trying moves on `g` as it stands: they are only checked (checkMove), nothing is changed, so its units are indexed by area once. */
+function reading(state: GameState, g: GameData): Ctx {
+  const unitsByArea = new Map<AreaId, Unit[]>()
+  for (const u of Object.values(g.units)) {
+    const here = unitsByArea.get(u.area)
+    if (here) here.push(u)
+    else unitsByArea.set(u.area, [u])
+  }
+  return { ...planning(state, g), unitsByArea }
+}
+
+/** A light copy of the game to carry moves out on. */
+function scratch(state: GameState, g: GameData): Ctx {
+  return planning(state, { ...g, units: clone(g.units), leaders: clone(g.leaders), areas: clone(g.areas), step: clone(g.step), empires: shallow(g.empires), players: shallow(g.players), chronicle: g.chronicle.slice(), lastEvents: [] })
+}
+
+/** A record with each of its entries copied one level deep. */
+function shallow<T extends object>(record: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, { ...v }]))
 }
 
 /** The game after the queued moves, or the first one the rules refuse (with why). */
@@ -86,10 +110,11 @@ export function canMove(state: GameState, g: GameData, me: PlayerId, id: UnitId)
   if (leaders.length) stacks.push([[id], leaders])
   if (UNIT_TYPE[u.type].cls !== 'ship') for (const ship of shipKinds(g, u.area, u.empireId)) stacks.push([[id, ship.id], []], [[id, ship.id], leaders])
   const steps = UNIT_TYPE[u.type].cls === 'starwars' ? g.map.areas.map((a) => a.id).filter((a) => a !== u.area) : (m.neighbours.get(u.area) ?? [])
+  const ctx = reading(state, g)
   return stacks.some(([units, ls]) =>
     steps.some((to) => {
       try {
-        move(scratch(state, g), me, units, ls, [to])
+        checkMove(ctx, me, units, ls, [to])
         return true
       } catch {
         return false
@@ -109,14 +134,13 @@ export function destinations(state: GameState, g: GameData, me: PlayerId, unitId
   const from = g.units[unitIds[0]]?.area
   if (!from) return out
   const m = ix({ g } as Ctx)
+  const ctx = reading(state, g)
   const tryPath = (path: AreaId[]): number | null => {
-    const ctx = scratch(state, g)
     try {
-      move(ctx, me, unitIds, leaderIds, path)
+      return Math.max(0, ...checkMove(ctx, me, unitIds, leaderIds, path).used.values())
     } catch {
       return null
     }
-    return Math.max(0, ...unitIds.map((id) => ctx.g.units[id]?.mp ?? 0))
   }
   // Star Wars go anywhere in one move (06.005).
   if (unitIds.every((id) => UNIT_TYPE[g.units[id].type].cls === 'starwars')) {
@@ -174,6 +198,18 @@ export interface Reacher {
  * (picking it redirects it), as on the map.
  */
 export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): Map<AreaId, Reacher[]> {
+  return finish(reachersInSteps(state, me, plan))
+}
+
+function finish<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+  }
+}
+
+/** `reachers`, one kind of unit in one area at a time, so it can be worked out in small pieces (ReachAhead). */
+function* reachersInSteps(state: GameState, me: PlayerId, plan: PlannedMove[]): Generator<void, Map<AreaId, Reacher[]>> {
   const g = state.game
   const s = g.step
   const out = new Map<AreaId, Reacher[]>()
@@ -185,9 +221,12 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
     const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}`
     groups.set(k, [...(groups.get(k) ?? []), u])
   }
+  // The same for every unit not in the plan.
+  let whole: GameData | null = null
   for (const units of groups.values()) {
+    yield
     const rep = units[0]
-    const rest = applyPlan(state, me, without(plan, [rep.id], [])).g
+    const rest = planned.has(rep.id) ? applyPlan(state, me, without(plan, [rep.id], [])).g : (whole ??= applyPlan(state, me, plan).g)
     // Alone first; else with one leader of their area at a time — in the Strategist's movement only units stacked with a Strategist move (06.074).
     const leaders = Object.values(rest.leaders).filter((l) => l.area === rep.area && l.empireId === s.empireId).map((l) => l.id)
     const reached = new Set<AreaId>()
@@ -206,6 +245,59 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
     for (const ship of shipKinds(rest, rep.area, rep.empireId)) add([rep.id, ship.id], ship.id)
   }
   return out
+}
+
+/** What the plan leaves when the moves to `target` are taken out: what `target`'s own reachers are measured with. */
+export function planBesides(plan: PlannedMove[], target: AreaId): PlannedMove[] {
+  return plan.filter((mv) => mv.path[mv.path.length - 1] !== target)
+}
+
+/**
+ * The reachers of one position, worked out ahead while the player thinks
+ * (Lior, 25 Dec 2026: pressing an area had a delay) and kept per plan. The
+ * same plan answers for every area it sends nobody to, so with it done a press
+ * on any of those only looks its answer up. What isn't ready when asked for is
+ * finished on the spot.
+ */
+export class ReachAhead {
+  private done = new Map<string, Map<AreaId, Reacher[]>>()
+  private under = new Map<string, Generator<void, Map<AreaId, Reacher[]>>>()
+  private state: GameState
+  private me: PlayerId
+
+  constructor(state: GameState, me: PlayerId) {
+    this.state = state
+    this.me = me
+  }
+
+  get(plan: PlannedMove[]): Map<AreaId, Reacher[]> {
+    const key = JSON.stringify(plan)
+    return this.done.get(key) ?? this.keep(key, finish(this.steps(key, plan)))
+  }
+
+  /** One more piece of the first of these plans not worked out yet; false when all are. */
+  work(plans: PlannedMove[][]): boolean {
+    for (const plan of plans) {
+      const key = JSON.stringify(plan)
+      if (this.done.has(key)) continue
+      const r = this.steps(key, plan).next()
+      if (r.done) this.keep(key, r.value)
+      return true
+    }
+    return false
+  }
+
+  private steps(key: string, plan: PlannedMove[]): Generator<void, Map<AreaId, Reacher[]>> {
+    const steps = this.under.get(key) ?? reachersInSteps(this.state, this.me, plan)
+    this.under.set(key, steps)
+    return steps
+  }
+
+  private keep(key: string, reach: Map<AreaId, Reacher[]>): Map<AreaId, Reacher[]> {
+    this.under.delete(key)
+    this.done.set(key, reach)
+    return reach
+  }
 }
 
 /** Units (and leaders) picked in one start area, to send to the target. */

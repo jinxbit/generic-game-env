@@ -6,7 +6,7 @@
 
 import type { Random } from '@game-platform/sdk'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, ChronicleEvent, EmpireId, GameData, GameOptions, PlayerId } from '../types.ts'
+import type { AreaId, ChronicleEvent, EmpireId, GameData, GameOptions, PlayerId, Unit } from '../types.ts'
 
 export class RuleError extends Error {}
 
@@ -23,6 +23,13 @@ export interface Ctx {
   names: Record<PlayerId, string>
   /** The game hides stacks from other players (hidden information): public text (the chronicle) names no unit it couldn't see (the chronicle wording below). */
   hidden?: boolean
+  /**
+   * The units by area, in the game's order, so asking who stands where needs no
+   * pass over every unit. Only on a context nothing is changed through: the
+   * planner's, which tries thousands of moves on one position
+   * (view/movePlanner.ts). A handler's context never has it.
+   */
+  unitsByArea?: ReadonlyMap<AreaId, readonly Unit[]>
 }
 
 /**

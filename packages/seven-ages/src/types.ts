@@ -1565,6 +1565,11 @@ export interface GameData {
    */
   shipsKeepCoast?: boolean
   /**
+   * Rules version 44: an empire that gains Christianity, by its card, by
+   * adopting it or by a leader, has its capital disordered (RULES.md AMBIG-53).
+   */
+  christianityUnrest?: boolean
+  /**
    * Rules version 37: every colour has the unit counters of the CE counter
    * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light
    * horse/Tank (RULES.md AMBIG-47).

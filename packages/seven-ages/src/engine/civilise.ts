@@ -401,6 +401,8 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
     areas: area ? [area] : undefined,
     data: { artefact: def.id, colour: def.colour, first },
   })
+  // However it is gained (RULES.md AMBIG-53); a Socialist empire takes no religious penalty (13.015).
+  if (def.id === 'christianity' && g.christianityUnrest && ctx.opts.artefactEffects && e.capital && !holds(ctx, e.id, 'socialism')) disorder(ctx, e.capital, 'the coming of Christianity')
 }
 
 export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered: false | 'trying' | 'stands' = false): void {

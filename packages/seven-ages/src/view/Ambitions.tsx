@@ -245,7 +245,7 @@ export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string
  * The ambitions as a list: label left, how it pays right (`rows`, for the
  * tooltips), or as one wrapped line of chips (the dock's narrow cards and the hand).
  */
-export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, standings, sources, extras, extraHover }: { cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean; hover?: (cat: GloryCategory) => HTMLAttributes<HTMLElement>; standings?: AmbitionStanding[]; sources?: string[][]; extras?: AmbitionExtra[]; extraHover?: (what: string) => HTMLAttributes<HTMLElement> }) {
+export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, standings, sources, extras, extraHover, lead }: { /** Shown before the chips (the dock: the empire's place by glory). */ lead?: ReactNode; cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean; hover?: (cat: GloryCategory) => HTMLAttributes<HTMLElement>; standings?: AmbitionStanding[]; sources?: string[][]; extras?: AmbitionExtra[]; extraHover?: (what: string) => HTMLAttributes<HTMLElement> }) {
   const list = cats.map((c) => ambitionOf(c, map, ownReligion))
   const more = (extras ?? []).map((x) => ({ x, a: extraAmbitionOf(x) }))
   const added = (i: number) => (sources?.[i]?.length ? `added by ${sources[i].join(', ')}` : '')
@@ -288,6 +288,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
   }
   return (
     <span className="flex flex-wrap gap-1" aria-label="Ambitions">
+      {lead}
       {list.map((a, i) => (
         <span
           key={i}

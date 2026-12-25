@@ -17,7 +17,7 @@ import type { GameState } from '../rules.ts'
 import { arrange, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { applyPlan, destinations, movesTo, reachers, routes } from '../view/movePlanner.ts'
+import { applyPlan, destinations, movesTo, reachers, routes, sendOneMore } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -109,6 +109,30 @@ describe('ship transport in the planner', () => {
     expect(within(box).getByRole('button', { name: /^Spear from .*: 0 of/ })).toBeTruthy()
     expect(within(box).getByRole('button', { name: /^Galley from .*: 0 of/ })).toBeTruthy()
     expect(within(box).getByRole('status').textContent).toMatch(/^Only 1 of these can go: /)
+  }, 30000)
+
+  it('a land unit is offered aboard whichever ship can take it there, not just the first in the area (Lior, 25 Dec 2026)', () => {
+    // Andalucia: a Galley, two Ships-of-the-line and a Rifle; Grao Para is across the ocean, where no Galley goes (06.014).
+    let { s, me } = f5()
+    const e = (s.game.step as { empireId: string }).empireId
+    s = arrange(s, (g) => {
+      for (const u of Object.values(g.units)) if (u.area === 'andalucia' || u.area === 'graoPara') delete g.units[u.id]
+      const put = (id: string, type: string) => (g.units[id] = { id, empireId: e, type, set: g.empires[e].counterSet, area: 'andalucia', mp: 0 })
+      put('a-galley', 'galley')
+      put('b-line', 'shipOfTheLine')
+      put('c-line', 'shipOfTheLine')
+      put('d-rifle', 'rifle')
+      g.empires[e].cardArtefacts.push('rutters')
+    })
+    const rows = reachers(s, me, []).get('graoPara')!.filter((r) => r.start === 'andalucia')
+    const rifle = rows.find((r) => r.unitIds.includes('d-rifle'))
+    expect(rifle?.byShip).toBe('b-line')
+    const out = sendOneMore(s, me, [], 'graoPara', rifle!, rows)
+    expect(out.note).toBeNull()
+    expect(out.plan.flatMap((mv) => mv.unitIds).sort()).toEqual(['b-line', 'd-rifle'])
+    // What Lior could do before the fix.
+    const viaGalley = reachers(s, me, [{ unitIds: ['a-galley'], leaderIds: [], path: ['pillarsOfHercules'] }]).get('graoPara')!
+    expect(viaGalley.some((r) => r.unitIds.includes('d-rifle'))).toBe(true)
   }, 30000)
 
   it('no ring of units on the map: the units are in the Orders (Lior, 17 Dec 2026)', () => {

@@ -58,6 +58,21 @@ export function movesLeft(u: Unit): number {
 }
 
 /**
+ * One ship of each kind of the empire in an area that may still sail. A land
+ * unit is tried aboard each: they differ in reach (a Galley can't enter an
+ * ocean, 06.014), so where one can't carry it, another may.
+ */
+function shipKinds(g: GameData, area: AreaId, empireId: string): Unit[] {
+  const kinds = new Map<string, Unit>()
+  for (const x of Object.values(g.units)) {
+    if (x.area !== area || x.empireId !== empireId || UNIT_TYPE[x.type].cls !== 'ship' || x.landed || movesLeft(x) <= 0) continue
+    const k = `${x.type}|${x.set}|${x.mp}`
+    if (!kinds.has(k)) kinds.set(k, x)
+  }
+  return [...kinds.values()]
+}
+
+/**
  * Whether a unit may still make any move this action, as the rules see it: one
  * step anywhere the engine accepts, alone or with what it would need from its
  * area — a ship to carry it, the area's leaders (a Strategist, 06.074).
@@ -66,12 +81,10 @@ export function canMove(state: GameState, g: GameData, me: PlayerId, id: UnitId)
   const u = g.units[id]
   if (!u || u.landed || movesLeft(u) <= 0) return false
   const m = ix({ g } as Ctx)
-  const here = Object.values(g.units).filter((x) => x.area === u.area && x.empireId === u.empireId && x.id !== id && !x.landed)
-  const ship = here.find((x) => UNIT_TYPE[x.type].cls === 'ship' && movesLeft(x) > 0)
   const leaders = Object.values(g.leaders).filter((l) => l.area === u.area && l.empireId === u.empireId).map((l) => l.id)
   const stacks: [UnitId[], LeaderId[]][] = [[[id], []]]
   if (leaders.length) stacks.push([[id], leaders])
-  if (ship && UNIT_TYPE[u.type].cls !== 'ship') stacks.push([[id, ship.id], []], [[id, ship.id], leaders])
+  if (UNIT_TYPE[u.type].cls !== 'ship') for (const ship of shipKinds(g, u.area, u.empireId)) stacks.push([[id, ship.id], []], [[id, ship.id], leaders])
   const steps = UNIT_TYPE[u.type].cls === 'starwars' ? g.map.areas.map((a) => a.id).filter((a) => a !== u.area) : (m.neighbours.get(u.area) ?? [])
   return stacks.some(([units, ls]) =>
     steps.some((to) => {
@@ -147,8 +160,8 @@ export interface Reacher {
   path: AreaId[]
   /** Already part of the plan: sending them here replaces their move. */
   redirect: boolean
-  /** Land units that get there only aboard a ship from their area (06.010: one per ship) — pick a ship too. */
-  byShip?: boolean
+  /** Land units that get there only aboard a ship from their area (06.010: one per ship) — pick a ship too. This is one that can carry them there. */
+  byShip?: UnitId
   /** Leaders of their area they get there only with — in the Strategist's movement, a Strategist (06.074); picking the units picks them too. */
   leaderIds?: LeaderId[]
 }
@@ -178,7 +191,7 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
     // Alone first; else with one leader of their area at a time — in the Strategist's movement only units stacked with a Strategist move (06.074).
     const leaders = Object.values(rest.leaders).filter((l) => l.area === rep.area && l.empireId === s.empireId).map((l) => l.id)
     const reached = new Set<AreaId>()
-    const add = (unitIds: UnitId[], byShip: boolean) => {
+    const add = (unitIds: UnitId[], byShip?: UnitId) => {
       for (const ls of [[], ...leaders.map((l) => [l])]) {
         for (const [to, path] of destinations(state, rest, me, unitIds, ls)) {
           if (reached.has(to)) continue
@@ -187,11 +200,10 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
         }
       }
     }
-    add([rep.id], false)
-    // Overseas: a land unit aboard a ship of its area reaches more.
+    add([rep.id])
+    // Overseas: a land unit aboard a ship of its area reaches more, each kind of ship its own way.
     if (UNIT_TYPE[rep.type].cls === 'ship') continue
-    const ship = Object.values(rest.units).find((x) => x.area === rep.area && x.empireId === s.empireId && UNIT_TYPE[x.type].cls === 'ship' && !x.landed && movesLeft(x) > 0)
-    if (ship) add([rep.id, ship.id], true)
+    for (const ship of shipKinds(rest, rep.area, rep.empireId)) add([rep.id, ship.id], ship.id)
   }
   return out
 }

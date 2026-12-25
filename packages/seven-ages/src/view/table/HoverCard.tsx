@@ -6,8 +6,8 @@
 // a cell per unit kind and per leader, in two columns (map icon in the
 // stack's counter colour, name, and under it the printed values
 // front-support | movement from ../UnitValues.tsx), so a stack can be read at
-// a glance. How to remove
-// a disorder comes last, being the longest text (Lior, 25 Dec 2026).
+// a glance. The stacks come first, right under the area's name, and how to
+// remove a disorder last (Lior, 25 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold; the
 // counters under the top one have a cell of their own that says how many
@@ -179,6 +179,93 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         <span className="text-neutral-500">{a.grid}</span>
         <span className="ml-auto text-neutral-400">{a.kind === 'land' ? cap(a.terrain ?? 'land') : cap(a.kind)}</span>
       </div>
+      {(stacks.length > 0 || stacksBefore.length > 0) && (
+        <ul className="my-1 flex flex-col gap-1.5 border-y border-neutral-800 py-1.5">
+          {[...stacks, ...stacksBefore.filter((b) => !stacks.some((s) => s.empireId === b.empireId))].map((s) => {
+            const gone = !stacks.includes(s)
+            const now = gone ? [] : stackContents(s.units)
+            const ch = s.mine ? areaChanges(was, g, area, s.empireId) : null
+            const arriving = new Map(ch?.leadersArriving.map((x) => [x.leader.id, x.from]) ?? [])
+            const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
+            // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
+            const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
+            // Which coast the ships here are held to, beside a canal (engine/coasts.ts).
+            const coasts = (units: Unit[]) => {
+              const seas = units.map((u) => coastOf(u, area))
+              return [...new Set(seas)].flatMap((sea) => (sea ? [`${seas.every((x) => x === sea) ? '' : `${seas.filter((x) => x === sea).length} `}on the ${t.areaName(sea)} coast`] : []))
+            }
+            const coastLine = (units: Unit[]) => coasts(units).map((text) => <div key={text} className="text-sky-300">{text}</div>)
+            const values = (type: string) => <UnitValues type={type} set={setOf(type)} />
+            // What the plan brings has cells of its own, so the plain ones are the units already here.
+            const brought = (type: string) => [...(ch?.added ?? []), ...(ch?.arriving ?? [])].filter((x) => x.type === type).reduce((n, x) => n + x.count, 0)
+            const here = now.map((c) => ({ ...c, count: c.count - brought(c.type) })).filter((c) => c.count > 0)
+            const top = s.units[0]
+            return (
+              <li key={s.empireId}>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
+                  <strong>{s.name}</strong>
+                  <span className="text-neutral-500">{gone ? 'none left' : s.units.length ? `${s.units.length} ${s.mine ? 'unit' : 'counter'}${s.units.length === 1 ? '' : 's'}` : 'no units'}</span>
+                </div>
+                <ul className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1.5">
+                  {s.mine
+                    ? here.map((c) => (
+                        <StackCell key={c.type} icon={<UnitMark type={c.type} fill={s.colour} count={c.count} />} name={unitName(c.type)}>
+                          {values(c.type)}
+                          {s.units.length > 1 && c.type === top.type && <TopTag />}
+                          {coastLine(s.units.filter((u) => u.type === c.type))}
+                        </StackCell>
+                      ))
+                    : top && (
+                        <StackCell icon={<UnitMark type={top.type} fill={s.colour} />} name={unitName(top.type)}>
+                          {values(top.type)}
+                          {s.units.length > 1 && <TopTag />}
+                        </StackCell>
+                      )}
+                  {!s.mine && s.units.length > 1 && (
+                    <StackCell icon={<PileMark count={s.units.length - 1} fill={s.colour} />} name={`${s.units.length - 1} more counter${s.units.length === 2 ? '' : 's'}`}>
+                      <span className="text-neutral-400">hidden under the top one</span>
+                    </StackCell>
+                  )}
+                  {ch?.added.map((x) => (
+                    <StackCell key={`a${x.type}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      {values(x.type)}
+                      <Planned>new (planned)</Planned>
+                    </StackCell>
+                  ))}
+                  {ch?.arriving.map((x) => (
+                    <StackCell key={`i${x.type}${x.other}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      {values(x.type)}
+                      <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
+                    </StackCell>
+                  ))}
+                  {!gone &&
+                    s.leaders.map((l) => (
+                      <LeaderCell key={l.id} l={l}>
+                        {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
+                      </LeaderCell>
+                    ))}
+                  {ch?.leaving.map((x) => (
+                    <StackCell key={`l${x.type}${x.other}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
+                    </StackCell>
+                  ))}
+                  {ch?.removed.map((x) => (
+                    <StackCell key={`r${x.type}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
+                      <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
+                    </StackCell>
+                  ))}
+                  {ch?.leadersLeaving.map(({ leader: l, to }) => (
+                    <LeaderCell key={l.id} l={l} gone>
+                      <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
+                    </LeaderCell>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {regions.length > 0 && (
         <div className="text-neutral-400">
           {a.kind === 'land' ? 'Region' : 'Counts in'}
@@ -269,93 +356,6 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}
       {greatTemple && <div>Great Temple: {cap(greatTemple)}</div>}
       {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
-      {(stacks.length > 0 || stacksBefore.length > 0) && (
-        <ul className="mt-1 flex flex-col gap-1.5 border-t border-neutral-800 pt-1">
-          {[...stacks, ...stacksBefore.filter((b) => !stacks.some((s) => s.empireId === b.empireId))].map((s) => {
-            const gone = !stacks.includes(s)
-            const now = gone ? [] : stackContents(s.units)
-            const ch = s.mine ? areaChanges(was, g, area, s.empireId) : null
-            const arriving = new Map(ch?.leadersArriving.map((x) => [x.leader.id, x.from]) ?? [])
-            const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
-            // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
-            const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
-            // Which coast the ships here are held to, beside a canal (engine/coasts.ts).
-            const coasts = (units: Unit[]) => {
-              const seas = units.map((u) => coastOf(u, area))
-              return [...new Set(seas)].flatMap((sea) => (sea ? [`${seas.every((x) => x === sea) ? '' : `${seas.filter((x) => x === sea).length} `}on the ${t.areaName(sea)} coast`] : []))
-            }
-            const coastLine = (units: Unit[]) => coasts(units).map((text) => <div key={text} className="text-sky-300">{text}</div>)
-            const values = (type: string) => <UnitValues type={type} set={setOf(type)} />
-            // What the plan brings has cells of its own, so the plain ones are the units already here.
-            const brought = (type: string) => [...(ch?.added ?? []), ...(ch?.arriving ?? [])].filter((x) => x.type === type).reduce((n, x) => n + x.count, 0)
-            const here = now.map((c) => ({ ...c, count: c.count - brought(c.type) })).filter((c) => c.count > 0)
-            const top = s.units[0]
-            return (
-              <li key={s.empireId}>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
-                  <strong>{s.name}</strong>
-                  <span className="text-neutral-500">{gone ? 'none left' : s.units.length ? `${s.units.length} ${s.mine ? 'unit' : 'counter'}${s.units.length === 1 ? '' : 's'}` : 'no units'}</span>
-                </div>
-                <ul className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1.5">
-                  {s.mine
-                    ? here.map((c) => (
-                        <StackCell key={c.type} icon={<UnitMark type={c.type} fill={s.colour} count={c.count} />} name={unitName(c.type)}>
-                          {values(c.type)}
-                          {s.units.length > 1 && c.type === top.type && <TopTag />}
-                          {coastLine(s.units.filter((u) => u.type === c.type))}
-                        </StackCell>
-                      ))
-                    : top && (
-                        <StackCell icon={<UnitMark type={top.type} fill={s.colour} />} name={unitName(top.type)}>
-                          {values(top.type)}
-                          {s.units.length > 1 && <TopTag />}
-                        </StackCell>
-                      )}
-                  {!s.mine && s.units.length > 1 && (
-                    <StackCell icon={<PileMark count={s.units.length - 1} fill={s.colour} />} name={`${s.units.length - 1} more counter${s.units.length === 2 ? '' : 's'}`}>
-                      <span className="text-neutral-400">hidden under the top one</span>
-                    </StackCell>
-                  )}
-                  {ch?.added.map((x) => (
-                    <StackCell key={`a${x.type}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
-                      {values(x.type)}
-                      <Planned>new (planned)</Planned>
-                    </StackCell>
-                  ))}
-                  {ch?.arriving.map((x) => (
-                    <StackCell key={`i${x.type}${x.other}`} icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
-                      {values(x.type)}
-                      <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
-                    </StackCell>
-                  ))}
-                  {!gone &&
-                    s.leaders.map((l) => (
-                      <LeaderCell key={l.id} l={l}>
-                        {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
-                      </LeaderCell>
-                    ))}
-                  {ch?.leaving.map((x) => (
-                    <StackCell key={`l${x.type}${x.other}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
-                      <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
-                    </StackCell>
-                  ))}
-                  {ch?.removed.map((x) => (
-                    <StackCell key={`r${x.type}`} gone icon={<UnitMark type={x.type} fill={s.colour} count={x.count} />} name={unitName(x.type)}>
-                      <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
-                    </StackCell>
-                  ))}
-                  {ch?.leadersLeaving.map(({ leader: l, to }) => (
-                    <LeaderCell key={l.id} l={l} gone>
-                      <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
-                    </LeaderCell>
-                  ))}
-                </ul>
-              </li>
-            )
-          })}
-        </ul>
-      )}
       <RestoreOrder t={t} area={area} />
     </div>
   )

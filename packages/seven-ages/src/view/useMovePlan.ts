@@ -51,6 +51,8 @@ import { createRandom } from '@game-platform/sdk'
 import { useEffect, useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../rules.ts'
 import type { AreaId, GameAction, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
+import { coastOf } from '../engine/coasts.ts'
+import type { PlannedArrow } from './Board.tsx'
 import { convertMoves, convertPreview } from './christianityPlan.ts'
 import { applyPlan, canMove, destinations, movesLeft, planBesides, ReachAhead, routes, sentTo, setSent, without, type Leg, type PlannedMove, type Reacher } from './movePlanner.ts'
 import type { EventPlay } from './eventTargets.ts'
@@ -156,7 +158,7 @@ export interface MovePlan {
   /** Open an area's units (the radial menu), as clicking it with nothing picked does; again closes it. */
   open: (area: AreaId) => void
   /** Arrows for the map; `danger` = the move ends where another empire stands (a conflict). */
-  arrows: { from: AreaId; path: AreaId[]; count: number; danger: boolean }[]
+  arrows: PlannedArrow[]
   /** What the plan will do, in the rules' own words (the consequences box). */
   narration: string[]
   /** Picked units that are already part of a planned move. */
@@ -346,7 +348,9 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     arrows: draft.plan.map((mv) => {
       const end = mv.path[mv.path.length - 1]
       const danger = Object.values(preview.units).some((u) => u.area === end && !u.aboard && u.empireId !== empireId)
-      return { from: mv.from ?? g.units[mv.unitIds[0]]?.area, path: mv.path, count: mv.unitIds.length, danger }
+      const from = mv.from ?? g.units[mv.unitIds[0]]?.area
+      const units = mv.unitIds.filter((id) => g.units[id]).map((id) => ({ type: preview.units[id]?.type ?? g.units[id].type, from: coastOf(g.units[id], from), to: preview.units[id] && coastOf(preview.units[id], end) }))
+      return { from, path: mv.path, count: mv.unitIds.length, danger, empireId, units }
     }),
     narration: applied.narration,
     pickedPlanned: draft.units.some((id) => planned.has(id)),

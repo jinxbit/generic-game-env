@@ -14,7 +14,7 @@ import { HoverCard } from './HoverCard.tsx'
 /** `shown`: the table whose areas are read, the past one on the History map. */
 export function AreaPanel({ t, shown = t }: { t: Table; shown?: Table }) {
   const area = t.lastArea
-  if (!area) return <p className="text-xs text-neutral-500">Select an area on the map to see its details here.</p>
+  if (!area) return <p className="text-xs text-neutral-500">No area selected.</p>
   return (
     <section aria-label="Area details" className="flex flex-col gap-2 text-xs">
       <HoverCard t={shown} area={area} inline />

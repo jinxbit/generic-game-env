@@ -1271,7 +1271,10 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
   // except in a conflict being fought, where both armies are on the table.
   const fighting = s.kind === 'conflicts' && s.conflict ? s.conflict.area : null
   for (const u of Object.values(g.units)) {
-    if (u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === viewer || u.area === fighting) continue
+    if (u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === viewer) continue
+    // Which coast a ship lies on is its owner's to know (Lior, 25 Dec 2026).
+    delete u.coast
+    if (u.area === fighting) continue
     const top = stackOf(g, u.area, u.empireId)[0]
     if (u.aboard || top?.id !== u.id) {
       u.type = HIDDEN_UNIT
@@ -1437,12 +1440,16 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * than its count of artefacts (`GameData.artistCategory`, RULES.md AMBIG-49).
  * Version 40 asks no other player, before a Manoeuvre, for a card that could
  * only help the empire moving (`GameData.moverCardsInPlan`, RULES.md AMBIG-50).
+ * Version 41 lets no ship cross the land beside a closed canal from sea to sea
+ * (`GameData.shipsKeepCoast`, RULES.md AMBIG-51). Version 42 is the same for a
+ * new game; a running one that moves to it puts the ships already there on the
+ * coast they came from.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V39`), so a game replays exactly as it was played.
+ * `V6`-`V41`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 40,
+  rulesVersion: 42,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1504,6 +1511,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     }
     if (lobby.rulesVersion >= 39) game.artistCategory = true
     if (lobby.rulesVersion >= 40) game.moverCardsInPlan = true
+    if (lobby.rulesVersion >= 41) game.shipsKeepCoast = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1675,3 +1683,9 @@ export const gameDefinitionV37: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 38 — an Artist counted as one more artefact instead of raising the artefacts glory category. Kept registered so games started under it still replay. */
 export const gameDefinitionV38: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 38 }
 export const gameDefinitionV39: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 39 }
+
+/** Rules version 40 — a ship could cross Egypt or Central America from sea to sea without a Great Canal. Kept registered so games started under it still replay. */
+export const gameDefinitionV40: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 40 }
+
+/** Rules version 41 — a running game that took it on left the ships already beside a canal free to leave on either side. Kept registered so games started under it still replay. */
+export const gameDefinitionV41: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 41 }

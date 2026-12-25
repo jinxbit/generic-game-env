@@ -190,7 +190,7 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
         )
       })}
       {!starts.length ? (
-        <span className="text-xs text-neutral-400">None of your units can get there. Press it again, or another area.</span>
+        <span className="text-xs text-neutral-400">None of your units can get there.</span>
       ) : (
         <>
           <div role="group" aria-label="Move from">

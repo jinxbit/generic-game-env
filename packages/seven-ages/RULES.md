@@ -779,6 +779,23 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Guerillas), Stolen March, La Belle Alliance and the cards for any time still
   ask first, as they change what the plan can do. A player asked for one of
   those may play a helpful card in the same question.
+- **AMBIG-51 (canals and the land between, rules version 41).** Ships can't
+  go from one sea of the Suez or Panama canal to the other until its Great
+  Canal is built (06.013, p.20). The land between borders both seas, so a ship
+  could sail into Egypt from the Mediterranean and out into the Red Sea, in
+  one move, in two, or a turn later. Lior 2026-12-25: forbidden until the
+  artefact is built, at every canal. A ship in such an area now stays on the
+  coast it came from (`GameData.shipsKeepCoast`, `Unit.coast`,
+  engine/coasts.ts): it leaves by sea, hugs the coast (AMBIG-27), retreats and
+  reinforces only on that side. A ship built there picks its side with its
+  first move. One already there when a running game takes on these rules lies on
+  the coast its last move brought it to (Lior, same day; rules version 42,
+  `settleCoasts`). The Contents map draws such a ship off its coast,
+  for its own player only.
+  The land beside the canal is closed the same way (Mexico and Yucatan, the
+  rulebook's example), also once Panama is open: ships go by the canal. The
+  Kiel canal stays open water (AMBIG-28). With option 16 off canals open at age
+  5, as before.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -91,7 +91,7 @@ export function ClaudeSettings({ state, me, submitting, onAction }: { state: Gam
         </tbody>
       </table>
       <p className="mt-1 text-neutral-500">
-        Default: the game’s own setting for the step (Tell, arcs, questions to the chronicler and wiki articles at low effort, the rest at medium) on the server’s model. A batch costs half and answers within minutes, at most a day: a step the chronicle waits on (Frame, Tell, a critique) then waits that long too.
+        A batch costs half; its answer can take up to a day.
         {any && (
           <>
             {' '}

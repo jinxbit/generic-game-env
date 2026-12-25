@@ -21,6 +21,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { coastOf, coastStep, setCoast } from './coasts.ts'
 import { battleCardDid } from './battleCards.ts'
 import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
 import { openWindow } from './windows.ts'
@@ -452,8 +453,15 @@ export function retreatOptions(ctx: Ctx, area: AreaId, u: Unit): AreaId[] {
     if (presentIn(ctx, a).some((x) => x !== u.empireId)) return false
     if ((cls === 'infantry' || cls === 'cavalry' || cls === 'missile' || cls === 'elephant') && !isLand(m, a)) return false
     if (cls === 'ship' && isLand(m, a) && !m.coastal.has(a)) return false
+    if (cls === 'ship' && !coastLetsGo(ctx, u, area, a)) return false
     return true
   })
+}
+
+/** Whether the coast a ship lies on lets it go there: not across a closed canal's isthmus (./coasts.ts). */
+function coastLetsGo(ctx: Ctx, u: Unit, from: AreaId, to: AreaId): boolean {
+  const e = ctx.g.empires[u.empireId]
+  return !e || !('closed' in coastStep(ctx, e, from, to, coastOf(u, from), Boolean(UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean))
 }
 
 function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>, pursue = true): void {
@@ -520,7 +528,12 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
       continue
     }
     went.set(dest, [...(went.get(dest) ?? []), u.type])
-    g.units[u.id].area = dest
+    const e = g.empires[u.empireId]
+    if (UNIT_TYPE[u.type].cls === 'ship' && e) {
+      const step = coastStep(ctx, e, c.area, dest, coastOf(u, c.area), Boolean(UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean)
+      g.units[u.id].area = dest
+      setCoast(ctx, g.units[u.id], 'sea' in step ? step.sea : undefined)
+    } else g.units[u.id].area = dest
     delete g.units[u.id].aboard
   }
   for (const l of leadersIn(ctx, c.area, side.empireId === 'kingdom' ? undefined : side.empireId)) {
@@ -619,7 +632,7 @@ export function reinforcements(ctx: Ctx, c: Conflict, side: ConflictSide): { fro
 function canEnter(ctx: Ctx, u: Unit, area: AreaId): boolean {
   const cls = UNIT_TYPE[u.type].cls
   if (cls === 'aircraft') return true
-  if (cls === 'ship') return isWater(ix(ctx), area)
+  if (cls === 'ship') return isWater(ix(ctx), area) && coastLetsGo(ctx, u, u.area, area)
   return isLand(ix(ctx), area)
 }
 

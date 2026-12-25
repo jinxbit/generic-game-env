@@ -350,5 +350,8 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
   cuba: 'M4.15,11.85 4.85,11.85 4.85,11.15 4.15,11.15Z',
 }
 
+/** Areas whose middle square has moved in ./ceGrid.ts since these shapes were drawn round the squares: where it is here. */
+export const CE_GRID_OLD_SQUARES: Record<string, readonly [number, number]> = { novaMerina: [22, 24], roaringForties: [24, 22] }
+
 /** Borders drawn as a dashed connector ("a|b"), because the two areas share no edge on the grid. */
 export const CE_GRID_OLD_CONNECTORS = 'alaska|koryakskoye bayOfBiscay|scotland bismarckArchipelago|solomons carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica easternMediterranean|redSea greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea indianOcean|roaringForties javaSea|celebes java|srivijaya java|timorBali luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java polynesia|galapagos roaringForties|mozambiqueChannel theFaeroes|norwegianCoast'

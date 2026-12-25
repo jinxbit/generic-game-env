@@ -150,7 +150,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
           ))}
         </select>
         <span className="text-xs text-neutral-500">
-          The annals never change; sources that came to light explain them, and every subject an entry is about reads its sources. {kind === 'empire' ? (autoSourcesOn(state) ? 'Empires are reinforced after each round.' : 'Empires are reinforced when you ask.') : 'People, places and records are reinforced when you drill into them.'}{' '}
+          {kind === 'empire' ? (autoSourcesOn(state) ? 'Empires are reinforced after each round.' : 'Empires are reinforced when you ask.') : 'People, places and records are reinforced when you drill into them.'}{' '}
           {pass ? (pass.layer === 1 ? `Ready to reinforce through turn ${pass.throughTurn} (one turn late).` : `Turns through ${pass.throughTurn} are reinforced (${deepest} ${deepest === 1 ? 'layer' : 'layers'}); the next pass reads their sources too and writes layer ${pass.layer}.`) : 'Nothing to reinforce until the annals reach the next turn.'}
         </span>
       </section>
@@ -281,7 +281,6 @@ function AskAbout({ state, subject, name, me, canAct, askClaude, onAction, point
   return (
     <section className="flex flex-col gap-2 rounded border border-neutral-800 p-2">
       <h4 className="font-semibold">Ask about the annals of {name}</h4>
-      <p className="text-xs text-neutral-500">A question (“why did they leave?”) or an instruction (“find the rival’s version of the raid”). The answer comes as sources, checked like any other: they explain the annals, never change them.</p>
       <textarea className={`${input} h-16`} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Your question or instruction" maxLength={600} />
       <div className="flex flex-wrap gap-2">
         {askClaude && (

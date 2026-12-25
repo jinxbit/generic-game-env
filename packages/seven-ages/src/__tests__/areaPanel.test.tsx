@@ -41,7 +41,7 @@ describe('Area panel', () => {
     const { a, b, tap } = open()
     fireEvent.click(screen.getByRole('tab', { name: 'Area' }))
     const panel = () => screen.getByRole('region', { name: 'Area details' })
-    expect(screen.getByText(/Select an area on the map/)).toBeTruthy()
+    expect(screen.getByText(/No area selected/)).toBeTruthy()
     tap(a.id)
     expect(panel()).toHaveTextContent(a.name)
     tap(a.id)

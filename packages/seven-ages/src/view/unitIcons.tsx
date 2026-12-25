@@ -64,28 +64,32 @@ export const SITE_ICONS: Record<string, Draw> = {
  * With a `count` above 1, how many there are sits on the icon itself as a round
  * badge on its bottom-right corner, rather than as text beside it (Lior, 20 Dec 2026).
  * The badge reaches a little past the chip, so the svg doesn't clip it.
+ * With `more`, it is the top counter of someone else's stack: drawn as a pile, that many
+ * counters under it on a "+8" badge (Lior, 25 Dec 2026; the plus says they needn't be the same unit).
  */
-export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink, count }: { type: string; x: number; y: number; size: number; fill: string; ink: string; count?: number }) {
+export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink, count, more }: { type: string; x: number; y: number; size: number; fill: string; ink: string; count?: number; more?: number }) {
   return (
     <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" overflow="visible" data-unit-icon={type}>
-      <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke="#0b0f17" strokeWidth={2} />
+      {more ? [8, 4].map((d) => <rect key={d} x={-3 + d} y={-3 - d} width={38} height={38} rx={5} fill={fill} stroke="#d1d5db" strokeWidth={1.5} />) : null}
+      <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke={more ? '#d1d5db' : '#0b0f17'} strokeWidth={more ? 1.5 : 2} />
       <g fill={ink} dangerouslySetInnerHTML={{ __html: (UNIT_ICONS[type] ?? SITE_ICONS[type])?.(fill, ink) ?? '' }} />
       {count !== undefined && count > 1 && <CountBadge count={count} />}
+      {more ? <CountBadge count={more} plus /> : null}
     </svg>
   )
 })
 
 /** The count badge of UnitIcon, in its 40-unit viewBox: white on near-black, wider for two digits. */
-function CountBadge({ count }: { count: number }) {
-  const text = String(count)
+function CountBadge({ count, plus = false }: { count: number; plus?: boolean }) {
+  const text = `${plus ? '+' : ''}${count}`
   const r = 13
   const w = text.length > 1 ? 2 * r + 9 * (text.length - 1) : 2 * r
   // Centred on the right edge, a little above the bottom, so it hangs past the
   // chip sideways (where the layouts leave room) more than downwards.
-  const cx = 35
+  const cx = plus ? 41 : 35 // Further out when wider, clear of the icon.
   const cy = 30
   return (
-    <g data-unit-count={count}>
+    <g data-unit-count={plus ? undefined : count} data-units-more={plus ? count : undefined}>
       <rect x={cx - w / 2} y={cy - r} width={w} height={2 * r} rx={r} fill="#0b0f17" stroke="#f9fafb" strokeWidth={2} />
       <text x={cx} y={cy + 7.5} textAnchor="middle" fontSize={22} fontWeight={800} fill="#f9fafb">
         {text}

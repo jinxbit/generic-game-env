@@ -2,7 +2,7 @@
 // Empires right left of the Orders and the Progress next to them, every empire's marker row in the Orders
 // (the highlighted empire's card above its row, Lior 21 Dec 2026), and the Harvest laid over the map instead of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
@@ -145,5 +145,40 @@ describe('phone action selection', () => {
     expect(again.className).not.toContain('flex-row-reverse')
     fireEvent.click(within(again).getByRole('button', { name: 'Move the tabs to the right' }))
     expect(again.className).toContain('flex-row-reverse')
+  })
+
+  it('slides the next tab in beside the one on show, and turns to it past a third of the way', async () => {
+    render(view(afterHarvest()))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const selected = () => screen.getByRole('tab', { name: 'Orders' }).parentElement!.querySelector('[aria-selected="true"]')!.textContent
+    const track = screen.getByRole('button', { name: 'Lock in markers' }).closest<HTMLElement>('[class*="overscroll-contain"]')!.parentElement!
+    const shown = () => [...track.children].filter((x) => !(x as HTMLElement).hidden).length
+    const drag = (...xs: number[]) => {
+      fireEvent.touchStart(track.firstElementChild!, { touches: [{ clientX: xs[0], clientY: 300 }] })
+      for (const x of xs.slice(1)) fireEvent.touchMove(track.firstElementChild!, { touches: [{ clientX: x, clientY: 302 }] })
+    }
+    const letGo = (x: number) => fireEvent.touchEnd(track.firstElementChild!, { touches: [], changedTouches: [{ clientX: x, clientY: 302 }] })
+    expect(shown()).toBe(1)
+    // Rightwards: the Empires come in from the left.
+    drag(100, 120, 260)
+    expect(shown()).toBe(2)
+    expect(track.style.transform).toBe('translateX(141px)')
+    expect(selected()).toBe('Orders')
+    letGo(260)
+    expect(selected()).toBe('Empires')
+    // At rest again: one tab, and no transform left on the track.
+    await waitFor(() => expect(shown()).toBe(1))
+    expect(track.style.transform).toBe('')
+    // A drag taken back stays where it was, and an up-and-down one is no swipe.
+    drag(100, 120, 300, 130)
+    letGo(130)
+    expect(selected()).toBe('Empires')
+    await waitFor(() => expect(shown()).toBe(1))
+    fireEvent.touchStart(track.firstElementChild!, { touches: [{ clientX: 100, clientY: 300 }] })
+    fireEvent.touchMove(track.firstElementChild!, { touches: [{ clientX: 120, clientY: 200 }] })
+    fireEvent.touchMove(track.firstElementChild!, { touches: [{ clientX: 300, clientY: 200 }] })
+    expect(track.style.transform).toBe('')
+    letGo(300)
+    expect(selected()).toBe('Empires')
   })
 })

@@ -25,7 +25,7 @@
 // two small buttons in the map's bottom corners — MobileTable.
 
 import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
@@ -481,7 +481,7 @@ function ReligionKey({ t, compact = false }: { t: Table; compact?: boolean }) {
               </div>
             </div>
           ))}
-          {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Each empire in its own shade of its faith. Faint: a temple in land whose holder has no religion.</div>}
+          {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Faint: a temple in land whose holder has no religion.</div>}
         </div>
       )}
     </div>
@@ -1131,14 +1131,15 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
  *    minimised;
- *  - the plan's send button is mirrored on a slim bar at the very bottom, under
- *    the map and the panel, off the map but in the thumb's reach (Lior, 23 Dec
- *    2026: "in a less intrusive place (but preferably easy to reach)"). While an
- *    empire's last move waits on the Rate empires tab, the bar sends the ratings
+ *  - the plan's send button is mirrored small at the foot of the tab column (Lior,
+ *    25 Dec 2026: "smaller and only on the panel header side"), or, with the tabs
+ *    shut, on a slim bar under the map on that side, off the map. While an
+ *    empire's last move waits on the Rate empires tab, it sends the ratings
  *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
  * in an online game, the panel opens on the Orders by itself (useHandover).
- * A sideways swipe on the panel's content moves to the next or previous tab.
+ * A sideways swipe on the panel's content moves to the next or previous tab,
+ * which slides in beside the one on show under the finger (usePager).
  * The tabs run down the panel's right side, under ▴ and ✕ (Lior, 25 Dec 2026;
  * they were a row along its top): more of them show at once, in reach of the
  * right thumb, and the content starts at the panel's top. The column scrolls on
@@ -1149,9 +1150,11 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
- * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
+ * the Orders are open; the panel's content
+ * scrolls, and ▴ raises it from about a third of the screen (Lior, 25 Dec 2026:
+ * "make the panel lower by default"; it was half) to most of it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
- * keeps its state. The button that sends the plan is mirrored on the bottom bar
+ * keeps its state. The button that sends the plan is mirrored
  * while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
@@ -1172,7 +1175,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       // Not remembered, then.
     }
   }
-  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored on the bottom bar.
+  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored in the tab column.
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planTarget)
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
@@ -1250,7 +1253,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       render: () => (
         <div className="flex h-full min-h-0 flex-col">
           <div ref={setPlanTarget} className="peer flex min-h-0 flex-1 flex-col gap-2 [&>section]:max-h-none [&>section]:flex-1" />
-          <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan at this step: the Orders tab has the question.</p>
+          <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan now.</p>
         </div>
       ),
     },
@@ -1264,13 +1267,12 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
           <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
         ) : t.stances.canRate ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="text-neutral-400">How this empire sees the empires in reach: a threat, shared interests… (story only)</p>
             <button type="button" className="rounded border border-neutral-600 px-3 py-1.5 text-neutral-200" onClick={t.stances.rate}>
               ⚖ Rate empires
             </button>
           </div>
         ) : (
-          <p className="text-neutral-500">None of your empires is acting now. Its stances come up after its last move.</p>
+          <p className="text-neutral-500">None of your empires is acting now.</p>
         ),
     },
     {
@@ -1281,11 +1283,6 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   ]
   const tabs = all.filter((x): x is SheetTab => x !== false)
   const at = tabs.findIndex((x) => x.id === current)
-  const step = (d: 1 | -1) => {
-    if (open !== 'tabs') return
-    const next = tabs[at + d]
-    if (next) setCurrent(next.id)
-  }
   // A tab gone with the step (the Plan, the Harvest while choosing actions): back to the Orders.
   useEffect(() => {
     if (at < 0) setCurrent('orders')
@@ -1296,7 +1293,11 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     const tab = column?.querySelector<HTMLElement>('[aria-selected="true"]')
     if (column && tab) column.scrollTop = tab.offsetTop - (column.clientHeight - tab.offsetHeight) / 2
   }, [current, open])
-  const swipe = useSwipe(step)
+  const track = useRef<HTMLDivElement>(null)
+  const pager = usePager(track, current, tabs[at - 1]?.id, at < 0 ? undefined : tabs[at + 1]?.id, setCurrent)
+  // Turning a tab or opening the panel changes only what this component holds itself, so what the map and the tabs draw is kept: every tab is mounted,
+  // and drawing them all again on a turn made swiping choppy (Lior, 25 Dec 2026). `t` and the rest are new whenever anything they show changed.
+  const contents = useMemo(() => new Map(tabs.map((x) => [x.id, x.render()])), [t, history, api, platform, render, planTarget]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The corner button: open the tabs on the Orders (the Hand while the step asks for a card), or close them. */
   const press = (start: string) => {
     if (open === 'tabs') return setOpen(null)
@@ -1316,18 +1317,28 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       if (!onTurn && !(open === 'tabs' && current === 'area')) setOpen('area')
     } else if (open === 'area') setOpen(null)
   }
+  const pickArea = useLatest(onAreaPick)
+  const map = useMemo(
+    () => (
+      <>
+        <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
+        {choosing && t.mode !== 'history' && <HarvestOnMap t={t} />}
+      </>
+    ),
+    [t, history, api, platform, render, choosing, pickArea],
+  )
+  const topBar = useMemo(() => <TopBar t={t} platform={platform} />, [t, platform])
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
-  const visibleTab = (x: SheetTab) => open === 'tabs' && x.id === current
-  // With the held move's ratings on show, the bottom bar sends them and the move: the plan's own button there would only ask for them again.
+  // With the held move's ratings on show, the mirrored button sends them and the move: the plan's own button there would only ask for them again.
   const rating = t.stances.held && open === 'tabs' && current === 'stances'
   const send = rating ? { label: t.stances.changes ? 'Send ratings and your move' : 'Skip ratings, send your move', disabled: false, press: t.stances.submit } : submit
+  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history'
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
-      <TopBar t={t} platform={platform} />
+      {topBar}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={onAreaPick} />
-        {choosing && t.mode !== 'history' && <HarvestOnMap t={t} />}
+        {map}
         <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
           {conflict && !boardUp && (
             <button type="button" onClick={() => t.setCombatOpen(true)} className="max-w-[60vw] truncate rounded-lg border border-rose-500 bg-rose-800 px-3 py-2 text-sm font-semibold text-white shadow-xl">
@@ -1343,7 +1354,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
       {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[48dvh]') : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
         {open === 'tabs' ? (
           <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>
             <div className="flex shrink-0 border-b border-neutral-800 text-sm text-neutral-400">
@@ -1369,6 +1380,13 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
                 Switch side
               </button>
             </div>
+            {showSend && (
+              <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 px-0.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+                <button type="button" disabled={send.disabled || t.submitting} onClick={send.press} title={send.label} className={`w-full rounded-md py-1.5 text-[10px] leading-tight ${SEND_BUTTON}`}>
+                  <span className="line-clamp-3">↵ {send.label}</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
@@ -1383,27 +1401,26 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
             <HoverCard t={history.past ?? t} area={area} inline />
           </div>
         )}
-        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible, it scrolls, and a sideways swipe turns to the next.
+        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible (and, during a swipe, the one beside it), it scrolls, and a sideways swipe turns to the next.
             The swipe is caught around all the tabs, not on the one on show: the Plan tab's dock is portalled from the Orders tab (./PlanDock.tsx),
             so React hands its touches to the Orders, never to the Plan tab; this wrapper holds both (Lior, 17 Dec 2026). */}
-        <div hidden={open !== 'tabs'} {...swipe.handlers} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {tabs.map((x) => (
-            <div key={x.id} hidden={!visibleTab(x)} style={visibleTab(x) && swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
-              {x.render()}
-            </div>
-          ))}
+        <div hidden={open !== 'tabs'} {...pager.handlers} className="relative min-h-0 min-w-0 flex-1 overflow-clip">
+          <div ref={track} className="absolute inset-0">
+            {tabs.map((x) => {
+              const side = x.id === current ? 0 : pager.beside?.id === x.id ? pager.beside.side : null
+              return (
+                <div key={x.id} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
+                  {contents.get(x.id)}
+                </div>
+              )
+            })}
+          </div>
         </div>
       </section>
-      {/* The plan's send button, on a slim bar of its own under the map and the panel: in the thumb's reach, off the map. */}
-      {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && send && (
-        <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            disabled={send.disabled || t.submitting}
-            onClick={send.press}
-            title={send.label}
-            className="block h-9 w-full truncate rounded-md border border-amber-600 bg-amber-900/60 px-3 text-sm font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500"
-          >
+      {/* With the tabs shut there is no column to hold it: a small button on that side, on a slim bar of its own under the map. */}
+      {showSend && open !== 'tabs' && (
+        <div role="group" aria-label="Send the plan" className={`flex shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] ${tabsSide === 'right' ? 'justify-end' : 'justify-start'}`}>
+          <button type="button" disabled={send.disabled || t.submitting} onClick={send.press} title={send.label} className={`h-8 max-w-[70%] truncate rounded-md px-3 text-xs ${SEND_BUTTON}`}>
             ↵ {send.label}
           </button>
         </div>
@@ -1411,6 +1428,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     </div>
   )
 }
+
+const SEND_BUTTON = 'border border-amber-600 bg-amber-900/60 font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500'
 
 const TABS_SIDE_KEY = 'seven-ages:phoneTabsSide'
 
@@ -1458,10 +1477,13 @@ function HarvestOnMap({ t }: { t: Table }) {
   )
 }
 
+/** Sideways slack a swipe ignores: a tab a few pixels too wide (the Combat tab was, by 3) must still be swiped away. */
+const SLACK = 12
+
 /** Something inside `el` (up to `root`) that scrolls sideways itself: a swipe there scrolls it, not the tabs. */
 function scrollsSideways(el: Element | null, root: Element): boolean {
   for (let x = el; x && x !== root; x = x.parentElement) {
-    if (x.scrollWidth > x.clientWidth + 1) {
+    if (x.scrollWidth > x.clientWidth + SLACK) {
       const o = getComputedStyle(x).overflowX
       if (o === 'auto' || o === 'scroll') return true
     }
@@ -1469,45 +1491,115 @@ function scrollsSideways(el: Element | null, root: Element): boolean {
   return false
 }
 
+/** How long a let-go tab takes to slide into place. */
+const PAGE_MS = 220
+
 /**
- * A sideways swipe: the content follows the finger, and past a third of the
- * way (or a quick flick) `step` turns to the next tab (left) or the previous
- * one (right). A mostly vertical drag is left to scroll the panel.
+ * A sideways swipe between tabs: the tab on show follows the finger with the next
+ * (left) or previous (right) one beside it, and past a third of the way, or on a
+ * flick, letting go slides that one in; otherwise the tab slides back. At either
+ * end the tab gives a little and springs back. A mostly vertical drag is left to
+ * scroll the panel.
+ *
+ * The finger moves `track`, the element that holds the tabs, directly: a render
+ * per finger move redrew every tab and made it choppy (Lior, 25 Dec 2026). React
+ * renders only when a swipe starts (to show the tab beside: `beside`) and ends.
  */
-function useSwipe(step: (d: 1 | -1) => void) {
-  const start = useRef<{ x: number; y: number; t: number; axis: 'x' | 'y' | null; off: boolean } | null>(null)
-  const [dx, setDx] = useState(0)
+function usePager(track: RefObject<HTMLDivElement | null>, current: string, prev: string | undefined, next: string | undefined, turn: (id: string) => void) {
+  const start = useRef<{ x: number; y: number; axis: 'x' | 'y' | null; off: boolean; dx: number; trail: { x: number; at: number }[] } | null>(null)
+  const [beside, setBeside] = useState<{ id: string; side: 1 | -1 } | null>(null)
+  // A drag that starts sideways is the swipe's alone: without this the browser scrolls the tab up or down under it. A tab wider than the panel keeps its own sideways scroll.
+  const claim = () => {
+    for (const pane of track.current?.children ?? []) if (pane instanceof HTMLElement && !pane.hidden) pane.style.touchAction = pane.scrollWidth > pane.clientWidth + SLACK ? '' : 'pan-y'
+  }
+  useEffect(claim) // Cheap: one or two tabs show, and this renders only with the table or a turn of the tab.
+  // A swipe let go: where the track is, to slide from there into place.
+  const [glide, setGlide] = useState<{ from: number } | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const place = (px: number, transition = 'none') => {
+    const el = track.current
+    if (!el) return
+    el.style.transition = transition
+    el.style.transform = `translateX(${px}px)`
+  }
+  // Before the turned tab is painted: the track goes where that tab already was under the finger, then slides.
+  useLayoutEffect(() => {
+    const el = track.current
+    if (!glide || !el) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (!still) {
+      place(glide.from)
+      void el.offsetWidth // The browser has to see the start for the slide to begin there.
+      place(0, `transform ${PAGE_MS}ms cubic-bezier(0.2, 0.7, 0.3, 1)`)
+    }
+    timer.current = setTimeout(
+      () => {
+        // No transform at rest: it would hold the tabs' own fixed popups.
+        el.style.transition = ''
+        el.style.transform = ''
+        setBeside(null)
+      },
+      still ? 0 : PAGE_MS + 30,
+    )
+    return () => clearTimeout(timer.current)
+  }, [glide]) // eslint-disable-line react-hooks/exhaustive-deps
+  const width = () => track.current?.clientWidth || 300
+  const back = () => {
+    const s = start.current
+    start.current = null
+    if (s?.axis === 'x') setGlide({ from: s.dx })
+  }
   const handlers = {
     onTouchStart: (e: React.TouchEvent) => {
-      if (e.touches.length !== 1) return (start.current = null)
+      if (e.touches.length !== 1) return back()
+      claim()
       const p = e.touches[0]
-      start.current = { x: p.clientX, y: p.clientY, t: Date.now(), axis: null, off: scrollsSideways(e.target as Element, e.currentTarget) }
+      start.current = { x: p.clientX, y: p.clientY, axis: null, off: scrollsSideways(e.target as Element, e.currentTarget), dx: 0, trail: [] }
     },
     onTouchMove: (e: React.TouchEvent) => {
       const s = start.current
       if (!s || s.off) return
       const p = e.touches[0]
+      if (!s.axis) {
+        const mx = p.clientX - s.x
+        const my = p.clientY - s.y
+        if (Math.hypot(mx, my) <= 10) return
+        s.axis = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'
+        // The tab moves from here on, so it doesn't jump by the distance it took to tell; a slide still going ends.
+        if (s.axis === 'x') {
+          s.x = p.clientX - Math.sign(mx)
+          clearTimeout(timer.current)
+        }
+      }
+      if (s.axis !== 'x') return
       const mx = p.clientX - s.x
-      const my = p.clientY - s.y
-      if (!s.axis && Math.hypot(mx, my) > 10) s.axis = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'
-      if (s.axis === 'x') setDx(mx)
+      const side = mx < 0 ? 1 : -1
+      const id = side > 0 ? next : prev
+      const w = width()
+      s.dx = id ? Math.max(-w, Math.min(w, mx)) : mx / 4
+      const at = Date.now()
+      s.trail = [...s.trail.filter((q) => at - q.at < 100), { x: p.clientX, at }]
+      place(s.dx)
+      if (id && (beside?.id !== id || beside.side !== side)) setBeside({ id, side })
     },
     onTouchEnd: (e: React.TouchEvent) => {
       const s = start.current
+      if (!s || s.axis !== 'x') return (start.current = null)
+      const side = s.dx < 0 ? 1 : -1
+      const id = side > 0 ? next : prev
+      // Pixels a millisecond over the last moments, towards the tab beside: a flick turns, and one the other way takes the swipe back.
+      const from = s.trail[0]
+      const x = e.changedTouches[0]?.clientX ?? from?.x ?? 0
+      const speed = from ? (-side * (x - from.x)) / Math.max(16, Date.now() - from.at) : 0
+      if (!id || !((speed > 0.3 && Math.abs(s.dx) > 30) || (speed > -0.3 && Math.abs(s.dx) > width() / 3))) return back()
       start.current = null
-      setDx(0)
-      if (!s || s.off || s.axis !== 'x') return
-      const mx = (e.changedTouches[0]?.clientX ?? s.x) - s.x
-      const w = (e.currentTarget as HTMLElement).clientWidth || 300
-      const fast = Math.abs(mx) > 40 && Date.now() - s.t < 300
-      if (Math.abs(mx) > w / 3 || fast) step(mx < 0 ? 1 : -1)
+      turn(id)
+      setBeside({ id: current, side: side > 0 ? -1 : 1 })
+      setGlide({ from: s.dx + side * width() })
     },
-    onTouchCancel: () => {
-      start.current = null
-      setDx(0)
-    },
+    onTouchCancel: back,
   }
-  return { dx, handlers }
+  return { beside, handlers }
 }
 
 /**

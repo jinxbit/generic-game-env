@@ -166,6 +166,33 @@ describe('the stance window', () => {
     }
   })
 
+  it('on a phone: pressing the move again from another tab brings the ratings back, and with them on show the bar sends them and the move', () => {
+    const { s: s0, me, holder, others } = civiliseTurn()
+    const s = withBattle(s0, holder, others[0])
+    const sent: GameAction[] = []
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    Element.prototype.scrollIntoView ??= () => {}
+    try {
+      show(s, me, (a) => void sent.push(a))
+      const pressBar = (name: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Send the plan' })).getByRole('button', { name }))
+      const tab = (name: string) => screen.getByRole('tab', { name })
+      pressBar(/End Civilise/)
+      expect(tab('Rate empires').getAttribute('aria-selected')).toBe('true')
+      fireEvent.click(tab('Orders'))
+      pressBar(/End Civilise/)
+      expect(tab('Rate empires').getAttribute('aria-selected')).toBe('true')
+      expect(sent).toEqual([])
+      // The bar says what it does: skip with nothing rated, else send.
+      const first = within(screen.getByRole('dialog')).getAllByRole('option')[0]
+      fireEvent.click(within(first).getByRole('button', { name: '1' }))
+      pressBar(/Send ratings and your move/)
+      expect(sent.map((a) => a.type)).toEqual(['STANCE', 'CIVILISE'])
+    } finally {
+      window.innerWidth = wide
+    }
+  })
+
   it('after a battle with an empire not rated a threat: opens with nothing to click; number keys, B for a belief, Enter sends stances then the move', async () => {
     const { s: s0, me, holder, others } = civiliseTurn()
     const [a] = others

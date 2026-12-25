@@ -44,6 +44,7 @@ import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { RELIGION_COLOUR, religionName, type Layers } from '../MapPieces.tsx'
 import { ReligionSign } from '../religionSigns.tsx'
+import { useDisorderAsk } from './useDisorderAsk.ts'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -125,6 +126,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
+  const disorderAsk = useDisorderAsk(state, myPlayerId, moving)
   // Where a manoeuvre sends units counts as selected however it was opened: on the map, from its arrow, or from the list of planned moves.
   const moveTarget = moving?.target ?? null
   useEffect(() => {
@@ -205,6 +207,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setMode,
     rangeFrom,
     moving,
+    disorderAsk,
     setConverting: (on) => setConverting({ at, on }),
     building,
     civilising,
@@ -1147,11 +1150,16 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
  * in an online game, the panel opens on the Orders by itself (useHandover).
+ * It does so too when a Manoeuvre's moves are sent and disorder can still be
+ * removed, for the question about it (./useDisorderAsk.ts).
  * A sideways swipe on the panel's content moves to the next or previous tab,
  * which slides in beside the one on show under the finger (usePager).
- * The tabs run down the panel's right side, under ▴ and ✕ (Lior, 25 Dec 2026;
- * they were a row along its top): more of them show at once, in reach of the
- * right thumb, and the content starts at the panel's top. The column scrolls on
+ * The phone is held in the left hand (Lior, 25 Dec 2026: "assume left thumb
+ * control"), so the main button of a row is the first from the left. The Orders
+ * still start at the panel's top, however short.
+ * The tabs run down the panel's left side, under ▴ and ✕ (Lior, 25 Dec 2026;
+ * they were a row along its top): more of them show at once, in reach of that
+ * thumb, and the content starts at the panel's top. The column scrolls on
  * its own, apart from the content, so a far tab is a flick and a tap away; it is
  * scrolled to the tab on show when that changes. "Switch side", after the last
  * tab, moves the column to the panel's other side; the choice is kept in this
@@ -1222,6 +1230,13 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     setCurrent('stances')
     setOpen('tabs')
   }, [holder, opened])
+  // Moves sent with disorder still to remove, or the movement about to end with it: the question is in the Orders (./useDisorderAsk.ts).
+  const { open: disorderOpen, asked: disorderAsked } = t.disorderAsk
+  useEffect(() => {
+    if (!disorderOpen) return
+    setCurrent('orders')
+    setOpen('tabs')
+  }, [disorderOpen, disorderAsked])
   const chatUnread = platform?.chatUnread ?? 0
   const handAsked = handPickMode(t) !== null
   // A long press shows what a hover would (../longPress.tsx).
@@ -1442,12 +1457,12 @@ const SEND_BUTTON = 'border border-amber-600 bg-amber-900/60 font-semibold text-
 
 const TABS_SIDE_KEY = 'seven-ages:phoneTabsSide'
 
-/** The side of the phone's panel its tabs are on: the right unless this browser was told the left. */
+/** The side of the phone's panel its tabs are on: the left, in reach of the left thumb (Lior, 25 Dec 2026), unless this browser was told the right. */
 function readTabsSide(): 'left' | 'right' {
   try {
-    return localStorage.getItem(TABS_SIDE_KEY) === 'left' ? 'left' : 'right'
+    return localStorage.getItem(TABS_SIDE_KEY) === 'right' ? 'right' : 'left'
   } catch {
-    return 'right'
+    return 'left'
   }
 }
 

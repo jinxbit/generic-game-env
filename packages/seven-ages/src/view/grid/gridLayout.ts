@@ -215,7 +215,7 @@ function ringsOf(d: string): Point[][] {
 }
 
 /** The edges of a shape path, each ring closed. */
-function segments(d: string): Seg[] {
+export function segments(d: string): Seg[] {
   return ringsOf(d).flatMap((pts) =>
     pts.map((p, i): Seg => {
       const q = pts[(i + 1) % pts.length]

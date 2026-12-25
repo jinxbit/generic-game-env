@@ -497,6 +497,12 @@ export function unitsToCalm(ctx: Ctx, e: Empire, area: AreaId, invaded: AreaId[]
   return n
 }
 
+/** The unit that policing an area costs (06.031): the weakest there; none with a Populist or a fort. */
+export function policingUnit(ctx: Ctx, e: Empire, area: AreaId): Unit | null {
+  if (hasLeaderIn(ctx, e.id, 'populist', area) || ctx.g.areas[area].fort) return null
+  return unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)[0] ?? null
+}
+
 export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const g = ctx.g
   const step = g.step
@@ -513,15 +519,9 @@ export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
   }
   st.disordered = false
   g.disorderRemovedThisPass = true
-  let policed: string | null = null
-  if (!populist && !st.fort) {
-    // Policing (06.031): one unit is removed — the weakest.
-    const weakest = unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)[0]
-    if (weakest) {
-      policed = weakest.type
-      removeUnit(ctx, weakest.id)
-    }
-  }
+  const lost = policingUnit(ctx, e, area)
+  const policed = lost?.type ?? null
+  if (lost) removeUnit(ctx, lost.id)
   chronicle(ctx, {
     kind: 'orderRestored',
     text: `The ${e.name} restore order in ${areaName(ctx, area)}${populist ? ' through their Populist' : policed ? `, losing ${unitWords(ctx, [policed])} to the policing (06.031)` : ''}.`,

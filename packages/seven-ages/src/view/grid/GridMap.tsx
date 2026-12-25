@@ -30,13 +30,14 @@ import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, besideLeg, MOVE_COLOUR, MOVE_EDGE, MoveHead, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
+import { boxEdge, closest, middle, moveRoute, type Box as Spot, type Point } from './moveLine.ts'
 import { offMiddle, whenStill } from './whenStill.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -73,16 +74,6 @@ const segPath = (segs: [number, number, number, number][]) => segs.map(([x1, y1,
 const middleOf = (g: GridLayout, id: AreaId): [number, number] => {
   const r = g.rooms.get(id)!
   return [r.x + r.w / 2, r.y + r.h / 2]
-}
-
-/** Where the line from a room's middle to `to` leaves the room, less `inside` drawing units: the end of a planned move's line, clear of what the tile shows. */
-function nearEdge(mid: { x: number; y: number }, to: { x: number; y: number }, room: { w: number; h: number }, inside: number) {
-  const [ux, uy] = [to.x - mid.x, to.y - mid.y]
-  const len = Math.hypot(ux, uy)
-  if (!len) return mid
-  const out = Math.min((room.w * S) / 2 / Math.abs(ux / len), (room.h * S) / 2 / Math.abs(uy / len))
-  const by = Math.max(0, Math.min(out - inside, len / 2 - 2))
-  return { x: mid.x + (ux / len) * by, y: mid.y + (uy / len) * by }
 }
 
 /** A line between two areas drawn a little into both, so it is seen to join them; where they only touch at a point, it runs from middle towards middle. */
@@ -742,9 +733,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
    * right under it the city, fort, temple and disorder markers in a row (the
    * Contents list's SiteRow), then the units (Lior, 21 Dec 2026).
    */
-  const pieces = (a: MapArea) => {
-    const room = g.rooms.get(a.id)
-    if (!room) return null
+  const place = (a: MapArea, room: Room) => {
     const cx = (room.x + room.w / 2) * S
     const top = room.y * S
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
@@ -766,6 +755,12 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
     const nameEnd = unnamed ? top + room.h * S - FOOT - standing(site, stacks.length > 0) - 0.4 : top + 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
     const siteY = filling ? siteFoot + SITE_H / 2 : nameEnd + 0.4 + SITE_H / 2
     const unitsTop = nameEnd + (site ? SITE_H + 0.8 : 1)
+    return { cx, top, stacks, site, unnamed, xs, left, big, bigTop, name, siteY, unitsTop }
+  }
+  const pieces = (a: MapArea) => {
+    const room = g.rooms.get(a.id)
+    if (!room) return null
+    const { cx, top, stacks, site, unnamed, xs, left, big, bigTop, name, siteY, unitsTop } = place(a, room)
     stacks.forEach((sk, i) => {
       const open = (sk.mine && (openStacks || selected === a.id)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
       if (!open || detail === 'far') return
@@ -789,6 +784,52 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       </g>
     )
   }
+
+  /**
+   * Where a planned move's units are drawn in an area: their counters there
+   * (none when they all left), and where they stood otherwise. "Coast" is the
+   * sea whose coast ships lie on there (dockedShips).
+   */
+  const spotsOf = (id: AreaId, empireId: string, units: { type: string; coast?: AreaId }[]): { boxes: Spot[]; stood: Point } => {
+    const a = byId.get(id)!
+    const room = g.rooms.get(id)!
+    if (!contents || !game) {
+      const { cx, stacks, left, xs, unitsTop } = place(a, room)
+      const i = stacks.findIndex((sk) => sk.empireId === empireId)
+      const row = unitsTop + TOKEN / 2
+      return i < 0 ? { boxes: [], stood: { x: stacks.length ? left - 2 : cx, y: row } } : { boxes: [{ x: left + xs[i], y: unitsTop, w: TOKEN, h: TOKEN }], stood: { x: left + xs[i], y: row } }
+    }
+    const { docked, fit } = contentsLayout(g, game, a, room, !g.old, me, layers)
+    const of = (type: string, coast?: AreaId) => units.some((u) => u.type === type && (coast === undefined || u.coast === coast))
+    const boxes = [
+      ...dockSpots(docked).flatMap((d) => d.chips.filter((c) => c.empireId === empireId && of(c.type, d.sea)).map((c) => ({ x: c.x, y: c.y, w: DOCK, h: DOCK }))),
+      ...fit.placed.flatMap((p) => (p.c?.icon && p.empireId === empireId && of(p.c.icon) ? [{ x: p.x, y: p.y, w: fit.h, h: fit.h }] : [])),
+    ]
+    const sea = units.find((u) => u.coast)?.coast
+    const edge = sea && coastEdge(g, id, sea)
+    if (edge) return { boxes, stood: { x: edge.x, y: edge.y } }
+    // Right after the empire's other counters there, or at the start of an empty list.
+    const last = fit.placed.filter((p) => p.c && p.empireId === empireId).pop()
+    return { boxes, stood: last ? { x: Math.min(last.x + fit.h * 1.6, (room.x + room.w) * S - 2), y: last.y + fit.h / 2 } : { x: room.x * S + LIST_X, y: Math.min(fit.head.top + 3, (room.y + room.h) * S - 3) } }
+  }
+  // Planned moves: from the counters that move (or where they stood) to those same counters where the plan puts them, each
+  // area crossed where it borders the next (Lior, 25 Dec 2026: lines from edge to edge of the tiles touched no unit).
+  const moves = (arrows ?? []).flatMap((ar, i) => {
+    const ids = [ar.from, ...ar.path]
+    const stops = ids.filter((id) => g.rooms.has(id) && byId.has(id))
+    if (stops.length < 2) return []
+    const units = ar.units ?? []
+    const from = spotsOf(stops[0], ar.empireId ?? '', units.map((u) => ({ type: u.type, coast: u.from })))
+    const to = spotsOf(stops[stops.length - 1], ar.empireId ?? '', units.map((u) => ({ type: u.type, coast: u.to })))
+    const [a, b] = [from.boxes.length ? from.boxes.map(middle) : [from.stood], to.boxes.length ? to.boxes.map(middle) : [to.stood]]
+    // The two counters nearest each other, the far one on this side of the wrap.
+    const [start, end] = closest(a, b, g.w * S)
+    const pts = moveRoute(g, stops, { x: start.x / S, y: start.y / S }, { x: end.x / S, y: end.y / S }).map((p) => ({ x: p.x * S, y: p.y * S }))
+    const box = to.boxes[b.indexOf(end)]
+    const last = pts.length - 1
+    pts[last] = boxEdge(pts[last], pts[last - 1], box ?? { w: 0, h: 0 }, 0.9)
+    return [{ ar, i, ids, pts, rings: to.boxes, bare: !from.boxes.length }]
+  })
 
   /** An area's terrain colour, muted where no empire holds it on the political map. */
   const terrain = (a: MapArea) => ((political && !realm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']
@@ -962,44 +1003,19 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
-      {/* Planned moves: a thin line under the names and units, from just inside the first tile to just inside the last, so it covers neither (Lior, 24 Dec 2026). Wider to tap than it looks. */}
-      {arrows && arrows.length > 0 && (
+      {/* Planned moves: under the names and units (Lior, 24 Dec 2026), so a line comes out from under the counters it moves. */}
+      {moves.length > 0 && (
         <g>
           <defs>
             <MoveHead id="grid-move-head" colour={MOVE_COLOUR.plain} />
             <MoveHead id="grid-move-head-danger" colour={MOVE_COLOUR.danger} />
           </defs>
-          {arrows.map((ar, i) => {
-            // Middle to middle, each step the short way round the wrap, the two ends cut back to their tiles' edges.
-            const ids = [ar.from, ...ar.path]
-            const stops = ids.filter((id) => g.rooms.has(id))
-            if (stops.length < 2) return null
-            const cs = stops.map((id) => middleOf(g, id))
-            let x = cs[0][0]
-            const pts = cs.map((c, j) => {
-              if (j) x += dx(cs[j - 1][0], c[0], g.w)
-              return { x: x * S, y: c[1] * S }
-            })
-            const last = pts.length - 1
-            const [start, tip] = [nearEdge(pts[0], pts[1], g.rooms.get(stops[0])!, 3), nearEdge(pts[last], pts[last - 1], g.rooms.get(stops[last])!, 4)]
-            pts[0] = start
-            pts[last] = tip
-            const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
-            const colour = ar.danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain
-            return (
-              <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(ids[ids.length - 1]))} style={{ cursor: 'pointer' }}>
-                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${ids.map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — tap to change`}</title>
-                <path d={d} fill="none" stroke="transparent" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
-                <path d={d} fill="none" stroke={MOVE_EDGE} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
-                <path d={d} fill="none" stroke={colour} strokeWidth={0.8} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${ar.danger ? 'grid-move-head-danger' : 'grid-move-head'})`} />
-                {ar.count > 1 && (
-                  <text {...besideLeg(pts[0], pts[1], 2.6)} dy={1.3} textAnchor="middle" fontSize={3.6} fontWeight={700} fill="#e0f2fe" stroke={MOVE_EDGE} strokeWidth={0.6} paintOrder="stroke">
-                    {ar.count}
-                  </text>
-                )}
-              </g>
-            )
-          })}
+          {moves.map(({ ar, i, ids, pts, bare }) => (
+            <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(ids[ids.length - 1]))} style={{ cursor: 'pointer' }}>
+              <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${ids.map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — tap to change`}</title>
+              <MoveLine pts={pts} count={ar.count} danger={ar.danger} head="grid-move-head" width={1.1} dot={bare} />
+            </g>
+          ))}
         </g>
       )}
       {/* The realms' or the faiths' names, under the markers and units. */}
@@ -1007,6 +1023,10 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
         {labels.map((l) => (
           <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} colour={(political ? holderColour(l.areas[0]) : tint?.[l.areas[0]]) ?? '#94a3b8'} />
         ))}
+      </g>
+      {/* The counters the plan has moved, ringed in their line's colour; under the counters, so their numbers stay whole. */}
+      <g pointerEvents="none">
+        {moves.flatMap(({ ar, i, rings: boxes }) => boxes.map((b, k) => <MoveRing key={`${i}-${k}`} {...b} danger={ar.danger} width={0.7} />))}
       </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
@@ -1170,9 +1190,26 @@ const LIST_X = 4.2
 /** Ships of one empire lying off one coast of an area: which, and the stretch of the area's edge along that sea (drawing units; `out` points to the sea). */
 interface Docked {
   sea: AreaId
+  empireId: string
   colour: string
   ships: Unit[]
   edge: { x: number; y: number; along: 'x' | 'y'; out: 1 | -1 }
+}
+
+/** The middle of the longest straight stretch of an area's edge along a sea, in drawing units. */
+function coastEdge(g: GridLayout, area: AreaId, sea: AreaId): Docked['edge'] | null {
+  const room = g.rooms.get(area)
+  if (!room) return null
+  const straight = sharedEdges(g, area, sea).filter(([x1, y1, x2, y2]) => Math.abs(x1 - x2) < 1e-6 || Math.abs(y1 - y2) < 1e-6)
+  const long = ([x1, y1, x2, y2]: Seg) => Math.abs(x1 - x2) + Math.abs(y1 - y2)
+  const best = straight.sort((a, b) => long(b) - long(a))[0]
+  if (!best) return null
+  const [x1, y1, x2, y2] = best
+  const along = Math.abs(y1 - y2) < 1e-6 ? 'x' : 'y'
+  const x = (x1 + x2) / 2
+  const y = (y1 + y2) / 2
+  const toSea = along === 'x' ? y - (room.y + room.h / 2) : x - (room.x + room.w / 2)
+  return { x: x * S, y: y * S, along, out: toSea < 0 ? -1 : 1 }
 }
 
 /**
@@ -1183,8 +1220,6 @@ interface Docked {
  */
 function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[] {
   const out: Docked[] = []
-  const room = g.rooms.get(area)
-  if (!room) return out
   for (const sk of stacks) {
     if (!sk.mine) continue
     for (const u of sk.units) {
@@ -1195,17 +1230,8 @@ function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[]
         hit.ships.push(u)
         continue
       }
-      // The longest straight stretch along that sea.
-      const straight = sharedEdges(g, area, sea).filter(([x1, y1, x2, y2]) => Math.abs(x1 - x2) < 1e-6 || Math.abs(y1 - y2) < 1e-6)
-      const long = ([x1, y1, x2, y2]: Seg) => Math.abs(x1 - x2) + Math.abs(y1 - y2)
-      const best = straight.sort((a, b) => long(b) - long(a))[0]
-      if (!best) continue
-      const [x1, y1, x2, y2] = best
-      const along = Math.abs(y1 - y2) < 1e-6 ? 'x' : 'y'
-      const x = (x1 + x2) / 2
-      const y = (y1 + y2) / 2
-      const toSea = along === 'x' ? y - (room.y + room.h / 2) : x - (room.x + room.w / 2)
-      out.push({ sea, colour: sk.colour, ships: [u], edge: { x: x * S, y: y * S, along, out: toSea < 0 ? -1 : 1 } })
+      const edge = coastEdge(g, area, sea)
+      if (edge) out.push({ sea, empireId: sk.empireId, colour: sk.colour, ships: [u], edge })
     }
   }
   return out
@@ -1215,54 +1241,47 @@ function dockedShips(g: GridLayout, area: AreaId, stacks: StackInfo[]): Docked[]
 const DOCK = 6
 const OVER_SEA = 0.7
 
-/** The ships off an area's coasts, in a row along each. */
+/** The ships off an area's coasts, in a row along each: each chip's top left corner. */
+function dockSpots(docked: Docked[]) {
+  return [...new Set(docked.map((d) => d.sea))].map((sea) => {
+    const ds = docked.filter((d) => d.sea === sea)
+    const { edge } = ds[0]
+    const chips = ds.flatMap((d) => stackContents(d.ships).map((c) => ({ ...c, colour: d.colour, empireId: d.empireId })))
+    const step = edge.along === 'x' ? DOCK * 1.35 : DOCK * 1.15
+    const inward = edge.out < 0 ? DOCK * OVER_SEA : DOCK * (1 - OVER_SEA)
+    return {
+      sea,
+      chips: chips.map((c, i) => {
+        const off = (i - chips.length / 2) * step
+        return { ...c, x: edge.along === 'x' ? edge.x + off : edge.x - inward, y: edge.along === 'x' ? edge.y - inward : edge.y + off }
+      }),
+    }
+  })
+}
+
 function CoastShips({ docked, seaName }: { docked: Docked[]; seaName: (sea: AreaId) => string }) {
-  const coasts = [...new Set(docked.map((d) => d.sea))].map((sea) => docked.filter((d) => d.sea === sea))
   return (
     <>
-      {coasts.map((ds) => {
-        const { edge, sea } = ds[0]
-        const chips = ds.flatMap((d) => stackContents(d.ships).map((c) => ({ ...c, colour: d.colour })))
-        const step = edge.along === 'x' ? DOCK * 1.35 : DOCK * 1.15
-        const inward = edge.out < 0 ? DOCK * OVER_SEA : DOCK * (1 - OVER_SEA)
-        return (
-          <g key={sea} data-coast={sea}>
-            {chips.map((c, i) => {
-              const off = (i - chips.length / 2) * step
-              const x = edge.along === 'x' ? edge.x + off : edge.x - inward
-              const y = edge.along === 'x' ? edge.y - inward : edge.y + off
-              return (
-                <g key={`${c.colour}${c.type}`}>
-                  <title>{`${c.count > 1 ? `${c.count} × ` : ''}${UNIT_TYPE[c.type]?.name ?? c.type}, on the ${seaName(sea)} coast`}</title>
-                  <UnitIcon type={c.type} x={x} y={y} size={DOCK} fill={c.colour} ink={ink(c.colour)} count={c.count > 1 ? c.count : undefined} />
-                </g>
-              )
-            })}
-          </g>
-        )
-      })}
+      {dockSpots(docked).map(({ sea, chips }) => (
+        <g key={sea} data-coast={sea}>
+          {chips.map((c) => (
+            <g key={`${c.colour}${c.type}`}>
+              <title>{`${c.count > 1 ? `${c.count} × ` : ''}${UNIT_TYPE[c.type]?.name ?? c.type}, on the ${seaName(sea)} coast`}</title>
+              <UnitIcon type={c.type} x={c.x} y={c.y} size={DOCK} fill={c.colour} ink={ink(c.colour)} count={c.count > 1 ? c.count : undefined} />
+            </g>
+          ))}
+        </g>
+      ))}
     </>
   )
 }
 
-/**
- * An area in Contents mode: its name, then one row per stack (a dot in the
- * empire's colour, then chips in the counter colour: the unit type's icon
- * with its count as a badge on it, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
- * square gets smaller chips, then a smaller name, before anything is left out). What
- * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
- * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. On a
- * tile the terrain band runs along the top and the holder's colour round it; on
- * the old grid a thin bar along the top in the holder's colour says whose it is.
- */
-function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: GridLayout; game: GameData; area: MapArea; room: Room | undefined; tile: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
-  if (!room) return null
+/** Where everything in an area's Contents list goes: ContentsList draws it, and the planned moves' lines start and end on its chips. */
+function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: Room, tile: boolean, me: string | null | undefined, layers: typeof DEFAULT_LAYERS) {
   const x0 = room.x * S
   const y0 = room.y * S
   const w = room.w * S
   const st = game.areas[area.id]
-  const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
-  const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
   const hasSite = Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.temple || st.artefacts.length))))
   const font = 3
@@ -1285,20 +1304,20 @@ function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: Grid
   const docked = land ? dockedShips(grid, area.id, stacks) : []
   const atSea = new Set(docked.flatMap((d) => d.ships.map((u) => u.id)))
   const ashore = stacks.map((sk) => ({ ...sk, units: sk.units.filter((u) => !atSea.has(u.id)) }))
-  const rows = ashore.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) })).filter((r) => r.chips.length)
+  const rows = ashore.map((sk) => ({ empireId: sk.empireId, dot: sk.colour, chips: stackChips(game, area.id, sk) })).filter((r) => r.chips.length)
   // A count badge reaches about a third of the chip past its right edge, a pile's "+3" more than half (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.more ? (c.more > 9 ? 1.7 : 1.6) : c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */
   const layOut = (h: number, scale = 1) => {
     const head = headAt(scale)
-    const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
+    const placed: { x: number; y: number; c?: Chip; dot?: string; empireId: string }[] = []
     let y = head.top
     for (const row of rows) {
       // A pile rises above its chip: clear of the name, where there is room (a full square needs all of it for its chips).
       if (h > 5 && row.chips.some((c) => c.more)) y += h * 0.2
       if (y + h > bottom) return { h, head, placed, cut: true }
       let x = x0 + LIST_X
-      placed.push({ x: x0 + 2.7, y, dot: row.dot })
+      placed.push({ x: x0 + 2.7, y, dot: row.dot, empireId: row.empireId })
       for (const c of row.chips) {
         const cw = chipW(c, h) + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
         if (x + cw > x0 + w - 1.4 && x > x0 + LIST_X) {
@@ -1306,7 +1325,7 @@ function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: Grid
           x = x0 + LIST_X
           if (y + h > bottom) return { h, head, placed, cut: true }
         }
-        placed.push({ x, y, c })
+        placed.push({ x, y, c, empireId: row.empireId })
         x += cw + 0.7
       }
       y += h + 0.4
@@ -1320,6 +1339,29 @@ function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: Grid
   let fit = layOut(7.4)
   for (const h of [6.4, 5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h)
   for (const scale of [0.85, 0.7]) for (const h of [4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h, scale)
+  return { name, nameY, bottom, hasSite, docked, chipW, font, fit }
+}
+
+/**
+ * An area in Contents mode: its name, then one row per stack (a dot in the
+ * empire's colour, then chips in the counter colour: the unit type's icon
+ * with its count as a badge on it, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
+ * square gets smaller chips, then a smaller name, before anything is left out). What
+ * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
+ * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. On a
+ * tile the terrain band runs along the top and the holder's colour round it; on
+ * the old grid a thin bar along the top in the holder's colour says whose it is.
+ */
+function ContentsList({ grid, game, area, room, tile, me, layers }: { grid: GridLayout; game: GameData; area: MapArea; room: Room | undefined; tile: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+  if (!room) return null
+  const x0 = room.x * S
+  const y0 = room.y * S
+  const w = room.w * S
+  const land = area.kind === 'land'
+  const st = game.areas[area.id]
+  const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
+  const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+  const { name, nameY, bottom, hasSite, docked, chipW, font, fit } = contentsLayout(grid, game, area, room, tile, me, layers)
   const { h: chipH, head, placed, cut } = fit
   return (
     <g pointerEvents="none" data-contents={area.id}>

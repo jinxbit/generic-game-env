@@ -31,7 +31,7 @@
 
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
-import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
+import type { AreaId, GameData, MapArea, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
@@ -41,6 +41,7 @@ import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
+import { boxEdge, middle } from './grid/moveLine.ts'
 import { offMiddle, whenStill } from './grid/whenStill.ts'
 
 export const TERRAIN_FILL: Record<string, string> = {
@@ -109,8 +110,8 @@ export const SHADE = { dark: { fill: '#000000', opacity: 0.25 }, light: { fill: 
 export const RIVER_COLOUR = '#67e8f9'
 export const RIVER_EDGE = '#0b1220'
 
-/** A planned move's line on both maps: blue, or red when it ends in a conflict, on a faint dark edge. */
-export const MOVE_COLOUR = { plain: '#7dd3fc', danger: '#fca5a5' } as const
+/** A planned move's line on every map: white like the outline of the area it goes to, or red when it ends in a conflict, on a solid dark edge so it reads over sea and land alike (Lior, 25 Dec 2026: the pale blue was lost on the seas). */
+export const MOVE_COLOUR = { plain: '#ffffff', danger: '#f87171' } as const
 export const MOVE_EDGE = '#020617'
 
 /** Where a planned move's unit count goes: `by` off the middle of its first leg, above it or to its right, so the line doesn't cross it. */
@@ -124,10 +125,34 @@ export function besideLeg(a: { x: number; y: number }, b: { x: number; y: number
 /** The small arrowhead at the end of a planned move's line, sized by the line's width. */
 export function MoveHead({ id, colour }: { id: string; colour: string }) {
   return (
-    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill={colour} stroke={MOVE_EDGE} strokeOpacity={0.6} strokeWidth={1} />
+    <marker id={id} viewBox="-1 -1 12 12" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill={colour} stroke={MOVE_EDGE} strokeWidth={1.4} strokeLinejoin="round" />
     </marker>
   )
+}
+
+/** A planned move's line, `width` thick (a wider invisible one takes the taps); `dot` where it starts, when none of its units are left there to start from. */
+export function MoveLine({ pts, count, danger, head, width, dot, dashed }: { pts: { x: number; y: number }[]; count: number; danger?: boolean; head: string; width: number; dot?: boolean; dashed?: boolean }) {
+  const colour = danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain
+  const d = pts.map((p, j) => `${j ? 'L' : 'M'}${+p.x.toFixed(2)} ${+p.y.toFixed(2)}`).join(' ')
+  return (
+    <>
+      <path d={d} fill="none" stroke="transparent" strokeWidth={width * 3.4} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={MOVE_EDGE} strokeWidth={width * 1.9} strokeLinecap="round" strokeLinejoin="round" opacity={0.85} />
+      {dot && <circle data-move-start cx={pts[0].x} cy={pts[0].y} r={width * 1.3} fill={colour} stroke={MOVE_EDGE} strokeWidth={width * 0.45} />}
+      <path d={d} fill="none" stroke={colour} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashed ? `${width * 2.1} ${width * 1.6}` : undefined} markerEnd={`url(#${head}${danger ? '-danger' : ''})`} />
+      {count > 1 && (
+        <text {...besideLeg(pts[0], pts[1], width * 2.9)} dy={width * 1.3} textAnchor="middle" fontSize={width * 3.6} fontWeight={700} fill="#ffffff" stroke={MOVE_EDGE} strokeWidth={width * 0.6} paintOrder="stroke">
+          {count}
+        </text>
+      )}
+    </>
+  )
+}
+
+/** Round a counter a planned move has put where it stands, in the line's colour: `width` showing past the counter drawn over it. */
+export function MoveRing({ x, y, w, h, danger, width }: { x: number; y: number; w: number; h: number; danger?: boolean; width: number }) {
+  return <rect data-moved x={x - width} y={y - width} width={w + width * 2} height={h + width * 2} rx={w * 0.14 + width} fill={danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain} stroke={MOVE_EDGE} strokeWidth={width * 0.5} />
 }
 
 /** The outline of the area units are being sent to, told apart from the areas they come from (amber once picked, pink before; Lior, 24 Dec 2026). White on a dark edge: a blue is lost beside the rivers and the seas, a green on the land. */
@@ -136,6 +161,9 @@ export const DESTINATION_EDGE = '#020617'
 
 /** Glides to `area` if it is out of view or far from the middle (grid/whenStill.ts offMiddle) and calls `then` once the map has come to rest there; returns how to call that off, or null (and does nothing) when it is already near the middle. */
 export type Reach = (area: AreaId, then: () => void) => (() => void) | null
+
+/** A planned move on the map: whose units, and each one's type with the sea whose coast it lies on (ships beside a closed canal, engine/coasts.ts) where it starts and where it ends. */
+export type PlannedArrow = { from: AreaId; path: AreaId[]; count: number; danger?: boolean; empireId?: string; units?: { type: string; from?: AreaId; to?: AreaId }[] }
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
@@ -153,8 +181,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   focusKey?: number
   /** Filled with a way to glide to an area before something is shown there (the History map). */
   reach?: Ref<Reach>
-  /** Planned moves, drawn as arrows from where each stack starts along its path; `danger` (red) = it ends in a conflict. */
-  arrows?: { from: AreaId; path: AreaId[]; count: number; danger?: boolean }[]
+  /** Planned moves, drawn as arrows from the units that move to where the plan puts them; `danger` (red) = it ends in a conflict. */
+  arrows?: PlannedArrow[]
   /** Clicking an arrow (default: selects its end area). */
   onArrowClick?: (index: number) => void
   /** An arrow's head dragged and dropped on an area. */
@@ -639,20 +667,55 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const links = MAP_LINKS[map.id]
   // Outlined maps are dense: smaller markers and labels.
   const k = shapes ? 0.45 : 1
-  // Planned moves: the areas passed and the line through them, its ends cut back from the middles (where the names and units are).
+  /** The outlined map: where an area's name, markers and stacks go. */
+  const place = (a: MapArea) => {
+    const st = game?.areas[a.id]
+    const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
+    const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+    const isSel = selected === a.id
+    const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
+    const busy = hasSite || stacks.length > 0
+    // Each stack's slot: the token, and its leader counters on the right when it has units too.
+    const slot = (sk: StackInfo) => TOKEN + 2.5 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
+    const xs: number[] = []
+    stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
+    const width = stacks.reduce((t, sk) => t + slot(sk), 0)
+    // Stacked down from the top part of the area (./areaBlock.ts): the name, right under it the city,
+    // fort, temple and disorder markers in a row (as in Contents: SiteRow), then the units (Lior, 21 Dec
+    // 2026). Seas keep their label point: a sea's outline takes in its islands.
+    const named = !nameless && (isSel || detail !== 'far')
+    // The name's room stays when zoomed out, so nothing jumps as the names come and go.
+    const nameH = nameless ? 0 : busy ? 4.2 : 5
+    const siteW = hasSite && st ? SITE_ROW_H * 1.25 * (Number(Boolean(st.city || st.disordered)) + Number(st.fort) + Number(Boolean(st.temple)) + Number(st.artefacts.length > 0)) + (st.city ? SITE_ROW_H : 0) : 0
+    const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
+    const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
+    const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
+    const bx = spot?.x ?? a.x
+    const blockTop = spot?.top ?? a.y - blockH / 2
+    const nameY = blockTop + nameH * 0.8
+    const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
+    const stackX = bx - (width - 2.5) / 2
+    const stackY = blockTop + (nameH ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
+    return { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY, blockTop, blockH }
+  }
+  /** The stack token of a planned move's empire in an area (outlined maps). */
+  const tokenOf = (a: MapArea, empireId: string | undefined) => {
+    if (!shapes || !empireId) return null
+    const { stacks, xs, stackX, stackY } = place(a)
+    const i = stacks.findIndex((sk) => sk.empireId === empireId)
+    return i < 0 ? null : { x: stackX + xs[i], y: stackY + (i % 2) * 1.2, w: TOKEN, h: TOKEN }
+  }
+  // Planned moves: from the empire's stack (or the area's middle, when none is left there) to its stack where the plan puts it, by the middles of the areas passed.
   const moves = (arrows ?? []).flatMap((ar, i) => {
     const stops = [ar.from, ...ar.path].map((id) => pos.get(id)).filter((a) => a !== undefined)
     if (stops.length < 2) return []
     const n = stops.length - 1
-    const back = (p: { x: number; y: number }, to: { x: number; y: number }) => {
-      const len = Math.hypot(to.x - p.x, to.y - p.y)
-      const by = len ? Math.min(20 * k, len * 0.3) / len : 0
-      return { x: p.x + (to.x - p.x) * by, y: p.y + (to.y - p.y) * by }
-    }
-    const tip = back(stops[n], stops[n - 1])
+    const [first, ring] = [tokenOf(stops[0], ar.empireId), tokenOf(stops[n], ar.empireId)]
+    const mid = stops.slice(1, -1).map((p) => ({ x: p.x, y: p.y }))
+    const start = first ? middle(first) : { x: stops[0].x, y: stops[0].y }
+    const tip = boxEdge(ring ? middle(ring) : { x: stops[n].x, y: stops[n].y }, mid[mid.length - 1] ?? start, ring ?? { w: 0, h: 0 }, 2 * k)
     const drag = dragging?.index === i ? { x: dragging.x, y: dragging.y } : null
-    const line = [back(stops[0], stops[1]), ...stops.slice(1, -1).map((p) => ({ x: p.x, y: p.y })), drag ?? tip]
-    return [{ ar, i, stops, end: stops[n], tip, line, colour: ar.danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain }]
+    return [{ ar, i, stops, end: stops[n], tip, ring, bare: !first, line: [start, ...mid, drag ?? tip], colour: ar.danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain }]
   })
   return (
     <svg
@@ -768,62 +831,31 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
           {homelandsOf(game).map((h, i) => (shapes[h.area] ? <path key={`${h.area}-${i}`} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
         </g>
       )}
-      {/* Planned moves: a thin line under the names and units, stopping short of both ends' middles, so it covers neither (Lior, 24 Dec 2026). Wider to click than it looks. */}
+      {/* Planned moves: under the names and units (Lior, 24 Dec 2026), so a line comes out from under the stack it moves. */}
       {moves.length > 0 && (
         <g>
           <defs>
             <MoveHead id="move-head" colour={MOVE_COLOUR.plain} />
             <MoveHead id="move-head-danger" colour={MOVE_COLOUR.danger} />
           </defs>
-          {moves.map(({ ar, i, stops, end, line, colour }) => {
-            const d = line.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+          {moves.map(({ ar, i, stops, end, line, bare }) => {
             const drag = dragging?.index === i
             return (
               <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end.id))} style={{ cursor: 'pointer' }} pointerEvents={drag ? 'none' : undefined}>
                 <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${stops.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}</title>
-                <path d={d} fill="none" stroke="transparent" strokeWidth={6 * k} strokeLinecap="round" strokeLinejoin="round" />
-                <path d={d} fill="none" stroke={MOVE_EDGE} strokeWidth={3.4 * k} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
-                <path d={d} fill="none" stroke={colour} strokeWidth={1.9 * k} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drag ? `${4 * k} ${3 * k}` : undefined} markerEnd={`url(#${ar.danger ? 'move-head-danger' : 'move-head'})`} />
-                {ar.count > 1 && (
-                  <text {...besideLeg(line[0], line[1], 5 * k)} dy={2.5 * k} textAnchor="middle" fontSize={7 * k} fontWeight={700} fill="#e0f2fe" stroke={MOVE_EDGE} strokeWidth={1.2 * k} paintOrder="stroke">
-                    {ar.count}
-                  </text>
-                )}
+                <MoveLine pts={line} count={ar.count} danger={ar.danger} head="move-head" width={2.4 * k} dot={bare} dashed={drag} />
               </g>
             )
           })}
         </g>
       )}
+      {/* The stacks the plan has moved units to, ringed in their line's colour; under the counters, so their numbers stay whole. */}
+      <g pointerEvents="none">{moves.map(({ ar, i, ring }) => ring && <MoveRing key={i} {...ring} danger={ar.danger} width={0.8} />)}</g>
       {map.areas.map((a) => {
         const st = game?.areas[a.id]
         if (shapes) {
           // The outlined map: a quiet site and one token per stack (./MapPieces.tsx); details on hover.
-          const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-          const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
-          const isSel = selected === a.id
-          const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
-          const busy = hasSite || stacks.length > 0
-          // Each stack's slot: the token, and its leader counters on the right when it has units too.
-          const slot = (sk: StackInfo) => TOKEN + 2.5 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
-          const xs: number[] = []
-          stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
-          const width = stacks.reduce((t, sk) => t + slot(sk), 0)
-          // Stacked down from the top part of the area (./areaBlock.ts): the name, right under it the city,
-          // fort, temple and disorder markers in a row (as in Contents: SiteRow), then the units (Lior, 21 Dec
-          // 2026). Seas keep their label point: a sea's outline takes in its islands.
-          const named = !nameless && (isSel || detail !== 'far')
-          // The name's room stays when zoomed out, so nothing jumps as the names come and go.
-          const nameH = nameless ? 0 : busy ? 4.2 : 5
-          const siteW = hasSite && st ? SITE_ROW_H * 1.25 * (Number(Boolean(st.city || st.disordered)) + Number(st.fort) + Number(Boolean(st.temple)) + Number(st.artefacts.length > 0)) + (st.city ? SITE_ROW_H : 0) : 0
-          const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
-          const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
-          const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
-          const bx = spot?.x ?? a.x
-          const blockTop = spot?.top ?? a.y - blockH / 2
-          const nameY = blockTop + nameH * 0.8
-          const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
-          const stackX = bx - (width - 2.5) / 2
-          const stackY = blockTop + (nameH ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
+          const { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY, blockTop, blockH } = place(a)
           stacks.forEach((sk: StackInfo, i) => {
             // Pinned (selected, or kept open) fans stay; a hovered one is a tooltip, shut while Shift is held.
             const open = (sk.mine && (openStacks || isSel)) || (!shiftHeld && hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)

@@ -414,7 +414,12 @@ Chinese for the endgame.
   after D3).
 - **Steps:** select the area with no moves planned → *Remove disorder in X*.
 - **Expected:** offered only for areas you controlled when the Manoeuvre began
-  and with enough units (06.030); policing removes one unit, the weakest (06.031).
+  and with enough units (06.030); policing removes one unit, the weakest (06.031),
+  named beside the area's button.
+- **Asked about:** once moves are submitted while an area can still be calmed,
+  the Orders ask *Remove disorder before you end?* and only its answers end the
+  manoeuvre; *Move more units* puts it off until the next submit or *End
+  manoeuvre*. On a phone the Orders tab opens for it.
 
 ### F8 (E) Strategist second pass (06.074)
 - **Setup:** `conflict`, Celts' Strategist in Burgundy.

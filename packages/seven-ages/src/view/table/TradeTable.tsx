@@ -137,7 +137,7 @@ export function TradeTable({ t }: { t: Table }) {
                 {tr.round === 3 ? 'Keep my card' : 'No card'}
               </button>
             )}
-            <button type="button" className="ml-auto rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white disabled:opacity-40" disabled={t.submitting || !staged || Boolean(staged && check({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged }))} onClick={() => staged && t.act({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged })}>
+            <button type="button" className="rounded bg-emerald-700 min-[900px]:ml-auto px-3 py-1.5 font-semibold text-white disabled:opacity-40" disabled={t.submitting || !staged || Boolean(staged && check({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged }))} onClick={() => staged && t.act({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged })}>
               {tr.round === 3 ? 'Change to this card' : 'Play face-down'}
             </button>
           </div>
@@ -207,7 +207,7 @@ export function TradeTable({ t }: { t: Table }) {
               </div>
             )}
             <div className="flex items-center gap-2">
-              <button type="button" className="ml-auto rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white disabled:opacity-40" disabled={t.submitting || Boolean(settleWhy)} onClick={() => t.act(settleAction)}>
+              <button type="button" className="rounded bg-emerald-700 min-[900px]:ml-auto px-3 py-1.5 font-semibold text-white disabled:opacity-40" disabled={t.submitting || Boolean(settleWhy)} onClick={() => t.act(settleAction)}>
                 Settle the trade
               </button>
             </div>

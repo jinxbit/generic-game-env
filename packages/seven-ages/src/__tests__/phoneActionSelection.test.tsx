@@ -136,15 +136,16 @@ describe('phone action selection', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
       return screen.getByRole('region', { name: 'Panel' })
     }
+    // On the left to begin with: the left thumb's side (Lior, 25 Dec 2026).
     const panel = open()
-    expect(panel.className).toContain('flex-row-reverse')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Move the tabs to the left' }))
     expect(panel.className).not.toContain('flex-row-reverse')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Move the tabs to the right' }))
+    expect(panel.className).toContain('flex-row-reverse')
     cleanup()
     const again = open()
-    expect(again.className).not.toContain('flex-row-reverse')
-    fireEvent.click(within(again).getByRole('button', { name: 'Move the tabs to the right' }))
     expect(again.className).toContain('flex-row-reverse')
+    fireEvent.click(within(again).getByRole('button', { name: 'Move the tabs to the left' }))
+    expect(again.className).not.toContain('flex-row-reverse')
   })
 
   it('slides the next tab in beside the one on show, and turns to it past a third of the way', async () => {

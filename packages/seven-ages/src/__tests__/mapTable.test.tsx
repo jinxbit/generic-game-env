@@ -18,6 +18,7 @@ import { buildOptions, type BuildArea, type BuildChoice } from '../view/buildOpt
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { gridFor, scalePath } from '../view/grid/gridLayout.ts'
 import { DESTINATION_COLOUR } from '../view/Board.tsx'
+import { markerName } from '../view/table/ProgressTrack.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
@@ -284,6 +285,26 @@ describe('map table', () => {
     expect(within(track).getByLabelText('Railways blue marker').parentElement!.textContent).toMatch(/^50\+/)
     // One line for age 4, in order of level, and one for the 50+ box.
     expect(within(track).getAllByLabelText('Blue artefacts').map((l) => l.textContent)).toEqual(['23Printing25Renaissance', '52Railways'])
+  })
+
+  it('writes each empire’s name on its Progress marker, with no list of them under the track', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const [a, b] = Object.values(s.game.empires)
+    // The first past level 49 comes first in the 50+ box.
+    s = { ...s, game: { ...s.game, empires: { [a.id]: { ...a, name: 'Manchu (Qing)', level: 52, passed49At: 9 }, [b.id]: { ...b, name: 'Magyars', level: 51, passed49At: 4 } } } }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+    const track = screen.getAllByLabelText('Progress track')[0]
+    const markers = within(track).getAllByRole('button')
+    const current = markers.find((m) => m.dataset.current)?.textContent
+    const names = markers.map((m) => m.textContent)
+    expect(names).toEqual(current === 'Manchu' ? ['Manchu', 'Magyars'] : ['Magyars', 'Manchu'])
+    expect(within(track).queryAllByRole('listitem')).toEqual([])
+    expect(['The Shogunate', 'Castile & Leon', 'Toltecs, Aztecs', 'Kingdom of Israel & Judah'].map(markerName)).toEqual(['Shogunate', 'Castile', 'Toltecs', 'Kingdom of Israel'])
   })
 
   it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {

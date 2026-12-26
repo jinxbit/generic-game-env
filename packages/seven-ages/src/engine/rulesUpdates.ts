@@ -118,6 +118,15 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
   { version: 53, note: 'An empire whose card has two religious glory categories has room for two religions. A Socialist empire pays its units with the 1 money each unit it leaves unpaid brings.', takeOn: ({ g }) => void (g.printedFaiths = true) },
   { version: 54, note: 'Battles follow the rulebook and the map’s charts in full: elephants count as cavalry, nukes and Star Wars as aircraft; crossing a river and an arrow gives the defender +2; Barbarians may destroy a city they take; and an empire without a capital that loses a battle and a leader loses its treasury.', takeOn: ({ g }) => void (g.printedCombat = true) },
+  {
+    version: 58,
+    note: 'Units move as the rulebook has it: land units board only a ship they start the action beside; a leader goes with one unit all the way; ships can’t cross Finland, Karelia, Lapland, Quebec, the Caucasus or Georgia from sea to sea; Nukes and Star Wars pass everybody; and the crossings Denmark–Sweden, Formosa–Fukien, Labrador–Newfoundland and New England–Ontario are open.',
+    takeOn: (ctx) => {
+      ctx.g.printedMovement = true
+      ctx.g.map = withLateBorders(ctx.g.map, 58, 58)
+      settleCoasts(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

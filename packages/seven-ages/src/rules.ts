@@ -1484,12 +1484,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.printedFaiths`, AMBIG-62).
  * Version 54 fights battles as the living rules and the map's charts print them
  * (`GameData.printedCombat`, AMBIG-63).
+ * Versions 55 to 57 are kept for the event cards, the empires' specials and glory.
+ * Version 58 moves units as the living rules and the printed map have it
+ * (`GameData.printedMovement`, AMBIG-140).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V53`), so a game replays exactly as it was played.
+ * `V6`-`V57`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 54,
+  rulesVersion: 58,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1559,6 +1562,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
     if (lobby.rulesVersion >= 54) game.printedCombat = true
+    if (lobby.rulesVersion >= 58) game.printedMovement = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1772,3 +1776,6 @@ export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 53 — battles differed from the printed rules in a dozen details. Kept registered so games started under it still replay. */
 export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
+
+/** Rules version 54 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
+export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }

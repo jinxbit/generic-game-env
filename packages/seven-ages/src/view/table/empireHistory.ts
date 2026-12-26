@@ -98,6 +98,19 @@ export function gloryOf(chronicle: ChronicleEvent[], id: EmpireId): GloryRow[] {
   return [...turns.values()]
 }
 
+/**
+ * The empire's glory for each turn it stood in (Lior, 26 Dec 2026), from
+ * `rose` to the turn it fell, or while it stands to the last Harvest: the turn
+ * under way has yet to pay, so neither it nor what it brought so far counts.
+ * Null before its first full turn.
+ */
+export function averageGlory(chronicle: ChronicleEvent[], id: EmpireId, rose: number, fell: number | null): number | null {
+  const last = fell ?? chronicle.findLast((e) => e.kind === 'harvest')?.turn ?? 0
+  if (last < rose) return null
+  const total = gloryOf(chronicle, id).filter((r) => r.turn <= last).reduce((n, r) => n + r.parts.reduce((m, p) => m + p.n, 0), 0)
+  return total / (last - rose + 1)
+}
+
 /** A Harvest category as words: 'landUnits' is "land units". */
 const words = (what: string) => what.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
 

@@ -20,11 +20,11 @@ import type { ChronicleEvent, EmpireId } from '../../types.ts'
 import { empireButton } from '../empireButton.ts'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
-import { battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf, type HistoryTopic, type Outcome, type Other } from './empireHistory.ts'
+import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf, type HistoryTopic, type Outcome, type Other } from './empireHistory.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { MONEY_LABEL } from './moneyLedger.ts'
-import { ChartKey, EVEN, GAIN, LOSS, TurnChart } from './TurnChart.tsx'
+import { AVERAGE, ChartKey, EVEN, GAIN, LOSS, TurnChart } from './TurnChart.tsx'
 import type { History } from './WorldHistory.tsx'
 
 const TOPICS: { id: HistoryTopic; label: string }[] = [
@@ -207,6 +207,8 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
   ]
   const results = (rows: { outcome: Outcome }[]) => `${tally(rows, 'won')} won, ${tally(rows, 'even')} even, ${tally(rows, 'lost')} lost`
   const gloryTotal = sum(gloryParts(null), (p) => p.n)
+  const average = averageGlory(g.chronicle, id, from, fell)
+  const averageText = average === null ? '–' : signed(Number(average.toFixed(1)))
   const realmNow = realm.at(-1)
   const landMost = Math.max(0, ...realm.map((r) => r.land))
 
@@ -231,6 +233,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
         <Tile label="Battles" value={String(battles.length)} note={results(battles)} onClick={() => show('battles')} />
         <Tile label="Trades" value={String(trades.length)} note={`${signed(sum(trades, (x) => x.levels))} progress`} onClick={() => show('trades')} />
         {!secret && <Tile label="Glory" value={signed(gloryTotal)} note={glory.length ? `best turn: ${signed(Math.max(...glory.map((r) => r.turn).map((x) => sum(gloryParts(x), (p) => p.n))))}` : 'none yet'} onClick={() => show('glory')} />}
+        {!secret && <Tile label="Glory per turn" value={averageText} note={average === null ? 'after its first Harvest' : fallen ? 'average while it stood' : 'average, finished turns'} onClick={() => show('glory')} />}
         <Tile label="Money" value={`$${empire.money}`} note={fallen ? 'when it fell' : 'in the treasury'} onClick={() => show('money')} />
         <Tile label="Realm" value={realmNow ? count(realmNow.land, 'area') : '…'} note={realmNow ? `at its largest: ${landMost}` : 'land, cities, units, level'} onClick={() => show('realm')} />
       </div>
@@ -259,7 +262,8 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
     ),
     glory: () => (
       <>
-        <TurnChart {...chart} title="Glory by turn" pieces={(x) => inAndOut(gloryParts(x))} read={(x) => `${at(x)}: ${signed(sum(gloryParts(x), (p) => p.n))} glory`} />
+        <TurnChart {...chart} title="Glory by turn" pieces={(x) => inAndOut(gloryParts(x))} read={(x) => `${at(x)}: ${signed(sum(gloryParts(x), (p) => p.n))} glory`} average={average} />
+        {average !== null && <ChartKey items={[{ colour: AVERAGE, label: `Average ${averageText} a turn`, dashed: true }]} />}
         <Breakdown label={`Glory, ${at(turn).toLowerCase()}`} parts={gloryParts(turn)} />
       </>
     ),

@@ -6,8 +6,8 @@
 import { cardById } from '../../src/data/cards/index.ts'
 import type { GameState } from '../../src/rules.ts'
 import type { GameData, Leader } from '../../src/types.ts'
-import { by, cardId, check, disordered, empireOf, endAction, endMovement, flip, gainsGlory, gainsMoney, has, hasElites, hasNot, holds, idOf, lucky, march, modifier, Name, nextTurn, placeName, play, refuse, tradeWith, unitsIn, until, waitsFor, world, type Check, type EffectCase, type EmpireSpec, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
-import { actionOver, alone, attack, beforeStart, empire, far, fightOver, freeManoeuvres, home, inBattle, nameOf, orders, quiet, rise, settled, startWith, topFor, type Rising } from './parts.ts'
+import { by, cardId, check, disordered, empireOf, endAction, endMovement, flip, gainsGlory, gainsMoney, has, hasElites, harvested, hasNot, holds, idOf, lucky, march, modifier, Name, nextTurn, placeName, play, refuse, tradeWith, unitsIn, until, waitsFor, world, type Check, type EffectCase, type EmpireSpec, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
+import { actionOver, alone, attack, beforeStart, empire, far, fightOver, freeManoeuvres, home, inBattle, nameOf, orders, quiet, rise, startWith, type Rising } from './parts.ts'
 
 /** Units picked by type and number, as one stack. */
 const ride = (seat: Seat, from: string, path: string[], pick: Record<string, number>): Move =>
@@ -53,7 +53,7 @@ const invasion = (age: number, letter: string, k: number, want: number): EffectC
 
 const pirates = (at: 'easternMediterranean' | 'syria') => () =>
   world({
-    red: empire(98, { areas: ['cyprus'], age: 3, units: { cyprus: [['galley', 4], ['spear', 1]], ...(at === 'syria' ? { easternMediterranean: [['galley', 4], ['spear', 4]] } : {}) } }),
+    red: empire(98, { areas: ['cyprus'], age: 3, units: { cyprus: [['galley', 3], ['spear', 1]], ...(at === 'syria' ? { easternMediterranean: [['galley', 4], ['spear', 4]] } : {}) } }),
     blue: { areas: ['egypt', ...(at === 'syria' ? ['syria'] : [])], age: 3, units: { egypt: [['spear', 1]], ...(at === 'syria' ? { syria: [['spear', 1]] } : { easternMediterranean: [['galley', 1]] }) } },
     markers: [['red', 'manoeuvre'], ['blue', 'civilise']],
   })
@@ -157,9 +157,9 @@ const unrest = (no: number, at: string, next: string, away: string): EffectCase[
 ]
 
 /** An empire that breaks away from Blue: a province across the sea, in disorder and without a leader. */
-const province = (no: number, parent: number, level: number, extra: Partial<EmpireSpec> = {}) => (): GameState => {
+const province = (no: number, parent: number, level: number, extra: Partial<EmpireSpec> = {}, markers: WorldSpec['markers'] = [['green', 'discard']]) => (): GameState => {
   const at = no === 99 ? 'cuba' : 'sicily'
-  return world({ blue: { card: parent, areas: ['england', at], level, disordered: [at], units: { england: [['spear', 2]], [at]: [['spear', 2]] }, elites: 0, ...extra }, green: { areas: [far(0)], level }, markers: [['red', 'start'], ['green', 'discard']], hands: { red: [no] } })
+  return world({ blue: { card: parent, areas: ['england', at], level, disordered: [at], units: { england: [['spear', 2]], [at]: [['spear', 2]] }, elites: 0, ...extra }, green: { areas: [far(0)], level }, markers: [['red', 'start'], ...markers], hands: { red: [no] } })
 }
 const breaksAway = (no: number, ...checks: Check[]): ScriptStep[] => {
   const at = no === 99 ? 'cuba' : 'sicily'
@@ -452,8 +452,8 @@ export const cases: EffectCase[] = [
     start: assassins([1, 5], 160),
     script: [
       play('Red, the Assassins, civilises.', flip('red', 'civilise')),
-      lucky(1, play('It sends an assassin after Blue’s Artist, and picks a card.', kill, picking('red', 5), waitsFor('red'))),
-      lucky(1, play('It keeps it. Blue, with a Leader number of 1, picks 1 card: a 1. The Artist dies.', pick('red', true), lives(false), gainsGlory('red', 2))),
+      lucky(7919, play('It sends an assassin after Blue’s Artist, and picks a card.', kill, picking('red', 5), waitsFor('red'))),
+      lucky(23757, play('It keeps it. Blue, with a Leader number of 1, picks 1 card: a 1. The Artist dies.', pick('red', true), lives(false), gainsGlory('red', 2))),
       refuse('Only one attempt in a Civilise.', kill, /once each Civilise|Target/),
     ],
   },
@@ -469,7 +469,7 @@ export const cases: EffectCase[] = [
     title: 'Assassins: a lower card',
     covers: ['E109-5'],
     start: assassins([1, 5], 160),
-    script: [play('Red, the Assassins, civilises.', flip('red', 'civilise')), lucky(2, play('It sends an assassin after Blue’s Artist, and picks a card.', kill, picking('red', 1))), lucky(2, play('It keeps its 1. Blue picks a 5: the Artist lives.', pick('red', true), lives(true), gainsGlory('red', 0)))],
+    script: [play('Red, the Assassins, civilises.', flip('red', 'civilise')), lucky(47514, play('It sends an assassin after Blue’s Artist, and picks a card.', kill, picking('red', 1))), lucky(7919, play('It keeps its 1. Blue picks a 5: the Artist lives.', pick('red', true), lives(true), gainsGlory('red', 0)))],
   },
   {
     id: 'E109-6a',
@@ -540,14 +540,19 @@ export const cases: EffectCase[] = [
         title: 'Successor State: the glory of the Umayyad',
         covers: ['E162-4'],
         start: province(162, 24, 17),
-        script: [...breaksAway(162), ...orders('red', [['spear', 2]], 'sicily'), play('Red has built all it wants.', endAction('red')), until('The turn goes on to its end.', nextTurn)],
+        script: [...breaksAway(162), ...orders('red', [['spear', 2]], 'sicily'), play('Red has built all it wants.', endAction('red')), until('The turn goes on to its end.', nextTurn, harvested('red', 'homeland', 1), check('It takes glory for its areas in the world too, as the Umayyad’s card says', (s) => (s.game.chronicle.findLast((x) => x.kind === 'harvest')?.data?.lines as { empireId: string; what: string }[]).some((l) => l.empireId === idOf(s.game, 'red') && l.what === 'all areas in world')))],
       },
       {
         id: 'E162-5a',
         title: 'Successor State: the old empire is discarded',
         covers: ['E162-5'],
-        start: () => { const s = province(162, 24, 17)(); return s },
-        script: [],
+        start: province(162, 24, 17, {}, [['blue', 'discard']]),
+        script: [
+          ...breaksAway(162),
+          ...orders('red', [['spear', 2]], 'sicily'),
+          play('Red has built all it wants.', endAction('red')),
+          play('Blue discards the Umayyad. The Successor State’s card goes instead: Red plays on as the Umayyad.', flip('blue', 'discard'), check('Red’s empire has the card of the Umayyad', (s) => empireOf(s.game, 'red').cardId, 1024), check('The card of the Successor State is discarded', (s) => s.game.discard.includes(1162), true), holds('red', 'sicily'), holds('blue', 'england', false)),
+        ],
       },
     ],
   }),

@@ -1,6 +1,7 @@
 // Specials that win over the units found in the start areas: whose units come
 // over as the empire starts, and whose stay and fight.
 
+import type { LeaderType } from '../../src/types.ts'
 import { holds, placeName, play, unitsIn, until, build, endAction, type EffectCase, type EmpireSpec } from '../kit.ts'
 import { beforeStart, far, fightOver, home, inBattle, nameOf, quiet, rise, settled, starts, type Rising } from './parts.ts'
 
@@ -17,7 +18,7 @@ interface Meeting {
   at?: string
   /** All the start areas, when the card leaves the choice. */
   yes: boolean
-  leaders?: string[]
+  leaders?: LeaderType[]
   spec?: Rising['spec']
 }
 

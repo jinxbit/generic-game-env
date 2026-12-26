@@ -2,7 +2,7 @@
 // (view/mapShapes.ts): who owns a point that used to be drawn wrong.
 
 import { describe, expect, it } from 'vitest'
-import { MAP_SHAPES } from '../view/mapShapes.ts'
+import { MAP_SHAPES, MAP_WIDTH } from '../view/mapShapes.ts'
 
 const RINGS = Object.entries(MAP_SHAPES['ce-world']).map(([id, path]) => ({
   id,
@@ -35,7 +35,17 @@ describe('the outlined CE map', () => {
     ['the Sea of Japan, under NORTH EAST ASIA', 655, 65, 'seaOfJapan'],
     ['Crimea', 465, 349, 'ukraine'],
     ['Zealand', 364, 287.5, 'denmark'],
+    ["the Tasman Sea at the map's edge", 1020, 350, 'tasmanSea'],
+    ["the South Pacific at the map's edge", 1020, 60, 'southPacific'],
   ])('%s', (_, x, y, id) => {
     expect(areasAt(x, y)).toEqual([id])
+  })
+
+  it('draws the islands at the Pacific edge whole, within the map', () => {
+    for (const id of ['raratonga', 'samoa', 'tonga', 'fiji', 'tasmania', 'blueMountains', 'murray']) {
+      const xs = RINGS.find((r) => r.id === id)!.rings.flat().map(([x]) => x)
+      expect(Math.max(...xs), id).toBeGreaterThan(1008)
+      expect(Math.max(...xs), id).toBeLessThan(MAP_WIDTH['ce-world'])
+    }
   })
 })

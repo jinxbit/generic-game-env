@@ -36,7 +36,7 @@ import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, siteRowWidth, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
-import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
+import { MAP_EDGES, MAP_LINKS, MAP_SHAPES, MAP_WIDTH } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { landMarks, LandMarkSign } from './landMarks.tsx'
@@ -122,6 +122,9 @@ export function besideLeg(a: { x: number; y: number }, b: { x: number; y: number
   const side = Math.abs(ux) > Math.abs(uy) ? -Math.sign(ux) : -Math.sign(uy)
   return { x: (a.x + b.x) / 2 - (uy / len) * by * side, y: (a.y + b.y) / 2 + (ux / len) * by * side }
 }
+
+/** How wide a map is drawn: its outlines' width where it has them. */
+const widthOf = (map: MapData) => MAP_WIDTH[map.id] ?? map.width ?? 1000
 
 /** The small arrowhead at the end of a planned move's line, sized by the line's width. */
 export function MoveHead({ id, colour }: { id: string; colour: string }) {
@@ -277,7 +280,7 @@ function ScrollableMap(props: MapProps) {
   const anim = useRef<number | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
   const swallowClick = useRef(false)
-  const W = props.map.width ?? 1000
+  const W = widthOf(props.map)
   const H = props.map.height ?? 600
   /** The zoom at which the whole map is in view. */
   const fitZoom = () => {
@@ -529,7 +532,7 @@ function ScrollableMap(props: MapProps) {
     const { focus, map } = latest.current
     const areas = (focus ?? []).map((id) => map.areas.find((a) => a.id === id)).filter((a) => a !== undefined)
     if (!el || areas.length === 0) return
-    const w = map.width ?? 1000
+    const w = widthOf(map)
     const h = map.height ?? 600
     const xs = areas.map((a) => a.x)
     const ys = areas.map((a) => a.y)
@@ -691,7 +694,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
     const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
     const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
-    const bx = spot?.x ?? a.x
+    // Never past the map's edge, where it would be cut off.
+    const bx = Math.max(blockW / 2 + 1, Math.min(widthOf(map) - blockW / 2 - 1, spot?.x ?? a.x))
     const blockTop = spot?.top ?? a.y - blockH / 2
     const nameY = blockTop + nameH * 0.8
     const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
@@ -721,7 +725,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${map.width ?? 1000} ${map.height ?? 600}`}
+      viewBox={`0 0 ${widthOf(map)} ${map.height ?? 600}`}
       className="block h-auto w-full rounded-lg bg-sky-950"
       role="img"
       aria-label={`Map: ${map.name}`}

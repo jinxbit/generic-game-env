@@ -48,6 +48,7 @@ import { ReligionSign } from '../religionSigns.tsx'
 import { useDisorderAsk } from './useDisorderAsk.ts'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip, touchPlacementNow } from '../tooltip.tsx'
+import { holyWarMarks } from './holyWarAreas.ts'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
 import { cityText, optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
@@ -112,6 +113,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [startColour, setStartColour] = useState<{ at: number; set: string | null }>({ at, set: null })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
+  // The Civilise whose holy war was passed on: by turn and empire, as a leader draw in the middle of it moves the history on.
+  const civiliseKey = g.step.kind === 'civilise' ? `${g.turn}|${g.step.empireId}` : null
+  const [holyWarPass, setHolyWarPass] = useState<string | null>(null)
   // Not tied to the history length like the others: the event picker publishes and clears it itself, on every change of its question (./EventPicker.tsx).
   const [eventPick, setEventPick] = useState<EventAreaPick | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
@@ -248,6 +252,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     ambitionPeek: ambitionPeek.at === at ? ambitionPeek.p : null,
     setAmbitionPeek: (p) => setAmbitionPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
+    holyWarPassed: civiliseKey !== null && holyWarPass === civiliseKey,
+    setHolyWarPassed: (passed) => setHolyWarPass(passed ? civiliseKey : null),
     eventPick,
     setEventPick,
     combatOpen,
@@ -338,8 +344,14 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: leader.kind === 'artefact' ? `+ ${leader.name}` : `♛ ${leader.name}`, tone: 'ok' }
     }
   }
+  // A holy war to declare in Civilise: its areas, until one is picked or it is passed; the marks of Urbanise come after it (Lior, 26 Dec 2026).
+  const holyWar = leader ? [] : holyWarMarks(t)
+  for (const a of holyWar) {
+    highlight.add(a)
+    badges[a] = { text: 'Holy War', tone: 'ok' }
+  }
   // Urbanise in Civilise: only the areas the rules would take, each with what it would become (one click adds it) and the field sign where it can be one of two.
-  if (!leader && t.civilising) {
+  if (!leader && !holyWar.length && t.civilising) {
     for (const [a, opts] of urbaniseOptions(t)) {
       highlight.add(a)
       badges[a] = { text: opts.length === 1 ? (opts[0].kind === 'pair' ? cityText(opts[0].before, opts[0].after) : optionText(opts[0], t)) : `${opts.length} options`, tone: 'ok', fertile: opts.some((o) => o.oneOfTwo) }
@@ -924,8 +936,10 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     // An event card's area question: a click on one of its areas answers it (Lior, 19 Dec 2026: choose on the map).
     if (t.eventPick?.areas.includes(a)) return t.eventPick.pick(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
+    const holyWar = placingNow(t) ? [] : holyWarMarks(t)
+    if (holyWar.includes(a)) return t.civilising?.add({ type: 'PLACE_HOLY_WAR', area: a })
     // One Urbanise outcome there: the click adds it (several: the area is selected, the Orders list them).
-    if (t.civilising && !placingNow(t)) {
+    if (t.civilising && !placingNow(t) && !holyWar.length) {
       const opts = urbaniseOptions(t).get(a)
       if (opts?.length === 1) return opts[0].kind === 'pair' ? t.civilising.swap(t.civilising.parts.find((p) => p.type === 'URBANISE')!, opts[0].part) : t.civilising.add(opts[0].part)
     }

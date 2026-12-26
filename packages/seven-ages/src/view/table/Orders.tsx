@@ -57,7 +57,7 @@ import { byMapPosition } from './areaOrder.ts'
 import { WhyNot, WhyNotButton } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { ConflictBox, PlanConflicts } from './PlanConflicts.tsx'
-import { UnitChoice, unitChoiceTitle } from './UnitChoice.tsx'
+import { UnitChoice, unitChoiceTitle, UnitFace } from './UnitChoice.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
@@ -100,16 +100,17 @@ function Question({ children, sub, inner = false }: { children: ReactNode; sub?:
  * A button for one complete action: disabled with the rules' reason when they'd refuse it.
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
  * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
+ * `label`: its name in full, where several buttons read the same (it starts with what the button says).
  * `colourOf`: the empire it picks — a dark button with a band of its colour on the left side (../empireButton.ts).
  */
-function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, colourOf, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; colourOf?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, colourOf, menu, label }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; colourOf?: EmpireId; menu?: ReturnType<typeof rightClick>; label?: string }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
   const set = colourOf && t.g.empires[colourOf]?.counterSet
   const look = set ? empireButton(set) : null
   const base = look ? `${look.className} ${kind === 'primary' ? 'px-3 py-1.5 text-sm font-semibold' : 'px-2 py-1 text-xs'}` : kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary
   return (
-    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} aria-label={label} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -2508,11 +2509,12 @@ function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
 
 /**
  * Remove disorder (06.029): every disordered area the empire held when the
- * Manoeuvre began, a button each — disabled with the rules' reason when they'd
- * refuse it (too few units there, a fort counting one), the reason also shown
- * beside it. It ends movement, so while moves are planned it waits for them to
+ * Manoeuvre began, by name, with a "Remove disorder" button under it (Lior, 26
+ * Dec 2026) — or, when the rules would refuse it (too few units there, a fort
+ * counting one), their reason instead. It ends movement, so while moves are planned it waits for them to
  * be submitted or cleared. Beside each is the unit the policing costs (06.031),
- * for the player to pick where several kinds stand there.
+ * for the player to pick where several kinds stand there, drawn as the map
+ * draws it (./UnitChoice.tsx UnitFace; Lior, 26 Dec 2026).
  * `asked`: under the question about it (./useDisorderAsk.ts), which says the rest.
  */
 function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
@@ -2526,7 +2528,7 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
   return (
     <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
       <div className="mb-1 text-[11px] text-neutral-400" hidden={asked}>Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
-      <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-col items-start gap-2">
         {areas.map((a) => {
           const reason = planned ? 'Submit or clear your plan first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
           // The kinds of unit the policing may cost, the weakest first: more than one, and the player picks (rules: any of them, 06.031).
@@ -2534,25 +2536,34 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
           const cost = kinds.find((u) => u.type === lose[a]) ?? kinds[0]
           return (
             <div key={a} className="flex flex-wrap items-center gap-2">
-              {planned ? (
-                <button type="button" {...areaHover(t, a)} className={chip(false)} disabled title={reason ?? undefined}>
-                  {t.areaName(a)}
-                </button>
-              ) : (
-                <Act t={t} kind="chip" area={a} action={{ type: 'REMOVE_DISORDER', area: a, ...(cost && kinds.length > 1 ? { unitId: cost.id } : {}) }}>
-                  {t.areaName(a)}
-                </Act>
-              )}
+              <span {...areaHover(t, a)} className="text-sm font-semibold text-neutral-100">
+                {t.areaName(a)}
+              </span>
               {reason && <span className="text-[11px] text-rose-300">{reason}</span>}
-              {!reason && kinds.length < 2 && <span className="text-[11px] text-neutral-400">{cost ? `costs 1 ${UNIT_TYPE[cost.type]?.name ?? cost.type}` : 'costs no unit'}</span>}
+              {!reason && !cost && <span className="text-[11px] text-neutral-400">costs no unit</span>}
+              {cost && kinds.length === 1 && (
+                <span className="flex items-center gap-1 text-[11px] text-neutral-400">
+                  costs 1
+                  <span role="img" aria-label={UNIT_TYPE[cost.type]?.name ?? cost.type} title={unitChoiceTitle(cost)}>
+                    <UnitFace type={cost.type} set={cost.set} />
+                  </span>
+                </span>
+              )}
               {kinds.length > 1 && (
                 <span className="flex flex-wrap items-center gap-1 text-[11px] text-neutral-400" role="group" aria-label={`The unit it costs in ${t.areaName(a)}`}>
                   costs 1
                   {kinds.map((u) => (
-                    <button key={u.type} type="button" className={chip(u === cost)} aria-pressed={u === cost} onClick={() => setLose({ ...lose, [a]: u.type })}>
-                      {UNIT_TYPE[u.type]?.name ?? u.type}
+                    <button key={u.type} type="button" className={chip(u === cost)} aria-pressed={u === cost} aria-label={UNIT_TYPE[u.type]?.name ?? u.type} title={unitChoiceTitle(u)} onClick={() => setLose({ ...lose, [a]: u.type })}>
+                      <UnitFace type={u.type} set={u.set} />
                     </button>
                   ))}
+                </span>
+              )}
+              {!reason && (
+                <span className="basis-full">
+                  <Act t={t} kind={asked ? 'primary' : 'secondary'} label={`Remove disorder in ${t.areaName(a)}`} area={a} action={{ type: 'REMOVE_DISORDER', area: a, ...(cost && kinds.length > 1 ? { unitId: cost.id } : {}) }}>
+                    Remove disorder
+                  </Act>
                 </span>
               )}
             </div>

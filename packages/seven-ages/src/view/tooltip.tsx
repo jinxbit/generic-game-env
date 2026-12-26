@@ -175,8 +175,9 @@ export function Tooltip({ x, y, anchor, onGone, children }: { x: number; y: numb
   }
   left = Math.max(EDGE, Math.min(left, vw - w - EDGE))
   top = Math.max(EDGE, Math.min(top, vh - h - EDGE))
+  // Above a full-screen panel too (./table/PanelPreview.tsx), whose empire names have tooltips.
   return createPortal(
-    <div ref={box} className="pointer-events-none fixed z-50" style={{ left, top, visibility: size ? 'visible' : 'hidden' }}>
+    <div ref={box} className="pointer-events-none fixed z-[70]" style={{ left, top, visibility: size ? 'visible' : 'hidden' }}>
       {children}
     </div>,
     document.body,

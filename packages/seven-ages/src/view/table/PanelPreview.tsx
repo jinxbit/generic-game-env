@@ -14,10 +14,14 @@
 // way (usePeekArea; Lior, 26 Dec 2026: "allow long holding an area to peek at
 // the area panel"): the map's selection, the tab on show and the area the Area
 // panel keeps all stay as they were.
-// It is only looked at: its contents are `inert`, so nothing in it can be
-// pressed by the finger that opened or closes it, and the panels that are
+// Most are only looked at: their contents are `inert`, so nothing in them can
+// be pressed by the finger that opened or closes them, and the panels that are
 // worked in rather than read (PREVIEWED leaves them out) have none — a second
-// copy would not hold what is being planned or written in the first.
+// copy would not hold what is being planned or written in the first. The
+// Reference is looked things up in, so its buttons, folds and search work
+// (LIVE; Lior, 26 Dec 2026: "When showing reference full screen, allow
+// clicking buttons without closing the panel"): pressing one of them keeps it
+// open, and a tap anywhere else still closes it.
 //
 // The preview's state is this provider's own, so opening one draws neither
 // the map nor the panels again.
@@ -32,6 +36,10 @@ import { PANEL_TITLE, type PanelId } from './layout.ts'
 const HOVER_MS = 600
 
 const PREVIEWED = new Set<PanelId>(['cards', 'empires', 'progress', 'treasury', 'harvest', 'events', 'religions', 'reference', 'area', 'past', 'combat', 'log'])
+
+/** Previews whose controls work: they only change what the preview itself shows, never the game. */
+const LIVE = new Set<PanelId>(['reference'])
+const CONTROLS = 'button, input, summary, a[href]'
 
 type PeekHandlers = { onMouseEnter?: (e: MouseEvent<HTMLElement>) => void; onMouseLeave?: () => void; onMouseDown?: () => void }
 const NONE: PeekHandlers = {}
@@ -75,7 +83,7 @@ export function PanelPreviewProvider({ render, children }: { render: (id: PanelI
     <PeekContext.Provider value={handlers}>
       <AreaPeekContext.Provider value={peekArea}>{children}</AreaPeekContext.Provider>
       {peek && (
-        <Preview key={peek.id} title={PANEL_TITLE[peek.id]} close={close}>
+        <Preview key={peek.id} title={PANEL_TITLE[peek.id]} live={LIVE.has(peek.id)} close={close}>
           {render(peek.id, peek.area)}
         </Preview>
       )}
@@ -83,7 +91,7 @@ export function PanelPreviewProvider({ render, children }: { render: (id: PanelI
   )
 }
 
-function Preview({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+function Preview({ title, live, close, children }: { title: string; live: boolean; close: () => void; children: ReactNode }) {
   const pressed = useRef(false)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -99,15 +107,24 @@ function Preview({ title, close, children }: { title: string; close: () => void;
       role="dialog"
       aria-label={`${title} preview`}
       onPointerDown={() => (pressed.current = true)}
-      onClick={() => pressed.current && close()}
-      className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-neutral-950 pt-[env(safe-area-inset-top)] text-neutral-100 select-none [-webkit-touch-callout:none]"
+      onClickCapture={(e) => {
+        // The click for the finger that opened it presses nothing in it either (a key's click has no detail).
+        if (pressed.current || e.detail === 0) return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+      onClick={(e) => {
+        if (!pressed.current || (live && (e.target as Element).closest(CONTROLS))) return
+        close()
+      }}
+      className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-neutral-950 pt-[env(safe-area-inset-top)] text-neutral-100 select-none [-webkit-touch-callout:none] [&_input]:select-text"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-neutral-800 px-3 py-1.5">
         <span className="text-sm font-semibold text-amber-200">{title}</span>
-        <span className="ml-auto text-[11px] text-neutral-500">Tap to close</span>
+        <span className="ml-auto text-[11px] text-neutral-500">{live ? 'Tap beside the buttons to close' : 'Tap to close'}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs">
-        <div inert>{children}</div>
+        <div inert={!live}>{children}</div>
       </div>
     </div>,
     document.body,

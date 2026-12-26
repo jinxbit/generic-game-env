@@ -124,15 +124,17 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
         )}
         {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: not held when it began.</span> : null}
       </div>
+      {/* Named even when the empire has none, so this way isn't missed (Lior, 26 Dec 2026); with one here, the line above says it. */}
+      {!h.populist && (
+        <div className="pl-2">
+          <strong className="text-neutral-200">Populist:</strong> one here during a Manoeuvre removes it, no units needed, none lost. {who}{' '}
+          {h.populistsElsewhere.length > 0 ? h.populistsElsewhere.map((l) => `${l.name} in ${t.areaName(l.area)}`).join(' and ') : 'none'}.
+        </div>
+      )}
       <div className="pl-2">
         <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong>. {who} ${h.money}
         {h.money < h.cost ? <span className="text-rose-300">, ${h.cost - h.money} short</span> : <span className="text-emerald-300">, enough</span>}.
       </div>
-      {!h.populist && h.populistsElsewhere.length > 0 && (
-        <div className="pl-2">
-          <strong className="text-neutral-200">Leaders:</strong> move {h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here.
-        </div>
-      )}
     </div>
   )
 }

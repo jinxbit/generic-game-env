@@ -75,8 +75,10 @@ describe('removing disorder, asked about before a Manoeuvre ends', () => {
     // The only way to end is the question's own answer.
     expect(screen.queryByRole('button', { name: /^End / })).toBeNull()
     const box = screen.getByRole('group', { name: 'Remove disorder' })
-    expect(box.textContent).toMatch(/costs 1 \w+/)
-    fireEvent.click(within(box).getByRole('button', { name: areaName(moved, area) }))
+    // The unit it costs is drawn, not named (Lior, 26 Dec 2026); its name is the picture's label.
+    expect(box.textContent).toMatch(/costs 1/)
+    expect(within(box).getByRole('img', { name: /\w+/ }).querySelector('svg')).toBeTruthy()
+    fireEvent.click(within(box).getByRole('button', { name: `Remove disorder in ${areaName(moved, area)}` }))
     expect(sent).toEqual([expect.objectContaining({ type: 'REMOVE_DISORDER', area })])
   })
 
@@ -87,8 +89,11 @@ describe('removing disorder, asked about before a Manoeuvre ends', () => {
     })
     const sent = show(mixed, me)
     const pick = screen.getByRole('group', { name: `The unit it costs in ${areaName(mixed, area)}` })
-    fireEvent.click(within(pick).getByRole('button', { name: 'Archer' }))
-    fireEvent.click(within(screen.getByRole('group', { name: 'Remove disorder' })).getByRole('button', { name: areaName(mixed, area) }))
+    const archer = within(pick).getByRole('button', { name: 'Archer' })
+    expect(archer.querySelector('svg')).toBeTruthy()
+    expect(archer.textContent).not.toContain('Archer')
+    fireEvent.click(archer)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Remove disorder' })).getByRole('button', { name: `Remove disorder in ${areaName(mixed, area)}` }))
     expect(sent).toEqual([expect.objectContaining({ type: 'REMOVE_DISORDER', area, unitId: 'calm-1' })])
   })
 

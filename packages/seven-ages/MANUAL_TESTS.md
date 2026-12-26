@@ -422,10 +422,11 @@ Chinese for the endgame.
 ### F7 (R) Remove disorder in Manoeuvre (06.029-06.031)
 - **Setup:** an area of yours disordered at the start of the Manoeuvre (e.g.
   after D3).
-- **Steps:** select the area with no moves planned → *Remove disorder in X*.
+- **Steps:** with no moves planned, press *Remove disorder* under the area's name in the
+  Orders.
 - **Expected:** offered only for areas you controlled when the Manoeuvre began
   and with enough units (06.030); policing removes one unit, the weakest (06.031),
-  named beside the area's button.
+  drawn beside the area's name; where several kinds stand there, pick which.
 - **Asked about:** once moves are submitted while an area can still be calmed,
   the Orders ask *Remove disorder before you end?* and only its answers end the
   manoeuvre; *Move more units* puts it off until the next submit or *End

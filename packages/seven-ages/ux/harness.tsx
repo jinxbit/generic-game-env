@@ -233,7 +233,7 @@ if (scene === 'area' && state.game.step.kind === 'move') {
     g.leaders.har1 = { id: 'har1', counter: 'har1', name: 'Hammurabi', types: ['administrator', 'strategist'], named: true, empireId, area: u.area } as (typeof g.leaders)[string]
   }
 }
-// Disorder scene: the first two areas held at the start disordered, the first crowded enough to calm, the second with its fort.
+// Disorder scene: the first two areas held at the start disordered, the first crowded enough to calm with several kinds of unit, the second with its fort.
 if (scene === 'disorder' && state.game.step.kind === 'move') {
   const g = state.game
   const { empireId, startControl } = state.game.step
@@ -241,7 +241,7 @@ if (scene === 'disorder' && state.game.step.kind === 'move') {
   startControl.slice(0, 2).forEach((a, n) => {
     if (!u) return
     Object.assign(g.areas[a], { disordered: true, fort: n === 1 })
-    for (let k = 0; k < 7; k++) g.units[`hd${n}-${k}`] = { ...u, id: `hd${n}-${k}`, area: a }
+    for (let k = 0; k < 7; k++) g.units[`hd${n}-${k}`] = { ...u, id: `hd${n}-${k}`, area: a, ...(n === 0 && k < 3 ? { type: ['cannon', 'artillery', 'rifle'][k] } : {}) }
   })
 }
 // Arrows scene: ships and an army in Egypt, more in Sicily and Italy, and a plan sending some a sea away, some two, some by land, one leaving nothing behind.

@@ -950,7 +950,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     markers left, not when the last one is taken.
   - *Disorder:* "Disordered areas provide no income or glory" (glossary), so
     units and leaders standing in one don't count either, nor does a Philosopher
-    there break a tie. Our reading, put to Lior 2026-12-26.
+    there break a tie, nor does a ship in a disordered port. Lior was asked and
+    answered with a text that says the same (2026-12-26). A homeland and the
+    Temple of Diana's Range are the exceptions, for what stands there too.
 
   Kept as they were: a disordered homeland counts for every category, and
   Hinduism's 1 glory doesn't look at bought glory.

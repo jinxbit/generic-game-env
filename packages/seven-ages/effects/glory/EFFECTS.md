@@ -21,7 +21,7 @@ What a single card, artefact or religion does to glory is on the list of its own
 | HRV-7 | That includes the other empires of its own player. | HRV-7a |
 | HRV-8 | Disordered areas don’t count. | HRV-8a |
 | HRV-9 | An empire’s homeland counts even in disorder. | HRV-9a |
-| HRV-10 | Units in a disordered area don’t count either (AMBIG-120). | HRV-10a |
+| HRV-10 | Units in a disordered area don’t count either (AMBIG-120). | HRV-10a, HRV-10b |
 | HRV-11 | Nor do leaders there: they add nothing and break no ties (AMBIG-120). | HRV-11a, HRV-11b |
 | HRV-12 | Glory never falls below 0. | HRV-12a |
 | HRV-13 | Glory has no maximum: past 200 it is counted on. | HRV-13a |

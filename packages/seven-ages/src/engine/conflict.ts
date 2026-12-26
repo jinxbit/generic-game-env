@@ -21,6 +21,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { askArtefact, confucianConquest, printedArtefacts, wrongBuddhists } from './artefactChoices.ts'
 import { coastOf, coastStep, setCoast } from './coasts.ts'
 import { battleCardDid } from './battleCards.ts'
 import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
@@ -41,6 +42,7 @@ import {
   distance,
   drawCard,
   empireGlory,
+  fortifiedFor,
   hasEffect,
   hasLeaderIn,
   immediateGlory,
@@ -1180,14 +1182,7 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
 
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */
 function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
-  if (ctx.g.areas[area].fort) return true
-  if (!ctx.opts.artefactEffects || side.empireId === 'kingdom') return false
-  const m = ix(ctx)
-  for (const [id, a] of Object.entries(ctx.g.areas)) {
-    if (!a.artefacts.some((mk) => mk.id === 'greatWall' && mk.empireId === side.empireId)) continue
-    if (id === area || ((m.neighbours.get(id) ?? []).includes(area) && isLand(m, area))) return true
-  }
-  return false
+  return fortifiedFor(ctx, area, side.empireId)
 }
 
 function sideKey(c: Conflict, side: ConflictSide): 'active' | 'defender' {
@@ -1703,19 +1698,27 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   // Democracy penalty (06.069).
   if (fromEmpire && hasEffect(ctx, winner.id, 'democracy') && !winner.defendedAgainst.some((x) => x.empireId === fromEmpire.id && x.turn >= g.turn - 1)) empireGlory(ctx, winner, -1, 'a democracy conquers')
   // Islam (06.070).
-  if (fromEmpire && hasEffect(ctx, winner.id, 'islam')) {
+  if (fromEmpire && (g.printedArtefacts ? religionPenalty(ctx, winner.id, 'islam') : hasEffect(ctx, winner.id, 'islam'))) {
+    // Under Religious strife the penalty stays and the power doesn't (rules version 46).
     if (religionsOf(fromEmpire)[0] === 'islam') empireGlory(ctx, winner, -1, 'conquering fellow Muslims')
-    else empireGlory(ctx, winner, 1, 'Islam spreads')
+    else if (hasEffect(ctx, winner.id, 'islam')) empireGlory(ctx, winner, 1, 'Islam spreads')
   }
-  // Confucian conquest (06.068): the conqueror is disordered unless it adopts Confucianism — it keeps its faith here.
-  if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'confucianism') && !religionsOf(winner).includes('confucianism')) disorder(ctx, area, 'Confucian unrest')
+  const printed = printedArtefacts(ctx)
+  // Confucian conquest (06.068): the conqueror adopts Confucianism or the area is disordered; before rules version 46 it always kept its faith.
+  if (printed) {
+    if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'confucianism')) confucianConquest(ctx, winner, area)
+  } else if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'confucianism') && !religionsOf(winner).includes('confucianism')) disorder(ctx, area, 'Confucian unrest')
   // Christianity penalty (06.067): a Christian empire losing a fertile area disorders its capital.
   if (fromEmpire && m.area.get(area)!.terrain === 'fertile' && religionPenalty(ctx, fromEmpire.id, 'christianity')) {
-    const target = fromEmpire.capital && !g.areas[fromEmpire.capital].disordered ? fromEmpire.capital : areasOf(ctx, fromEmpire.id).find((a) => g.areas[a].city > 0 && !g.areas[a].disordered) ?? areasOf(ctx, fromEmpire.id).find((a) => !g.areas[a].disordered)
+    if (printed) askArtefact(ctx, { kind: 'penance', player: fromEmpire.owner, empireId: fromEmpire.id })
+    const target = printed ? undefined : fromEmpire.capital && !g.areas[fromEmpire.capital].disordered ? fromEmpire.capital : areasOf(ctx, fromEmpire.id).find((a) => g.areas[a].city > 0 && !g.areas[a].disordered) ?? areasOf(ctx, fromEmpire.id).find((a) => !g.areas[a].disordered)
     if (target) disorder(ctx, target, 'Christian penance for lost lands')
   }
   // Buddhism (06.066): the liberated Buddhist disorders an area of the liberator within its Range.
-  if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'buddhism') && !hasEffect(ctx, winner.id, 'hinduism')) {
+  if (printed) {
+    const step = g.step as { marker?: string | null }
+    if (fromEmpire && step.marker && !c.duringStart && hasEffect(ctx, fromEmpire.id, 'buddhism')) wrongBuddhists(ctx, step.marker, fromEmpire.id)
+  } else if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'buddhism') && !hasEffect(ctx, winner.id, 'hinduism')) {
     const target = areasOf(ctx, winner.id).find((a) => isLand(m, a) && !g.areas[a].disordered && areasOf(ctx, fromEmpire.id).some((own) => inRangeFrom(ctx, fromEmpire, own, [a])))
     if (target) disorder(ctx, target, 'Buddhist resistance')
   }
@@ -1740,6 +1743,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
       g.holyWars = g.holyWars.filter((h) => h !== hw)
       winner.holyWarOnCard = hw.religion
     }
+    // The new owner may destroy a canal or a Great Temple rather than keep it (rules version 46); Conservator (c46) keeps it.
+    if (printed && !conserve) for (const mk of st.artefacts) if (mk.id === 'greatCanal' || mk.id === 'greatTemple') askArtefact(ctx, { kind: 'monument', player: winner.owner, empireId: winner.id, area, artefact: mk.id })
     // A Great Temple whose religion has fewer than 2 empires is discarded (13.019) — checked at harvest.
   }
   return liberation

@@ -1,0 +1,53 @@
+// Rivers as wholes, for Irrigation (rules version 46, RULES.md AMBIG-55):
+// which borders are one river (../data/rivers.ts on the CE map; elsewhere,
+// river borders that share an area), and which areas the Irrigation markers on
+// the map water. Worked out from the markers each time, so the water stops
+// with the marker.
+
+import { CANAL_BANKS, RIVERS } from '../data/rivers.ts'
+import type { AreaId, MapData } from '../types.ts'
+import type { Ctx } from './context.ts'
+
+const KNOWN = new WeakMap<MapData, AreaId[][]>()
+
+const key = (a: AreaId, b: AreaId) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+
+/** The map's rivers, each as the land areas along it. */
+export function riversOf(map: MapData): AreaId[][] {
+  const hit = KNOWN.get(map)
+  if (hit) return hit
+  const left = new Map(map.borders.filter((b) => b.river).map((b) => [key(b.a, b.b), [b.a, b.b] as AreaId[]]))
+  const out: AreaId[][] = []
+  for (const borders of Object.values(RIVERS)) {
+    const here = borders.filter(([a, b]) => left.delete(key(a, b)))
+    if (here.length) out.push([...new Set(here.flat())])
+  }
+  // Borders the table doesn't know: those that touch are one river.
+  while (left.size) {
+    const [[first, ends]] = left
+    left.delete(first)
+    const river = new Set(ends)
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const [k, [a, b]] of left) if (river.has(a) || river.has(b)) {
+        left.delete(k)
+        river.add(a).add(b)
+        grew = true
+      }
+    }
+    out.push([...river])
+  }
+  KNOWN.set(map, out)
+  return out
+}
+
+/** Whether an Irrigation marker on the map waters this land area: both lie along one river. */
+export function irrigated(ctx: Ctx, area: AreaId): boolean {
+  const rivers = riversOf(ctx.g.map).filter((r) => r.includes(area))
+  return rivers.length > 0 && Object.entries(ctx.g.areas).some(([a, st]) => st.artefacts.some((mk) => mk.id === 'irrigation') && rivers.some((r) => r.includes(a)))
+}
+
+/** The built canal along the border between two land areas, which counts as a river in a conflict (Great Canal). */
+export function canalBetween(ctx: Ctx, a: AreaId, b: AreaId): boolean {
+  return Object.entries(CANAL_BANKS).some(([canal, bank]) => bank.includes(a) && bank.includes(b) && a !== b && ctx.g.canals.some((c) => c.canal === canal && ctx.g.areas[c.area]?.artefacts.some((mk) => mk.id === 'greatCanal')))
+}

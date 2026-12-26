@@ -389,6 +389,8 @@ export function hasEffect(ctx: Ctx, empireId: EmpireId, id: string): boolean {
     if (holds(ctx, empireId, 'socialism') && id !== 'socialism') return false
     return true
   }
+  // Only a Capitalist, Democratic or Socialist empire with Renaissance has suffrage, wherever the marker is (rules version 46).
+  if (id === 'universalSuffrage' && ctx.g.printedArtefacts) return holds(ctx, empireId, id) && holds(ctx, empireId, 'renaissance') && ['capitalism', 'democracy', 'socialism'].some((x) => holds(ctx, empireId, x))
   return holds(ctx, empireId, id)
 }
 
@@ -872,6 +874,48 @@ export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true)
   }
 }
 
+/**
+ * A religion or government leaves an empire's card. From rules version 46
+ * (`GameData.printedArtefacts`) what lies on a religion goes with it: the
+ * Defender of the faith, a holy war won, and a Heresy or Religious strife when
+ * it was the dominant one; and Socialists gain from a government given up.
+ */
+export function dropFaith(ctx: Ctx, e: Empire, id: string): void {
+  const def = ARTEFACT_BY_ID[id]
+  const dominant = dominantReligion(ctx, e)
+  if (!e.cardArtefacts.includes(id)) return
+  e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id)
+  if (!ctx.g.printedArtefacts || !ctx.opts.artefactEffects) return
+  if (def?.religion) {
+    if (e.defenderOfFaith === def.religion) discardDefender(ctx, e)
+    if (e.holyWarOnCard === def.religion) delete e.holyWarOnCard
+    if (dominant === def.religion) {
+      e.heresy = false
+      e.religiousStrife = false
+      e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'heresy' && x !== 'religiousStrife')
+    }
+  }
+  if (def?.kind === 'government' && id !== 'socialism') socialistsGain(ctx, e, `${def.name} falls among the ${e.name}`)
+}
+
+/** Socialism: each other Socialist empire with `e` within its Range gains 1 glory, as `e` turns Socialist or gives up another government (rules version 46). */
+export function socialistsGain(ctx: Ctx, e: Empire, why: string): void {
+  if (!ctx.g.printedArtefacts || !ctx.opts.artefactEffects) return
+  for (const x of Object.values(ctx.g.empires)) if (x.id !== e.id && hasEffect(ctx, x.id, 'socialism') && inRangeOfEmpire(ctx, x, e.id)) empireGlory(ctx, x, 1, why)
+}
+
+/** Whether the area counts as fortified for the empire: a fort, or its Great Wall's area and the land areas next to it (06.051). */
+export function fortifiedFor(ctx: Ctx, area: AreaId, empireId: EmpireId | 'kingdom'): boolean {
+  if (ctx.g.areas[area].fort) return true
+  if (!ctx.opts.artefactEffects || empireId === 'kingdom') return false
+  const m = ix(ctx)
+  for (const [id, a] of Object.entries(ctx.g.areas)) {
+    if (!a.artefacts.some((mk) => mk.id === 'greatWall' && mk.empireId === empireId)) continue
+    if (id === area || ((m.neighbours.get(id) ?? []).includes(area) && isLand(m, area))) return true
+  }
+  return false
+}
+
 export function discardDefender(ctx: Ctx, e: Empire): void {
   if (!e.defenderOfFaith) return
   const religion = e.defenderOfFaith
@@ -917,6 +961,7 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
   }
   // Artefacts that end with the age (those on the map tell their own loss below; the world war's end too).
   const held = [...e.cardArtefacts]
+  const printed = Boolean(ctx.g.printedArtefacts && ctx.opts.artefactEffects)
   const drop = (id: string) => (e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id))
   if (ctx.opts.artefactEffects) {
     drop('concentratedOwnership')
@@ -924,6 +969,8 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
     e.religiousStrife = false
     drop('religiousStrife')
     if (e.holyWarOnCard) e.holyWarOnCard = undefined
+    // A holy war on the map ends as the empire it is declared on leaves its age.
+    if (printed) ctx.g.holyWars = ctx.g.holyWars.filter((h) => controller(ctx, h.area) !== e.id)
     const treaties = ctx.g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id)
     ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => !treaties.includes(t))
     for (const t of treaties) say(ctx, `The peace treaty of the ${e.name} with the ${ctx.g.empires[t.a === e.id ? t.b : t.a]?.name ?? 'other side'} ends with their age.`)
@@ -933,15 +980,22 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
     // Without option 16 red artefacts may be discarded when the empire leaves its age (08.021).
     e.cardArtefacts = e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.colour !== 'red')
   }
-  // Green artefacts outside their age range are discarded (08.020).
+  // Green artefacts outside their age range are discarded (08.020); from rules version 46 those of a religion, a government and a blue artefact too, as an empire falls back.
+  const inAge = (id: string) => {
+    const ages = ARTEFACT_BY_ID[id]?.ages
+    return !ages || ages.includes(newAge) || (id === 'industrialRevolution' && newAge === 5 && holds(ctx, e.id, 'printing'))
+  }
   for (const [areaId, a] of Object.entries(ctx.g.areas)) {
     a.artefacts = a.artefacts.filter((m) => {
       if (m.empireId !== e.id) return true
-      const ages = ARTEFACT_BY_ID[m.id]?.ages
-      const keep = !ages || ages.includes(newAge) || ARTEFACT_BY_ID[m.id]?.colour === 'blue'
+      const keep = inAge(m.id) || (ARTEFACT_BY_ID[m.id]?.colour === 'blue' && !printed)
       if (!keep) chronicle(ctx, { kind: 'artefactLost', text: `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} of the ${e.name} in ${ix(ctx).area.get(areaId)!.name} passes into history with age ${newAge}.`, players: [e.owner], empires: [e.id], areas: [areaId], data: { artefact: m.id } })
       return keep
     })
+  }
+  if (printed) {
+    for (const id of [...e.cardArtefacts]) if (ARTEFACT_BY_ID[id]?.kind && !inAge(id)) dropFaith(ctx, e, id)
+    if (e.defenderOfFaith && !inAge('defenderOfFaith')) discardDefender(ctx, e)
   }
   e.cardArtefacts = e.cardArtefacts.filter((id) => {
     const def = ARTEFACT_BY_ID[id]

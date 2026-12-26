@@ -37,6 +37,7 @@ import {
   controller,
   disorder,
   drawCheck,
+  hasEffect,
   hasLeaderIn,
   ix,
   landAreasOf,
@@ -266,6 +267,11 @@ export function beforeBuilding(ctx: Ctx): void {
   if (st.kind === 'build' && (Object.keys(st.placed).length > 0 || st.eliteBuilt || st.commonBuilt > 0)) fail('Play this at the start of Production, before building anything.')
 }
 
+/** Just rule keeps this card off the empire (rules version 46): New Dynasty, Corrupt Administration, Uprising and Urban Riots. */
+export function barredByJustRule(ctx: Ctx, e: Empire, card: string): void {
+  if (ctx.g.printedArtefacts && ctx.opts.artefactEffects && e.cardArtefacts.includes('justRule')) fail(`${card} can’t be played on the ${e.name}: they have Just rule.`)
+}
+
 /** Extra income from a part of each income area, after the empire's income halvings (04.003-04.013). */
 function extraIncome(ctx: Ctx, e: Empire, part: (area: AreaId, value: number) => number): number {
   const income = incomeOf(ctx, e)
@@ -278,7 +284,7 @@ function landOnlyIncome(ctx: Ctx, e: Empire, area: AreaId, value: number): numbe
   const st = ctx.g.areas[area]
   const def = ix(ctx).area.get(area)!
   const factor = (hasLeaderIn(ctx, e.id, 'populist', area) ? 2 : 1) * (ctx.opts.deusVult && st.temple ? 0.5 : 1)
-  const cityPart = st.city * (e.cardArtefacts.includes('industrialRevolution') ? 2 : 1)
+  const cityPart = st.city * ((ctx.g.printedArtefacts ? hasEffect(ctx, e.id, 'industrialRevolution') : e.cardArtefacts.includes('industrialRevolution')) ? 2 : 1)
   const oil = !ctx.g.climateCollapsed && def.resources?.includes('oil') && ageOfEmpire(e) >= 7 ? OIL_INCOME : 0
   return Math.max(0, value - (cityPart + oil) * factor)
 }
@@ -503,6 +509,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     at: ['civilise'],
     run(ctx, play) {
       const e = targetEmpire(ctx, play)
+      barredByJustRule(ctx, e, 'Urban Riots')
       const cities = areasOf(ctx, e.id).filter((a) => [3, 5, 7].includes(ctx.g.areas[a].city)).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city || a.localeCompare(b))
       if (!cities.length) fail(`${e.name} have no city of level 3, 5 or 7.`)
       const { pick, total } = pickLessLeaders(ctx, e, 1)

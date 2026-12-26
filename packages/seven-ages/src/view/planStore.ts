@@ -30,7 +30,7 @@ export function planStamp(state: GameState, at = state.actionHistory.length): st
 }
 
 /** What may happen in the middle of planning without ending it: a card played on its own (and the others' answers to it), a reserve placed, a note. */
-const KEEPS_PLAN = new Set<string>(['PLAY_EVENT', 'REACT', 'PLACE_RESERVE', 'ASK_REACTION', 'NOTE', 'STANCE'])
+const KEEPS_PLAN = new Set<string>(['PLAY_EVENT', 'REACT', 'PLACE_RESERVE', 'ANSWER_ARTEFACT', 'SET_CANAL', 'ASK_REACTION', 'NOTE', 'STANCE'])
 
 /** The stamps a plan may still have been made on: the game now, and before each such action just taken. */
 export function planStamps(state: GameState): string[] {

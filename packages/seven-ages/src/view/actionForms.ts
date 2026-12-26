@@ -51,6 +51,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
   if (g.reaction) return [{ type: 'REACT', label: 'Cancel the event, or leave the card empty to let it happen', fields: [{ key: 'cardId', label: 'Cancel (or change) with', kind: 'card', optional: true }, { key: 'target', label: 'Blowback: new target', kind: 'text', optional: true }, { key: 'choice', label: 'Intervention: card id to use', kind: 'text', optional: true }] }]
   if (g.nineLives) return [{ type: 'NINE_LIVES', label: 'Nine Lives: draw another card?', fields: [{ key: 'redraw', label: 'Throw it back and draw another', kind: 'bool' }] }]
   if (g.plague) return [{ type: 'PLAGUE_AREA', label: 'Carry the plague on', fields: [{ key: 'area', label: 'Area', kind: 'area' }] }]
+  if (g.choices?.length) return [{ type: 'ANSWER_ARTEFACT', label: 'Answer what the artefact asks', fields: [{ key: 'pick', label: 'Answer (an area’s id, or a word such as keep, full, yes)', kind: 'text' }] }]
   if (g.window) return [{ type: 'PASS_WINDOW', label: 'Pass (play no card now)', fields: [] }]
   switch (s.kind) {
     case 'subdeck':

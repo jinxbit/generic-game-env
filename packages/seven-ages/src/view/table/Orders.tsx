@@ -18,7 +18,10 @@ import { UNIT_TYPES } from '../../data/units.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
-import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { choiceOptions } from '../../engine/artefactChoices.ts'
+import { CANAL_NAMES, canalOwned } from '../../engine/coasts.ts'
+import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
@@ -31,7 +34,7 @@ import { marriageTargets } from '../../engine/marriage.ts'
 import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
 import { rankedTradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
-import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
+import type { ActionKind, AreaId, ArtefactChoice, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { EmpireCard, empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
@@ -146,11 +149,15 @@ export function Orders({ t }: { t: Table }) {
   if (s.kind === 'civilise' && s.lateral && s.player === t.me) return <LateralKeep t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
   const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
-  if (!targets.length && !victims.length) return <OrdersBody t={t} />
+  const canals = Boolean(t.me && t.myTurn && t.g.printedArtefacts && Object.keys(CANAL_NAMES).some((c) => canalOwned(t.ctx, c)?.owner.owner === t.me))
+  const spied = Boolean(t.myTurn && t.g.peeks.some((p) => p.player === t.me && p.turn === t.g.turn))
+  if (!targets.length && !victims.length && !canals && !spied) return <OrdersBody t={t} />
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       {targets.length > 0 && <MarriageRow t={t} targets={targets} />}
       {victims.length > 0 && <AssassinRow t={t} leaders={victims} />}
+      {canals && <CanalRow t={t} />}
+      {spied && <PeekRow t={t} />}
       <div className="min-h-0 flex-1">
         <OrdersBody t={t} />
       </div>
@@ -260,8 +267,8 @@ function OrdersFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
   if (!t.me) return <Waiting t={t} />
-  // A card waiting for someone (a reaction, Plague, Nine Lives, a window to play a card) comes before the step it stops.
-  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
+  // A card waiting for someone (a reaction, Plague, Nine Lives, what an artefact asks, a window to play a card) comes before the step it stops.
+  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
   // Simultaneous steps say who is done even while you are. A window at the start of a turn or once
   // every marker is down leaves the step at markers with nobody placing: that is the window's, not this.
   // Keyed: in hotseat the next player places on the same page, and must not inherit the last one's rows.
@@ -271,6 +278,7 @@ function OrdersFlow({ t }: { t: Table }) {
   if (t.g.reaction) return <ReactionFlow t={t} />
   if (t.g.plague) return <PlagueFlow t={t} />
   if (t.g.nineLives) return <NineLivesFlow t={t} />
+  if (t.g.choices?.length) return <ArtefactQuestion t={t} choice={t.g.choices[0]} />
   if (t.g.window) return <WindowFlow t={t} />
   switch (s.kind) {
     case 'flip':
@@ -501,6 +509,105 @@ function NineLivesFlow({ t }: { t: Table }) {
   )
 }
 
+/** What an artefact asks (rules version 46, ../../engine/artefactChoices.ts), in words. */
+function artefactAsks(t: Table, c: ArtefactChoice): { question: string; sub?: string } {
+  const who = c.empireId ? `the ${t.empireName(c.empireId)}` : ''
+  switch (c.kind) {
+    case 'confucianism':
+      return { question: `Adopt Confucianism, or have ${t.areaName(c.area)} disordered?`, sub: `The land just taken by ${who} was Confucian. Adopting it pays the glory of adopting a religion.` }
+    case 'buddhism':
+      return { question: `Disorder a land area of the ${t.empireName(c.against)}?`, sub: `They took land from ${who}, who are Buddhist.` }
+    case 'penance':
+      return { question: `Which area of ${who} falls into disorder?`, sub: 'They are Christian and lost a fertile area; their capital is not there to take it.' }
+    case 'monument':
+      return { question: `Keep ${ARTEFACT_BY_ID[c.artefact].name} in ${t.areaName(c.area)}?`, sub: `It belongs to ${who} now.` }
+    case 'climate':
+      return { question: `Halve the income of ${who} for the climate?`, sub: `The climate clock is at ${t.g.climateClock}. Two halved Productions in a row push the collapse back.` }
+    case 'censure': {
+      const about = c.event ? `${cardById(c.event.cardId).event.name}, played by ${t.name(c.mover)}` : `${who} for the units in other empires’ areas`
+      if (c.ask === 'call') return { question: `Call a vote of the United Nations on ${about}?`, sub: 'Every other player must agree; if one doesn’t, you lose 1 glory.' }
+      if (c.ask === 'vote') return { question: `Censure ${about}?`, sub: 'It takes every vote.' }
+      return { question: `The United Nations censure ${c.event ? 'your card' : 'your empire'}: accept?`, sub: c.event ? `Accepting stops ${about}.` : 'Accepting sends the units back to the last area of yours they left, and none may end in another empire’s area for the rest of this action.' }
+    }
+  }
+}
+
+function ArtefactQuestion({ t, choice }: { t: Table; choice: ArtefactChoice }) {
+  const { question, sub } = artefactAsks(t, choice)
+  return (
+    <div>
+      <Question sub={sub}>{question}</Question>
+      <div className="flex flex-wrap gap-2">
+        {choiceOptions(t.ctx, choice).map((o) => (
+          <Act key={o.id} t={t} kind={o.area ? 'chip' : 'secondary'} area={o.area} action={{ type: 'ANSWER_ARTEFACT', pick: o.id }}>
+            {o.label}
+          </Act>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const TOLLS = [0, 1, 2, 3, 5, 10]
+
+/** Your Great Canals (rules version 46): what other players' ships pay to use each, changed at any time. */
+function CanalRow({ t }: { t: Table }) {
+  const mine = Object.keys(CANAL_NAMES).flatMap((canal) => {
+    const c = canalOwned(t.ctx, canal)
+    return c && c.owner.owner === t.me ? [{ canal, ...c }] : []
+  })
+  if (!mine.length || t.state.status !== 'active') return null
+  return (
+    <>
+      {mine.map(({ canal, owner, price, area }) => (
+        <details key={canal} className="rounded border border-neutral-800 px-1.5 py-1">
+          <summary className="cursor-pointer text-xs text-neutral-300" {...areaHover(t, area)}>
+            {CANAL_NAMES[canal]} canal of the {owner.name}: {price === null ? 'closed to others' : price ? `$${price} for others` : 'free for all'}
+          </summary>
+          <p className="mt-1 text-xs text-neutral-500">What another player’s empire pays you, once an action, to sail through. Your own empires always pass free.</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {[...new Set([...TOLLS, ...(price ? [price] : [])])].sort((a, b) => a - b).map((p) => (
+              <Act key={p} t={t} kind="chip" className={p === price ? 'border-amber-400 bg-amber-900/60' : undefined} action={{ type: 'SET_CANAL', canal, price: p }}>
+                {p ? `$${p}` : 'Free'}
+              </Act>
+            ))}
+            <Act t={t} kind="chip" className={price === null ? 'border-amber-400 bg-amber-900/60' : undefined} action={{ type: 'SET_CANAL', canal, price: null }}>
+              Closed
+            </Act>
+          </div>
+        </details>
+      ))}
+    </>
+  )
+}
+
+/** What your Oracle or Satellites showed you this turn: the cards, and from rules version 46 the stacks of units. Only you receive it (redact in ../../rules.ts). */
+function PeekRow({ t }: { t: Table }) {
+  const seen = t.g.peeks.filter((p) => p.player === t.me && p.turn === t.g.turn)
+  if (!seen.length) return null
+  return (
+    <details className="rounded border border-neutral-800 px-1.5 py-1">
+      <summary className="cursor-pointer text-xs text-neutral-300">What you spied out this turn</summary>
+      {seen.map((p, i) => (
+        <div key={i} className="mt-1 text-xs text-neutral-300">
+          <span className="text-neutral-500">{p.source}, {t.name(p.target)}:</span>{' '}
+          {p.cards.map((c, j) => (
+            <span key={j} {...cardHover(t, c)}>
+              {j ? ', ' : ''}
+              {cardById(c).event.name}
+            </span>
+          ))}
+          {(p.stacks ?? []).map((s) => (
+            <div key={`${s.area}-${s.empireId}`} {...areaHover(t, s.area)}>
+              {t.areaName(s.area)}, {t.empireName(s.empireId)}: {s.types.map((x) => UNIT_TYPE[x]?.name ?? x).join(', ')}
+            </div>
+          ))}
+        </div>
+      ))}
+    </details>
+  )
+}
+
 /** Plague struck: choose the next area it goes to, next to the last one (rules version 11). */
 function PlagueFlow({ t }: { t: Table }) {
   const p = t.g.plague!
@@ -528,6 +635,10 @@ function Waiting({ t }: { t: Table }) {
       <Question sub={t.g.lastEvents.length ? t.g.lastEvents.slice(-3).join(' ') : undefined}>{who.length ? `Waiting for ${who.join(', ')}` : 'Nothing to do right now'}</Question>
       {'player' in s && <p className="text-xs text-neutral-500">{describeStep(t)}</p>}
       <WildPlans t={t} />
+      <div className="mt-2 flex flex-col gap-1">
+        <CanalRow t={t} />
+        <PeekRow t={t} />
+      </div>
     </div>
   )
 }
@@ -1007,7 +1118,7 @@ const POWER_LABEL: Record<string, string> = {
  */
 function PreActionFlow({ t }: { t: Table }) {
   const s = t.g.step
-  const [plan, setPlan] = useState<{ power: string | null; area: AreaId | null; target: PlayerId | null; cards: number }>({ power: null, area: null, target: null, cards: 1 })
+  const [plan, setPlan] = useState<{ power: string | null; area: AreaId | null; target: PlayerId | null; cards: number; stacks: { area: AreaId; empireId: EmpireId }[] }>({ power: null, area: null, target: null, cards: 1, stacks: [] })
   if (s.kind !== 'preAction') return null
   const m = t.g.markers.find((x) => x.id === s.marker)
   const e = m?.empireId ? t.g.empires[m.empireId] : null
@@ -1017,7 +1128,7 @@ function PreActionFlow({ t }: { t: Table }) {
   const others = t.state.players.filter((p) => p.id !== t.me)
   const pick = (power: string) => {
     const next = plan.power === power ? null : power
-    setPlan({ power: next, area: null, target: null, cards: 1 })
+    setPlan({ power: next, area: null, target: null, cards: 1, stacks: [] })
     // The conversion move is planned with the Manoeuvre planner (map and buttons alike).
     t.setConverting(next === 'christianityConvert')
   }
@@ -1055,23 +1166,35 @@ function PreActionFlow({ t }: { t: Table }) {
           <div className="flex w-full flex-col gap-1">
             <div className="flex flex-wrap gap-1">
               {others.map((p) => (
-                <button key={p.id} type="button" className={chip(plan.target === p.id)} onClick={() => setPlan({ ...plan, target: p.id })}>
+                <button key={p.id} type="button" className={chip(plan.target === p.id)} onClick={() => setPlan({ ...plan, target: p.id, stacks: [] })}>
                   {t.name(p.id)}
                 </button>
               ))}
             </div>
+            {plan.target && t.g.printedArtefacts && (
+              <div className="flex flex-wrap gap-1">
+                {satelliteStacks(t.ctx, plan.target).map((s) => {
+                  const at = plan.stacks.findIndex((x) => x.area === s.area && x.empireId === s.empireId)
+                  return (
+                    <button key={`${s.area}-${s.empireId}`} type="button" className={chip(at >= 0)} aria-pressed={at >= 0} disabled={at < 0 && plan.cards + plan.stacks.length >= e.money} onClick={() => setPlan({ ...plan, stacks: at >= 0 ? plan.stacks.filter((_, i) => i !== at) : [...plan.stacks, s] })} {...areaHover(t, s.area)}>
+                      Units in {t.areaName(s.area)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             {plan.target && (
               <div className="flex items-center gap-1 text-xs">
-                <button type="button" className={secondary} disabled={plan.cards <= 1} onClick={() => setPlan({ ...plan, cards: plan.cards - 1 })} aria-label="One card fewer">
+                <button type="button" className={secondary} disabled={plan.cards <= (t.g.printedArtefacts && plan.stacks.length ? 0 : 1)} onClick={() => setPlan({ ...plan, cards: plan.cards - 1 })} aria-label="One card fewer">
                   −
                 </button>
                 <span className="w-28 text-center">
-                  {plan.cards} card{plan.cards === 1 ? '' : 's'} · ${plan.cards}
+                  {plan.cards} card{plan.cards === 1 ? '' : 's'} · ${plan.cards + plan.stacks.length}
                 </span>
-                <button type="button" className={secondary} disabled={plan.cards >= Math.min(e.money, t.g.players[plan.target]?.hand.length ?? 0)} onClick={() => setPlan({ ...plan, cards: plan.cards + 1 })} aria-label="One card more">
+                <button type="button" className={secondary} disabled={plan.cards >= Math.min(e.money - plan.stacks.length, t.g.players[plan.target]?.hand.length ?? 0)} onClick={() => setPlan({ ...plan, cards: plan.cards + 1 })} aria-label="One card more">
                   +
                 </button>
-                <Opt t={t} kind="primary" action={{ type: 'PRE_ACTION', power: 'satellites', target: plan.target, cards: plan.cards }}>
+                <Opt t={t} kind="primary" action={{ type: 'PRE_ACTION', power: 'satellites', target: plan.target, cards: plan.cards, ...(plan.stacks.length ? { stacks: plan.stacks } : {}) }}>
                   Spy
                 </Opt>
               </div>

@@ -11,18 +11,67 @@
 // there when a running game took on these rules lies on the coast its last
 // move there brought it to, from version 42 on (settleCoasts).
 
-import type { AreaId, Empire, Unit } from '../types.ts'
-import type { Ctx } from './context.ts'
+import type { AreaId, Empire, PlayerId, Unit } from '../types.ts'
+import { fail, power, say, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater, type MapIndex } from './map.ts'
-import { ageOfEmpire, ix, UNIT_TYPE } from './query.ts'
+import { addMoney, ageOfEmpire, ix, UNIT_TYPE } from './query.ts'
 
 export const CANAL_NAMES: Record<string, string> = { kiel: 'Kiel', panama: 'Panama', suez: 'Suez' }
 
-/** Whether ships of this empire may sail between two seas joined by a canal (06.013, 06.026). */
-export function canalOpen(ctx: Ctx, e: Empire, canal: string): boolean {
+/** Whether ships of this empire may sail between two seas joined by a canal (06.013, 06.026). From rules version 46 only while its marker is on the map and on its owner's terms; `mayPay`: a toll it has the money for is no bar (moving, not retreating). */
+export function canalOpen(ctx: Ctx, e: Empire, canal: string, mayPay = false): boolean {
   if (ageOfEmpire(e) < 5) return false
   if (!ctx.opts.artefactEffects) return true
-  return ctx.g.canals.some((c) => c.canal === canal)
+  if (!ctx.g.printedArtefacts) return ctx.g.canals.some((c) => c.canal === canal)
+  const c = canalOwned(ctx, canal)
+  if (!c) return false
+  if (c.owner.owner === e.owner || c.price === 0 || paidFor(ctx, canal)) return true
+  return mayPay && c.price !== null && e.money >= c.price
+}
+
+/** A built canal, whose it is, and what it asks of other players' ships (rules version 46): its marker on the map says so. Null while it isn't built. */
+export function canalOwned(ctx: Ctx, canal: string): { area: AreaId; owner: Empire; price: number | null } | null {
+  for (const c of ctx.g.canals) {
+    if (c.canal !== canal) continue
+    const mk = ctx.g.areas[c.area]?.artefacts.find((x) => x.id === 'greatCanal')
+    const owner = mk && ctx.g.empires[mk.empireId]
+    // A price is its owner's: whoever takes the canal starts with it free.
+    if (owner) return { area: c.area, owner, price: c.empireId === owner.id && c.price !== undefined ? c.price : 0 }
+  }
+  return null
+}
+
+/** Whether the empire acting has paid the canal's toll in this action. */
+function paidFor(ctx: Ctx, canal: string): boolean {
+  const paid = ctx.g.canalPaid
+  return Boolean(paid && paid.marker === (ctx.g.step as { marker?: string | null }).marker && paid.canals.includes(canal))
+}
+
+/** Ships sail through these canals: what isn't paid yet in this action goes to their owners. */
+export function payCanals(ctx: Ctx, e: Empire, canals: string[], marker: string): void {
+  if (!ctx.g.printedArtefacts) return
+  for (const canal of new Set(canals)) {
+    const c = canalOwned(ctx, canal)
+    if (!c || !c.price || c.owner.owner === e.owner || paidFor(ctx, canal)) continue
+    if (e.money < c.price) fail(`The ${CANAL_NAMES[canal] ?? canal} canal asks ${c.price} money of the ${e.name}, who have ${e.money}.`)
+    addMoney(e, -c.price)
+    addMoney(c.owner, c.price)
+    ctx.g.canalPaid = { marker, canals: [...(ctx.g.canalPaid?.marker === marker ? ctx.g.canalPaid.canals : []), canal] }
+    power(ctx, 'greatCanal', { text: `The ${e.name} pay the ${c.owner.name} ${c.price} money to use the ${CANAL_NAMES[canal] ?? canal} canal.`, players: [e.owner, c.owner.owner], empires: [e.id, c.owner.id], areas: [c.area], data: { canal, paid: c.price } })
+  }
+}
+
+/** The most a canal's owner may ask: more than the treasury can hold closes it anyway. */
+export const MAX_TOLL = 99
+
+/** SET_CANAL: the owner of a canal says what other players' ships pay to use it, any time (rules version 46). */
+export function setCanal(ctx: Ctx, player: PlayerId, canal: string, price: number | null): void {
+  const name = CANAL_NAMES[canal] ?? canal
+  const c = ctx.g.printedArtefacts ? canalOwned(ctx, canal) : null
+  if (!c || c.owner.owner !== player) fail('That canal is not yours.')
+  if (price !== null && (!Number.isInteger(price) || price < 0 || price > MAX_TOLL)) fail(`Ask 0 to ${MAX_TOLL} money, or close the canal.`)
+  ctx.g.canals = ctx.g.canals.map((x) => (x.canal === canal && x.area === c.area ? { canal, area: x.area, empireId: c.owner.id, price } : x))
+  say(ctx, price === null ? `The ${c.owner.name} close the ${name} canal to others.` : price ? `The ${c.owner.name} ask ${price} money for the ${name} canal.` : `The ${c.owner.name} open the ${name} canal to all.`)
 }
 
 /** Whether two seas are one or meet in open water, not only by a canal. */
@@ -54,15 +103,20 @@ export function coastOf(u: Unit, area: AreaId): AreaId | undefined {
  * land hugs the coast of a sea both areas face (AMBIG-27), so that sea must be
  * on the ship's side.
  */
-export function coastStep(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, coast: AreaId | undefined, galleys: boolean): { sea?: AreaId } | { closed: string; beside: boolean } {
+export function coastStep(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, coast: AreaId | undefined, galleys: boolean, mayPay = false): { sea?: AreaId; canal?: string } | { closed: string; beside: boolean } {
   if (!ctx.g.shipsKeepCoast) return {}
   const m = ix(ctx)
   const closed = (land: AreaId, a: AreaId, b: AreaId) => {
     const parted = partedBy(m, land, a, b)
-    return parted && !(parted.beside && canalOpen(ctx, e, parted.canal)) ? { closed: parted.canal, beside: parted.beside } : null
+    return parted && !(parted.beside && canalOpen(ctx, e, parted.canal, mayPay)) ? { closed: parted.canal, beside: parted.beside } : null
   }
   if (!isLand(m, from)) return isLand(m, to) ? { sea: from } : {}
-  if (!isLand(m, to)) return (coast && closed(from, coast, to)) || {}
+  if (!isLand(m, to)) {
+    const shut = coast && closed(from, coast, to)
+    if (shut) return shut
+    const by = coast && partedBy(m, from, coast, to)
+    return by ? { canal: by.canal } : {}
+  }
   const shared = (m.neighbours.get(from) ?? []).filter((w) => isWater(m, w) && !(galleys && isOcean(m, w)) && (m.neighbours.get(to) ?? []).includes(w))
   const ways = coast ? shared.filter((w) => !closed(from, coast, w)) : shared
   if (coast && shared.length && !ways.length) return closed(from, coast, shared[0])!

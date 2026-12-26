@@ -18,6 +18,7 @@
 import { ARTEFACT_BY_ID, GREEN_COUNTERS, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
+import { CANAL_BANKS } from '../data/rivers.ts'
 import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
@@ -36,7 +37,9 @@ import {
   disorder,
   discardDefender,
   drawCheck,
+  dropFaith,
   empireGlory,
+  endWorldWar,
   governmentOf,
   hasEffect,
   hasLeaderIn,
@@ -57,9 +60,12 @@ import {
   poolLeft,
   UNIT_TYPE,
   religionsOf,
+  setLevel,
+  socialistsGain,
   specialsOf,
   claimSpecialOnce,
   takeFromHand,
+  unitsIn,
   unitsOf,
   unitType,
 } from './query.ts'
@@ -137,6 +143,8 @@ export function artefactCounters(ctx: Pick<Ctx, 'g'>, def: ArtefactDef): number 
 function canalsBeside(ctx: Ctx, area: AreaId): string[] {
   const m = ix(ctx)
   const near = m.neighbours.get(area)!
+  // The land the canal runs through, not any on one of its two seas (rules version 46).
+  if (ctx.g.printedArtefacts) return m.map.borders.filter((b) => b.canal && near.includes(b.a) && near.includes(b.b) && (!m.area.has(CANAL_BANKS[b.canal]?.[0] ?? '') || CANAL_BANKS[b.canal].includes(area))).map((b) => b.canal!)
   return m.map.borders.filter((b) => b.canal && near.some((n) => b.a === n || b.b === n)).map((b) => b.canal!)
 }
 
@@ -253,6 +261,11 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       if (!area || !m.coastal.has(area)) return 'The Great Shipyard goes on a coastal area.'
       const ships = (a: AreaId) => unitsOf(ctx, e.id).filter((u) => u.area === a && unitType(u.type).cls === 'ship').length
       const most = Math.max(0, ...[...m.coastal].map(ships))
+      // Any empire's coast, from rules version 46.
+      if (ctx.g.printedArtefacts) {
+        const all = (a: AreaId) => unitsIn(ctx, a).filter((u) => unitType(u.type).cls === 'ship').length
+        return all(area) >= Math.max(0, ...[...m.coastal].map(all)) ? null : 'The Great Shipyard goes where there are at least as many ships as on any other coast of the map.'
+      }
       return ships(area) >= most ? null : 'The Great Shipyard goes where the empire has the most ships.'
     }
     case 'greatTemple': {
@@ -268,6 +281,7 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       return t && ['forest', 'jungle', 'mountain'].includes(t) ? null : 'Machu Pichu goes on forest, jungle or mountain.'
     }
     case 'greatCanal':
+      if (ctx.g.printedArtefacts) return area && canalsBeside(ctx, area).length ? null : 'The Great Canal goes next to a canal.'
       return area && m.neighbours.get(area)!.some((n) => m.map.borders.some((b) => b.canal && (b.a === n || b.b === n))) ? null : 'The Great Canal goes next to a canal.'
     case 'defenderOfFaith': {
       const r = religionsOf(e)[0]
@@ -286,6 +300,8 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       return ctx.g.unitedNations ? 'Not while the United Nations is in play.' : null
     case 'unitedNations':
       return ctx.g.worldWar !== null ? null : 'Only while there is a world war.'
+    case 'environmentalSustainability':
+      return ctx.g.printedArtefacts && ctx.g.climateClock !== null ? 'Not while the climate clock is on its track.' : null
     case 'rutters':
       return e.noShips ? 'Only on an empire that may build ships.' : null
     case 'generalAI':
@@ -333,7 +349,9 @@ export function treatyProblem(ctx: Ctx, e: Empire, other: Empire, area?: AreaId)
   return null
 }
 
-function firstEver(ctx: Ctx, id: string): boolean {
+/** Whether the empire is the first with a religion or government: ever, or from rules version 46 whenever no other empire has it. */
+function firstWith(ctx: Ctx, id: string, e: Empire): boolean {
+  if (ctx.g.printedArtefacts) return !Object.values(ctx.g.empires).some((x) => x.id !== e.id && x.cardArtefacts.includes(id))
   return !ctx.g.chronicle.some((ev) => (ev.kind === 'artefact' || ev.kind === 'adopt') && ev.data?.artefact === id)
 }
 
@@ -345,10 +363,29 @@ export function startWithArtefact(ctx: Ctx, e: Empire, artefactId: string): void
   placeArtefact(ctx, def, e, undefined, 'artefact')
 }
 
+/** Whether the empire may take one more religion (08.014). */
+export function religionRoom(ctx: Ctx, e: Empire): boolean {
+  return religionsOf(e).length < religionCap(ctx, e)
+}
+
+/** An empire that took a Confucian area adopts Confucianism at once (06.068, rules version 46), in place of `instead` if it has no room for one more. */
+export function adoptConfucianism(ctx: Ctx, e: Empire, instead: string | null): void {
+  if (instead) {
+    dropFaith(ctx, e, instead)
+    chronicle(ctx, { kind: 'abandon', text: `The ${e.name} give up ${ARTEFACT_BY_ID[instead].name}.`, empires: [e.id], data: { artefact: instead, withCard: false } })
+  }
+  placeArtefact(ctx, ARTEFACT_BY_ID.confucianism, e, undefined, 'adopt')
+}
+
 function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | undefined, how: 'artefact' | 'adopt'): void {
   const g = ctx.g
-  const first = (def.kind === 'religion' || def.kind === 'government') && firstEver(ctx, def.id)
+  const first = (def.kind === 'religion' || def.kind === 'government') && firstWith(ctx, def.id, e)
   const onMap = def.placement === 'map' || (!ctx.opts.artefactEffects && def.colour !== 'red' && def.colour !== 'black' && !def.kind && def.id !== 'defenderOfFaith' && def.id !== 'justRule')
+  const printed = Boolean(g.printedArtefacts && ctx.opts.artefactEffects)
+  // Revolution first throws the empire back, so a new age takes only what it had before (rules version 46).
+  if (printed && def.id === 'revolution') setLevel(ctx, e, e.level - 3, def.name)
+  // The United Nations end the world war, and every empire has its peace glory.
+  if (printed && def.id === 'unitedNations') endWorldWar(ctx, null)
   if (def.colour === 'black') e.cardArtefacts.push(def.id)
   else if (onMap) {
     if (!area) fail(`Choose a land area of the ${e.name} for ${def.name}.`)
@@ -364,7 +401,7 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
     if (def.id === 'worldWar') g.worldWar = e.level
     if (def.id === 'unitedNations') g.unitedNations = e.id
     if (def.id === 'greatTemple' && area) g.areas[area].greatTemple = religionsOf(e)[0] ?? null
-    if (def.id === 'irrigation' && area) {
+    if (def.id === 'irrigation' && area && !printed) {
       const m = ix(ctx)
       const other = m.neighbours.get(area)!.find((n) => borderBetween(m, area, n)?.river)
       if (other) g.irrigatedRivers.push({ a: area, b: other })
@@ -401,8 +438,46 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
     areas: area ? [area] : undefined,
     data: { artefact: def.id, colour: def.colour, first },
   })
+  if (printed) arrivalEffects(ctx, def, e)
   // However it is gained (RULES.md AMBIG-53); a Socialist empire takes no religious penalty (13.015).
   if (def.id === 'christianity' && g.christianityUnrest && ctx.opts.artefactEffects && e.capital && !holds(ctx, e.id, 'socialism')) disorder(ctx, e.capital, 'the coming of Christianity')
+}
+
+/** What an artefact does once, as it arrives, in whatever way (option 16, from rules version 46, RULES.md AMBIG-55). Christianity's disorder is older (`placeArtefact`). */
+function arrivalEffects(ctx: Ctx, def: ArtefactDef, e: Empire): void {
+  const g = ctx.g
+  switch (def.id) {
+    case 'islam':
+      if (e.elites < 3) {
+        e.elites += 1
+        power(ctx, 'islam', { text: `Islam gives the ${e.name} an elite marker.`, empires: [e.id], players: [e.owner] })
+      }
+      break
+    case 'socialism':
+      for (const a of landAreasOf(ctx, e.id)) if (g.areas[a].city > 0 && !leadersIn(ctx, a, e.id).length) disorder(ctx, a, 'the coming of Socialism')
+      socialistsGain(ctx, e, `Socialism spreads to the ${e.name}`)
+      break
+    case 'justRule': {
+      const calmed = areasOf(ctx, e.id).filter((a) => g.areas[a].disordered)
+      for (const a of calmed) g.areas[a].disordered = false
+      if (calmed.length) power(ctx, 'justRule', { text: `Just rule brings order to ${calmed.map((a) => areaName(ctx, a)).join(', ')} of the ${e.name}.`, empires: [e.id], players: [e.owner], areas: calmed })
+      break
+    }
+    case 'revolution':
+      if (e.capital) disorder(ctx, e.capital, 'revolution')
+      for (const r of religionsOf(e)) dropFaith(ctx, e, RELIGION_ARTEFACT[r])
+      e.religiousStrife = false
+      e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'concentratedOwnership' && x !== 'religiousStrife')
+      break
+    case 'marsLanding':
+      empireGlory(ctx, e, 7, 'Mars landing')
+  }
+  if ((def.kind === 'religion' || def.id === 'socialism') && e.cardArtefacts.includes('revolution')) {
+    e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'revolution')
+    chronicle(ctx, { kind: 'artefactLost', text: `The revolution among the ${e.name} ends as they turn to ${def.name}.`, empires: [e.id], data: { artefact: 'revolution' } })
+  }
+  // A holy war for this religion on one of the empire's areas is over.
+  if (def.religion) g.holyWars = g.holyWars.filter((h) => h.religion !== def.religion || controller(ctx, h.area) !== e.id)
 }
 
 export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered: false | 'trying' | 'stands' = false): void {
@@ -690,7 +765,10 @@ export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId
   const problem = artefactProblem(ctx, def, e, { adopting: true })
   if (problem) fail(problem)
   placeArtefact(ctx, def, e, undefined, 'adopt')
-  if (order && ctx.opts.artefactEffects) reorderReligions(e, order)
+  if (order && ctx.opts.artefactEffects) {
+    if (g.printedArtefacts && e.defenderOfFaith && order[0] !== e.defenderOfFaith) fail('A Defender of the faith can’t change the order of its religions.')
+    reorderReligions(e, order)
+  }
 }
 
 /**
@@ -726,6 +804,7 @@ export function placeHolyWar(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const target = controller(ctx, area)
   const victim = target && target !== 'kingdom' ? g.empires[target] : null
   if (!victim || !isLand(ix(ctx), area) || !religionsOf(victim).length || religionsOf(victim)[0] === e.defenderOfFaith) fail('A holy war goes in a land area of a Religious empire of another religion.')
+  if (g.printedArtefacts && religionsOf(victim).includes(e.defenderOfFaith)) fail(`The ${victim.name} follow ${e.defenderOfFaith} too: no holy war there.`)
   once(step, 'adopt', 'Declaring a holy war replaces adopting (08.034).')
   g.holyWars = g.holyWars.filter((h) => h.religion !== e.defenderOfFaith).concat({ religion: e.defenderOfFaith, area })
   chronicle(ctx, { kind: 'holyWar', text: `The ${e.name}, defenders of ${e.defenderOfFaith}, declare a holy war on ${areaName(ctx, area)} of the ${victim.name}.`, empires: [e.id, victim.id], areas: [area], data: { religion: e.defenderOfFaith } })
@@ -739,7 +818,7 @@ export function discardFaith(ctx: Ctx, player: PlayerId, artefact: string, cardI
   const def = ARTEFACT_BY_ID[artefact]
   if (!def || (def.kind !== 'religion' && def.kind !== 'government') || !e.cardArtefacts.includes(artefact)) fail('Discard one of the empire’s religions or its government.')
   once(step, 'discard', 'Only one religion or government may be discarded each Civilise (08.035).')
-  e.cardArtefacts = e.cardArtefacts.filter((x) => x !== artefact)
+  dropFaith(ctx, e, artefact)
   if (cardId !== undefined) {
     if (cardById(cardId).artefact !== artefact) fail(`That card isn’t ${def.name}.`)
     takeFromHand(ctx, player, cardId)

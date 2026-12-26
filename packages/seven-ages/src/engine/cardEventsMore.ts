@@ -18,6 +18,7 @@ import {
   addActionEffect,
   areaEmpire,
   areaList,
+  barredByJustRule,
   buildableLand,
   cost,
   harshest,
@@ -44,6 +45,7 @@ import {
   areasOf,
   cardOf,
   discardDefender,
+  dropFaith,
   governmentOf,
   loseLeader,
   startsOf,
@@ -553,6 +555,7 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
     run(ctx, play) {
       const x = targetEmpire(ctx, play)
       if (x.owner === play.player) fail('New Dynasty: play on another player’s empire.')
+      barredByJustRule(ctx, x, 'New Dynasty')
       const mine = empiresOf(ctx, play.player).length
       if (mine >= maxEmpires(ctx)) fail(`New Dynasty: you already have your maximum of ${maxEmpires(ctx)} empires.`)
       const sets = allowedCounterSets(ctx, play.player)
@@ -704,7 +707,7 @@ const LATE_EFFECTS: Record<string, CeEventEffect> = {
       for (const id of ids) {
         if (id === 'none') continue
         const def = ARTEFACT_BY_ID[id]
-        e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id)
+        dropFaith(ctx, e, id)
         if (ctx.opts.deusVult && def?.religion) e.renouncedReligions.push(def.religion)
         if (def?.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
         chronicle(ctx, { kind: 'abandon', text: `The king is dead: the ${e.name} quietly set aside ${def?.name ?? id}.`, empires: [e.id], data: { artefact: id, withCard: false, kingIsDead: true } })

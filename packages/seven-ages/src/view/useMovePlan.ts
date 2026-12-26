@@ -312,7 +312,7 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     checkEvent: (play) => eventError ?? problem(state, { ...play, playerId: me } as GameAction),
     answered: (play) => {
       const after = playEvents(state, me, [play]).state.game
-      return Boolean(after.reaction || after.plague || after.nineLives)
+      return Boolean(after.reaction || after.plague || after.nineLives || after.choices?.length)
     },
     addEvent: (play) => update({ events: [...draft.events, play] }),
     removeEvent: (i) => update({ events: draft.events.filter((_, j) => j !== i) }),

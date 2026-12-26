@@ -209,6 +209,15 @@ export function reactionPossible(g: LooseGame, player: PlayerId, cardId: number,
 
 const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: readonly T[]) => items[0], shuffle: <T>(items: readonly T[]) => [...items] }
 
+/** Try a play first on a copy, so one the rules refuse fails now. */
+export function tryOut(ctx: Ctx, trial: (ctx: Ctx) => void): void {
+  try {
+    trial({ ...ctx, g: cloneGame(ctx.g), rng: tryRng as unknown as Ctx['rng'] })
+  } catch (err) {
+    if (err instanceof RuleError) throw err
+  }
+}
+
 /** Runs the play at the bottom of the window once it closes: `stands` = it wasn't cancelled. */
 export type ReactionRun = (ctx: Ctx, base: ReactionPlay, stands: boolean) => void
 
@@ -224,12 +233,7 @@ export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => 
   const involved = involvedIn(ctx, play)
   const asked = askFor(ctx, involved, [play])
   if (!asked.length) return false
-  // Try the play first on a copy, so one the rules refuse fails now.
-  try {
-    trial({ ...ctx, g: cloneGame(g), rng: tryRng as unknown as Ctx['rng'] })
-  } catch (err) {
-    if (err instanceof RuleError) throw err
-  }
+  tryOut(ctx, trial)
   g.reaction = { plays: [play], involved, asked }
   say(ctx, `${playName(play)}: ${asked.map((p) => playerName(ctx, p)).join(', ')} may react.`)
   return true

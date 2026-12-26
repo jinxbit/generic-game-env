@@ -6,7 +6,7 @@
 import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, beforeBuilding, onlyHelpsMover, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
+import { addActionEffect, barredByJustRule, beforeBuilding, onlyHelpsMover, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
 import { chronicle, fail, laterDid, list, playerName, RuleError, say, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -203,6 +203,7 @@ function uprisingCard(picks: number): CeEventEffect {
       const e = targetEmpire(ctx, play)
       const mine = ctx.g.empires[st.empireId]
       if (e.owner === play.player || !inRangeOfEmpire(ctx, mine, e.id)) fail('Play Uprising on another player’s empire within Range.')
+      barredByJustRule(ctx, e, 'Uprising')
       announce(ctx, `Uprising: unrest is stirred up in the lands of the ${e.name}.`, e)
       startUprising(ctx, play.player, e, picks)
     },
@@ -768,6 +769,8 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     at: ['destinyStart'],
     run(ctx, play) {
       const p = markerOwnerTarget(ctx, play, 'Corrupt Administration')
+      const corrupt = ctx.g.empires[ctx.g.markers.find((mk) => mk.id === play.marker)?.empireId ?? '']
+      if (corrupt) barredByJustRule(ctx, corrupt, 'Corrupt Administration')
       markerEffect(ctx, play, 'corrupt')
       announce(ctx, `Corrupt Administration: ${playerName(ctx, p)} draws 3 fewer cards this Destiny.`)
     },

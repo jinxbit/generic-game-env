@@ -1,5 +1,6 @@
 // Universal suffrage (04.021): units in an undisordered city area cost the
 // city's value less upkeep, 1 at least. The Production breakdown says so
+// (with Renaissance and Democracy, which it takes: RULES.md AMBIG-55)
 // under the upkeep it shows (Lior, 25 Dec 2026).
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,7 +13,7 @@ import { ProductionLines } from '../view/table/ProductionTip.tsx'
 afterEach(cleanup)
 
 /** An empire with `count` units in one area with a city of `city`, and what its Production looks like. */
-function moment({ city, count, disordered = false, artefacts = ['universalSuffrage'] }: { city: number; count: number; disordered?: boolean; artefacts?: string[] }) {
+function moment({ city, count, disordered = false, artefacts = ['universalSuffrage', 'renaissance', 'democracy'] }: { city: number; count: number; disordered?: boolean; artefacts?: string[] }) {
   let s: GameState = newGame({ players: 2, options: { artefactEffects: true } })
   const unit = () => Object.values(s.game.units).find((u) => s.game.empires[u.empireId]?.capital === u.area)
   for (let i = 0; i < 2000 && !unit(); i++) s = play(s, simplestMove(s, 1), i)

@@ -12,6 +12,8 @@ import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, OCEAN_INCOME, OIL_INCOME, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
+import { askArtefact, printedArtefacts } from './artefactChoices.ts'
+import { irrigated } from './rivers.ts'
 import { chronicle, fail, halve, list, newId, say, unitsLost, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import {
@@ -83,8 +85,8 @@ export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeader
   if (!collapsed && def.resources?.includes('grain') && (fertile || age >= 5)) v += GRAIN_INCOME
   if (!collapsed && def.resources?.includes('oil') && age >= 7) v += OIL_INCOME
   v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
-  // Irrigation (04.013): +1 next to an irrigated river, at most +1.
-  if (ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
+  // Irrigation (04.013): +1 next to an irrigated river, at most +1; before rules version 46 only the two areas of one border.
+  if (ctx.opts.artefactEffects && g.printedArtefacts ? irrigated(ctx, id) : ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
   if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
   if (templeHalves(ctx, id)) v /= 2
   return v
@@ -103,7 +105,8 @@ export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
   return v
 }
 
-export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBreakdown {
+/** `forClimate`: the empire chooses to halve its income for the climate (rules version 46). */
+export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null, forClimate = false): IncomeBreakdown {
   const g = ctx.g
   const m = ix(ctx)
   // Drought / Something's Fishy (c100, c25; rules version 12): played on this Production before its income.
@@ -130,6 +133,7 @@ export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBre
   if (!e.capital) halvings.push('no capital')
   if (hasEffect(ctx, e.id, 'autocracy')) halvings.push('Autocracy')
   if (g.climateClock !== null && hasEffect(ctx, e.id, 'environmentalSustainability')) halvings.push('Environmental sustainability')
+  else if (forClimate) halvings.push('for the climate')
   if (g.climateCollapsed) halvings.push('climate collapse')
   const sum = areas.reduce((a, b) => a + b.value, 0)
   return { areas, halvings, total: halve(sum, halvings.length) }
@@ -223,18 +227,23 @@ function chronicleIncome(ctx: Ctx, e: Empire, income: IncomeBreakdown, before: n
   })
 }
 
-export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void {
+/** `forClimate`: the answer when any empire may halve its income while the climate clock runs (rules version 46); absent = not asked yet. */
+export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire, forClimate?: boolean): void {
   const g = ctx.g
-  const income = incomeOf(ctx, e, marker.id)
+  const pathfinder = hasEffect(ctx, e.id, 'environmentalSustainability')
+  if (forClimate === undefined && printedArtefacts(ctx) && g.climateClock !== null && !g.climateCollapsed && !pathfinder) {
+    return askArtefact(ctx, { kind: 'climate', player: e.owner, empireId: e.id, marker: marker.id })
+  }
+  const income = incomeOf(ctx, e, marker.id, forClimate)
   const before = e.money
   addMoney(e, income.total)
   chronicleIncome(ctx, e, income, before)
   say(ctx, `${e.name} earn ${income.total} income${income.halvings.length ? ` (halved: ${income.halvings.join(', ')})` : ''}.`)
   // Environmental sustainability (04.015).
-  if (g.climateClock !== null) {
-    const halvedForClimate = hasEffect(ctx, e.id, 'environmentalSustainability')
-    if (halvedForClimate) {
-      empireGlory(ctx, e, 1, 'environmental pathfinder')
+  // Once the climate has collapsed the clock stays where it is (from rules version 46).
+  if (g.climateClock !== null && !(g.climateCollapsed && printedArtefacts(ctx))) {
+    if (pathfinder || forClimate) {
+      if (pathfinder) empireGlory(ctx, e, 1, 'environmental pathfinder')
       g.climateStreak += 1
       if (g.climateStreak % 2 === 0) g.climateClock += 1
     } else {
@@ -251,7 +260,7 @@ export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void
         chronicle(ctx, { kind: 'climate', text: 'The climate collapses: forests become desert and every empire’s income is halved for ever.' })
       }
     }
-  } else if (hasEffect(ctx, e.id, 'environmentalSustainability')) empireGlory(ctx, e, 1, 'environmental pathfinder')
+  } else if (pathfinder) empireGlory(ctx, e, 1, 'environmental pathfinder')
   payTithes(ctx, e)
   const cost = maintenanceCost(ctx, e)
   if (cost <= e.money) {

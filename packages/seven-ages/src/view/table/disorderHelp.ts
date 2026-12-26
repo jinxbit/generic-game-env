@@ -19,7 +19,7 @@
 // Civilise price ignores leaders, so a Populist's doubled income isn't charged.
 
 import { disorderCost } from '../../engine/civilise.ts'
-import { unitsToCalm } from '../../engine/manoeuvre.ts'
+import { countsAsFort, unitsToCalm } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, hasLeaderIn, ix, leadersOf, unitsIn, UNIT_TYPE } from '../../engine/query.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { terrainRow } from '../../data/terrain.ts'
@@ -69,9 +69,9 @@ export function disorderHelp(ctx: Ctx, area: AreaId): DisorderHelp | null {
   return {
     empireId: e.id,
     need: unitsToCalm(ctx, e, area, invaded, crossed),
-    have: unitsIn(ctx, area, e.id).length + (st.fort ? 1 : 0),
+    have: unitsIn(ctx, area, e.id).length + (countsAsFort(ctx, e, area) ? 1 : 0),
     parts,
-    fort: st.fort,
+    fort: countsAsFort(ctx, e, area),
     populist: hasLeaderIn(ctx, e.id, 'populist', area),
     populistsElsewhere: leadersOf(ctx, e.id).filter((l) => l.types.includes('populist') && l.area !== area).map((l) => ({ name: l.named ? l.name : 'a Populist', area: l.area })),
     populistIncomeIgnored: hasLeaderIn(ctx, e.id, 'populist', area),

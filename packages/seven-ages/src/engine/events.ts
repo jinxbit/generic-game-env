@@ -18,7 +18,8 @@ import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { recordBattleCard } from './battleCards.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
-import { openReaction, reactionPossible } from './reactions.ts'
+import { censureEvent, mayBeCensured, refuseCensuredEvent } from './artefactChoices.ts'
+import { openReaction, reactionPossible, tryOut } from './reactions.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
 
 registerCoreEvent('goldMine', (ctx, play) => {
@@ -96,9 +97,9 @@ export function choiceIds(choice: string | undefined): string[] {
  * Confucianism may check a card), and every sample-set hook (Gold mine,
  * Kismet!, Plague). An event with no effect yet is just discarded.
  */
-export function eventIsRandom(g: { cardEvents?: boolean; moreCardEvents?: boolean; reactions?: boolean; moreReactions?: boolean; deepReactions?: boolean; players: GameData['players'] }, cardId: number, player?: PlayerId): boolean {
+export function eventIsRandom(g: { cardEvents?: boolean; moreCardEvents?: boolean; reactions?: boolean; moreReactions?: boolean; deepReactions?: boolean; players: GameData['players']; printedArtefacts?: boolean; unitedNations?: string | null; empires?: GameData['empires'] }, cardId: number, player?: PlayerId): boolean {
   const effect = ceEventEffect(g, cardId)
-  if (effect) return Boolean(effect.random || effect.sends || (player && reactionPossible(g, player, cardId)))
+  if (effect) return Boolean(effect.random || effect.sends || (player && (reactionPossible(g, player, cardId) || mayBeCensured(g, player, cardId))))
   return Boolean(cardById(cardId).event.hook)
 }
 
@@ -140,6 +141,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
     } else if (options.length && !options.some((o) => o.id === choice || chosenSum(o, choice) !== null)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
   }
   if (viziersLocked(ctx, player, cardId, at.marker)) fail(`${card.event.name} was picked up in this action: it can’t be played until a later one.`)
+  refuseCensuredEvent(ctx, player, cardId, at.marker)
   const hand = g.players[player].hand
   hand.splice(hand.indexOf(cardId), 1)
   g.discard.push(cardId)
@@ -155,6 +157,14 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   const watch = watchEffect(ctx)
   if (effect) {
     const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
+    // The United Nations may be asked about it first (rules version 46), once the rules would have it.
+    if (ctx.g.printedArtefacts && ctx.g.unitedNations) {
+      tryOut(ctx, (c) => runEventPlay(c, waiting, true, true))
+      if (censureEvent(ctx, waiting)) {
+        rec.waiting = true
+        return
+      }
+    }
     if (openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true, true))) {
       rec.waiting = true
       return
@@ -164,6 +174,12 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   else if (hook) hook(ctx, { player, cardId, target, acting })
   else say(ctx, `(${card.event.name} has no effect in this version: “${card.event.text}”.)`)
   watch(rec)
+}
+
+/** An event the United Nations were asked about goes on: without effect if its player took the censure, else as any event (others may still react to it). */
+export function resumeCensuredEvent(ctx: Ctx, play: ReactionPlay, accepted: boolean): void {
+  if (!accepted && openReaction(ctx, play, (c) => runEventPlay(c, play, true, true))) return
+  runEventPlay(ctx, play, !accepted)
 }
 
 /** Run an event that waited for reactions, if it still stands (engine/reactions.ts). `trial`: only trying it on a copy as it is played, before anyone is asked. */

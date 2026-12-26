@@ -7,6 +7,7 @@
 
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
+import { choiceOptions, defaultAnswer } from './engine/artefactChoices.ts'
 import { MARKER_SET } from './engine/turn.ts'
 import { allowedCounterSets, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
@@ -43,6 +44,12 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
   }
   if (g.nineLives) {
     add({ type: 'NINE_LIVES', redraw: false })
+    return out
+  }
+  // What an artefact asks: the default, else whatever it allows.
+  if (g.choices?.length) {
+    const c = g.choices[0]
+    for (const pick of [defaultAnswer(ctx, c), ...choiceOptions(ctx, c).map((o) => o.id)]) add({ type: 'ANSWER_ARTEFACT', pick })
     return out
   }
   if (g.window) {

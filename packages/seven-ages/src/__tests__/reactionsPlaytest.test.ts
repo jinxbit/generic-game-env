@@ -151,7 +151,9 @@ describe('card reaction play-test cases', () => {
     expect(f.s.game.window?.asked).toEqual([celts])
     const s = play(f.s, { type: 'PASS_WINDOW', playerId: celts } as GameAction)
     expect(s.game.step.kind).toBe('move')
-    expect(empire(ev(s, f.me, 76, empire(s, 'Romans').id), 'Romans').eventEffects?.map((x) => x.effect)).toEqual(['forcedMarch'])
+    // The Celts, their neighbours, may cancel it with Lost! (rules version 55), and don't.
+    const marching = play(ev(s, f.me, 76, empire(s, 'Romans').id), { type: 'REACT', playerId: celts } as GameAction)
+    expect(empire(marching, 'Romans').eventEffects?.map((x) => x.effect)).toEqual(['forcedMarch'])
   })
 
   it('G10 the Romans’ player is asked about Kamikaze before the only round', () => {

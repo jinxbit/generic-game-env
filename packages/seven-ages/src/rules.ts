@@ -38,7 +38,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, foundReligion, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { cloneGame, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, resumeConflict, resumeLastStand, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
 import { leaveGame } from './engine/leave.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
@@ -654,7 +654,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
 
 /** PASS_WINDOW: once everyone asked has passed, what the window interrupted carries on. */
 function passOn(ctx: Ctx, p: PlayerId): void {
-  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
+  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : w.moment === 'lastStand' ? resumeLastStand(c) : resumeWindow(c, w)))
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
@@ -1484,12 +1484,16 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.printedFaiths`, AMBIG-62).
  * Version 54 fights battles as the living rules and the map's charts print them
  * (`GameData.printedCombat`, AMBIG-63).
+ * Version 55 lets events count leaders and spare cities as the Leader Types
+ * say, lets neighbours and, for an event on everybody, the whole table answer,
+ * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
+ * AMBIG-80).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V53`), so a game replays exactly as it was played.
+ * `V6`-`V54`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 54,
+  rulesVersion: 55,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1559,6 +1563,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
     if (lobby.rulesVersion >= 54) game.printedCombat = true
+    if (lobby.rulesVersion >= 55) game.printedEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1772,3 +1777,6 @@ export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 53 — battles differed from the printed rules in a dozen details. Kept registered so games started under it still replay. */
 export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
+
+/** Rules version 54 — events counted an Administrator as one leader, reduced a Builder's cities, and could be cancelled only by the players involved. Kept registered so games started under it still replay. */
+export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }

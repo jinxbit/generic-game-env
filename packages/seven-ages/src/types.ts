@@ -447,7 +447,7 @@ export interface StartPick {
   startsWith?: string
 }
 
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat' | 'tradeBegun'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat' | 'tradeBegun' | 'lastStand'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -461,8 +461,10 @@ export interface ReactionPlay {
   marker: string | null
   /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
   artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
-  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks. */
-  kind?: 'cancel' | 'blowback' | 'intervention'
+  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks, Efficient Mines (c147, rules version 55) raises a mine. */
+  kind?: 'cancel' | 'blowback' | 'intervention' | 'efficientMines'
+  /** A mine that Efficient Mines raises: double its value, or three times in Civilise (rules version 55). */
+  richer?: true
 }
 
 export interface EventSide {
@@ -1019,7 +1021,7 @@ export type Step =
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
   /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks. */ assassins?: { picks: number; left: number }; /** Lateral Thought (c124, rules version 12): cards drawn, of which the player keeps `keep` (KEEP_CARDS). */ lateral?: { cards: number[]; keep: number } }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks, and the leaders tried (rules version 55: each attempt is on another). */ assassins?: { picks: number; left: number; tried?: LeaderId[] }; /** Lateral Thought (c124, rules version 12): cards drawn, of which the player keeps `keep` (KEEP_CARDS). */ lateral?: { cards: number[]; keep: number } }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1638,6 +1640,25 @@ export interface GameData {
    * retreats, pursuit and quick conflicts in full.
    */
   printedCombat?: boolean
+  /**
+   * Rules version 55 (RULES.md AMBIG-80): an event that counts leaders counts
+   * an Administrator as two, a city in a Builder's area is never reduced by an
+   * event, Efficient Mines may be played on a mine being played, Bumper
+   * Harvest and Colonial Taxes leave the sea's income out, and the player picks
+   * where Barracks Revolt starts and Colonial Taxes disorder when areas tie,
+   * a Flood keeps to one river, an Uprising disorders land areas only, and the
+   * second attempt of What, this knife? is on another leader. Mercenaries work
+   * for an empire being started, Reserves Forward! brings back a side's last
+   * units, the Golden Age builds like a Builder, goes with its area and is
+   * kept by Conservator, an event on the whole table may be answered by
+   * everybody, and a card that names an event may cancel it from within Range
+   * of the acting empire. Before, every
+   * leader counted as one, those cities fell too, Efficient Mines only raised a
+   * Production, the sea paid as well, the first area by id was taken, a Flood
+   * could pass on to another river, a sea area could take up one of an
+   * Uprising's, and both attempts could be on the same leader.
+   */
+  printedEvents?: boolean
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

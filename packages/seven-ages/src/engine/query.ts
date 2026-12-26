@@ -302,12 +302,12 @@ export function isBarbarian(ctx: Ctx, e: Empire): boolean {
 }
 
 /** Number of distinct areas holding a leader of `type` — only one of each type benefits an area (08.029). */
-export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType, counts: (area: AreaId) => boolean = () => true): number {
+export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType): number {
   const areas = new Set<AreaId>()
   for (const l of leadersOf(ctx, empireId)) if (l.types.includes(type) || (type === 'philosopher' && l.types.includes('religious') && hasEffect(ctx, empireId, 'judaism'))) areas.add(l.area)
   const golden = goldenAgeArea(ctx, empireId)
   if (golden && GOLDEN_AGE_TYPES.includes(type)) areas.add(golden)
-  return [...areas].filter(counts).length
+  return areas.size
 }
 
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {

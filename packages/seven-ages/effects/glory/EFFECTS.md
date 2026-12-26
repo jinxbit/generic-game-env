@@ -21,8 +21,9 @@ What a single card, artefact or religion does to glory is on the list of its own
 | HRV-7 | That includes the other empires of its own player. | HRV-7a |
 | HRV-8 | Disordered areas don’t count. | HRV-8a |
 | HRV-9 | An empire’s homeland counts even in disorder. | HRV-9a |
-| HRV-10 | Units in a disordered area don’t count either (AMBIG-120). | HRV-10a, HRV-10b |
-| HRV-11 | Nor do leaders there: they add nothing and break no ties (AMBIG-120). | HRV-11a, HRV-11b |
+| HRV-10 | Units in a disordered area do count for ships, cavalry and land units (Lior 2026-12-26, AMBIG-120). | HRV-10a, HRV-10b, HRV-10c |
+| HRV-11 | So do leaders there: a Philosopher breaks a tie, an Artist raises the artefacts category and a Religious leader adds 1 to a religion (Lior 2026-12-26, AMBIG-120). | HRV-11a, HRV-11b, HRV-11c |
+| HRV-15 | A Religious leader in a disordered city doesn’t add the city’s value: that city doesn’t count (AMBIG-120). | HRV-11c |
 | HRV-12 | Glory never falls below 0. | HRV-12a |
 | HRV-13 | Glory has no maximum: past 200 it is counted on. | HRV-13a |
 | HRV-14 | The Harvest comes after Free progress and counts the levels empires have then. | HRV-14a |

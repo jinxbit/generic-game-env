@@ -17,27 +17,15 @@ export function gloryAreas(ctx: Ctx, e: Empire, held: AreaId[] = areasOf(ctx, e.
   return held.filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
 }
 
-/**
- * Whether what stands in an area counts for glory. A disordered area gives none
- * (glossary, "Disordered areas"), and from rules version 57 that goes for its
- * units and leaders too (RULES.md AMBIG-120).
- */
-function gloryFilter(ctx: Ctx, e: Empire): (area: AreaId) => boolean {
-  if (!ctx.g.printedGlory) return () => true
-  const inAreas = new Set(gloryAreas(ctx, e))
-  return (a) => !ctx.g.areas[a].disordered || inAreas.has(a)
-}
-
-/** Areas with a leader of this type that counts for glory: one leader of a type works in each area (p.12), which before rules version 57 only Philosophers kept to. */
+/** The leaders of a type that count for glory, in disordered areas too (Lior 2026-12-26, RULES.md AMBIG-120): one leader of a type works in each area (p.12), which before rules version 57 only Philosophers kept to. */
 function gloryLeaders(ctx: Ctx, e: Empire, type: LeaderType): Leader[] {
-  const counts = gloryFilter(ctx, e)
-  const out = leadersOf(ctx, e.id).filter((l) => l.types.includes(type) && counts(l.area))
+  const out = leadersOf(ctx, e.id).filter((l) => l.types.includes(type))
   return ctx.g.printedGlory ? out.filter((l, i) => out.findIndex((x) => x.area === l.area) === i) : out
 }
 
-/** Philosophers for the tie-breaker (11.005), in different areas. */
-function philosophersOf(ctx: Ctx, e: Empire): number {
-  return leaderTypeCount(ctx, e.id, 'philosopher', gloryFilter(ctx, e))
+/** What a Religious leader adds to a religion (11.014): 1 and the value of its city, but from rules version 57 not of a city in disorder, which counts for nothing. */
+function religiousLeaderValue(ctx: Ctx, l: Leader, areas: AreaId[]): number {
+  return 1 + (ctx.g.printedGlory && !areas.includes(l.area) ? 0 : ctx.g.areas[l.area].city)
 }
 
 export function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
@@ -94,7 +82,7 @@ function artistsOf(ctx: Ctx, e: Empire): string[] {
   const golden = goldenAgeArea(ctx, e.id)
   if (!golden) return names
   // Its artist, too, is one of a type in its area.
-  return ctx.g.printedGlory && (!gloryFilter(ctx, e)(golden) || artists.some((l) => l.area === golden)) ? names : [...names, 'Golden Age']
+  return ctx.g.printedGlory && artists.some((l) => l.area === golden) ? names : [...names, 'Golden Age']
 }
 
 /** Areas the religion category counts without option 12 (11.014): "land, sea and ocean"; before rules version 57 land only. */
@@ -107,10 +95,7 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
   const g = ctx.g
   const m = ix(ctx)
   const areas = gloryAreas(ctx, e)
-  const units = (...classes: UnitClass[]) => {
-    const counts = gloryFilter(ctx, e)
-    return unitsOf(ctx, e.id).filter((u) => classes.includes(unitType(u.type).cls) && counts(u.area)).length
-  }
+  const units = (...classes: UnitClass[]) => unitsOf(ctx, e.id).filter((u) => classes.includes(unitType(u.type).cls)).length
   switch (cat.kind) {
     case 'cities':
       return areas.reduce((n, a) => n + g.areas[a].city, 0)
@@ -169,7 +154,7 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
       if (ctx.opts.deusVult) return religiousValue(ctx, e, r)
       // Core (11.014): eligible areas, +1 per Religious leader (+ its city's value).
       let v = religionAreas(ctx, e, areas).length
-      for (const l of gloryLeaders(ctx, e, 'religious')) v += 1 + g.areas[l.area].city
+      for (const l of gloryLeaders(ctx, e, 'religious')) v += religiousLeaderValue(ctx, l, areas)
       return v
     }
     default:
@@ -245,7 +230,10 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
       if (!r) return []
       if (ctx.opts.deusVult) return templeParts(ctx, e, r)
       const out: ValuePart[] = landSea(religionAreas(ctx, e, areas)).map((p) => ({ ...p, what: `${p.what} areas` }))
-      for (const l of gloryLeaders(ctx, e, 'religious')) out.push({ what: `Religious ${l.name}${g.areas[l.area].city ? ` + city ${g.areas[l.area].city}` : ''}`, n: 1 + g.areas[l.area].city })
+      for (const l of gloryLeaders(ctx, e, 'religious')) {
+        const n = religiousLeaderValue(ctx, l, areas)
+        out.push({ what: `Religious ${l.name}${n > 1 ? ` + city ${n - 1}` : ''}`, n })
+      }
       return [...out, ...disordered]
     }
     default:
@@ -270,7 +258,7 @@ function templeParts(ctx: Ctx, e: Empire, religion: Religion): ValuePart[] {
 /** Philosophers (in different areas) break ties, then seat order from the First player (11.005). */
 function tieOrder(ctx: Ctx): (a: Empire, b: Empire) => number {
   const order = playerOrder(ctx)
-  return (a, b) => philosophersOf(ctx, b) - philosophersOf(ctx, a) || order.indexOf(a.owner) - order.indexOf(b.owner)
+  return (a, b) => leaderTypeCount(ctx, b.id, 'philosopher') - leaderTypeCount(ctx, a.id, 'philosopher') || order.indexOf(a.owner) - order.indexOf(b.owner)
 }
 
 /** Rank of `e` (0 = most) among the competitors with a value > 0, or null if it scores nothing. Level empires of one player rank in the order of `values` (ownOrder). */
@@ -323,10 +311,10 @@ function tieOutcome(ctx: Ctx, e: Empire, values: Map<EmpireId, number>, pays: (r
   const rank = rankOf(ctx, e, values)
   if (rank === null) return {}
   const order = playerOrder(ctx)
-  const mine = philosophersOf(ctx, e)
+  const mine = leaderTypeCount(ctx, e.id, 'philosopher')
   const level = Object.values(ctx.g.empires)
     .filter((x) => x.id !== e.id && values.get(x.id) === values.get(e.id))
-    .map((x) => ({ id: x.id, philosophers: mine - philosophersOf(ctx, x), seats: order.indexOf(x.owner) - order.indexOf(e.owner) }))
+    .map((x) => ({ id: x.id, philosophers: mine - leaderTypeCount(ctx, x.id, 'philosopher'), seats: order.indexOf(x.owner) - order.indexOf(e.owner) }))
   // side 1: the level empires behind it; -1: those ahead.
   const against = (side: 1 | -1): TieGlory => {
     const philosophers = level.filter((x) => x.philosophers * side > 0).map((x) => x.id)
@@ -830,7 +818,7 @@ export function harvestScoring(ctx: Ctx): void {
       const x = g.empires[id]
       const rank = rankOf(ctx, x, values)
       const parts = valueParts(ctx, x, cat)
-      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: philosophersOf(ctx, x), seat: order.indexOf(x.owner) }
+      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, x.id, 'philosopher'), seat: order.indexOf(x.owner) }
     })
     competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
     contests.push({ what, competitors })

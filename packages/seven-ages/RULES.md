@@ -948,11 +948,12 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     doubles categories, doesn't. Glory? halves each player's total once, rounded.
   - *The secret victory* ends the game when more glory is earned than there are
     markers left, not when the last one is taken.
-  - *Disorder:* "Disordered areas provide no income or glory" (glossary), so
-    units and leaders standing in one don't count either, nor does a Philosopher
-    there break a tie, nor does a ship in a disordered port. Lior was asked and
-    answered with a text that says the same (2026-12-26). A homeland and the
-    Temple of Diana's Range are the exceptions, for what stands there too.
+  - *Disorder:* "Disordered areas provide no income or glory" (glossary) is
+    about the area, its city, artefacts, holy site and temple. Units there count
+    for ships, cavalry and land units, and leaders there raise artefacts and
+    religion and break ties (Lior 2026-12-26), as before. A Religious leader in a
+    disordered city adds 1 but no longer the city's value, as that city doesn't
+    count.
 
   Kept as they were: a disordered homeland counts for every category, and
   Hinduism's 1 glory doesn't look at bought glory.

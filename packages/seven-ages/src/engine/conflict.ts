@@ -492,11 +492,13 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const stranded: string[] = []
   const went = new Map<AreaId, string[]>()
   // Pursuit (Option 6, 06.047).
-  if (pursue && (ctx.opts.pursuit || c.reserveLosses) && (other.empireId !== 'kingdom' || g.printedCombat)) {
+  // What a quick conflict's loser owes the winner's reserves is part of the result, owed whether or not it is pursued (Sauve Qui Peut!).
+  const chased = pursue && ctx.opts.pursuit
+  if ((chased || c.reserveLosses) && (other.empireId !== 'kingdom' || g.printedCombat)) {
     const pursuers = ctx.opts.quickConflict ? unitsIn(ctx, c.area, other.empireId).filter((u) => !other.committed.includes(u.id)) : unitsIn(ctx, c.area, other.empireId)
     let owed = 0
     let cavalry = 0
-    if (ctx.opts.pursuit) for (const u of pursuers) {
+    if (chased) for (const u of pursuers) {
       const t = UNIT_TYPE[u.type]
       if (isAircraft(ctx, t)) owed += 2
       else if (t.tank) owed += 1
@@ -513,6 +515,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     delete c.reserveLosses
     const best = Math.max(0, ...unitsIn(ctx, c.area, other.empireId).map((u) => UNIT_TYPE[u.type].level))
     const weight = (u: Unit) => {
+      if (!chased) return 1
       const t = UNIT_TYPE[u.type]
       const fast = isCavalry(ctx, t) || isAircraft(ctx, t)
       const higher = t.level > best
@@ -1142,7 +1145,7 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   const defender: ConflictSide = { ...newSide(who, e.owner), committed: theirs.ids }
   const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: setup || (step.kind === 'conflicts' && step.after === 'setup'), controllerBefore: ctx.g.areas[area].heldBy }
   // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement; the end of a set-up build leaves the memory as it is): what the defence reads of the movement.
-  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, startControl: s.startControl })
+  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, ...(s.crossedBy ? { crossedBy: s.crossedBy } : {}), startControl: s.startControl })
   const at: Ctx = {
     ...ctx,
     g: {

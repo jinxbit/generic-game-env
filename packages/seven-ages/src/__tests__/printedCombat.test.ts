@@ -8,9 +8,10 @@ import { cases as defence } from '../../effects/combat/defence.cases.ts'
 import { cases as options } from '../../effects/combat/options.cases.ts'
 import { cases as rounds } from '../../effects/combat/rounds.cases.ts'
 import { runCase } from '../../effects/kit.ts'
+import { previewConflict } from '../engine/conflict.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { contextFor } from '../rules.ts'
-import { arrange } from '../testing.ts'
+import { arrange, play } from '../testing.ts'
 
 const CHANGED = ['TOT-10a', 'OUT-6a', 'DFN-11b', 'DFN-13a', 'DFN-17b', 'ROU-2a', 'RET-9a', 'RET-10a', 'RET-11a', 'END-8a', 'END-10a', 'END-11a', 'END-12b', 'NUK-3b', 'NUK-5a', 'NUK-6a', 'PUR-1d', 'PUR-4c', 'QUI-8b', 'QUI-9a', 'MRN-3a', 'KIN-6a']
 
@@ -32,3 +33,25 @@ for (const id of CHANGED) {
     expect(runCase({ ...found, start }).problems).toEqual([])
   })
 }
+
+it('the preview of a battle to come counts a river and an arrow both', () => {
+  const found = defence.find((c) => c.id === 'DFN-11b')!
+  const { frames } = runCase(found)
+  // Both armies have moved; the movement isn't over yet.
+  const moving = frames[3].state
+  expect(moving.game.step.kind).toBe('move')
+  const ctx = contextFor(moving, null)
+  expect(previewConflict(ctx, 'thracia', 'p1')!.defender.detail.modifiers).toContainEqual({ label: 'river or crossing', value: 2 })
+})
+
+it('Sauve Qui Peut! saves a quick conflict’s loser from the pursuit, not from what it owes the reserves', () => {
+  const found = options.find((c) => c.id === 'QUI-9a')!
+  const before = runCase({ ...found, script: found.script.slice(0, -1) }).frames.at(-1)!.state
+  const withCard = arrange(before, (g) => {
+    if (g.step.kind === 'conflicts') g.step.conflict!.cards = [{ effect: 'sauveQuiPeut', side: 'defender' }] as never
+  })
+  const units = (s: typeof before) => Object.values(s.game.units).filter((u) => u.empireId === 'blue').length
+  const done = play(withCard, found.script.at(-1)!.move!(withCard), 1)
+  // Its Spear in the battle, and one Chariot for the two reserves.
+  expect(units(before) - units(done)).toBe(2)
+})

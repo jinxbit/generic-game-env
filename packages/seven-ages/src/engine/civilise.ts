@@ -996,20 +996,19 @@ function urbanisable(ctx: Ctx, e: Empire, area: AreaId): void {
   if (st.disordered) fail(`${areaName(ctx, area)} is disordered (08.042).`)
 }
 
+/** Whether a land area counts as fertile when the empire urbanises, so it may be one of two (08.042): by its age (forest from age 6), or by a special that treats some terrain (or every land area) as fertile. */
+export function fertileToUrbanise(ctx: Ctx, e: Empire, area: AreaId): boolean {
+  const asFertile = specialsOf(ctx, e).urbaniseFertile
+  const t = effectiveTerrain(ix(ctx).area.get(area)!.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed)
+  return t === 'fertile' || asFertile === 'all' || Boolean(asFertile?.includes(t))
+}
+
 export function urbanise(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
-  const g = ctx.g
   const { step, e } = enter(ctx, player, 'urbanise')
   if (isBarbarian(ctx, e)) fail('Barbarians don’t build cities (08.042).')
   once(step, 'urbanise', 'The empire has already urbanised this Civilise.')
   if (new Set(areas).size !== areas.length) fail('One city per area (08.042).')
-  const m = ix(ctx)
-  // Specials treat some terrain (or every land area) as fertile when urbanising.
-  const asFertile = specialsOf(ctx, e).urbaniseFertile
-  const fertile = (a: AreaId) => {
-    const t = effectiveTerrain(m.area.get(a)!.terrain!, ageOfEmpire(e), g.climateCollapsed)
-    return t === 'fertile' || asFertile === 'all' || Boolean(asFertile?.includes(t))
-  }
-  const ok = (areas.length === 1) || (areas.length === 2 && areas.every(fertile))
+  const ok = (areas.length === 1) || (areas.length === 2 && areas.every((a) => fertileToUrbanise(ctx, e, a)))
   if (!ok) fail('Urbanise either 2 fertile areas or 1 other land area (08.042).')
   for (const a of areas) urbanisable(ctx, e, a)
   for (const a of areas) {

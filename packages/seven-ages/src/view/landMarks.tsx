@@ -131,6 +131,25 @@ export function LandMarkSign({ mark, cx, cy, size, asleep = false }: { mark: Lan
 /** Whether a mark is grain or oil the empire acting can't use yet (./landNow.ts). */
 export const markAsleep = (g: GameData | undefined, a: MapArea, mark: LandMark): boolean => (mark === 'grain' || mark === 'oil') && resourceAsleep(g, a, mark) !== null
 
+/** The green field sign: land that is fertile to the empire urbanising, so it can build in two such areas (./table/urbaniseOptions.ts). Not a mark of the land itself: it only shows with that choice. */
+export function FertileSign({ cx, cy, size }: { cx: number; cy: number; size: number }) {
+  return (
+    <g data-mark="fertile" transform={`translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 32})`}>
+      <rect x={1.2} y={1.2} width={29.6} height={29.6} rx={6} fill="#bef264" stroke="#0b0f17" strokeWidth={2.4} />
+      <path d="M7 9.5h18M7 16h18M7 22.5h18" stroke="#1a2e05" strokeWidth={3} strokeLinecap="round" />
+    </g>
+  )
+}
+
+/** The field sign in a line of text. */
+export function FertileIcon() {
+  return (
+    <svg viewBox="-1 -1 34 34" className="mr-1 inline-block h-4 w-4 shrink-0 align-[-3px]" aria-hidden>
+      <FertileSign cx={16} cy={16} size={32} />
+    </svg>
+  )
+}
+
 /** A mark as an icon in a line of text. */
 export function LandMarkIcon({ mark, asleep }: { mark: LandMark; asleep?: boolean }) {
   return (

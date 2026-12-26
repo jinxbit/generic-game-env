@@ -25,6 +25,7 @@ import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { PlanHeading } from './PlanNote.tsx'
 import { IncomeChange } from './IncomeChange.tsx'
 import { ReligionStandings } from './Religions.tsx'
+import { FertileIcon } from '../landMarks.tsx'
 import { groupAreasByRegion } from '../areaGroups.ts'
 import { AreaButton } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
@@ -784,7 +785,8 @@ function HolyWarPicker({ t, areas, insteadOfAdopting }: { t: Table; areas: AreaI
  * Urbanise: only what the rules would take now, one click each — every area
  * with its outcome (a new city, a city a → b, the second of two fertile
  * areas, a Builder's city or fort) as its own button, tagged when a leader or
- * a special changes it (./urbaniseOptions.ts).
+ * a special changes it (./urbaniseOptions.ts). The areas that can be one of two
+ * carry the green field sign, as on the map, and a line above says what it means.
  */
 function UrbanisePicker({ t }: { t: Table }) {
   const plan = t.civilising!
@@ -811,6 +813,12 @@ function UrbanisePicker({ t }: { t: Table }) {
     )
   return (
     <div className="flex w-full flex-wrap gap-1">
+      {options.some((o) => o.oneOfTwo) && (
+        <p className="w-full text-xs text-neutral-400">
+          <FertileIcon />
+          {options.some((o) => o.kind === 'pair') ? 'Fertile: you can build in one of these too.' : 'Fertile: you can build in two of these, or in one area of any kind.'}
+        </p>
+      )}
       {options.map((o) => (
         <button
           key={`${o.area}-${o.kind}`}
@@ -818,8 +826,9 @@ function UrbanisePicker({ t }: { t: Table }) {
           {...areaHover(t, o.area)}
           className={`${btn} inline-flex items-center gap-1`}
           onClick={() => (o.kind === 'pair' && planned ? plan.swap(planned, o.part) : plan.add(o.part))}
-          aria-label={`Urbanise ${t.areaName(o.area)}: ${optionText(o, t)}${o.tags.length ? ` (${o.tags.map((x) => x.text).join(', ')})` : ''}`}
+          aria-label={`Urbanise ${t.areaName(o.area)}: ${optionText(o, t)}${o.oneOfTwo ? ', fertile' : ''}${o.tags.length ? ` (${o.tags.map((x) => x.text).join(', ')})` : ''}`}
         >
+          {o.oneOfTwo && <FertileIcon />}
           <span>{t.areaName(o.area)}</span>
           <span className="text-neutral-400">· {optionText(o, t)}</span>
           {o.tags.map((x) => (

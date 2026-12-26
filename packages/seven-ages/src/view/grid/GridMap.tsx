@@ -32,6 +32,7 @@ import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
 import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
 import { terrainNow } from '../landNow.ts'
+import { FertileSign } from '../landMarks.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -1074,7 +1075,8 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
             return (
               <g key={id} transform={`translate(${p.x} ${p.y + (rh * S) / 2 - h / 2 - 0.4})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
-                <text y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                {b.fertile && <FertileSign cx={-w / 2 + 2.6} cy={0} size={3.6} />}
+                <text x={b.fertile ? 1.8 : 0} y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
                 </text>
               </g>

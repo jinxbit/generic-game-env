@@ -34,6 +34,7 @@ import type { AreaId, Leader, Unit } from '../../types.ts'
 import { Fragment, type ReactNode } from 'react'
 import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
+import { resourceAsleep, terrainNow, turnedFrom } from '../landNow.ts'
 import { LandMarkIcon } from '../landMarks.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
@@ -143,6 +144,9 @@ const SignedWith = ({ t, side }: { t: Table; side: TreatySide }) => (
   </div>
 )
 
+/** Why an area no longer counts as the terrain the map prints. */
+const turnedNote = (from: string, to: string, collapsed: boolean) => (collapsed ? `Counts as ${to} since the climate collapsed` : `${cap(from)} counts as ${to} for an empire in age 6 or 7`)
+
 /** `inline`: drawn in a panel (the phone's area sheet, ./MapTable.tsx) rather than as a tooltip. */
 export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId; inline?: boolean }) {
   const g = t.view
@@ -167,6 +171,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   // Named only when it isn't the holder, who is named already.
   const payee = pays && pays.empireId !== st?.heldBy ? ` to the ${t.empireName(pays.empireId).replace(/^The /, '')}` : ''
   const full = pays ? pays.value * (pays.temple ? 2 : 1) : 0
+  const turned = turnedFrom(g, a)
+  const asleep = (r: string) => (r === 'grain' || r === 'oil' ? resourceAsleep(g, a, r) : null)
   // Regions and continents (a sea counts in those of the land it touches, 11.012): what region-wide cards and glory read.
   const regions = regionsOfArea(indexMap(g.map), area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
@@ -182,8 +188,9 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       <div className="flex items-baseline gap-2">
         <strong className="text-sm text-neutral-50">{a.name}</strong>
         <span className="text-neutral-500">{a.grid}</span>
-        <span className="ml-auto text-neutral-400">{a.kind === 'land' ? cap(a.terrain ?? 'land') : cap(a.kind)}</span>
+        <span className="ml-auto text-neutral-400">{a.kind === 'land' ? (turned ? <>{cap(turned)} → <span className="text-lime-300">{terrainNow(g, a)}</span></> : cap(a.terrain ?? 'land')) : cap(a.kind)}</span>
       </div>
+      {turned && <div className="text-lime-300">{turnedNote(turned, terrainNow(g, a), g.climateCollapsed)}</div>}
       {regions.length > 0 && (
         <div className="text-neutral-400">
           {a.kind === 'land' ? 'Region' : 'Counts in'}
@@ -277,7 +284,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
         </ul>
       )}
-      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map((r, i) => <Fragment key={r}>{i > 0 && ', '}{(r === 'grain' || r === 'oil') && <LandMarkIcon mark={r} />}{cap(r)}</Fragment>)}</div> : null}
+      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map((r, i) => <Fragment key={r}>{i > 0 && ', '}{(r === 'grain' || r === 'oil') && <LandMarkIcon mark={r} asleep={asleep(r) !== null} />}{cap(r)}{asleep(r) && <span className="text-red-300"> {asleep(r)}</span>}</Fragment>)}</div> : null}
       {a.religiousSite && <div className="text-neutral-400">Holy site: {siteReligions(a).map((r, i) => <Fragment key={r}>{i > 0 && ', '}<LandMarkIcon mark={r} />{cap(r)}</Fragment>)}</div>}
       {holder && !holderShown && (
         <div>

@@ -9,7 +9,7 @@
 import { tributeIncome } from './cardEventsMore.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
-import { effectiveTerrain, GRAIN_INCOME, OCEAN_INCOME, OIL_INCOME, SEA_INCOME, terrainRow } from '../data/terrain.ts'
+import { effectiveTerrain, GRAIN_INCOME, grainPays, OCEAN_INCOME, OIL_INCOME, oilPays, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
 import { askArtefact, printedArtefacts } from './artefactChoices.ts'
@@ -81,9 +81,8 @@ export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeader
   if (sp.homelandIncome && id === e.homeland) v += sp.homelandIncome
   if (sp.cityIncome && st.city > 0) v += sp.cityIncome
   if (sp.riverCityIncome && st.city > 0 && (m.neighbours.get(id) ?? []).some((n) => borderBetween(m, id, n)?.river)) v += sp.riverCityIncome
-  const fertile = terrain === 'fertile'
-  if (!collapsed && def.resources?.includes('grain') && (fertile || age >= 5)) v += GRAIN_INCOME
-  if (!collapsed && def.resources?.includes('oil') && age >= 7) v += OIL_INCOME
+  if (def.resources?.includes('grain') && grainPays(terrain, age, collapsed)) v += GRAIN_INCOME
+  if (def.resources?.includes('oil') && oilPays(age, collapsed)) v += OIL_INCOME
   v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
   // Irrigation (04.013): +1 next to an irrigated river, at most +1; before rules version 46 only the two areas of one border.
   if (ctx.opts.artefactEffects && g.printedArtefacts ? irrigated(ctx, id) : ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
@@ -101,7 +100,7 @@ export function templeHalves(ctx: Ctx, id: AreaId): boolean {
 export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
   const def = ix(ctx).area.get(id)!
   let v = def.kind === 'ocean' ? specialsOf(ctx, e).oceanIncome ?? OCEAN_INCOME : SEA_INCOME
-  if (!ctx.g.climateCollapsed && def.resources?.includes('oil') && ageOfEmpire(e) >= 7) v += OIL_INCOME
+  if (def.resources?.includes('oil') && oilPays(ageOfEmpire(e), ctx.g.climateCollapsed)) v += OIL_INCOME
   return v
 }
 

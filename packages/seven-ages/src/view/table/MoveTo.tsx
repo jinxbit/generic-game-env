@@ -35,6 +35,7 @@ import type { AreaId } from '../../types.ts'
 import { DESTINATION_COLOUR } from '../Board.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
 import { areaTypeColour } from '../Board.tsx'
+import { terrainNow } from '../landNow.ts'
 import { ownerButton } from '../empireButton.ts'
 import { LeaderTags } from '../LeaderTags.tsx'
 import { movesLeft, sendAll, sendOneMore, sentTo, setSent } from '../movePlanner.ts'
@@ -84,10 +85,10 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
                   const holder = t.g.areas[a]?.heldBy
                   const heldBy = !look || !holder ? '' : `, held by ${holder === 'kingdom' ? 'a neutral kingdom' : t.empireName(holder)}`
                   const area = g.map.areas.find((x) => x.id === a)
-                  const type = (area?.kind === 'land' ? area.terrain : area?.kind) ?? 'land'
+                  const type = (area?.kind === 'land' ? terrainNow(t.g, area) : area?.kind) ?? 'land'
                   return (
                     <button key={a} type="button" {...areaHover(t, a)} className={`relative overflow-hidden ${look ? `${look.className} px-2 py-1 text-xs` : chip(false)} pl-4!`} style={look?.style} onClick={() => p.setTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it${heldBy}, ${type}`}>
-                      {area && <span aria-hidden data-terrain={type} className="absolute inset-y-0 left-0 w-2 border-r border-neutral-950" style={{ background: areaTypeColour(area) }} />}
+                      {area && <span aria-hidden data-terrain={type} className="absolute inset-y-0 left-0 w-2 border-r border-neutral-950" style={{ background: areaTypeColour({ kind: area.kind, terrain: type }) }} />}
                       {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
                     </button>
                   )

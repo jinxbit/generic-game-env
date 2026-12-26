@@ -30,7 +30,8 @@ import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
+import { terrainNow } from '../landNow.ts'
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -834,11 +835,14 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   })
 
   /** An area's terrain colour, muted where no empire holds it on the political map. */
-  const terrain = (a: MapArea) => ((political && !realm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']
+  const terrain = (a: MapArea) => ((political && !realm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL[terrainNow(game, a)] : terrainPaint(game, a))
   const seaIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
+      <defs>
+        <TurnedTerrain map={map} game={game} step={3} />
+      </defs>
       {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a solid line where two meet. */}
       {political && game && (
         <defs>
@@ -887,8 +891,8 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             {g.old ? (
               <>
-                <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : terrain(a)} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : GAP} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-                {contents && <TerrainFlag room={g.rooms.get(id)!} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
+                <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : terrain(a)} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[terrainNow(game, a)] : GAP} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+                {contents && <TerrainFlag room={g.rooms.get(id)!} fill={terrainPaint(game, a)} />}
               </>
             ) : (
               <>
@@ -932,7 +936,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       {contents && (
         <g pointerEvents="none">
           {[...tiles].map(([id, t]) => (
-            <path key={id} d={t.band} fill={TERRAIN_FILL[byId.get(id)?.terrain ?? 'fertile']} opacity={faded(id) ? 0.3 : 1} />
+            <path key={id} d={t.band} fill={terrainPaint(game, byId.get(id)!)} opacity={faded(id) ? 0.3 : 1} />
           ))}
         </g>
       )}

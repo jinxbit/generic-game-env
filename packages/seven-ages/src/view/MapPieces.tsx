@@ -29,7 +29,7 @@ import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, AreaState, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
 import { unitColour } from './Board.tsx'
-import { landMarks, LandMarkSign } from './landMarks.tsx'
+import { landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
 import { RELIGION_COLOUR } from './religionColours.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { UnitGlyph } from './unitIcons.tsx'
@@ -352,7 +352,7 @@ function siteItems(g: GameData, area: MapArea, cy: number, h: number, layers: La
   const done = () => ({ items, gap, width: items.reduce((t, it) => t + it.w, 0) + gap * Math.max(0, items.length - 1) })
   const st = g.areas[area.id]
   // A little larger than the rest: they are looked for across the whole map.
-  for (const mark of landMarks(area, st, layers)) items.push({ w: h * 1.2, draw: (x) => <LandMarkSign key={mark} mark={mark} cx={x + h * 0.6} cy={cy} size={h * 1.25} /> })
+  for (const mark of landMarks(area, st, layers)) items.push({ w: h * 1.2, draw: (x) => <LandMarkSign key={mark} mark={mark} cx={x + h * 0.6} cy={cy} size={h * 1.25} asleep={markAsleep(g, area, mark)} /> })
   if (!st) return done()
   const city = layers.cities && st.city > 0
   if (layers.cities || layers.sites) {

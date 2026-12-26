@@ -903,6 +903,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fuji) and Shikoku & Kyushu.
   - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
     run behind the crossing arrows of Srivijaya.
+- **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
+  version).** Any number of ships may be built in the Shipyard's area, but they
+  still used up that area's limit for other units, so a unit could be built
+  before the ships and not after them. They no longer do (`placedToLimit`). No
+  version bump: it only allows builds that were refused.
+- **AMBIG-61 (half the total cost, rules version 52).** World war and a
+  Democracy that lost an area halve "the total cost" of a Production's units,
+  and Modifiers say that the total is halved and rounded, not each value. The
+  engine halved and rounded each unit's price, so two Fighters cost 8 instead
+  of 7. From version 52 one more unit costs what it adds to the halved total
+  (`GameData.halvedTotals`, `fullCost` on the build step).
   - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
     the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
   - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
@@ -971,6 +982,39 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   fought first (the rules only say in any order by area); a forced retreat picks
   the first area open to each unit (AMBIG-6); and Elephants have one strength
   (the data gap in `data/units.ts`).
+- **AMBIG-80 (event cards as printed, rules version 55).** Their effect tests
+  (`effects/events/`) found these differences from the cards and the rulebook
+  (`GameData.printedEvents`):
+  - *Who may answer an event.* A card that names it (Earthquake: "Cancel a
+    Gold, Silver or Copper mine") may also be played by an owner of an empire
+    within Range of the acting one, even if the event is played on somebody
+    else; before, a player's card on their own empire could be cancelled by
+    nobody. Bad Augury stays with the players involved (AMBIG-21). Lior,
+    2026-12-26. An event on the whole table (one with no target at the start
+    of a turn, in Free progress or at Harvest; Slept in and Time Wrinkle,
+    played on a kind of marker; Ride to Glory) involves every player. Side Kick
+    and Partner in Crime involve the owner of the second empire too.
+  - *Leaders.* An event that counts an empire's leaders counts an Administrator
+    as two (Leader Types); Defector!, which moves one leader, doesn't. A city
+    in a Builder's area is never reduced by an event.
+  - *Efficient Mines* may be played on a Gold, Silver or Copper Mine as it is
+    played, by anybody involved and by its own player: outside Civilise the
+    mine pays double; in Civilise, where it is doubled already, three times.
+  - *Bumper Harvest* and *Colonial Taxes* are about land: income from sea areas
+    isn't doubled, nor taken.
+  - *Where areas tie* for Barracks Revolt or Colonial Taxes the player the card
+    leaves the pick to chooses.
+  - *Flood* follows one river; where the area lies on two, its player chooses.
+  - *Uprising* disorders land areas only.
+  - *What, this knife?* is against two leaders: the second try isn't on the one
+    that got away.
+  - *Mercenaries* on an empire being started count its Range from its start
+    areas, as it has no area of its own yet.
+  - *Reserves Forward!* may be played when a side has just lost its last
+    committed units: they are put back in time to go on.
+  - *Cataphracts* raises elephants too: the cost chart lists them as cavalry.
+  - *Golden Age* is a Builder in Civilise too. Its marker goes for good when the
+    empire loses the area, unless Conservator keeps it for the liberator.
 - **AMBIG-100 (empire specials and leaders as printed, rules version 56).**
   Their effect tests (`effects/specials/`, `effects/leaders/`) found these
   rules missing or different (`GameData.printedSpecials`):

@@ -46,6 +46,7 @@ import {
   hasLeaderIn,
   workingLeaders,
   holds,
+  goldenBuilder,
   immediateGlory,
   inRangeFrom,
   inRangeOfAreas,
@@ -1030,7 +1031,8 @@ function ensureCapital(ctx: Ctx, e: Empire): void {
 export function builderFor(ctx: Ctx, e: Empire, area: AreaId, what: 'fort' | 'city', used: string[]): Leader | undefined {
   const g = ctx.g
   const free = (l: Leader) => l.types.includes('builder') && !used.includes(`builder:${l.id}`)
-  const here = leadersIn(ctx, area, e.id)
+  const golden = goldenBuilder(ctx, e.id)
+  const here = [...leadersIn(ctx, area, e.id), ...(golden?.area === area ? [golden] : [])]
   if (!g.printedSpecials) return here.find(free)
   const working = here.some((l) => used.includes(`builder:${l.id}`)) ? undefined : here.find(free)
   if (working || what === 'fort') return working

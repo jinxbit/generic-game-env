@@ -34,6 +34,9 @@ import { agesText } from './agesText.ts'
 /** The marker colours, as on the map (./MapPieces.tsx). */
 export const ARTEFACT_COLOUR: Record<string, string> = { green: '#34d399', blue: '#60a5fa', red: '#f87171', black: '#111827' }
 
+/** The line round the diamond: dark, but light round a black artefact, which would vanish on the dark panels (Lior, 26 Dec 2026: "General AI icon is black on black"). Black artefacts go on the empire card, never on the map. */
+const rim = (colour: string) => (colour === ARTEFACT_COLOUR.black ? '#e5e7eb' : '#0b0f17')
+
 const GLORY_NAME: Partial<Record<GloryKind, string>> = { ships: 'ships', artefacts: 'artefacts', progress: 'progress', money: 'money', cities: 'cities' }
 
 /** What an artefact does, in a sentence or two: its `effect`, else its glory bonus; null when it does nothing more. */
@@ -90,7 +93,7 @@ export function ArtefactIcon({ id, spent, className = '' }: { id: string; spent?
           <path d="M1.2 8.8 L8.8 1.2" stroke="#fda4af" strokeWidth={1.3} />
         </>
       ) : (
-        <path d="M5 0.6 L9.4 5 L5 9.4 L0.6 5 Z" fill={colour} stroke="#0b0f17" strokeWidth={0.9} />
+        <path d="M5 0.6 L9.4 5 L5 9.4 L0.6 5 Z" fill={colour} stroke={rim(colour)} strokeWidth={0.9} />
       )}
     </svg>
   )

@@ -12,7 +12,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { maxCityValue, nextCityValue } from '../../data/progress.ts'
 import { effectiveTerrain } from '../../data/terrain.ts'
 import { builderFor, disorderCost } from '../../engine/civilise.ts'
-import { ageOfEmpire, hasEffect, isBarbarian, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
+import { ageOfEmpire, goldenBuilder, hasEffect, isBarbarian, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
 import { contextFor } from '../../rules.ts'
 import type { AreaId, CivilisePart, Leader } from '../../types.ts'
 import type { Table } from './context.ts'
@@ -94,7 +94,8 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
     return [{ text: 'Special', title: `${cardById(e.cardId).empire.name}: ${effectiveTerrain(terrain, age, g.climateCollapsed)} counts as fertile when urbanising` }]
   }
   const planned = plan.parts.find((p) => p.type === 'URBANISE')
-  const builders = Object.values(g.leaders).filter((l) => l.empireId === e.id && l.types.includes('builder'))
+  const golden = goldenBuilder(ctx, e.id)
+  const builders = [...Object.values(g.leaders).filter((l) => l.empireId === e.id && l.types.includes('builder')), ...(golden ? [golden] : [])]
   for (const a of landAreasOf(ctx, e.id)) {
     const before = g.areas[a]?.city ?? 0
     const single: CivilisePart = { type: 'URBANISE', areas: [a] }
@@ -121,7 +122,7 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
         if (!r) continue
         const after = r.game.areas[a].city
         const why = what === 'fort' ? `${b.name} (Builder) in ${t.areaName(a)}: builds a fort (08.046)` : `${b.name} (Builder) in ${t.areaName(b.area)}: a city of its own, up to one age early (08.046)`
-        push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: 'Builder', title: why, leader: b }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
+        push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: b.id === golden?.id ? 'Golden Age' : 'Builder', title: why, ...(b.id === golden?.id ? {} : { leader: b }) }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
       }
     }
   }

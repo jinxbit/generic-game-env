@@ -55,7 +55,9 @@ describe('card event play-test cases', () => {
     expect(eventTargets(s, me, 1068).areas.length).toBeGreaterThan(0)
     const fr = empire(s, 'French')
     expect(eventChoices(s, me, 1091, fr.id).map((c) => c.id)).toEqual(['revolution', 'disorder'])
-    const after = ev(s, me, 2, fr.id)
+    // A neighbour may cancel it by name (rules version 55); nobody does.
+    let after = ev(s, me, 2, fr.id)
+    while (after.game.reaction) after = play(after, { type: 'REACT', playerId: after.game.reaction.asked[0] } as GameAction)
     expect(after.game.areas.burgundy.city).toBe(7)
   })
 

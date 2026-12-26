@@ -14,6 +14,11 @@
 // from when it started keeping them; for any other play the panel shows the
 // card's one-line summary (../eventSummaries.ts) instead, marked as such.
 //
+// The powers empires used before an action (Christianity's conversion, the
+// Oracle…: ./PowerResult.tsx) are listed among them, each with what it did
+// (Lior, 26 Dec 2026: a conversion happened, "but there is no way to see what
+// happened").
+//
 // An event a Blowback turned elsewhere names both targets: the one it was
 // played on (the play's own chronicle line) and the one it struck (its
 // record), and so does the Blowback's own entry (Lior, 23 Dec 2026: "Bob
@@ -25,6 +30,7 @@ import type { ChronicleEvent, GameData, PlayedEvent } from '../../types.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import { cardHover } from './CardTip.tsx'
 import type { Table } from './context.ts'
+import { isPowerUse, PowerOutcome } from './PowerResult.tsx'
 
 const WHEN: Record<string, string> = { setup: 'Set-up', start: 'Start empire', production: 'Production', trade: 'Trade', manoeuvre: 'Manoeuvre', destiny: 'Destiny', civilise: 'Civilise', discard: 'Discard', harvest: 'Harvest', markers: 'Markers' }
 const whenLabel = (w: string) => WHEN[w] ?? w.charAt(0).toUpperCase() + w.slice(1)
@@ -34,10 +40,15 @@ export function eventPlays(g: GameData): ChronicleEvent[] {
   return g.chronicle.filter((e) => e.kind === 'event' && typeof e.data?.cardId === 'number')
 }
 
-/** The plays of this turn (the phone tab's mark). */
+/** What the panel lists: the card plays and the powers used, oldest first. */
+function told(g: GameData): ChronicleEvent[] {
+  return g.chronicle.filter((e) => isPowerUse(e) || (e.kind === 'event' && typeof e.data?.cardId === 'number'))
+}
+
+/** The plays and powers of this turn (the phone tab's mark). */
 export function playsThisTurn(g: GameData): number {
   let n = 0
-  for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].turn === g.turn; i--) if (g.chronicle[i].kind === 'event' && typeof g.chronicle[i].data?.cardId === 'number') n++
+  for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].turn === g.turn; i--) if (isPowerUse(g.chronicle[i]) || (g.chronicle[i].kind === 'event' && typeof g.chronicle[i].data?.cardId === 'number')) n++
   return n
 }
 
@@ -150,7 +161,7 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
 
 export function EventsPanel({ t }: { t: Table }) {
   const g = t.g
-  const plays = eventPlays(g)
+  const plays = told(g)
   const records = new Map((g.playedEvents ?? []).map((r) => [r.seq, r]))
   const turns = [...new Set(plays.map((e) => e.turn))]
   if (!turns.includes(g.turn)) turns.push(g.turn)
@@ -197,12 +208,18 @@ export function EventsPanel({ t }: { t: Table }) {
       </div>
       {shown.length ? (
         <ul className="flex flex-col gap-1.5">
-          {shown.map((e) => (
-            <Play key={e.seq} t={t} ev={e} rec={records.get(e.seq)} />
-          ))}
+          {shown.map((e) =>
+            isPowerUse(e) ? (
+              <li key={e.seq} className="rounded border border-neutral-800 bg-neutral-900/60 px-2 py-1.5">
+                <PowerOutcome t={t} ev={e} when={whenLabel(e.when)} />
+              </li>
+            ) : (
+              <Play key={e.seq} t={t} ev={e} rec={records.get(e.seq)} />
+            ),
+          )}
         </ul>
       ) : (
-        <p className="text-xs text-neutral-500">No event cards played {turn === g.turn ? 'yet this turn' : 'that turn'}.</p>
+        <p className="text-xs text-neutral-500">No event cards or powers played {turn === g.turn ? 'yet this turn' : 'that turn'}.</p>
       )}
     </div>
   )

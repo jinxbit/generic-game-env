@@ -250,7 +250,9 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
     }
     if (water && cargo.length && !ships.length) fail('Land units need ships to cross the sea (06.015).')
     if (isOcean(m, to)) {
-      if (ctx.opts.artefactEffects && !hasEffect(ctx, e.id, 'rutters') && units.some((u) => cls(u) !== 'aircraft')) fail('Only an empire with Rutters may move into ocean areas (06.025).')
+      // Galleys whose special lets them into oceans need no Rutters, nor does what they carry (rulebook: "option 16: other ships require Rutters"; rules version 56).
+      const ownWay = g.printedSpecials && Boolean(specialsOf(ctx, e).galleysInOcean) && ships.length > 0 && ships.every((u) => UNIT_TYPE[u.type].galley)
+      if (ctx.opts.artefactEffects && !ownWay && !hasEffect(ctx, e.id, 'rutters') && units.some((u) => cls(u) !== 'aircraft')) fail('Only an empire with Rutters may move into ocean areas (06.025).')
       if (ships.some((u) => UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean) fail('Galleys can’t enter ocean areas (06.014).')
     }
     const c = controller(ctx, to)
@@ -288,7 +290,9 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
       const c2 = base + (actionEffect(ctx, e, 'lost') && !transported ? 1 : 0)
       // Forced March (c76): +2 movement for cavalry, ships and aircraft, +1 for the rest.
       const forced = actionEffect(ctx, e, 'forcedMarch') ? (k === 'cavalry' || k === 'ship' || k === 'aircraft' ? 2 : 1) : 0
-      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0) + forced
+      // An Explorer's extra point is for units with it throughout their move (rules version 56).
+      const led = explorer && !(g.printedSpecials && u.mp > 0 && u.unled === `${step.marker}:${step.pass}`)
+      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (led ? 1 : 0) + forced
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
@@ -365,6 +369,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
+    if (g.printedSpecials && !leaders.some((l) => l.types.includes('explorer'))) u.unled = `${step.marker}:${step.pass}`
     setCoast(ctx, u, coasts.get(u.id))
   }
   if (riding) {
@@ -607,6 +612,15 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
   const strategists = Object.values(g.leaders).some((l) => l.empireId === e.id && (l.types.includes('strategist') || blitzkrieg(ctx, e.id)))
   const base = { kind: 'move' as const, marker: markerId, player, empireId, invaded: [] as AreaId[], crossed: [] as AreaId[], censured: false, startControl: areasOf(ctx, e.id) }
   g.disorderRemovedThisPass = false
+  // Free Manoeuvres after set-up are Manoeuvre actions of their own (rules version 56): a Strategist moves again after
+  // each of them, not only after the last, and units that landed from ships in one may move in the next.
+  const inSetUp = Boolean(g.printedSpecials) && mem.specialLeft > 1
+  if (inSetUp) for (const u of Object.values(g.units)) if (u.empireId === e.id) delete u.landed
+  if (inSetUp && !mem.strategistOnly && strategists) {
+    for (const u of Object.values(g.units)) if (u.empireId === e.id) u.mp = 0
+    g.step = { ...base, pass: mem.pass + 1, strategistOnly: true, specialLeft: mem.specialLeft }
+    return
+  }
   if (mem.specialLeft > 1) {
     for (const u of Object.values(g.units)) if (u.empireId === e.id) u.mp = 0
     g.step = { ...base, pass: mem.pass + 1, strategistOnly: false, specialLeft: mem.specialLeft - 1 }
@@ -623,21 +637,27 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
       u.mp = 0
       delete u.landed
     }
-    g.step = { ...base, pass: mem.pass + 1, strategistOnly: true, specialLeft: 0 }
+    g.step = { ...base, pass: mem.pass + 1, strategistOnly: true, specialLeft: g.printedSpecials ? mem.specialLeft : 0 }
     return
   }
-  if (mem.specialLeft > 0 && g.markers.find((mk) => mk.id === markerId)?.usedAs === 'start') return finishMarker(ctx, marker)
+  if (mem.specialLeft > 0 && g.markers.find((mk) => mk.id === markerId)?.usedAs === 'start') {
+    if (g.printedSpecials) eliteForLiberation(ctx, marker, e)
+    return finishMarker(ctx, marker)
+  }
   wrapUp(ctx, marker)
 }
 
-/** Holy war idleness (06.076): faithful empires that didn't manoeuvre lose 2 glory at the end of Manoeuvre. */
+/** Special (Romans, c12): an elite marker at the end of a Manoeuvre that liberated land from another player; from rules version 56 the free one after set-up too. */
+function eliteForLiberation(ctx: Ctx, marker: ActionMarker, e: Empire): void {
+  if (e.elites >= 3 || !e.specialsUsed?.includes(`eliteFromLiberation:${marker.id}`)) return
+  e.elites += 1
+  power(ctx, 'eliteFromLiberation', { text: `The ${e.name} gain an elite marker for the land they liberated.`, empires: [e.id], players: [e.owner] })
+}
+
+/** The Manoeuvre of an empire's own marker is over. */
 function wrapUp(ctx: Ctx, marker: ActionMarker): void {
-  // Special (Romans, c12): an elite marker at the end of a Manoeuvre that liberated land from another player.
   const e = marker.empireId ? ctx.g.empires[marker.empireId] : undefined
-  if (e && e.elites < 3 && e.specialsUsed?.includes(`eliteFromLiberation:${marker.id}`)) {
-    e.elites += 1
-    power(ctx, 'eliteFromLiberation', { text: `The ${e.name} gain an elite marker for the land they liberated.`, empires: [e.id], players: [e.owner] })
-  }
+  if (e) eliteForLiberation(ctx, marker, e)
   // Buddhists answer for the land they lost, before the action ends (rules version 46).
   if (e) buddhistsAnswer(ctx, marker.id, e.id)
   finishMarker(ctx, marker)

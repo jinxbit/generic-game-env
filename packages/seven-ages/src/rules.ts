@@ -1488,12 +1488,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * say, lets neighbours and, for an event on everybody, the whole table answer,
  * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
  * AMBIG-80).
+ * Version 56 makes the empire specials and the leaders do what is printed where
+ * they still differed (`GameData.printedSpecials`, AMBIG-100).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V54`), so a game replays exactly as it was played.
+ * `V6`-`V55`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 55,
+  rulesVersion: 56,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1564,6 +1566,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
     if (lobby.rulesVersion >= 54) game.printedCombat = true
     if (lobby.rulesVersion >= 55) game.printedEvents = true
+    if (lobby.rulesVersion >= 56) game.printedSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1780,3 +1783,6 @@ export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 54 — events counted an Administrator as one leader, reduced a Builder's cities, and could be cancelled only by the players involved. Kept registered so games started under it still replay. */
 export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }
+
+/** Rules version 55 — some empire specials and leaders still differed from what is printed. Kept registered so games started under it still replay. */
+export const gameDefinitionV55: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 55 }

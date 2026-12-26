@@ -1015,6 +1015,34 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - *Cataphracts* raises elephants too: the cost chart lists them as cavalry.
   - *Golden Age* is a Builder in Civilise too. Its marker goes for good when the
     empire loses the area, unless Conservator keeps it for the liberator.
+- **AMBIG-100 (empire specials and leaders as printed, rules version 56).**
+  Their effect tests (`effects/specials/`, `effects/leaders/`) found these
+  rules missing or different (`GameData.printedSpecials`):
+  - The capital of Teotihuacán (c57) and the Babylonians (c107) may be one city
+    level above what the age allows (5 in age 2), not only what a Builder allows.
+  - The Galleys of the Vikings, Polynesians and Tongans enter oceans by their
+    own special, without Rutters.
+  - The card of the empire being started is out of the hand, so it isn't
+    offered as an event.
+  - Where an empire has several free Manoeuvres after set-up, a Strategist
+    moves again after each, and units that landed may move in the next.
+  - The Romans' elite marker (c12) also comes for land liberated in the free
+    Manoeuvre and in the Strategist's second move.
+  - The Free State draws again after a "no leader", up to its Leader number.
+    In every version its draw could stop the game with an error, which is fixed.
+  - Two leaders of one type in one area bring what one brings: glory for
+    placing an artefact, an Artist's raised category, a Religious leader's
+    doubled area, a Builder's work. Administrators still count for the Trade
+    number and the Elephants each on their own.
+  - Alexander (c15) may build his city in an area next to his.
+  - An Explorer's extra movement point is for units he is with for the whole
+    pass.
+  - The second temple of a Civilise goes where the empire has a Religious
+    leader, whichever temple is built first. The engine let any two be built,
+    or refused the second in the leader's own area.
+  - Lincoln (c50) is an Administrator and a Strategist, Whitlam (c78) a
+    Builder, Zelensky (c91) an Administrator and a Tactician (Lior, 2026-12-26).
+    The module has no counter for them, so they had no type before.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

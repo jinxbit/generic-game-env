@@ -52,7 +52,8 @@ export const LEADER_TYPE_LABEL: Record<LeaderType, string> = {
 /**
  * Named leaders' abilities, read from the module's named-leader counters
  * (the ability letters top left). Keyed by the name on the counter; the
- * cards spell a few differently (`NAMED_LEADER_ALIASES`).
+ * cards spell a few differently (`NAMED_LEADER_ALIASES`). The leaders of
+ * `TYPED_LATER` have no counter there.
  */
 const NAMED: Record<string, string> = {
   Adern: 'Ad Po', Akbar: 'Ad Bu', Alaric: 'St', Alexander: 'Bu St Ta', Alfred: 'Ad Ta', Alhazen: 'Sc',
@@ -67,7 +68,7 @@ const NAMED: Record<string, string> = {
   Hannibal: 'St Ta', Henry: 'Ad Ex', Hiawatha: 'Po', Ho: 'Po', Hokusai: 'Ar', Homer: 'Ar',
   'Il Papa': 'Re', Indravarman: 'Bu', Isabella: 'Ta', Itzcoatl: 'Ad Bu', Jeanne: 'Po Ta', Jefferson: 'Ph Po',
   Jesus: 'Ph Re', Joyce: 'Ar', Justinian: 'Ad Bu', Kahlo: 'Ar', Kemal: 'Ad Ta', Kublai: 'Ad St',
-  'Lao Tzu': 'Ph', Linnaeus: 'Sc', Luther: 'Re', Magellan: 'Ex', Mahdi: 'Po Re', Mandela: 'Po',
+  'Lao Tzu': 'Ph', Lincoln: 'Ad St', Linnaeus: 'Sc', Luther: 'Re', Magellan: 'Ex', Mahdi: 'Po Re', Mandela: 'Po',
   Mao: 'Po St', Marx: 'Ph', Michelangelo: 'Ar', Modu: 'Ta', Moses: 'Re', Mozart: 'Ar',
   Muhammad: 'Ph Re', Musa: 'Re', 'Nader Shah': 'St Ta', Napoleon: 'Ad Po St Ta', Nebuchadnezzar: 'Bu Ta', Nevsky: 'Po',
   Newton: 'Sc', Nurhaci: 'Ta', 'Omar K': 'Ar Sc', Orpheus: 'Ar', Pachacuti: 'Ad Bu', Peter: 'Ad Bu',
@@ -75,9 +76,12 @@ const NAMED: Record<string, string> = {
   Roosevelt: 'Ad Po', Rumi: 'Ar Ph', Saladin: 'Ad St Ta', Sargon: 'St Ta', Sejong: 'Ad', Selassie: 'Po Re',
   Shaka: 'Ta', Shakespeare: 'Ar', Shi: 'Ad Bu', 'Sitting Bull': 'Ta', Spartacus: 'Ta', Stalin: 'Ad Po',
   Subutai: 'St Ta', Suharto: 'Po', Suleiman: 'Ad Bu St', 'Sun Tzu': 'Ph St', Theodoric: 'Po Ta', Tuthmosis: 'Bu St',
-  Timur: 'Ad St', Tokugawa: 'Ad Ta', Tolstoy: 'Ar', Tomyris: 'St Ta', Voltaire: 'Ar Ph', William: 'Ad',
-  'Yong Le': 'Ad Bu', Zapata: 'Ta', Zena: 'Ph Ta', Zoroaster: 'Re', 'da Vinci': 'Ar Sc', 'the Bruce': 'Ta',
+  Timur: 'Ad St', Tokugawa: 'Ad Ta', Tolstoy: 'Ar', Tomyris: 'St Ta', Voltaire: 'Ar Ph', Whitlam: 'Bu', William: 'Ad',
+  'Yong Le': 'Ad Bu', Zapata: 'Ta', Zelensky: 'Ad Ta', Zena: 'Ph Ta', Zoroaster: 'Re', 'da Vinci': 'Ar Sc', 'the Bruce': 'Ta',
 }
+
+/** Named leaders the module has no counter for, whose types Lior gave (2026-12-26): they have them from rules version 56 (`typesOfNamed`, engine/query.ts). */
+export const TYPED_LATER = ['Lincoln', 'Whitlam', 'Zelensky']
 
 /** Card spellings → counter names. */
 const NAMED_LEADER_ALIASES: Record<string, string> = {

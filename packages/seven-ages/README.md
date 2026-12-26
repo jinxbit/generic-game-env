@@ -102,7 +102,8 @@ The 7 Ages CE VASSAL module (v1.0.8) supplied:
 
 Still missing:
 
-- Lincoln, Whitlam and Zelensky are named on cards but have no counter.
+- Lincoln, Whitlam and Zelensky are named on cards but have no counter; their
+  types are Lior's.
 - Elephants come in several strengths in the module; the engine has one.
 - Card events run for 41 CE cards at the player's own moments (version 7);
   the rest, and the few empire specials the engine doesn't run, are kept as

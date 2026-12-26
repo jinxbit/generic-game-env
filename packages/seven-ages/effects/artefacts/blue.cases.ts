@@ -1,29 +1,12 @@
 // Blue artefacts: what each gives the empires that have it.
 
-import { build, by, cardId, check, endAction, endMovement, flip, gainsGlory, gainsLevels, gainsMoney, march, Name, noPower, play, playArtefact, putUp, refuse, tradeWith, unitsIn, until, waitsFor, world, type Check, type EffectCase, type EmpireSpec, type Seat, type WorldSpec } from '../kit.ts'
-import { traded, tradeValue } from './reach.cases.ts'
+import { build, by, cardId, check, endAction, endMovement, flip, gainsGlory, gainsLevels, gainsMoney, march, Name, noPower, play, playArtefact, putUp, refuse, tradeWith, unitsIn, until, waitsFor, world, traded, tradeValue, type EffectCase, type EmpireSpec, type Seat } from '../kit.ts'
+import { trade } from './parts.ts'
 
 const inHand = (seat: Seat, n: number) => check(`${Name(seat)}’s player holds ${n} card${n === 1 ? '' : 's'}`, (s) => s.game.players[s.game.empires[seat].owner].hand.length, n)
 const buyGlory = (seat: Seat, n: number) => by(seat, { type: 'BUY_GLORY', purchases: { [seat]: n } })
 const used = (seat: Seat, area: string, n: number) => check(`Its unit has used ${n} movement`, (s) => Math.max(...Object.values(s.game.units).filter((u) => u.empireId === seat && u.area === area).map((u) => u.mp)), n)
 const spy = (cards: number, ...stacks: [Seat, string][]) => by('red', { type: 'PRE_ACTION', power: 'satellites', target: 'p2', cards, stacks: stacks.map(([empireId, area]) => ({ empireId, area })) })
-
-/** One trade between Red and Blue, each with one card, played out. Card values are in the text. */
-function trade(o: { id: string; title: string; covers: string[]; red: Partial<EmpireSpec>; blue?: Partial<EmpireSpec>; cards: [red: number, blue: number]; worth: [number, number]; say: string; checks: Check[]; more?: Partial<WorldSpec> }): EffectCase {
-  return {
-    id: o.id,
-    title: o.title,
-    covers: o.covers,
-    start: () => world({ red: { areas: ['rome'], age: 6, ...o.red }, blue: { areas: ['epirus'], age: 6, ...o.blue }, markers: [['red', 'trade'], ['green', 'civilise']], hands: { red: [o.cards[0]], blue: [o.cards[1]] }, ...o.more }),
-    script: [
-      play('Red trades.', flip('red', 'trade')),
-      play('With Blue.', tradeWith('red', 'blue')),
-      play(`Red puts up a card worth ${o.worth[0]}.`, putUp('red', cardId(o.cards[0]))),
-      play(`Blue puts up a card worth ${o.worth[1]}.`, putUp('blue', cardId(o.cards[1]))),
-      until(o.say, traded, ...o.checks),
-    ],
-  }
-}
 
 /** Red may or may not trade with someone: whether they are in its Range. */
 const reaches = (o: { id: string; title: string; covers: string[]; red: EmpireSpec; blue?: EmpireSpec; partner: Seat; green?: EmpireSpec; say: string; yes: boolean }): EffectCase => ({

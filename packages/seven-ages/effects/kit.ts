@@ -346,6 +346,11 @@ export const modifier = (text: string, side: 'active' | 'defender', label: strin
 export const fought = (text: string, side: 'active' | 'defender', want: { front: number; support: number }[]) =>
   check(text, (s) => rounds(s)[0]?.[side].detail?.units.map((u) => ({ front: u.front, support: u.support })), want)
 
+/** The trade has been played out. */
+export const traded = (s: GameState) => s.game.chronicle.some((x) => x.kind === 'trade')
+/** What one side's cards came to in the last trade, with its Trade number. */
+export const tradeValue = (seat: Seat, n: number) => check(`${Name(seat)}’s trade comes to ${n}`, (s) => (s.game.chronicle.findLast((x) => x.kind === 'trade')?.data?.values as Record<string, number> | undefined)?.[seat], n)
+
 /** Glory an empire took at the last Harvest for something, by the words the Harvest report uses; 0 when nothing. */
 export const harvested = (seat: Seat, what: string, want: number) =>
   check(`At Harvest ${Name(seat)} takes ${want || 'no'} glory for ${what}`, (s) => {

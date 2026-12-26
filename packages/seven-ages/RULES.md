@@ -903,6 +903,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fuji) and Shikoku & Kyushu.
   - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
     run behind the crossing arrows of Srivijaya.
+  - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
+    the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
+  - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
+  - The arrow from Alaska to the Aleutians crosses only the Bering Sea, those of
+    the Bismarck Archipelago only The Solomons.
+
+  Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
+  Canal's label covers it.
 - **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
   version).** Any number of ships may be built in the Shipyard's area, but they
   still used up that area's limit for other units, so a unit could be built
@@ -914,14 +922,13 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   engine halved and rounded each unit's price, so two Fighters cost 8 instead
   of 7. From version 52 one more unit costs what it adds to the halved total
   (`GameData.halvedTotals`, `fullCost` on the build step).
-  - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
-    the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
-  - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
-  - The arrow from Alaska to the Aleutians crosses only the Bering Sea, those of
-    the Bismarck Archipelago only The Solomons.
-
-  Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
-  Canal's label covers it.
+- **AMBIG-62 (religions and governments as printed, rules version 53).** Their
+  effect tests (`effects/faiths/`) found three things missing
+  (`GameData.printedFaiths`): the Shogunate, Khmers, Srivijayans, Nigeria and
+  Khazars have two religious glory categories and so room for two religions; a
+  Socialist empire that can't pay its units gains 1 money for each it leaves
+  unpaid, which may pay for others; and after a kingdom resisted conversion
+  the Christians were asked once more about a power they had used.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

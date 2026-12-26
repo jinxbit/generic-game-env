@@ -11,7 +11,7 @@ import { choiceOptions, defaultAnswer } from './engine/artefactChoices.ts'
 import { MARKER_SET } from './engine/turn.ts'
 import { allowedCounterSets, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
-import { maintenanceCost } from './engine/production.ts'
+import { maintenanceCost, moneyForUpkeep } from './engine/production.ts'
 import { tradePartners } from './engine/trade.ts'
 import { availableColours } from './engine/setup.ts'
 import { empiresOf, ix, startsOf, unitType } from './engine/query.ts'
@@ -152,7 +152,7 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       const units = Object.values(g.units).filter((u) => u.empireId === e.id)
       for (let k = 1; k <= units.length; k++) {
         const ids = units.slice(0, k).map((u) => u.id)
-        if (maintenanceCost(ctx, e, new Set(ids)) <= e.money) {
+        if (maintenanceCost(ctx, e, new Set(ids)) <= moneyForUpkeep(ctx, e, k)) {
           add({ type: 'DISBAND', unitIds: ids })
           break
         }

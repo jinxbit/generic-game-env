@@ -669,7 +669,18 @@ function initialPromotion(ctx: Ctx, e: Empire): void {
   if (!at || leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) return
   const cup = cupContents(ctx)
   if (!cup.length) return
-  const drawn = LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))!
+  const draw = () => {
+    const id = ctx.rng.pick(cup)
+    return LEADER_CUP.find((x) => x.id === id)!
+  }
+  // Until rules version 55 a new counter was picked for each one looked at, and often none matched, which stopped the
+  // game: a game on those rules draws the same way as before where that found a leader, so it replays as played.
+  let drawn = (g.printedSpecials ? undefined : LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))) ?? draw()
+  // Rules version 56: a promotion like any other (08.027), so after a "no leader" it draws again, up to its Leader number of times.
+  for (let n = 1; g.printedSpecials && !drawn.types.length && n < leaderNumber(ctx, e); n++) {
+    say(ctx, `The ${e.name} draw “no leader”, and draw again.`)
+    drawn = draw()
+  }
   if (!drawn.types.length) {
     say(ctx, `The ${e.name} draw “no leader” for their initial promotion.`)
     return

@@ -23,6 +23,7 @@
 // which stay for the games that have them.
 
 import { settleCoasts } from './coasts.ts'
+import { namedLeaderTypes, TYPED_LATER } from '../data/leaders.ts'
 import type { Ctx } from './context.ts'
 import { endWorldWar } from './query.ts'
 import { withLateBorders } from './map.ts'
@@ -118,6 +119,16 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
   { version: 53, note: 'An empire whose card has two religious glory categories has room for two religions. A Socialist empire pays its units with the 1 money each unit it leaves unpaid brings.', takeOn: ({ g }) => void (g.printedFaiths = true) },
   { version: 54, note: 'Battles follow the rulebook and the map’s charts in full: elephants count as cavalry, nukes and Star Wars as aircraft; crossing a river and an arrow gives the defender +2; Barbarians may destroy a city they take; and an empire without a capital that loses a battle and a leader loses its treasury.', takeOn: ({ g }) => void (g.printedCombat = true) },
+  { version: 55, note: 'Event cards follow their text more closely. Administrators count as two leaders and Builders keep their cities. A card that names an event (Earthquake: “Cancel Gold Mine”) may cancel it from within Range of the empire acting, and everybody may answer an event played on the whole table, such as Enlightenment or Glory? Humbug!. Efficient Mines double a mine; Reserves Forward! brings back a side’s last units; Mercenaries work for an empire being started; the Golden Age builds, and Conservator keeps it; Bumper Harvest and Colonial Taxes leave the sea out; a Flood keeps to one river.', takeOn: ({ g }) => void (g.printedEvents = true) },
+  {
+    version: 56,
+    note: 'Two leaders of one type in one area bring what one brings. A second temple goes where the empire has a Religious leader. An Explorer’s extra movement is for the units with him all the way. Alexander may build his city in an area next to him. The capitals of Teotihuacán and the Babylonians may be one step bigger than the age allows. Galleys of the Vikings, Polynesians and Tongans cross oceans without Rutters, and an empire’s free Manoeuvres after set-up each have their Strategist’s second move. The Romans’ elite marker also comes for land liberated in their free Manoeuvre, and the Free State draws again after a “no leader”. Lincoln is an Administrator and a Strategist, Whitlam a Builder, Zelensky an Administrator and a Tactician.',
+    takeOn: ({ g }) => {
+      g.printedSpecials = true
+      for (const l of Object.values(g.leaders)) if (l.named && TYPED_LATER.includes(l.name)) l.types = namedLeaderTypes(l.name)
+    },
+  },
+  { version: 57, note: 'Harvest glory follows the rulebook: sea and ocean areas count for a religion, every empire with a religion scores its holy sites, Elephants count as cavalry, and glory that was bought is doubled, halved or lost with the rest when a glory card is played.', takeOn: ({ g }) => void (g.printedGlory = true) },
   {
     version: 58,
     note: 'Units move as the rulebook has it: land units board only a ship they start the action beside; a leader goes with one unit all the way; ships can’t cross Finland, Karelia, Lapland, Quebec, the Caucasus or Georgia from sea to sea; Nukes and Star Wars pass everybody; and the crossings Denmark–Sweden, Formosa–Fukien, Labrador–Newfoundland and New England–Ontario are open.',

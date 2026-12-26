@@ -38,7 +38,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, foundReligion, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { cloneGame, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, resumeConflict, resumeLastStand, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
 import { leaveGame } from './engine/leave.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
@@ -654,7 +654,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
 
 /** PASS_WINDOW: once everyone asked has passed, what the window interrupted carries on. */
 function passOn(ctx: Ctx, p: PlayerId): void {
-  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
+  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : w.moment === 'lastStand' ? resumeLastStand(c) : resumeWindow(c, w)))
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
@@ -1484,7 +1484,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.printedFaiths`, AMBIG-62).
  * Version 54 fights battles as the living rules and the map's charts print them
  * (`GameData.printedCombat`, AMBIG-63).
- * Versions 55 to 57 are kept for the event cards, the empires' specials and glory.
+ * Version 55 lets events count leaders and spare cities as the Leader Types
+ * say, lets neighbours and, for an event on everybody, the whole table answer,
+ * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
+ * AMBIG-80).
+ * Version 56 makes the empire specials and the leaders do what is printed where
+ * they still differed (`GameData.printedSpecials`, AMBIG-100).
+ * Version 57 counts Harvest glory as the rulebook prints it
+ * (`GameData.printedGlory`, AMBIG-120).
  * Version 58 moves units as the living rules and the printed map have it
  * (`GameData.printedMovement`, AMBIG-140).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
@@ -1562,6 +1569,9 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
     if (lobby.rulesVersion >= 54) game.printedCombat = true
+    if (lobby.rulesVersion >= 55) game.printedEvents = true
+    if (lobby.rulesVersion >= 56) game.printedSpecials = true
+    if (lobby.rulesVersion >= 57) game.printedGlory = true
     if (lobby.rulesVersion >= 58) game.printedMovement = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1777,5 +1787,14 @@ export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 53 — battles differed from the printed rules in a dozen details. Kept registered so games started under it still replay. */
 export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
 
-/** Rules version 54 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
+/** Rules version 54 — events counted an Administrator as one leader, reduced a Builder's cities, and could be cancelled only by the players involved. Kept registered so games started under it still replay. */
 export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }
+
+/** Rules version 55 — some empire specials and leaders still differed from what is printed. Kept registered so games started under it still replay. */
+export const gameDefinitionV55: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 55 }
+
+/** Rules version 56 — Harvest glory left out seas for a religion and holy sites without a religion icon, and glory cards left out bought glory. Kept registered so games started under it still replay. */
+export const gameDefinitionV56: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 56 }
+
+/** Rules version 57 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
+export const gameDefinitionV57: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 57 }

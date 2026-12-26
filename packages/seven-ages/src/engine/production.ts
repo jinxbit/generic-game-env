@@ -8,7 +8,7 @@
 
 import { tributeIncome } from './cardEventsMore.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
+import { FORT_COST, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, grainPays, OCEAN_INCOME, OIL_INCOME, oilPays, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, Step, UnitType } from '../types.ts'
@@ -17,6 +17,7 @@ import { irrigated } from './rivers.ts'
 import { chronicle, fail, halve, list, newId, say, unitsLost, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import {
+  cityLimit,
   actionEffect,
   addMoney,
   ageOfEmpire,
@@ -688,7 +689,7 @@ export function endProduction(ctx: Ctx, player: PlayerId): void {
 
 export function capitalValue(ctx: Ctx, e: Empire, area: AreaId): number {
   // Special (Teotihuacán, Babylonians: c57, c107): one level above the age's limit.
-  return Math.max(ctx.g.areas[area].city, maxCityValue(ageOfEmpire(e) + (specialsOf(ctx, e).capitalOneHigher ? 1 : 0)))
+  return Math.max(ctx.g.areas[area].city, cityLimit(ctx, e, true))
 }
 
 export function isWaterArea(ctx: Ctx, area: AreaId): boolean {

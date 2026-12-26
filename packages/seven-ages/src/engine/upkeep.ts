@@ -65,6 +65,8 @@ export function endOfAction(ctx: Ctx): void {
     if (unitsOf(ctx, e.id).length === 0) discardEmpire(ctx, e, 'wiped out')
   }
   ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => controller(ctx, t.areaA) === t.a && controller(ctx, t.areaB) === t.b)
+  // The Golden Age marker goes with its area: it doesn't come back if the area is retaken (c161; rules version 55, RULES.md AMBIG-80).
+  if (ctx.g.printedEvents && ctx.g.goldenAge && controller(ctx, ctx.g.goldenAge.area) !== ctx.g.goldenAge.empireId) delete ctx.g.goldenAge
   discardSpentArtefacts(ctx)
 }
 

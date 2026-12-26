@@ -44,7 +44,7 @@ export function recordBattleReactions(ctx: Ctx, plays: ReactionPlay[], stands: b
     player: p.player,
     round: c.round,
     answers: plays[k].cardId,
-    ...(p.kind === 'blowback' || p.kind === 'intervention' ? { changes: true as const } : {}),
+    ...(p.kind && p.kind !== 'cancel' ? { changes: true as const } : {}),
     ...(stands[k + 1] ? {} : { cancelled: true as const }),
   }))
   c.played = [...c.played.slice(0, i), event, ...c.played.slice(i + 1), ...answers]

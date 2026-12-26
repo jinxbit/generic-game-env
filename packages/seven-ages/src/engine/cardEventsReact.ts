@@ -289,7 +289,7 @@ function satrapChoices(ctx: Ctx): AreaId[] {
   return startsOf(e).filter((a) => unitsIn(ctx, a).some((u) => u.empireId !== e.id))
 }
 
-const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun', 'lastStand']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. `asking`: only those worth asking this player about. */
 function infiltrable(ctx: Ctx, moment: EventMoment, asking?: { player: PlayerId; acting: Empire | null }): Empire[] {
@@ -428,9 +428,9 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   reinforcements: sideCard('reinforcements', 'Reinforcements', 'units may join from one adjacent area each round after the first'),
   treason: sideCard('treason', 'Treason!', 'each round won adds a unit like one the enemy lost'),
   kamikaze: sideCard('kamikaze', 'Kamikaze', 'committed units may fight doubled and be lost'),
-  // c20 Reserves Forward!: on a side that lost units last round; they are committed rather than lost.
+  // c20 Reserves Forward!: on a side that lost units last round; they are committed rather than lost. From rules version 55 (`GameData.printedEvents`) also when they were its last ones, before the conflict ends (RULES.md AMBIG-80).
   reservesForward: {
-    at: ['conflict'],
+    at: ['conflict', 'lastStand'],
     // Version 15: asked only when a side lost units in the last round.
     can(ctx) {
       const c = conflictOrNull(ctx)

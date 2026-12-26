@@ -15,7 +15,7 @@ import type { GameData } from '../types.ts'
 
 
 const CHANGED = [
-  'LEV-2a', 'LEV-5a', 'VAC-1a', 'VAC-6a', 'LDM-2a', 'LDM-3a', 'EXP-2a', 'STG-1a',
+  'LEV-2a', 'LEV-5a', 'VAC-1a', 'VAC-6a', 'LDM-2a', 'LDM-3a', 'STG-1a',
   'CAR-4a', 'CAR-4b', 'CAR-8a', 'CAR-10a', 'CAR-11b', 'COA-3a', 'COA-3b', 'COA-3c', 'CNL-3a', 'CNL-4a',
   'AIR-1a', 'AIR-2a', 'AIR-8a', 'PAS-2a', 'PAS-4a', 'PAS-5a', 'FLT-4a', 'FLT-5a', 'FLT-6a',
   'ARW-7a', 'ARW-8a', 'ARW-9a', 'ARW-10a',

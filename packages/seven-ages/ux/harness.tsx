@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
 // Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
-// leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -109,6 +109,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   land: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
+  progress: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   'undone-setup': (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build' && Object.values(s.game.units).some((u) => s.game.empires[u.empireId] && s.game.empires[u.empireId].owner !== (s.game.step as { player: string }).player),
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
@@ -331,6 +332,21 @@ if (scene === 'stripes') {
     e.counterSet = sets[(from + i) % sets.length]
     for (const u of Object.values(state.game.units)) if (u.empireId === e.id) u.set = e.counterSet
   })
+}
+// Progress scene: fourteen empires on the Progress track as in a long game, several to a space, three of them beginning with "Ma"; &crowded puts empires on every space of an age and beyond the track.
+if (scene === 'progress') {
+  const g = state.game
+  const model = Object.values(g.empires)[0]
+  const sets = COUNTER_COLOURS.flatMap((c) => SHADES.map((shade) => `${c}-${shade}`))
+  const on: [string, number][] = params.has('crowded')
+    ? [['Zimbabweans', 29], ['Kingdom of Israel & Judah', 30], ['Teotihuacán, Olmec', 31], ['Carthaginians', 32], ['Hopewell/Algonquin', 33], ['Srivijayans, Majahapit', 34], ['Scythian/Sarmatian', 35], ['Mongols', 53], ['Magyars', 51]]
+    : [['Castile & Leon', 38], ['Magyars', 37], ['Hapsburgs', 37], ['Syracusans', 37], ['Mapuche', 36], ['French', 35], ['Swedes', 33], ['Manchu (Qing)', 33], ['Zimbabweans', 33], ['Vietnamese', 33], ['Umayyad', 30], ['The Shogunate', 21], ['Aryans', 21], ['Hopewell/Algonquin', 18]]
+  const ids = Object.keys(g.empires)
+  on.forEach(([name, level], i) => {
+    const e = g.empires[ids[i]] ?? (g.empires[`hp${i}`] = { ...model, id: `hp${i}`, owner: state.turnOrder[i % state.turnOrder.length] })
+    Object.assign(e, { name, level, counterSet: sets[(i * 4) % sets.length], ...(level > 49 ? { passed49At: i } : {}) })
+  })
+  g.blueMarkers = { rutters: 21, pavedRoads: 25, renaissance: 25, printing: 34, universalSuffrage: 34 }
 }
 // Modernise scene: a civilising empire advanced enough to have cannons and spears, so its units can go both ways (a downgrade shows in red).
 if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.step.empireId) {

@@ -2,7 +2,7 @@
 // top bar, the Orders panel and the map for a game in progress, and the
 // Orders panel offers only what the rules accept.
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.ts'
@@ -18,6 +18,8 @@ import { buildOptions, type BuildArea, type BuildChoice } from '../view/buildOpt
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { gridFor, scalePath } from '../view/grid/gridLayout.ts'
 import { DESTINATION_COLOUR } from '../view/Board.tsx'
+import { CE_CARDS } from '../data/cards/ce/index.ts'
+import { markerCodes } from '../view/table/ProgressTrack.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
@@ -268,7 +270,7 @@ describe('map table', () => {
     }
   })
 
-  it('marks each blue artefact on its Progress track space and names it in full under that row', () => {
+  it('marks each blue artefact on its Progress track space, named under its row at a tap, and in the space itself over the whole screen', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 2000 && s.status === 'active'; i++) {
       if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
@@ -278,12 +280,51 @@ describe('map table', () => {
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
     fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
     const track = screen.getAllByLabelText('Progress track')[0]
-    const marker = within(track).getByLabelText('Renaissance blue marker')
+    const marker = within(track).getByRole('button', { name: 'Blue artefact at 25: Renaissance' })
     expect(marker.getAttribute('title')).toContain('Blue marker at level 25')
     expect(marker.parentElement!.textContent).toMatch(/^25/)
-    expect(within(track).getByLabelText('Railways blue marker').parentElement!.textContent).toMatch(/^50\+/)
-    // One line for age 4, in order of level, and one for the 50+ box.
-    expect(within(track).getAllByLabelText('Blue artefacts').map((l) => l.textContent)).toEqual(['23Printing25Renaissance', '52Railways'])
+    expect(within(track).getByRole('button', { name: 'Blue artefact at 50+: Railways' }).parentElement!.textContent).toMatch(/^50\+/)
+    const names = () => within(track).queryAllByLabelText('Blue artefacts').map((l) => l.textContent)
+    expect(names()).toEqual([])
+    fireEvent.click(marker)
+    expect(names()).toEqual(['25Renaissance'])
+    fireEvent.click(marker)
+    expect(names()).toEqual([])
+
+    vi.useFakeTimers()
+    try {
+      fireEvent.mouseEnter(screen.getAllByRole('tab', { name: 'Progress' })[0])
+      act(() => vi.advanceTimersByTime(1000))
+      const whole = within(screen.getByRole('dialog', { name: 'Progress preview' })).getByLabelText('Progress track')
+      expect(within(whole).getByText('Renaissance').closest('div')!.textContent).toMatch(/^25/)
+      // The empires there by name, with whose they are.
+      for (const e of Object.values(s.game.empires)) expect(within(whole).getAllByText(e.name).length).toBeGreaterThan(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells the empires on the Progress track apart by two letters, with no list of them under it', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const [a, b] = Object.values(s.game.empires)
+    // The first past level 49 comes first in the 50+ box.
+    s = { ...s, game: { ...s.game, empires: { [a.id]: { ...a, name: 'Manchu (Qing)', level: 52, passed49At: 9 }, [b.id]: { ...b, name: 'Magyars', level: 51, passed49At: 4 } } } }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+    const track = screen.getAllByLabelText('Progress track')[0]
+    const markers = within(track).getAllByRole('button')
+    const current = markers.find((m) => m.dataset.current)?.textContent
+    const names = markers.map((m) => m.textContent)
+    expect(names).toEqual(current === 'Mn' ? ['Mn', 'Mg'] : ['Mg', 'Mn'])
+    expect(within(track).queryAllByRole('listitem')).toEqual([])
+    const codes = markerCodes(['Magyars', 'Manchu (Qing)', 'Mapuche', 'The Shogunate', 'Castile & Leon', 'Ming', 'Medes'])
+    expect(Object.fromEntries(codes)).toEqual({ Magyars: 'Mg', 'Manchu (Qing)': 'Mn', Mapuche: 'Mp', 'The Shogunate': 'Sh', 'Castile & Leon': 'CL', Ming: 'Mi', Medes: 'Me' })
+    const every = CE_CARDS.map((c) => c.empire.name)
+    expect(new Set(markerCodes(every.slice(0, 40)).values()).size).toBe(40)
   })
 
   it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {

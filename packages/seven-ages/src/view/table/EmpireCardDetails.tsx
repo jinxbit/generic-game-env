@@ -27,7 +27,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { conditionalStarts, onlyIfText, hasSetup, setupText, startAreasText, startMoneyText } from '../startConditionsText.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 
-export function EmpireCardDetails({ t, cardId, special = false, artefact = false, collapsible = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; collapsible?: boolean; className?: string }) {
+export function EmpireCardDetails({ t, cardId, special = false, artefact = false, collapsible = false, unfolded = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; collapsible?: boolean; /** A collapsible one starts open. */ unfolded?: boolean; className?: string }) {
   if (!cardId || !hasCard(cardId)) return null
   const c = cardById(cardId)
   const e = c.empire
@@ -84,7 +84,7 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
   )
   if (collapsible)
     return (
-      <details className={`group ${className}`} data-empire-card-details={c.id}>
+      <details open={unfolded} className={`group ${className}`} data-empire-card-details={c.id}>
         <summary className="cursor-pointer list-none font-semibold text-amber-200 select-none hover:text-amber-100">
           <span className="mr-1 inline-block text-neutral-500 transition-transform group-open:rotate-90">▸</span>
           {head}

@@ -956,9 +956,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     based on the age of the defender", here the one that is chased.
   - A quick conflict's loser loses the Tactician it committed, and with Pursuit
     the losses to the reserves and to the pursuers are added up first.
-  - Half a treasury is rounded up at .5 like every half. A capital whose
-    defenders and attackers are all lost costs its empire its money, to nobody's
-    gain. An empire without a capital that loses a battle and a leader in it
+  - Half a treasury is rounded up at .5 like every half. A capital left
+    empty by a battle costs its empire its money, to nobody's gain, whether both
+    armies were destroyed or both had to retreat (a tie that kills an Elephant on
+    each side): its empire "loses its capital in a conflict" either way, as it
+    does when it retreats and the enemy takes it. An empire without a capital that loses a battle and a leader in it
     loses its treasury, half to the winner. A leader left in the area without
     units is lost, and counts as that leader.
   - A Barbarian empire is asked whether it destroys a city it takes; it keeps

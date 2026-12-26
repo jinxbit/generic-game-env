@@ -416,7 +416,7 @@ In the game (`desert`): “defence +0”
 | END-7 | The artefacts and the fort are gone. | END-5a |
 | END-8 | A capital becomes an ordinary city, and goes down the same way. | END-8a |
 | END-9 | Its empire loses all its money, and half of it, rounded up, goes to the winner. | END-8a |
-| END-10 | If nobody is left there the money is lost to nobody (AMBIG-63). | END-10a |
+| END-10 | If nobody is left there, both armies destroyed or both in retreat, the money is lost to nobody (AMBIG-63). | END-10a, END-10b |
 | END-11 | An empire without a capital that loses a battle and a leader in it loses its money in the same way, attacker or defender. A leader left there without units is lost too, and counts (AMBIG-63). | END-11a, END-11b, END-11c, END-11d |
 | END-12 | A barbarian empire that takes a city may destroy it instead. | END-12a, END-12b |
 | END-13 | When the defender wins, its city and fort stay as they are. | END-13a |

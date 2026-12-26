@@ -245,6 +245,14 @@ export const cases: EffectCase[] = [
     script: [...attack([['sword', 1]]).slice(0, 2), play('Its movement is over. The two Swords commit themselves: 9 against 9 with the city, and both are lost.', endMovement('red'), over, heldBy('rome', null), hasMoney('blue', 0), gainsMoney('red', 0))],
   },
   {
+    id: 'END-10b', title: 'So it is when both sides lose an Elephant there and retreat', covers: ['END-10'],
+    start: () => field([['elephant', 1], ['sword', 1]], [['elephant', 1], ['sword', 1]], { blue: { areas: ['rome', 'honshu', 'apulia'], money: 15 }, red: { elites: 1 } }),
+    script: [
+      ...attack([['elephant', 1], ['sword', 1]]),
+      ...round([['elephant', 1]], [['elephant', 1]], {}, totals(8, 8), has('red', 'cisalpine', ['spear', 'sword']), has('blue', 'apulia', ['spear', 'sword']), heldBy('rome', null), check('Blue has no capital', (s) => s.game.empires.blue.capital, null), hasMoney('blue', 0), gainsMoney('red', 0)),
+    ],
+  },
+  {
     id: 'END-11a', title: 'No capital, a battle and a leader lost: the treasury goes the same way', covers: ['END-11'],
     start: () => field([['sword', 4]], [['spear', 1]], { blue: { money: 15, leaders: { rome: ['artist'] } }, world: { edit: noCapital } }),
     script: [...falls().slice(0, 3), play('Red wins. Blue’s Artist has no army left and is lost with it.', commit('red', [['sword', 4]]), leadersIn('blue', 'rome', 0), hasMoney('blue', 0), gainsMoney('red', 8))],

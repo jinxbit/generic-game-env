@@ -1582,8 +1582,8 @@ function endConflict(ctx: Ctx): void {
 
 /**
  * What losing a conflict does to a treasury beyond a capital taken (rules
- * version 54, 06.063): a capital lost with both armies takes its empire's
- * money with it, to nobody; and an empire without a capital that loses both
+ * version 54, 06.063): a capital the battle leaves empty, both armies destroyed
+ * or both in retreat, takes its empire's money with it, to nobody; and an empire without a capital that loses both
  * the conflict and a leader in it loses all its money, half to the empire that
  * now controls the area. A leader left without an army is lost with it.
  */

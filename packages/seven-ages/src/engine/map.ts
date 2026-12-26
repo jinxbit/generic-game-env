@@ -80,9 +80,16 @@ export const FALSE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number
  * river, made one on a game's copy from the rules version `since`, the same
  * way LATE_BORDERS are added. The lower Don runs behind the word "EUROPE" on
  * the printed map, and the digitising missed it (Lior 2026-12-26, AMBIG-56).
+ * So it did the Ural beside Bashkir, along the purple edge of Europe, and the
+ * upper Mekong, behind the words "S.E. ASIA" (AMBIG-57).
  */
 export const LATE_RIVERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
-  'ce-world': [{ a: 'donBasin', b: 'caucasus', since: 47 }],
+  'ce-world': [
+    { a: 'donBasin', b: 'caucasus', since: 47 },
+    { a: 'bashkir', b: 'kalmyk', since: 49 },
+    { a: 'bashkir', b: 'transOxiana', since: 49 },
+    { a: 'tongKing', b: 'burma', since: 49 },
+  ],
 }
 
 /** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS) and without those they took off (FALSE_BORDERS), as a new object; the map itself when nothing changes. */

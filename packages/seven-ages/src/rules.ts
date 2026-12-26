@@ -1470,12 +1470,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 48 makes swapping a religion for Confucianism on conquering
  * Confucian land a discard like any other, with its unrest
  * (`GameData.swapUnrest`, AMBIG-55).
+ * Version 49 lets the Ural run on beside Bashkir on the CE map, and the Mekong
+ * between Tong King and Burma (LATE_RIVERS, engine/map.ts, RULES.md AMBIG-57).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V47`), so a game replays exactly as it was played.
+ * `V6`-`V48`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 48,
+  rulesVersion: 49,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1737,3 +1739,6 @@ export const gameDefinitionV46: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 47 — an empire that took Confucian land could swap a religion for Confucianism without unrest. Kept registered so games started under it still replay. */
 export const gameDefinitionV47: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 47 }
+
+/** Rules version 48 — the CE map's Ural was a river only between Volga and Kalmyk, and its Mekong none between Tong King and Burma. Kept registered so games started under it still replay. */
+export const gameDefinitionV48: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 48 }

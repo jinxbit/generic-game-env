@@ -112,6 +112,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   },
   { version: 47, note: 'The border between the Don Basin and the Caucasus is a river, the lower Don, and Mordovia borders the Caucasus by land.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 47, 47)) },
   { version: 48, note: 'An empire that takes Confucian land and swaps a religion for Confucianism has the unrest of giving that religion up, unless its player plays that religion’s artefact card.', takeOn: ({ g }) => void (g.swapUnrest = true) },
+  { version: 49, note: 'The Ural runs on as a river between Bashkir and Kalmyk and between Bashkir and Trans-Oxiana, and the Mekong between Tong King and Burma.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 49, 49)) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

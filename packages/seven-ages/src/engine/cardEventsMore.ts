@@ -38,6 +38,7 @@ import {
 } from './cardEvents.ts'
 import { chronicle, fail, laterDid, list, newId, nextPlayer, playerName, say, type Ctx } from './context.ts'
 import { isLand, riverAreas } from './map.ts'
+import { riversOf } from './rivers.ts'
 import { areaIncome } from './production.ts'
 import {
   addGlory,
@@ -53,6 +54,7 @@ import {
   controller,
   drawCheck,
   empiresOf,
+  eventLeaders,
   ix,
   leaderNumber,
   leadersIn,
@@ -224,11 +226,13 @@ function newWorldChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
 /**
  * The chain a Flood disorders: from the area, along the river's banks
  * (areas touching a river border, next to each other) towards the sea — never
- * to a bank farther from the coast — nearest first. AMBIG-20.
+ * to a bank farther from the coast — nearest first. AMBIG-20. From rules
+ * version 55 it keeps to one river, `river` ("either side of that river",
+ * AMBIG-80); before, it could pass on to another whose banks touch.
  */
-function floodChain(ctx: Ctx, area: AreaId): AreaId[] {
+function floodChain(ctx: Ctx, area: AreaId, river: AreaId[] | null): AreaId[] {
   const m = ix(ctx)
-  const banks = riverAreas(m)
+  const banks = river ? new Set(river) : riverAreas(m)
   const near = (a: AreaId) => (m.neighbours.get(a) ?? []).filter((n) => banks.has(n) && isLand(m, n))
   // Steps to the coast along the banks.
   const toSea = new Map<AreaId, number>()
@@ -258,6 +262,9 @@ function floodChain(ctx: Ctx, area: AreaId): AreaId[] {
   return out
 }
 
+/** The rivers an area lies along, as the banks of each. */
+const riversBy = (ctx: Ctx, area: AreaId): AreaId[][] => riversOf(ctx.g.map).filter((r) => r.includes(area))
+
 // ---------------------------------------------------------------- Plague
 
 /** The area a player picks next for Plague (AMBIG-20): one not of their own empires if they can, the most units first, then by id. */
@@ -273,7 +280,7 @@ function plagueNext(ctx: Ctx, chooser: PlayerId, chosen: AreaId[]): AreaId | nul
 function plagueStrikes(ctx: Ctx, area: AreaId): boolean {
   const e = areaEmpire(ctx, area)
   const pick = drawCheck(ctx)
-  const leaders = leadersOf(ctx, e.id).length
+  const leaders = eventLeaders(ctx, e.id)
   if (pick <= leaders) {
     say(ctx, `Plague spares ${name(ctx, area)} of the ${e.name}: picked ${pick}, not more than their ${leaders} leader(s).`)
     return false
@@ -482,13 +489,20 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
   flood: {
     random: true,
     at: ['civilise'],
+    // An area between two rivers (Mordovia, on the Volga and the Don): the player says which one floods, where that makes a difference.
+    choices(ctx, play) {
+      const rivers = ctx.g.printedEvents && play.target ? riversBy(ctx, play.target) : []
+      const reaches = new Set(rivers.map((r) => floodChain(ctx, play.target!, r).filter((a) => nonNeutral(ctx, a)).join()))
+      return reaches.size < 2 ? [] : rivers.map((r, i) => ({ id: String(i), label: `the river by ${areaList(ctx, r.filter((a) => a !== play.target))}` }))
+    },
     run(ctx, play) {
       const area = targetArea(ctx, play)
       if (!isLand(ix(ctx), area) || !riverAreas(ix(ctx)).has(area)) fail('Flood: play on a land area next to a river.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Flood: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
-      const reach = floodChain(ctx, area).filter((a) => nonNeutral(ctx, a))
+      say(ctx, `Flood: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
+      const rivers = ctx.g.printedEvents ? riversBy(ctx, area) : []
+      const reach = floodChain(ctx, area, rivers[Number(play.choice ?? 0)] ?? rivers[0] ?? null).filter((a) => nonNeutral(ctx, a))
       sayReach(ctx, 'Flood', reach, total)
       for (const a of reach.slice(0, total)) strikeDisorder(ctx, a, 'a flood')
     },
@@ -562,7 +576,7 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       if (!sets.length) fail('New Dynasty: you have no free counter set to replace its units with.')
       const disordered = areasOf(ctx, x.id).filter((a) => ctx.g.areas[a].disordered).length
       const pick = drawCheck(ctx)
-      const leaders = leadersOf(ctx, x.id).length
+      const leaders = eventLeaders(ctx, x.id)
       const result = pick + leaders
       if (result >= disordered) {
         say(ctx, `New Dynasty fails in the ${x.name}: picked ${pick} plus ${leaders} leader(s) = ${result}, not less than ${disordered} disordered area(s).`)

@@ -45,6 +45,7 @@ import {
   hasEffect,
   hasLeaderIn,
   holds,
+  goldenBuilder,
   immediateGlory,
   inRangeFrom,
   inRangeOfAreas,
@@ -1029,7 +1030,8 @@ function ensureCapital(ctx: Ctx, e: Empire): void {
 export function builder(ctx: Ctx, player: PlayerId, area: AreaId, what: 'fort' | 'city'): void {
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'urbanise')
-  const b = leadersIn(ctx, area, e.id).find((l) => l.types.includes('builder') && !step.used.includes(`builder:${l.id}`))
+  const golden = goldenBuilder(ctx, e.id)
+  const b = [...leadersIn(ctx, area, e.id), ...(golden?.area === area ? [golden] : [])].find((l) => l.types.includes('builder') && !step.used.includes(`builder:${l.id}`))
   if (!b) fail(`No unused Builder of the ${e.name} in ${areaName(ctx, area)} (08.046).`)
   urbanisable(ctx, e, area)
   if (what === 'fort') {

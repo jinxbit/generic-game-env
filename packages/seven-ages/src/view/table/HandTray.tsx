@@ -31,7 +31,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 import { allMuted, askedParts, toggleCardMute } from './muteReaction.ts'
-import { cancelText, effectText, muted } from '../../engine/reactions.ts'
+import { cancelText, effectText, modifierOf, muted } from '../../engine/reactions.ts'
 import { useShowUnder } from './useShowUnder.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import type { Card } from '../../types.ts'
@@ -109,7 +109,7 @@ function OpenCard({ t, card }: { t: Table; card: Card }) {
         const off = muted(t.g, t.me!, card.id, part)
         return (
           <div key={part} className="mt-1 flex items-center gap-2 text-amber-200">
-            <span>↯ Reaction: {part === 'cancel' ? `cancels ${cancelText(card.id)}` : `played at ${effectText(card.id)} of an empire in Range`}.</span>
+            <span>↯ Reaction: {part === 'cancel' ? `cancels ${cancelText(card.id)}` : `played at ${effectText(card.id)}${modifierOf(card.id) ? '' : ' of an empire in Range'}`}.</span>
             <button type="button" disabled={t.submitting} className="ml-auto rounded border border-neutral-600 px-1.5 py-0.5 text-neutral-200 hover:bg-neutral-800" onClick={() => t.act({ type: 'ASK_REACTION', cardId: card.id, part, ask: off })}>
               {off ? 'Ask me again' : 'Don’t ask me about this'}
             </button>

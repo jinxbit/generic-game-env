@@ -202,7 +202,8 @@ describe('Flood (c63)', () => {
     const e = raise(ctx, 40, { areas: ['sudan', 'nubia', 'egypt', 'cyrenaica'] })
     civilising(ctx, 63)
     deckPicks(ctx, 3)
-    playEv(ctx, 63, 'sudan')
+    // Sudan lies on two rivers: the Nile is the one by Egypt.
+    playEv(ctx, 63, 'sudan', '1')
     // Three areas: Sudan, then towards the sea.
     const hit = ['sudan', 'nubia', 'egypt', 'cyrenaica'].filter((a) => ctx.g.areas[a].disordered)
     expect(hit).toHaveLength(3)

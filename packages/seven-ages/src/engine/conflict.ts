@@ -50,7 +50,7 @@ import {
   isBarbarian,
   ix,
   leadersIn,
-  leadersOf,
+  eventLeaders,
   blitzkrieg,
   loseLeader,
   drawCheck,
@@ -280,8 +280,8 @@ export function treachery(ctx: Ctx, winnerKey: 'active' | 'defender'): void {
   endConflict(ctx)
 }
 
-/** Open a card window for the two sides' players (rules version 12, hotseat): before a round, or (version 15) as a side retreats. */
-function conflictWindow(ctx: Ctx, c: Conflict, moment: 'conflict' | 'retreat'): boolean {
+/** Open a card window for the two sides' players (rules version 12, hotseat): before a round, (version 15) as a side retreats, or (version 55) as a side has lost its last units. */
+function conflictWindow(ctx: Ctx, c: Conflict, moment: 'conflict' | 'retreat' | 'lastStand'): boolean {
   const players = playerOrder(ctx).filter((p) => p === c.active.player || (c.defender.empireId !== 'kingdom' && p === c.defender.player))
   const step = ctx.g.step as { marker?: string }
   return openWindow(ctx, moment, ctx.g.markers.find((m) => m.id === step.marker) ?? null, ctx.g.empires[c.active.empireId as string] ?? null, players)
@@ -534,7 +534,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   // Rout (c48, rules version 12): after any pursuit, pick a card + the winner's leaders − the loser's (on the map), min 1: that many retreating units are lost.
   if (pursue && conflictCard(c, 'rout', side) && side.empireId !== 'kingdom') {
     const pick = drawCheck(ctx)
-    const n = Math.max(1, pick + (other.empireId === 'kingdom' ? 0 : leadersOf(ctx, other.empireId).length) - leadersOf(ctx, side.empireId).length)
+    const n = Math.max(1, pick + (other.empireId === 'kingdom' ? 0 : eventLeaders(ctx, other.empireId)) - eventLeaders(ctx, side.empireId))
     const pool = [...units].sort((x, y) => statsOf(x).front - statsOf(y).front).slice(0, n)
     for (const u of pool) loseUnit(ctx, side, u.id)
     battleCardDid(c, 'rout', sideKey(c, side), pool.length ? `They lost ${unitWords(ctx, pool.map((u) => u.type), true)} as they fled.` : 'No units were left to lose.')
@@ -916,7 +916,8 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
   // Conflict cards on this side (rules version 12): Cataphracts, Darkening the sun, Crossing the T, Trained Bands, Backbone.
   if (c.cards?.length) {
     const has = (effect: string) => conflictCard(c, effect, side)
-    if (has('cataphracts') && t.cls === 'cavalry') (front++, support++)
+    // The cost chart on the map lists elephants under cavalry (rules version 55, RULES.md AMBIG-80).
+    if (has('cataphracts') && (t.cls === 'cavalry' || (ctx.g.printedEvents && t.cls === 'elephant'))) (front++, support++)
     if (has('darkeningTheSun') && t.cls === 'missile') (front++, support++)
     if (has('crossingTheT') && t.cls === 'ship') ((front += 2), support++)
     if (has('trainedBands') && t.cls === 'infantry') (front++, support++)
@@ -1382,9 +1383,25 @@ function resolveRound(ctx: Ctx): void {
   if (elephantLost && unitsIn(ctx, c.area, elephantLost.empireId).length) {
     return retreatAndEnd(ctx, c, elephantLost, elephantLost === a ? d : a, {})
   }
-  if (!unitsIn(ctx, c.area, a.empireId).length || !unitsIn(ctx, c.area, d.empireId).length) return endConflict(ctx)
+  // Reserves Forward! (c20) may bring back a side's last units before the conflict is over (rules version 55, RULES.md AMBIG-80).
+  if (g.printedEvents && oneSideGone(ctx, c) && conflictWindow(ctx, c, 'lastStand')) return
+  nextRound(ctx, c)
+}
+
+function oneSideGone(ctx: Ctx, c: Conflict): boolean {
+  return !unitsIn(ctx, c.area, c.active.empireId).length || !unitsIn(ctx, c.area, c.defender.empireId).length
+}
+
+/** The window as a side has lost its last units has closed: the conflict ends, or goes on with what Reserves Forward! brought back. */
+export function resumeLastStand(ctx: Ctx): void {
+  nextRound(ctx, current(ctx))
+}
+
+/** After a round's losses: the conflict is over when a side has nobody left, else another round starts. */
+function nextRound(ctx: Ctx, c: Conflict): void {
+  if (oneSideGone(ctx, c)) return endConflict(ctx)
   // 06.044: everything committed → conflict disorder and start over.
-  for (const side of [a, d]) {
+  for (const side of [c.active, c.defender]) {
     if (uncommitted(ctx, c, side).length === 0) {
       side.conflictDisorder += 1
       side.setAside = []
@@ -1779,6 +1796,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   // Conservator (c46, rules version 12): the liberator keeps them all, now its own.
   const conserve = winner && actionEffect(ctx, winner, 'conservator')
   if (conserve) for (const mk of st.artefacts) mk.empireId = winner.id
+  // The Golden Age (c161) there is the liberator's too, where it was the loser's (rules version 55, RULES.md AMBIG-80).
+  if (g.printedEvents && conserve && loser && g.goldenAge?.area === area && g.goldenAge.empireId === loser.id) g.goldenAge.empireId = winner.id
   st.artefacts = st.artefacts.filter((mk) => {
     if (conserve) return true
     if (ctx.opts.artefactEffects && (mk.id === 'greatTemple' || mk.id === 'greatCanal') && winner) {

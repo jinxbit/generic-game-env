@@ -929,6 +929,31 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Socialist empire that can't pay its units gains 1 money for each it leaves
   unpaid, which may pay for others; and after a kingdom resisted conversion
   the Christians were asked once more about a power they had used.
+- **AMBIG-120 (glory and the Harvest as printed, rules version 57).** Their
+  effect tests (`effects/glory/`) found these differences from the rulebook
+  (`GameData.printedGlory`):
+  - *Religion* counts land, sea and ocean areas (p.13), not land only.
+  - *Holy sites* pay every religious empire, also one whose card has no
+    religion icon, without option 12 too (the rulebook's Christian Rome with
+    Palestine).
+  - *Leaders:* two Artists or two Religious leaders in one area count once for
+    glory (p.12), as Philosophers did already.
+  - *Land units* are infantry, cavalry and missile units (glossary):
+    elephants aren't.
+  - *Ties between a player's own empires* are the player's choice (11.005). The
+    game chooses for them: the empire whose card pays most for the category goes
+    first, which never brings less glory.
+  - *Bought glory* is included when glory cards act (p.13): Glorious Glory!, La
+    Gloire pour moi!, Glory? and Glory? Humbug! work on it; Ride to Glory, which
+    doubles categories, doesn't. Glory? halves each player's total once, rounded.
+  - *The secret victory* ends the game when more glory is earned than there are
+    markers left, not when the last one is taken.
+  - *Disorder:* "Disordered areas provide no income or glory" (glossary), so
+    units and leaders standing in one don't count either, nor does a Philosopher
+    there break a tie. Our reading, put to Lior 2026-12-26.
+
+  Kept as they were: a disordered homeland counts for every category, and
+  Hinduism's 1 glory doesn't look at bought glory.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

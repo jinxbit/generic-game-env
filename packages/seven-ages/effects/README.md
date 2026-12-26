@@ -6,6 +6,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
 
 ## The rule
 
@@ -93,3 +94,11 @@ What we learned from the artefacts:
 - **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
 - **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
+
+What we learned from glory and the Harvest:
+
+- **Plain cards score too.** Most cards have a homeland icon, and an empire put straight on the map has no homeland, so its player loses 1 at every Harvest. Check one category (`harvested`, `glory/parts.ts`: `paid`) rather than the player's total, or use cards that earn nothing (Assyrians 7, Goths 19).
+- **A category always has somebody first.** Blue and Green compete with what a case doesn't mention: one land area, a capital of 1, 20 money.
+- **A ship at sea without an area of its own beside it** may be lost before the Harvest. Put it next to a coast its empire holds.
+- **More than four empires** go in `others`, each with its colour, card and owner.
+- **A category's name** in a check is the one the Harvest report uses: `all areas in world`, `temples of pantheism`.

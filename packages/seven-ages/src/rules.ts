@@ -1482,12 +1482,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 53 gives an empire whose card has two religious glory categories room
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
+ * Version 57 counts Harvest glory as the rulebook prints it
+ * (`GameData.printedGlory`, AMBIG-120). Versions 54-56 are set aside for changes
+ * made at the same time.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V52`), so a game replays exactly as it was played.
+ * `V6`-`V53`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 53,
+  rulesVersion: 57,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1556,6 +1559,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
+    if (lobby.rulesVersion >= 57) game.printedGlory = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1766,3 +1770,6 @@ export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 52 — no card gave room for two religions, and the units a Socialist empire left unpaid didn’t pay for others. Kept registered so games started under it still replay. */
 export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }
+
+/** Rules version 53 — Harvest glory left out seas for a religion and holy sites without a religion icon, and counted what stands in disordered areas. Kept registered so games started under it still replay. */
+export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }

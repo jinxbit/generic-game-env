@@ -23,6 +23,7 @@ import type { Table } from './context.ts'
 import { homeArea } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { Disc } from './Religions.tsx'
+import { swatch } from '../counterStripes.tsx'
 
 type SectionId = 'governments' | 'religions' | 'green' | 'blue' | 'redBlack'
 
@@ -111,7 +112,7 @@ function Entry({ t, a, held }: { t: Table; a: ArtefactDef; held: Empire[] }) {
             const home = homeArea(t, e)
             return (
               <span key={e.id} className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
                 <button type="button" data-key-role="none" className="text-neutral-200 hover:underline disabled:hover:no-underline" disabled={!home} onClick={() => home && t.goTo(home)} {...empireHover(t, e.id)}>
                   {e.name}
                 </button>

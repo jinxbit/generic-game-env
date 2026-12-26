@@ -43,6 +43,7 @@ import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
 import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
+import { Painted, swatch } from '../counterStripes.tsx'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -74,9 +75,7 @@ const StackCell = ({ icon, name, gone = false, children }: { icon: ReactNode; na
 /** The counters under someone else's top counter: a pile with how many, as the map writes it ("+8"). */
 const PileMark = ({ count, fill }: { count: number; fill: string }) => (
   <svg width={28} height={24} viewBox="0 0 28 24" className="shrink-0" aria-hidden>
-    {[0, 3, 6].map((d) => (
-      <rect key={d} x={6.5 - d} y={0.5 + d} width={20} height={16} rx={2.5} fill={fill} stroke="#d4d4d4" />
-    ))}
+    <Painted colour={fill} step={10}>{(paint) => [0, 3, 6].map((d) => <rect key={d} x={6.5 - d} y={0.5 + d} width={20} height={16} rx={2.5} fill={paint} stroke="#d4d4d4" />)}</Painted>
     <text x={10.5} y={18.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={ink(fill)}>
       +{count}
     </text>
@@ -222,7 +221,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             return (
               <li key={s.empireId}>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: swatch(s.colour) }} />
                   <strong>{s.name}</strong>
                   <span className="text-neutral-500">{gone ? 'none left' : s.units.length ? `${s.units.length} ${s.mine ? 'unit' : 'counter'}${s.units.length === 1 ? '' : 's'}` : 'no units'}</span>
                 </div>

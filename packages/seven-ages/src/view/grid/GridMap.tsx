@@ -30,7 +30,7 @@ import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
 import { terrainNow } from '../landNow.ts'
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
@@ -41,6 +41,7 @@ import { pinchZoom } from '../pinch.ts'
 import { boxEdge, closest, middle, moveRoute, type Box as Spot, type Point } from './moveLine.ts'
 import { offMiddle, whenStill } from './whenStill.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
+import { Painted, paintOf, StripePaint } from '../counterStripes.tsx'
 
 /** A square, in drawing units. */
 const S = 24
@@ -680,6 +681,8 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
     return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? (political ? KINGDOM_FILL : '#9ca3af') : null
   }
+  /** What to paint its land and outlines with: on the political map its colour, or the broad stripes of a striped set; in Contents the outline's narrower ones (the defs below). */
+  const holderPaint = (id: AreaId, colour: string) => paintOf(colour, `grid-stripes-${game?.areas[id]?.heldBy}`)
   /** The empire holding an area; its areas show as one realm on the political and Contents maps, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
   const realm = (id: AreaId) => {
     const h = game?.areas[id]?.heldBy
@@ -842,6 +845,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
     <g>
       <defs>
         <TurnedTerrain map={map} game={game} step={3} />
+        {(political || contents) && Object.values(game?.empires ?? {}).map((e) => <StripePaint key={e.id} id={`grid-stripes-${e.id}`} colour={unitColour(e.counterSet)} step={political ? REALM_STRIPE : 5} strong={!political} faint={political} />)}
       </defs>
       {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a solid line where two meet. */}
       {political && game && (
@@ -867,7 +871,9 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
                 <clipPath id={`held-sea-clip-${id}`}>
                   <path d={outline.get(id)} />
                 </clipPath>
-                <path d={segPath(outerEdges(g, id, [...g.cells.keys()].filter((b) => realm(b) === r)))} fill="none" stroke={unitColour(game.empires[r].counterSet)} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />
+                <Painted colour={unitColour(game.empires[r].counterSet)} step={4} strong>
+                  {(paint) => <path d={segPath(outerEdges(g, id, [...g.cells.keys()].filter((b) => realm(b) === r)))} fill="none" stroke={paint} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />}
+                </Painted>
               </g>
             )
           })}
@@ -913,7 +919,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           )}
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={political && game?.areas[id]?.heldBy === 'kingdom' ? 'url(#neutral-hatch)' : hc} fillOpacity={political ? 1 : 0.14} opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={political && game?.areas[id]?.heldBy === 'kingdom' ? 'url(#neutral-hatch)' : political ? holderPaint(id, hc) : hc} fillOpacity={political ? 1 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
           {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
@@ -926,7 +932,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
                 <clipPath id={`realm-clip-${id}`}>
                   <path d={outline.get(id)} />
                 </clipPath>
-                <path d={d} fill="none" stroke={political ? frontierColour(hc) : hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+                <path d={d} fill="none" stroke={political ? frontierColour(hc) : holderPaint(id, hc)} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
               </g>
             )
           })}
@@ -947,7 +953,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
             const hc = holderColour(id)
             const r = realm(id)
             const d = hc && bankPath(banks.get(id), (b) => Boolean(r) && realm(b) === r)
-            return d ? <path key={id} data-bank={id} d={d} fill="none" stroke={political ? frontierColour(hc) : hc} strokeWidth={RIVER_BED + (political ? 1 : 2)} strokeLinecap="round" clipPath={`url(#realm-clip-${id})`} opacity={faded(id) ? 0.3 : 1} /> : null
+            return d ? <path key={id} data-bank={id} d={d} fill="none" stroke={political ? frontierColour(hc) : holderPaint(id, hc)} strokeWidth={RIVER_BED + (political ? 1 : 2)} strokeLinecap="round" clipPath={`url(#realm-clip-${id})`} opacity={faded(id) ? 0.3 : 1} /> : null
           })}
         </g>
       )}

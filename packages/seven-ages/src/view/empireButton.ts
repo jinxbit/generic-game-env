@@ -5,13 +5,15 @@
 // pressable: faded and grey, band included, with a dashed edge.
 //
 // A button that names an area (ownerButton) is still filled, with its holder's
-// colour: its side band is the terrain (table/MoveTo.tsx). Its text is written
+// colour (in stripes for a striped set, ./counterStripes.tsx): its side band is the terrain (table/MoveTo.tsx). Its text is written
 // in whichever of dark and white stands out more. Text on it at less than full
 // strength, and coloured tags, must bring their own solid background: the fill
 // can be anything from pale pink to dark green.
 
+import type { CSSProperties } from 'react'
 import type { AreaId, GameData } from '../types.ts'
 import { KINGDOM_FILL, unitColour } from './Board.tsx'
+import { fillUnderText, stripesOf, swatch } from './counterStripes.tsx'
 
 const DARK = '#0b1220'
 
@@ -31,13 +33,16 @@ export function contrast(a: string, b: string): number {
 }
 
 /** Dark or white, whichever reads better on `fill`. */
-export const inkOn = (fill: string) => (contrast(fill, DARK) >= contrast(fill, '#ffffff') ? DARK : '#ffffff')
+export const inkOn = (fill: string) => (stripesOf(fill) || contrast(fill, DARK) >= contrast(fill, '#ffffff') ? DARK : '#ffffff')
 
-/** The band down the left side of an empire's button. */
-export const empireBand = (colour: string) => ({ borderLeft: `10px solid ${colour}` })
+/** The band down the left side of an empire's button. A border can't be striped, so a striped set's is a clear one with the stripes behind it. */
+export function empireBand(colour: string, width = 10): CSSProperties {
+  if (!stripesOf(colour)) return { borderLeft: `${width}px solid ${colour}` }
+  return { borderLeft: `${width}px solid transparent`, backgroundImage: swatch(colour), backgroundSize: `${width}px 100%`, backgroundRepeat: 'no-repeat', backgroundOrigin: 'border-box' }
+}
 
 /** Class and style of a button that picks the empire with this counter set; `on` = picked. The caller adds the size (padding, text). */
-export function empireButton(counterSet: string, on = false): { className: string; style: { borderLeft: string } } {
+export function empireButton(counterSet: string, on = false): { className: string; style: CSSProperties } {
   return {
     className: `rounded border ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 enabled:not-aria-disabled:hover:bg-neutral-800'} ${OFF}`,
     style: empireBand(unitColour(counterSet)),
@@ -59,6 +64,6 @@ const OFF = 'disabled:cursor-not-allowed disabled:border-dashed disabled:opacity
 function filled(fill: string, on: boolean): { className: string; style: { background: string; color: string } } {
   return {
     className: `rounded border border-white/40 font-semibold enabled:not-aria-disabled:hover:brightness-110 ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''} ${OFF}`,
-    style: { background: fill, color: inkOn(fill) },
+    style: { background: fillUnderText(fill, 7), color: inkOn(fill) },
   }
 }

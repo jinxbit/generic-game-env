@@ -43,6 +43,7 @@ const show = (width: number) => {
   render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
 }
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+const tap = (el: Element) => (fireEvent.pointerDown(el), fireEvent.click(el))
 const preview = (name: string) => screen.queryByRole('dialog', { name: `${name} preview` })
 
 describe('panel preview on a phone', () => {
@@ -69,7 +70,10 @@ describe('panel preview on a phone', () => {
     // A drag in it scrolls: the touch alone doesn't close it.
     fireEvent.touchStart(preview('Hand')!, { touches: [{ clientX: 100, clientY: 300 }] })
     expect(preview('Hand')).toBeTruthy()
+    // Nor does the click sent for the finger that opened it, wherever it lands.
     fireEvent.click(preview('Hand')!)
+    expect(preview('Hand')).toBeTruthy()
+    tap(preview('Hand')!)
     expect(preview('Hand')).toBeNull()
   })
 
@@ -90,7 +94,7 @@ describe('panel preview on a phone', () => {
 })
 
 describe('panel preview on a desktop', () => {
-  it('opens once the mouse has rested on a tab, and closes when it leaves', () => {
+  it('opens once the mouse has rested on a tab, and stays until clicked', () => {
     show(1400)
     const tab = screen.getByRole('tab', { name: 'Progress' })
     fireEvent.mouseEnter(tab)
@@ -99,6 +103,19 @@ describe('panel preview on a desktop', () => {
     wait(400)
     expect(within(preview('Progress')!).getByLabelText('Progress track')).toBeTruthy()
     fireEvent.mouseLeave(tab)
+    wait(1000)
+    expect(preview('Progress')).toBeTruthy()
+    tap(preview('Progress')!)
+    expect(preview('Progress')).toBeNull()
+  })
+
+  it('stays shut when the mouse only passes over the tab', () => {
+    show(1400)
+    const tab = screen.getByRole('tab', { name: 'Progress' })
+    fireEvent.mouseEnter(tab)
+    wait(300)
+    fireEvent.mouseLeave(tab)
+    wait(1000)
     expect(preview('Progress')).toBeNull()
   })
 

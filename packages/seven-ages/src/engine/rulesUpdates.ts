@@ -110,6 +110,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       discardSpentArtefacts(ctx)
     },
   },
+  { version: 47, note: 'The border between the Don Basin and the Caucasus is a river, the lower Don, and Mordovia borders the Caucasus by land.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 47, 47)) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

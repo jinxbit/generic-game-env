@@ -46,11 +46,15 @@ export function terrainRow(terrain: Terrain, age: number, climateCollapsed = fal
 
 /** Grain income: always for fertile areas, non-fertile only in ages 5-7 (04.003). */
 export const GRAIN_INCOME = 2
+/** Whether an area's grain pays an empire of this age, for the terrain it counts as (`effectiveTerrain`); never after a climate collapse. */
+export const grainPays = (terrain: Terrain, age: number, climateCollapsed = false): boolean => !climateCollapsed && (terrain === 'fertile' || age >= 5)
 /** Income of a sea and an ocean area its empire controls, from the map's chart (rules version 10, `GameData.lateSpecials`). */
 export const SEA_INCOME = 3
 export const OCEAN_INCOME = 2
 /** Oil income: age 7 only (04.004). */
 export const OIL_INCOME = 4
+/** Whether an area's oil pays an empire of this age; never after a climate collapse. */
+export const oilPays = (age: number, climateCollapsed = false): boolean => !climateCollapsed && age >= 7
 /** Crossing a river or crossing arrow into an area: +1 defence (06.038). */
 export const RIVER_DEFENCE = 1
 /** Cavalry, ships and aircraft fight at -1 front and support in forest, jungle and mountain (rules index issue #14). */

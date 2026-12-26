@@ -29,11 +29,12 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea, siteReligions } from '../../engine/map.ts'
-import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
+import { ageOfEmpire, greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, Leader, Unit } from '../../types.ts'
 import { Fragment, type ReactNode } from 'react'
 import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
+import { forestViews, holderOf, holderSees, resourceAsleep, terrainNow, turnedFrom } from '../landNow.ts'
 import { LandMarkIcon } from '../landMarks.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
@@ -167,6 +168,11 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   // Named only when it isn't the holder, who is named already.
   const payee = pays && pays.empireId !== st?.heldBy ? ` to the ${t.empireName(pays.empireId).replace(/^The /, '')}` : ''
   const full = pays ? pays.value * (pays.temple ? 2 : 1) : 0
+  const turned = turnedFrom(g, a)
+  const asleep = (r: string) => (r === 'grain' || r === 'oil' ? resourceAsleep(g, a, r) : null)
+  // The marks go by the empire acting; when only the holder can't use a resource, say so, as the income below is the holder's.
+  const holding = holderOf(g, a)
+  const whyNot = (r: string) => asleep(r) ?? (holding && (r === 'grain' || r === 'oil') ? resourceAsleep(g, a, r, holding) : null)
   // Regions and continents (a sea counts in those of the land it touches, 11.012): what region-wide cards and glory read.
   const regions = regionsOfArea(indexMap(g.map), area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
@@ -182,7 +188,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       <div className="flex items-baseline gap-2">
         <strong className="text-sm text-neutral-50">{a.name}</strong>
         <span className="text-neutral-500">{a.grid}</span>
-        <span className="ml-auto text-neutral-400">{a.kind === 'land' ? cap(a.terrain ?? 'land') : cap(a.kind)}</span>
+        <span className="ml-auto text-neutral-400">{a.kind === 'land' ? (turned ? <>{cap(turned)} → <span className="text-lime-300">{terrainNow(g, a)}</span></> : cap(a.terrain ?? 'land')) : cap(a.kind)}</span>
       </div>
       {regions.length > 0 && (
         <div className="text-neutral-400">
@@ -277,7 +283,14 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
         </ul>
       )}
-      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map((r, i) => <Fragment key={r}>{i > 0 && ', '}{(r === 'grain' || r === 'oil') && <LandMarkIcon mark={r} />}{cap(r)}</Fragment>)}</div> : null}
+      {turned && g.climateCollapsed && <div className="text-lime-300">Counts as {terrainNow(g, a)} since the climate collapsed</div>}
+      {forestViews(g, a).map((v) => (
+        <div key={v.terrain} className="leading-snug text-neutral-300">
+          {holderSees(g, a) === v.terrain && <LandMarkIcon mark={v.terrain === 'forest' ? 'heldForest' : 'heldFertile'} />}
+          <strong className={v.terrain === 'fertile' ? 'text-lime-300' : 'text-emerald-400'}>{cap(v.terrain)}</strong> to the {v.empires.map((e) => `${e.name.replace(/^The /, '')} (age ${ageOfEmpire(e)})`).join(' and the ')}: {v.effects}
+        </div>
+      ))}
+      {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map((r, i) => <Fragment key={r}>{i > 0 && ', '}{(r === 'grain' || r === 'oil') && <LandMarkIcon mark={r} asleep={asleep(r) !== null} />}{cap(r)}{whyNot(r) && <span className={asleep(r) ? 'text-red-300' : undefined}> {whyNot(r)}</span>}</Fragment>)}</div> : null}
       {a.religiousSite && <div className="text-neutral-400">Holy site: {siteReligions(a).map((r, i) => <Fragment key={r}>{i > 0 && ', '}<LandMarkIcon mark={r} />{cap(r)}</Fragment>)}</div>}
       {holder && !holderShown && (
         <div>

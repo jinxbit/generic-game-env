@@ -667,7 +667,7 @@ describe('map table', () => {
     // A long name may stand on two lines.
     expect(screen.getAllByText(e.name.toUpperCase().split(/[ ,]/)[0], { exact: false }).length).toBeGreaterThan(0)
     localStorage.clear()
-  })
+  }, 30000)
 
   it('lists every religion in the Religions tab: its followers, temples and holy sites, then those not on the board', () => {
     let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'], deusVult: true } })

@@ -46,7 +46,7 @@ import { RELIGION_COLOUR, religionName, type Layers } from '../MapPieces.tsx'
 import { ReligionSign } from '../religionSigns.tsx'
 import { useDisorderAsk } from './useDisorderAsk.ts'
 import { useCivilisePlan } from './useCivilisePlan.ts'
-import { Tooltip } from '../tooltip.tsx'
+import { Tooltip, touchPlacementNow } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
 import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
@@ -73,7 +73,7 @@ import { StanceWindow, useStances } from './Stances.tsx'
 import { ReferencePanel } from './Reference.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
-import { PanelPreviewProvider, usePanelPeek } from './PanelPreview.tsx'
+import { PanelPreviewProvider, usePanelPeek, usePeekArea } from './PanelPreview.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
@@ -732,9 +732,10 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
   }
 }
 
-/** A panel as its header's preview shows it over the whole screen (./PanelPreview.tsx): the hand, the empires and the progress laid out for that, the rest as they are. */
-function panelPreview(t: Table, render: RenderPanel, compact: boolean): RenderPanel {
-  return (id) => {
+/** A panel as its header's preview shows it over the whole screen (./PanelPreview.tsx): the hand, the empires and the progress laid out for that, the rest as they are. `area`: one held on the map, read from `shown` (the past table on the History map). */
+function panelPreview(t: Table, render: RenderPanel, compact: boolean, shown: Table): (id: PanelId, area?: AreaId) => ReactNode {
+  return (id, area) => {
+    if (area) return <HoverCard t={shown} area={area} inline />
     switch (id) {
       // The hand and the track are sized for a dock: bigger where there is a whole desktop for them.
       case 'cards':
@@ -954,6 +955,12 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     press(a)
     t.setLastArea(a)
   })
+  // On a phone only a long press is a hover (it shows the area's details over the screen, ./PanelPreview.tsx): a tap counts as the mouse entering
+  // the area too and nothing says it left, which kept every long press's popup in the panel shut.
+  const peekArea = usePeekArea()
+  const onHold = useLatest((a: AreaId | null) => {
+    if (a && touchPlacementNow()) peekArea(a)
+  })
   return (
     <div className="flex h-full w-full flex-col">
       <div
@@ -992,8 +999,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           onArrowDrop={t.moving ? onArrowDrop : undefined}
           selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
           onSelect={onSelect}
-          // Not on a phone: a tap there counts as the mouse entering the area and nothing says it left, which kept every long press's popup in the panel shut.
-          onHover={compact ? undefined : setHover}
+          onHover={compact ? onHold : setHover}
         />
         <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
@@ -1002,7 +1008,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
         </div>
-        {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
+        {/* A phone has no hover: a tap shows the area in the sheet, a long press over the whole screen (MobileTable). */}
         {hover && (
           <PointerTooltip stage={stage} start={pointer.current}>
             <HoverCard t={past ?? t} area={hover} />
@@ -1075,7 +1081,7 @@ export function MapTable(props: Props) {
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   if (narrow)
     return (
-      <PanelPreviewProvider render={panelPreview(t, render, true)}>
+      <PanelPreviewProvider render={panelPreview(t, render, true, history.past ?? t)}>
         <MobileTable t={t} history={history} api={api} platform={platform} render={render} />
       </PanelPreviewProvider>
     )
@@ -1091,7 +1097,7 @@ export function MapTable(props: Props) {
   const key = `v2:${api.layout.preset}:${showLeft ? 'L' : ''}${showRight ? 'R' : ''}`
   const bottomKey = `${api.layout.preset}:bottom`
   return (
-    <PanelPreviewProvider render={panelPreview(t, render, false)}>
+    <PanelPreviewProvider render={panelPreview(t, render, false, history.past ?? t)}>
       <div className="flex h-full min-h-0 flex-col">
         <TopBar t={t} platform={platform} treasury={treasury} />
         <Group key={`${key}:${api.generation}`} orientation="horizontal" id="seven-ages-table" defaultLayout={savedSizes(GAME_TYPE, key)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, key, l)} className="min-h-0 flex-1">
@@ -1228,7 +1234,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * The phone is held in the left hand (Lior, 25 Dec 2026: "assume left thumb
  * control"), so the main button of a row is the first from the left. The Orders
  * still start at the panel's top, however short.
- * A long press on a tab shows its panel over the whole screen (./PanelPreview.tsx; Lior, 26 Dec 2026).
+ * A long press on a tab shows its panel over the whole screen (./PanelPreview.tsx; Lior, 26 Dec 2026), and one on an area of the map
+ * that area's details, without selecting it or turning from the tab on show.
  * The tabs run down the panel's left side, under ▴ and ✕ (Lior, 25 Dec 2026;
  * they were a row along its top): more of them show at once, in reach of that
  * thumb, and the content starts at the panel's top. The column scrolls on

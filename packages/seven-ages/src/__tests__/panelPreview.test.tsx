@@ -85,6 +85,37 @@ describe('panel preview on a phone', () => {
     for (const e of Object.values(s.game.empires)) expect(text).toContain(e.name)
   })
 
+  it('shows an area held on the map, and leaves what is selected and the tab on show alone', () => {
+    show(390)
+    openPanel()
+    const [a, b] = s.game.map.areas.filter((x) => x.kind === 'land')
+    const on = (id: string) => document.querySelector(`[data-area="${id}"]`)!
+    fireEvent.click(on(b.id))
+    // A tap's made-up mouse events are no hold.
+    fireEvent.mouseOver(on(a.id))
+    expect(preview('Area')).toBeNull()
+    fireEvent.touchStart(on(a.id), { touches: [{ clientX: 100, clientY: 200 }] })
+    wait(500)
+    expect(preview('Area')).toHaveTextContent(a.name)
+    fireEvent.touchEnd(on(a.id))
+    fireEvent.click(on(a.id))
+    expect(preview('Area')).toHaveTextContent(a.name)
+    tap(preview('Area')!)
+    expect(preview('Area')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Orders' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Area' }))
+    expect(screen.getByRole('region', { name: 'Area details' })).toHaveTextContent(b.name)
+  })
+
+  it('does not take a finger moving over the map for a hold', () => {
+    show(390)
+    const el = document.querySelector('[data-area]')!
+    fireEvent.touchStart(el, { touches: [{ clientX: 100, clientY: 200 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 100, clientY: 240 }] })
+    wait(500)
+    expect(preview('Area')).toBeNull()
+  })
+
   it('has none for the Orders, where a move is being made', () => {
     show(390)
     openPanel()

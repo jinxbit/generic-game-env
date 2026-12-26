@@ -68,17 +68,12 @@ import { areaPays, productionOutlook } from '../../engine/production.ts'
 import { ProductionLines, productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { stepEmpire } from '../landNow.ts'
 import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
-export function actingEmpire(t: Table): EmpireId | null {
-  const s = t.g.step
-  if ('empireId' in s && typeof s.empireId === 'string') return s.empireId
-  if (s.kind === 'trade') return s.trade.empireId
-  if ('marker' in s && typeof s.marker === 'string') return t.g.markers.find((m) => m.id === s.marker)?.empireId ?? null
-  return null
-}
+export const actingEmpire = (t: Table): EmpireId | null => stepEmpire(t.g)
 
 /**
  * While you place markers, or are asked whether to flip one: the empire whose

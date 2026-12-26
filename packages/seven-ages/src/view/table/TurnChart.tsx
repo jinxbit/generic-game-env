@@ -13,6 +13,8 @@ import { gridStep } from './GloryGraph.tsx'
 export const GAIN = '#338ced'
 export const LOSS = '#e76624'
 export const EVEN = '#8a8a8a'
+/** The dashed average line, and its key. */
+export const AVERAGE = '#d4d4d4'
 
 export interface Piece {
   /** Above the line when positive, below when negative. */
@@ -20,7 +22,7 @@ export interface Piece {
   colour: string
 }
 
-export function TurnChart({ title, turns, pieces, read, picked, onPick, height = 'h-24', axis = true }: {
+export function TurnChart({ title, turns, pieces, read, picked, onPick, height = 'h-24', axis = true, average = null }: {
   title: string
   turns: number[]
   /** A turn's column, from the line outwards. */
@@ -32,6 +34,8 @@ export function TurnChart({ title, turns, pieces, read, picked, onPick, height =
   height?: string
   /** Number the turns underneath. */
   axis?: boolean
+  /** A dashed line at this height, over the columns; the ChartKey names it. */
+  average?: number | null
 }) {
   const [pointed, setPointed] = useState<number | null>(null)
   const columns = turns.map((turn) => {
@@ -72,6 +76,7 @@ export function TurnChart({ title, turns, pieces, read, picked, onPick, height =
             <div key={v} className="pointer-events-none absolute inset-x-0 h-px bg-neutral-800" style={{ top: `calc(${line}% - ${pct(v)})` }} />
           ))}
           <div className="pointer-events-none absolute inset-x-0 h-px bg-neutral-600" style={{ top: `${line}%` }} />
+          {average !== null && <div data-average className="pointer-events-none absolute inset-x-0 z-10 border-t-[1.5px] border-dashed" style={{ top: `calc(${line}% - ${pct(average)})`, borderColor: AVERAGE }} />}
           {columns.map((c) => (
             <button
               key={c.turn}
@@ -113,12 +118,12 @@ export function TurnChart({ title, turns, pieces, read, picked, onPick, height =
 }
 
 /** What the colours of a graph stand for. */
-export function ChartKey({ items }: { items: { colour: string; label: string }[] }) {
+export function ChartKey({ items }: { items: { colour: string; label: string; dashed?: boolean }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-neutral-400">
       {items.map((x) => (
         <li key={x.label} className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-sm" style={{ background: x.colour }} />
+          {x.dashed ? <span className="w-4 border-t-[1.5px] border-dashed" style={{ borderColor: x.colour }} /> : <span className="h-2 w-2 rounded-sm" style={{ background: x.colour }} />}
           {x.label}
         </li>
       ))}

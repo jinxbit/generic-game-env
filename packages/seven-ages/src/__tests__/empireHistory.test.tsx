@@ -9,7 +9,7 @@ import type { GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf } from '../view/table/empireHistory.ts'
+import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf } from '../view/table/empireHistory.ts'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -78,6 +78,16 @@ describe('one empire’s history', () => {
     }
   }, 30000)
 
+  it('averages glory over the turns it stood in, without the one under way', () => {
+    const harvest = (turn: number, glory: number) => event({ kind: 'harvest', turn, empires: ['a'], data: { lines: [{ empireId: 'a', what: 'cities', glory }] } })
+    const events = [harvest(2, 3), harvest(3, 0), harvest(4, 2), event({ kind: 'glory', turn: 5, empires: ['a'], data: { glory: 9 } })]
+    expect(averageGlory(events, 'a', 2, null)).toBeCloseTo(5 / 3)
+    // Risen this turn: nothing to average yet.
+    expect(averageGlory(events, 'a', 5, null)).toBeNull()
+    // Fallen in turn 5, before its Harvest: that turn and its glory count.
+    expect(averageGlory(events, 'a', 2, 5)).toBe(14 / 4)
+  })
+
   it('lists its own events by topic, without its glory while that is secret', () => {
     const events = [event({ kind: 'movement', empires: ['b', 'a'] }), event({ kind: 'movement', empires: ['a'] }), event({ kind: 'event', data: { cardId: 1, target: 'a' } }), event({ kind: 'glory', empires: ['a'], data: { glory: 2 } }), event({ kind: 'action', empires: ['a'] })]
     const kinds = (topic: 'all' | 'realm' | 'glory', secret = false) => eventsOf(events, 'a', topic, secret).map((e) => e.kind)
@@ -112,7 +122,9 @@ describe('the Empire history panel', () => {
     const { empire, fallen } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
     fireEvent.click(screen.getByTitle(/^Pick another empire/))
     fireEvent.click(within(screen.getByRole('group', { name: 'Empire' })).getByRole('button', { name: `${empire.name}${fallen ? ' (fallen)' : ''}` }))
+    expect(screen.getByRole('button', { name: /^Glory per turn/ })).toBeTruthy()
     topic('Glory')
+    expect(screen.getByText(/^Average .* a turn$/)).toBeTruthy()
     const row = gloryOf(log, empire.id)[0]
     fireEvent.click(within(screen.getByRole('figure', { name: 'Glory by turn' })).getByRole('button', { name: new RegExp(`^Turn ${row.turn}:`) }))
     expect(screen.getByText(`What happened in turn ${row.turn}`)).toBeTruthy()

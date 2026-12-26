@@ -2331,7 +2331,7 @@ function MoveFlow({ t }: { t: Table }) {
                 <li key={i} {...areaHover(t, end)} className={`flex items-center gap-1 rounded px-0.5 hover:bg-neutral-800 ${fights.has(end) ? 'bg-rose-950/50' : ''}`}>
                   <span className="min-w-0">
                     {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
-                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''} → {mv.path.map(name).join(' → ')}
+                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''}{mv.from ? ': ' : ' → '}{[mv.from, ...mv.path].filter((a): a is string => Boolean(a)).map(name).join(' → ')}
                     <MovingUnits t={t} unitIds={mv.unitIds} leaderIds={mv.leaderIds} />
                   </span>
                   {fights.has(end) && <span className="ml-auto shrink-0 text-rose-300">conflict</span>}

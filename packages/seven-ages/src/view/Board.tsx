@@ -191,7 +191,7 @@ export const DESTINATION_EDGE = '#020617'
 export type Reach = (area: AreaId, then: () => void) => (() => void) | null
 
 /** A planned move on the map: whose units, and each one's type with the sea whose coast it lies on (ships beside a closed canal, engine/coasts.ts) where it starts and where it ends. */
-export type PlannedArrow = { from: AreaId; path: AreaId[]; count: number; danger?: boolean; empireId?: string; units?: { type: string; from?: AreaId; to?: AreaId }[] }
+export type PlannedArrow = { from: AreaId; path: AreaId[]; count: number; danger?: boolean; empireId?: string; units?: { type: string; from?: AreaId; to?: AreaId }[]; /** Already sent: shown, but not to be changed. */ sent?: boolean }
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
@@ -874,7 +874,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
             const drag = dragging?.index === i
             return (
               <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end.id))} style={{ cursor: 'pointer' }} pointerEvents={drag ? 'none' : undefined}>
-                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${stops.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}</title>
+                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${stops.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — ${ar.sent ? 'already sent' : `click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}`}</title>
                 <MoveLine pts={line} count={ar.count} danger={ar.danger} head="move-head" width={2.4 * k} dot={bare} dashed={drag} />
               </g>
             )
@@ -981,8 +981,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
       )}
       {/* The drag handles on the moves' heads, over the pieces so they can always be grabbed. */}
       {onArrowDrop &&
-        moves.map(({ i, end, tip, colour }) =>
-          dragging?.index !== i ? (
+        moves.map(({ ar, i, end, tip, colour }) =>
+          dragging?.index !== i && !ar.sent ? (
             <circle
               key={i}
               cx={tip.x}

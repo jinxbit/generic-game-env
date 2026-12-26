@@ -7,6 +7,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
 | Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
+| Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 
 ## The rule
 
@@ -103,3 +104,11 @@ What we learned from combat:
 - **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
 - **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
 - **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.
+
+What we learned from movement:
+
+- **Say which areas on the way are the mover's own.** Going through an empty area needs a unit left there, and one that isn't mentioned in `areas` is empty.
+- **Two areas that both lie on a sea can still be a coast hop apart.** Name every sea in the path when the case is about sailing.
+- **A Galley left alone at sea at the end of the action is lost** when no coast of its own is beside it; check its fate only when the case is about that.
+- **`spent` gives the points a type has used**, which shows a cost better than the first area that is out of reach.
+- **Compare arrows and coasts with the printed map**, not with the game's data: four arrows had no sea there.

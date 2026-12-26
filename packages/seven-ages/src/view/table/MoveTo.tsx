@@ -6,11 +6,8 @@
 //    or a button here: every area some movable unit can reach
 //    (../movePlanner.ts reachers, the engine's move() for each kind of unit in
 //    each area), grouped: a conflict (another empire stands there), elsewhere,
-//    your areas last (../destinationOrder.ts). Each button is filled with the
-//    colour of whoever holds the area now, as on the map; plain where nobody
-//    does (../empireButton.ts ownerButton). The bar on its left side is the
-//    area's terrain, in the map's colours (blue for a sea). Hovered or held
-//    down, its card opens (./areaHover.ts).
+//    your areas last (../destinationOrder.ts). Each button wears its holder's
+//    colour and its terrain (./AreaButton.tsx).
 // 2. Origins: the areas with units that can get there, as buttons and outlined
 //    on the map. Each one picked adds a box with its own units, and can be
 //    taken out again with the units it sends. The boxes are on top, the areas
@@ -34,11 +31,9 @@ import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { DESTINATION_COLOUR } from '../Board.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
-import { areaTypeColour } from '../Board.tsx'
-import { terrainNow } from '../landNow.ts'
-import { ownerButton } from '../empireButton.ts'
 import { LeaderTags } from '../LeaderTags.tsx'
 import { movesLeft, sendAll, sendOneMore, sentTo, setSent } from '../movePlanner.ts'
+import { AreaButton } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
 import { UnitChoice, unitChoiceTitle, UnitMark } from './UnitChoice.tsx'
@@ -79,20 +74,12 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
             <div key={title}>
               <div className="mb-1 text-[11px] text-neutral-400">{title}</div>
               <div className="flex flex-wrap gap-1.5">
-                {areas.map((a) => {
-                  // As the map shows it: the current holder, not the one after the planned moves.
-                  const look = ownerButton(t.g, a)
-                  const holder = t.g.areas[a]?.heldBy
-                  const heldBy = !look || !holder ? '' : `, held by ${holder === 'kingdom' ? 'a neutral kingdom' : t.empireName(holder)}`
-                  const area = g.map.areas.find((x) => x.id === a)
-                  const type = (area?.kind === 'land' ? terrainNow(t.g, area) : area?.kind) ?? 'land'
-                  return (
-                    <button key={a} type="button" {...areaHover(t, a)} className={`relative overflow-hidden ${look ? `${look.className} px-2 py-1 text-xs` : chip(false)} pl-4!`} style={look?.style} onClick={() => p.setTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it${heldBy}, ${type}`}>
-                      {area && <span aria-hidden data-terrain={type} className="absolute inset-y-0 left-0 w-2 border-r border-neutral-950" style={{ background: areaTypeColour({ kind: area.kind, terrain: type }) }} />}
-                      {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
-                    </button>
-                  )
-                })}
+                {areas.map((a) => (
+                  <AreaButton key={a} t={t} area={a} onClick={() => p.setTarget(a)} label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it`}>
+                    {' '}
+                    <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
+                  </AreaButton>
+                ))}
               </div>
             </div>
           ))}

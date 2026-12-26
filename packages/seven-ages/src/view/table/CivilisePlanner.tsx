@@ -25,7 +25,10 @@ import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { PlanHeading } from './PlanNote.tsx'
 import { IncomeChange } from './IncomeChange.tsx'
 import { ReligionStandings } from './Religions.tsx'
+import { groupAreasByRegion } from '../areaGroups.ts'
+import { AreaButton } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
+import { holyWarAreas } from './holyWarAreas.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
@@ -216,13 +219,13 @@ function Add({ t, part, artefact, down = false, children }: { t: Table; part: Ci
   )
 }
 
-function Section({ n, now, children }: { n: number; now: number; children: ReactNode }) {
+function Section({ n, now, title, children }: { n: number; now: number; title?: string; children: ReactNode }) {
   const state = n < now ? 'past' : n === now ? 'now' : 'later'
   return (
     <section className={`rounded border px-2 py-1.5 ${state === 'now' ? 'border-amber-600/70' : 'border-neutral-800'} ${state === 'past' ? 'opacity-50' : ''}`}>
       <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-neutral-300">
         <span className="w-4 text-center text-neutral-500">{state === 'past' ? '✓' : n + 1}</span>
-        {STAGE_TITLE[n] ?? describeStage(n)}
+        {title ?? STAGE_TITLE[n] ?? describeStage(n)}
         {state === 'past' && <span className="font-normal text-neutral-500">· passed</span>}
       </div>
       <div className="flex flex-wrap gap-1 empty:before:text-xs empty:before:text-neutral-500 empty:before:content-['Nothing_to_do_here.']">{children}</div>
@@ -741,6 +744,43 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
 }
 
 /**
+ * Holy War: the areas it may go in by region, each empire's together, as buttons in their holder's colour (./AreaButton.tsx), the
+ * same ones the map marks; either adds it to the plan. Pass folds the list and takes the marks off the map, which then shows what
+ * comes next (Lior, 26 Dec 2026).
+ */
+function HolyWarPicker({ t, areas, insteadOfAdopting }: { t: Table; areas: AreaId[]; insteadOfAdopting: boolean }) {
+  if (t.holyWarPassed)
+    return (
+      <div className="flex w-full items-center gap-2 text-xs text-neutral-500">
+        No holy war this time.
+        <button type="button" className="underline hover:text-neutral-300" onClick={() => t.setHolyWarPassed(false)}>
+          Choose an area
+        </button>
+      </div>
+    )
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+        <button type="button" className={btn} onClick={() => t.setHolyWarPassed(true)} aria-label="Pass: no holy war">
+          Pass
+        </button>
+        <span>Pick an area here or on the map{insteadOfAdopting ? ', instead of adopting' : ''}.</span>
+      </div>
+      {groupAreasByRegion(t.g.map, areas, t.areaName, (a) => t.g.areas[a]?.heldBy ?? '').map((grp) => (
+        <div key={grp.name} role="group" aria-label={`Holy War in ${grp.name}`}>
+          <div className="mb-1 text-[11px] text-neutral-400">{grp.name}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {grp.areas.map((a) => (
+              <AreaButton key={a} t={t} area={a} label={`Holy War in ${t.areaName(a)}`} onClick={() => t.civilising!.add({ type: 'PLACE_HOLY_WAR', area: a })} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
  * Urbanise: only what the rules would take now, one click each — every area
  * with its outcome (a new city, a city a → b, the second of two fertile
  * areas, a Builder's city or fort) as its own button, tagged when a leader or
@@ -981,7 +1021,8 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const religions: Religion[] = pe ? religionsOf(pe) : []
   const temples = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].temple) : []
   const faithsBefore = pe ? pe.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion') : []
-  const holyWarTargets = pe?.defenderOfFaith ? Object.entries(g.areas).filter(([, a]) => a.heldBy && a.heldBy !== 'kingdom' && a.heldBy !== pe.id && religionsOf(g.empires[a.heldBy] ?? ({ cardArtefacts: [] } as unknown as Empire))[0] && religionsOf(g.empires[a.heldBy])[0] !== pe.defenderOfFaith && !(g.printedArtefacts && religionsOf(g.empires[a.heldBy]).includes(pe.defenderOfFaith!))).map(([id]) => id) : []
+  const holyWar = pe ? holyWarAreas(t) : []
+  const canAdopt = [...adoptable, ...foundable].some((part) => !plan.check(part))
   const handCards = t.me ? (g.players[t.me]?.hand ?? []) : []
   const submit = plan.action(true)
   // Gods' Favourite (c108): a Destiny playing cards as if Civilising — only the cards part, then back to the Destiny.
@@ -1048,7 +1089,9 @@ export function CivilisePlanner({ t }: { t: Table }) {
             <Section n={1} now={now}>
             <LeaderPicker t={t} leaders={leaders} named={named} max={outlook?.number ?? 0} />
           </Section>
-          <Section n={2} now={now}>
+          {/* A holy war replaces adopting (08.034), so it has the same number; alone when there is nothing to adopt. */}
+          {(canAdopt || !holyWar.length) && (
+            <Section n={2} now={now}>
               {adoptable.map((part) => part.type === 'ADOPT' && (
                 <Add key={part.artefact} t={t} part={part} artefact={part.artefact}>
                   Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
@@ -1068,12 +1111,13 @@ export function CivilisePlanner({ t }: { t: Table }) {
                   <PartDisorder t={t} part={part} />
                 </Add>
               ))}
-              {holyWarTargets.map((a) => (
-                <Add key={a} t={t} part={{ type: 'PLACE_HOLY_WAR', area: a }}>
-                  ⚔ Holy war on {t.areaName(a)}
-                </Add>
-              ))}
             </Section>
+            )}
+            {holyWar.length > 0 && (
+              <Section n={2} now={now} title="Holy War">
+                <HolyWarPicker t={t} areas={holyWar} insteadOfAdopting={canAdopt} />
+              </Section>
+            )}
             <Section n={3} now={now}>
               {faiths.map((id) => (
                 <Add key={id} t={t} part={{ type: 'DISCARD_FAITH', artefact: id }} artefact={id}>

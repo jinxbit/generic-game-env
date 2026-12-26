@@ -33,3 +33,22 @@ export function groupAreasByContinent(map: MapData, ids: AreaId[], nameOf: (a: A
   if (groups.has('seas')) out.push({ name: 'Seas and oceans', areas: groups.get('seas')!.sort(byName) })
   return out
 }
+
+/**
+ * Land areas under the smallest region each is in (Italy, India…), or its continent where it is in none; every continent followed
+ * by its regions, in the map's order (Lior, 26 Dec 2026: "they should be arranged by region"). Inside a group, areas with the same
+ * `holder` stay together, A to Z.
+ */
+export function groupAreasByRegion(map: MapData, ids: AreaId[], nameOf: (a: AreaId) => string, holder: (a: AreaId) => string): AreaGroup[] {
+  const ix = indexMap(map)
+  const order = map.regions.filter((r) => r.isContinent).flatMap((c) => [c, ...map.regions.filter((r) => !r.isContinent && r.continent === c.id)])
+  const groups = new Map<string, AreaId[]>()
+  for (const a of ids) {
+    const key = regionsOfArea(ix, a)[0]?.id ?? 'other'
+    groups.set(key, [...(groups.get(key) ?? []), a])
+  }
+  const sorted = (areas: AreaId[]) => [...areas].sort((x, y) => holder(x).localeCompare(holder(y)) || nameOf(x).localeCompare(nameOf(y)))
+  const out = order.filter((r) => groups.has(r.id)).map((r): AreaGroup => ({ name: r.name, areas: sorted(groups.get(r.id)!) }))
+  if (groups.has('other')) out.push({ name: 'Elsewhere', areas: sorted(groups.get('other')!) })
+  return out
+}

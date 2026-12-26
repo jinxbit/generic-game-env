@@ -104,15 +104,15 @@ export function passThrough(ctx: Ctx, e: Empire, area: AreaId, units: Unit[], ma
   return others.filter((x) => mine < 2 * unitsIn(ctx, area, x).filter(counts).length)
 }
 
-/** Past these empires' fleets no unit may end in an area of theirs: neither this stack in `to`, nor one that is there already. */
-export function checkPassed(ctx: Ctx, e: Empire, step: MoveStep, slipped: { area: AreaId; empire: EmpireId | 'kingdom' }[], to: AreaId): void {
+/** Past these empires' fleets no unit may end in an area of theirs: neither this stack in `to`, nor one that is there already. `to` is null for a stack still on its way. */
+export function checkPassed(ctx: Ctx, e: Empire, step: MoveStep, slipped: { area: AreaId; empire: EmpireId | 'kingdom' }[], to: AreaId | null): void {
   const m = ix(ctx)
-  const held = controller(ctx, to)
-  const past = slipped.find((s) => s.empire === held)
+  const held = to && controller(ctx, to)
+  const past = held ? slipped.find((s) => s.empire === held) : undefined
   const inTheirs = (x: string) => Object.values(ctx.g.units).find((u) => u.empireId === e.id && controller(ctx, u.area) === x)?.area
   const why = 'With fewer than twice their ships and aircraft there you may only pass if none of your units end in an area of theirs this action (06.018).'
   if (past) fail(`${whose(ctx, past.empire).replace(/^./, (c) => c.toUpperCase())} block ${m.area.get(past.area)!.name}. ${why}`)
-  if (held && step.passed?.includes(held)) fail(`Your units went past ${whose(ctx, held)} at sea, so none may end in ${m.area.get(to)!.name}. ${why}`)
+  if (to && held && step.passed?.includes(held)) fail(`Your units went past ${whose(ctx, held)} at sea, so none may end in ${m.area.get(to)!.name}. ${why}`)
   for (const s of slipped) {
     const there = inTheirs(s.empire)
     if (there) fail(`${whose(ctx, s.empire).replace(/^./, (c) => c.toUpperCase())} block ${m.area.get(s.area)!.name}: you have units in ${m.area.get(there)!.name}. ${why}`)

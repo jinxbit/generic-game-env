@@ -17,7 +17,7 @@ import type { GameState } from '../rules.ts'
 import { arrange, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { applyPlan, destinations, movesTo, reachers, routes, sendOneMore } from '../view/movePlanner.ts'
+import { applyPlan, canMove, destinations, movesTo, reachers, routes, sendOneMore } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -166,4 +166,45 @@ describe('ship transport in the planner', () => {
     const [target] = [...routes(s, me, [], [ship, ...land.slice(1)], [])].find(([, legs]) => legs.length === 1 && legs[0].path.length === 1)!
     expect(movesTo(s, me, [], target, [{ start: 'syria', unitIds: all, leaderIds: [] }]).problems.syria).toMatch(/06\.021/)
   }, 30000)
+})
+
+// Lior, 26 Dec 2026: with one ship planned from Sweden past the Magyars' in the Baltic Sea to Wales, the second
+// wasn't offered to England. It may not stop in the Baltic any more (06.018), but it may still sail through it.
+describe('ships past another empire’s fleet', () => {
+  function sweden() {
+    let s: GameState = buildCase(CASES.find((c) => c.id === 'F5')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('F5 doesn’t start in a Manoeuvre')
+    const e = st.empireId
+    s = arrange(s, (g) => {
+      const other = Object.keys(g.empires).find((x) => x !== e)!
+      g.units = {}
+      g.leaders = {}
+      const put = (id: string, empireId: string, type: string, area: string) => (g.units[id] = { id, empireId, type, set: g.empires[empireId].counterSet, area, mp: 0 })
+      put('rifle', e, 'rifle', 'sweden')
+      put('ship-1', e, 'shipOfTheLine', 'sweden')
+      put('ship-2', e, 'shipOfTheLine', 'sweden')
+      put('theirs', other, 'shipOfTheLine', 'balticSea')
+      for (const a of Object.values(g.areas)) if (a.heldBy === e || a.heldBy === other) a.heldBy = null
+      g.areas.sweden.heldBy = e
+      g.areas.balticSea.heldBy = other
+    })
+    return { s, me: st.player }
+  }
+
+  it('the second ship is offered past it too, to anywhere but their areas', () => {
+    const { s, me } = sweden()
+    const path = destinations(s, s.game, me, ['ship-1'], []).get('wales')!
+    expect(path).toContain('balticSea')
+    const plan = [{ unitIds: ['ship-1'], leaderIds: [], path }]
+    const reach = reachers(s, me, plan)
+    const row = reach.get('england')!.find((r) => !r.redirect && r.unitIds.includes('ship-2'))!
+    expect(row.path).toContain('balticSea')
+    expect(reach.get('balticSea')?.some((r) => r.unitIds.includes('ship-2')) ?? false).toBe(false)
+    expect(canMove(s, applyPlan(s, me, plan).g, me, 'ship-2')).toBe(true)
+    const both = sendOneMore(s, me, plan, 'england', row, reach.get('england')!)
+    expect(both.note).toBeNull()
+    const after = play(s, { type: 'MOVES', playerId: me, moves: both.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) })
+    expect([after.game.units['ship-1'].area, after.game.units['ship-2'].area]).toEqual(['wales', 'england'])
+  })
 })

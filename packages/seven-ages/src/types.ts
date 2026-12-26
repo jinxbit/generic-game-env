@@ -659,6 +659,8 @@ export interface Unit {
   /** Ship it is aboard (naval transport, Marines). */
   aboard?: UnitId
   /** Moved off a ship this action — can't move again (06.010). */
+  /** The movement pass (its marker and number) in which it moved without an Explorer: it gets no extra movement point from one in that pass (rules version 56). */
+  unled?: string
   landed?: boolean
   /** A ship in a land area whose seas a canal parts: the sea it came from, whose side it leaves on while the canal is closed (rules version 41, engine/coasts.ts). `area` is the area it holds for. */
   coast?: { area: AreaId; sea: AreaId }
@@ -1620,8 +1622,8 @@ export interface GameData {
    */
   printedFaiths?: boolean
   /**
-   * Rules version 56: the empire specials that still differed from their cards
-   * follow them (RULES.md AMBIG-100 lists them).
+   * Rules version 56: the empire specials and leaders that still differed from
+   * their cards and the rulebook follow them (RULES.md AMBIG-100 lists them).
    */
   printedSpecials?: boolean
   /**

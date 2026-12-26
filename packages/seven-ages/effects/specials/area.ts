@@ -8,7 +8,7 @@ import type { EffectArea } from '../areas.ts'
  */
 export const area: EffectArea = {
   title: 'Empire specials',
-  order: 3,
+  order: 5,
   subjects: PRINTED_CARDS.filter((p) => (p.special && p.special !== 'None') || p.immediate).map((p) => ({
     id: `card-${p.no}`,
     name: cardById(1000 + p.no).empire.name,

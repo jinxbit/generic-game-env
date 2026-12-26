@@ -292,7 +292,9 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
       const c2 = base + (actionEffect(ctx, e, 'lost') && !transported ? 1 : 0)
       // Forced March (c76): +2 movement for cavalry, ships and aircraft, +1 for the rest.
       const forced = actionEffect(ctx, e, 'forcedMarch') ? (k === 'cavalry' || k === 'ship' || k === 'aircraft' ? 2 : 1) : 0
-      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0) + forced
+      // An Explorer's extra point is for units with it throughout their move (rules version 56).
+      const led = explorer && !(g.printedSpecials && u.mp > 0 && u.unled === `${step.marker}:${step.pass}`)
+      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (led ? 1 : 0) + forced
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
@@ -358,6 +360,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
+    if (g.printedSpecials && !leaders.some((l) => l.types.includes('explorer'))) u.unled = `${step.marker}:${step.pass}`
     setCoast(ctx, u, coasts.get(u.id))
   }
   if (riding) {

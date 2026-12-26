@@ -6,6 +6,8 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Empire specials | [specials/EFFECTS.md](specials/EFFECTS.md) | `specials/*.cases.ts` |
+| Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
 
 ## The rule
 

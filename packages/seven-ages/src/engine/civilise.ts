@@ -21,7 +21,7 @@ import { LEADER_CUP } from '../data/leaders.ts'
 import { CANAL_BANKS } from '../data/rivers.ts'
 import { DISORDER_MIN_COST, isDark, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
+import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, Leader, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
 import { openReaction } from './reactions.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
@@ -44,6 +44,7 @@ import {
   governmentOf,
   hasEffect,
   hasLeaderIn,
+  workingLeaders,
   holds,
   immediateGlory,
   inRangeFrom,
@@ -436,7 +437,7 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
       for (const l of Object.values(g.leaders)) {
         if (!l.types.includes(helper)) continue
         const owner = g.empires[l.empireId]
-        if (owner && inRangeFrom(ctx, owner, l.area, [area])) empireGlory(ctx, owner, 1, `${l.name} near ${def.name}`)
+        if (owner && workingLeaders(ctx, owner.id, helper).includes(l) && inRangeFrom(ctx, owner, l.area, [area])) empireGlory(ctx, owner, 1, `${l.name} near ${def.name}`)
       }
     }
     immediateGlory(ctx, e, 'artefact')
@@ -1021,10 +1022,25 @@ function ensureCapital(ctx: Ctx, e: Empire): void {
   say(ctx, `${areaName(ctx, best)} becomes the capital of the ${e.name} (08.045).`)
 }
 
+/**
+ * The Builder who can still build in an area this Civilise. From rules version
+ * 56 one Builder works in an area however many are there (08.029), and
+ * Alexander "may build his city in an adjacent area" (c15's leader box).
+ */
+export function builderFor(ctx: Ctx, e: Empire, area: AreaId, what: 'fort' | 'city', used: string[]): Leader | undefined {
+  const g = ctx.g
+  const free = (l: Leader) => l.types.includes('builder') && !used.includes(`builder:${l.id}`)
+  const here = leadersIn(ctx, area, e.id)
+  if (!g.printedSpecials) return here.find(free)
+  const working = here.some((l) => used.includes(`builder:${l.id}`)) ? undefined : here.find(free)
+  if (working || what === 'fort') return working
+  return leadersOf(ctx, e.id).find((l) => l.named && l.name === 'Alexander' && free(l) && ix(ctx).neighbours.get(area)?.includes(l.area))
+}
+
 export function builder(ctx: Ctx, player: PlayerId, area: AreaId, what: 'fort' | 'city'): void {
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'urbanise')
-  const b = leadersIn(ctx, area, e.id).find((l) => l.types.includes('builder') && !step.used.includes(`builder:${l.id}`))
+  const b = builderFor(ctx, e, area, what, step.used)
   if (!b) fail(`No unused Builder of the ${e.name} in ${areaName(ctx, area)} (08.046).`)
   urbanisable(ctx, e, area)
   if (what === 'fort') {
@@ -1054,8 +1070,13 @@ export function buildTemple(ctx: Ctx, player: PlayerId, area: AreaId, religion: 
   const built = step.used.filter((u) => u === 'temple').length
   const religiousLeader = leadersOf(ctx, e.id).some((l) => l.types.includes('religious') && l.area !== area)
   const extra = actionEffect(ctx, e, 'kingIsDead') ? 1 : 0
-  if (built >= 1 + (religiousLeader ? 1 : 0) + extra) fail(`The ${e.name} may build ${religiousLeader ? 'two temples (a Religious leader elsewhere)' : 'one temple'} this Civilise (08.047).`)
-  step.used.push('temple')
+  // The second is for the area of a Religious leader (option 12: "you may then build a second temple there"), whichever is built first.
+  if (g.printedSpecials) {
+    const led = (a: AreaId) => hasLeaderIn(ctx, e.id, 'religious', a)
+    const areas = [area, ...step.used.filter((u) => u.startsWith('temple:')).map((u) => u.slice('temple:'.length))]
+    if (areas.length > (areas.some(led) ? 2 : 1) + extra) fail(`The ${e.name} may build one temple this Civilise, and a second only where they have a Religious leader (08.047).`)
+  } else if (built >= 1 + (religiousLeader ? 1 : 0) + extra) fail(`The ${e.name} may build ${religiousLeader ? 'two temples (a Religious leader elsewhere)' : 'one temple'} this Civilise (08.047).`)
+  step.used.push('temple', ...(g.printedSpecials ? [`temple:${area}`] : []))
   g.areas[area].temple = { religion, empireId: e.id }
   chronicle(ctx, { kind: 'temple', text: `The ${e.name} raise a temple of ${religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion } })
   for (const n of ix(ctx).neighbours.get(area)!) {

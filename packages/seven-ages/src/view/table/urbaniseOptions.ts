@@ -11,7 +11,7 @@
 import { cardById } from '../../data/cards/index.ts'
 import { maxCityValue, nextCityValue } from '../../data/progress.ts'
 import { effectiveTerrain } from '../../data/terrain.ts'
-import { disorderCost } from '../../engine/civilise.ts'
+import { builderFor, disorderCost } from '../../engine/civilise.ts'
 import { ageOfEmpire, hasEffect, isBarbarian, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
 import { contextFor } from '../../rules.ts'
 import type { AreaId, CivilisePart, Leader } from '../../types.ts'
@@ -113,13 +113,14 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
         push(a, { area: a, part: pair, kind: 'pair', before: bt, after: at, with: planned.areas[0], tags: [...cityTags(a, bt, at), ...fertileTag(a), ...fertileTag(planned.areas[0])] })
       }
     }
-    for (const b of builders.filter((l) => l.area === a)) {
-      for (const what of ['city', 'fort'] as const) {
+    for (const what of ['city', 'fort'] as const) {
+      const b = builders.length ? builderFor(ctx, e, a, what, []) : undefined
+      if (b) {
         const part: CivilisePart = { type: 'BUILDER', area: a, what }
         const r = plan.outcome(part)
         if (!r) continue
         const after = r.game.areas[a].city
-        const why = what === 'fort' ? `${b.name} (Builder) in ${t.areaName(a)}: builds a fort (08.046)` : `${b.name} (Builder) in ${t.areaName(a)}: a city of its own, up to one age early (08.046)`
+        const why = what === 'fort' ? `${b.name} (Builder) in ${t.areaName(a)}: builds a fort (08.046)` : `${b.name} (Builder) in ${t.areaName(b.area)}: a city of its own, up to one age early (08.046)`
         push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: 'Builder', title: why, leader: b }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
       }
     }

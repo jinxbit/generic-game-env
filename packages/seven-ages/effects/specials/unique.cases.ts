@@ -6,7 +6,7 @@
 import { cardById } from '../../src/data/cards/index.ts'
 import type { GameState } from '../../src/rules.ts'
 import type { GameData, Leader } from '../../src/types.ts'
-import { by, cardId, check, disordered, empireOf, endAction, endMovement, flip, gainsGlory, gainsMoney, has, hasElites, harvested, hasNot, holds, idOf, lucky, march, modifier, Name, nextTurn, placeName, play, refuse, tradeWith, unitsIn, until, waitsFor, world, type Check, type EffectCase, type EmpireSpec, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
+import { by, check, disordered, empireOf, endAction, endMovement, flip, gainsGlory, gainsMoney, has, hasElites, harvested, hasNot, holds, idOf, lucky, march, modifier, Name, nextTurn, placeName, play, refuse, tradeWith, unitsIn, until, waitsFor, world, type Check, type EffectCase, type EmpireSpec, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
 import { actionOver, alone, attack, beforeStart, empire, far, fightOver, freeManoeuvres, home, inBattle, nameOf, orders, quiet, rise, startWith, type Rising } from './parts.ts'
 
 /** Units picked by type and number, as one stack. */
@@ -540,7 +540,7 @@ export const cases: EffectCase[] = [
         title: 'Successor State: the glory of the Umayyad',
         covers: ['E162-4'],
         start: province(162, 24, 17),
-        script: [...breaksAway(162), ...orders('red', [['spear', 2]], 'sicily'), play('Red has built all it wants.', endAction('red')), until('The turn goes on to its end.', nextTurn, harvested('red', 'homeland', 1), check('It takes glory for its areas in the world too, as the Umayyad’s card says', (s) => (s.game.chronicle.findLast((x) => x.kind === 'harvest')?.data?.lines as { empireId: string; what: string }[]).some((l) => l.empireId === idOf(s.game, 'red') && l.what === 'all areas in world')))],
+        script: [...breaksAway(162), ...orders('red', [['spear', 2]], 'sicily'), play('Red has built all it wants.', endAction('red')), until('The turn goes on to its end.', nextTurn, harvested('red', 'homeland', 1), check('It takes glory for its areas in the world too, as the Umayyad’s card says', (s) => ((s.game.chronicle.findLast((x) => x.kind === 'harvest')?.data?.lines ?? []) as { empireId: string; what: string }[]).some((l) => l.empireId === idOf(s.game, 'red') && l.what === 'all areas in world')))],
       },
       {
         id: 'E162-5a',

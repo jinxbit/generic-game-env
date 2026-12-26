@@ -310,6 +310,17 @@ export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType):
   return areas.size
 }
 
+/**
+ * The empire's leaders of a type that each bring something: one for each area
+ * (08.029, rules version 56). Until then every leader did in the places that
+ * ask here: an Artist's or Scientist's glory for an artefact placed near them,
+ * an Artist's step in the artefacts category, a Religious leader's worth.
+ */
+export function workingLeaders(ctx: Ctx, empireId: EmpireId, type: LeaderType): Leader[] {
+  const all = leadersOf(ctx, empireId).filter((l) => l.types.includes(type))
+  return ctx.g.printedSpecials ? all.filter((l, i) => all.findIndex((x) => x.area === l.area) === i) : all
+}
+
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
   if (GOLDEN_AGE_TYPES.includes(type) && goldenAgeArea(ctx, empireId) === area) return true
   return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type) || (blitzkrieg(ctx, empireId) && (type === 'tactician' || type === 'strategist')))

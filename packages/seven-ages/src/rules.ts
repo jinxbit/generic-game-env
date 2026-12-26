@@ -1482,8 +1482,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 53 gives an empire whose card has two religious glory categories room
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
- * Version 56 makes the empire specials do what their cards print where they
- * still differed (`GameData.printedSpecials`, AMBIG-100). 54 and 55 were kept
+ * Version 56 makes the empire specials and the leaders do what is printed where
+ * they still differed (`GameData.printedSpecials`, AMBIG-100). 54 and 55 were kept
  * for changes made at the same time.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
  * `V6`-`V53`), so a game replays exactly as it was played.

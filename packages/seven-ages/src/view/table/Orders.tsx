@@ -371,7 +371,7 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-/** Blowback (c28) and Intervention (c138), rules version 13, and Efficient Mines (c147) on a mine, version 53: change the event rather than cancel it. */
+/** Blowback (c28) and Intervention (c138), rules version 13, and Efficient Mines (c147) on a mine, version 55: change the event rather than cancel it. */
 function ChangeEvent({ t }: { t: Table }) {
   const base = t.g.reaction!.plays[0]
   const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []

@@ -67,7 +67,7 @@ export interface CeEventPlay {
   marker: string | null
   /** It was played earlier and waited for the others' answers: whether this is its moment was settled then, by the rules of then (engine/rulesUpdates.ts). */
   answered?: boolean
-  /** Efficient Mines raises this mine (rules version 53). */
+  /** Efficient Mines raises this mine (rules version 55). */
   richer?: boolean
 }
 
@@ -214,7 +214,7 @@ function reduceCity(ctx: Ctx, area: AreaId): void {
   const st = ctx.g.areas[area]
   const before = st.city
   if (before <= 0) return say(ctx, `${areaName(ctx, area)} has no city to reduce.`)
-  // "Cities in a builder's area never get reduced (e.g., events…)" (Leader Types; rules version 53, RULES.md AMBIG-62).
+  // "Cities in a builder's area never get reduced (e.g., events…)" (Leader Types; rules version 55, RULES.md AMBIG-80).
   const owner = controller(ctx, area)
   if (ctx.g.printedEvents && owner && owner !== 'kingdom' && hasLeaderIn(ctx, owner, 'builder', area)) return say(ctx, `A Builder keeps the city in ${areaName(ctx, area)} standing.`)
   st.city = before >= 7 ? 5 : before >= 5 ? 3 : before >= 3 ? 1 : 0
@@ -288,7 +288,7 @@ function extraIncome(ctx: Ctx, e: Empire, part: (area: AreaId, value: number) =>
 function landOnlyIncome(ctx: Ctx, e: Empire, area: AreaId, value: number): number {
   const st = ctx.g.areas[area]
   const def = ix(ctx).area.get(area)!
-  // "Income earned from land areas": not a sea's (rules version 53, RULES.md AMBIG-62).
+  // "Income earned from land areas": not a sea's (rules version 55, RULES.md AMBIG-80).
   if (ctx.g.printedEvents && def.kind !== 'land') return 0
   const factor = (hasLeaderIn(ctx, e.id, 'populist', area) ? 2 : 1) * (ctx.opts.deusVult && st.temple ? 0.5 : 1)
   const cityPart = st.city * ((ctx.g.printedArtefacts ? hasEffect(ctx, e.id, 'industrialRevolution') : e.cardArtefacts.includes('industrialRevolution')) ? 2 : 1)
@@ -301,7 +301,7 @@ function continentIn(ctx: Ctx, a: AreaId): string | null {
   return ix(ctx).area.get(a)?.regions.find((r) => ctx.g.map.regions?.some((x) => x.id === r && x.isContinent)) ?? null
 }
 
-/** What an empire earns on other continents than its capital's, the most first (Colonial Taxes). Until rules version 53 the sea counted as another continent. */
+/** What an empire earns on other continents than its capital's, the most first (Colonial Taxes). Until rules version 55 the sea counted as another continent. */
 function incomeAbroad(ctx: Ctx, e: Empire): { area: AreaId; value: number }[] {
   if (!e.capital) return []
   const home = continentIn(ctx, e.capital)
@@ -318,7 +318,7 @@ function leaderlessAreas(ctx: Ctx, e: Empire): { area: AreaId; units: number }[]
     .sort((a, b) => b.units - a.units || a.area.localeCompare(b.area))
 }
 
-/** The areas that tie for the first place, for a card that leaves the pick to the player ("your choice if more than one"): asked from rules version 53, the first by id before (RULES.md AMBIG-62). */
+/** The areas that tie for the first place, for a card that leaves the pick to the player ("your choice if more than one"): asked from rules version 55, the first by id before (RULES.md AMBIG-80). */
 function tiedFirst(ctx: Ctx, areas: AreaId[]): EventChoice[] {
   return ctx.g.printedEvents && areas.length > 1 ? areas.map((id) => ({ id, label: areaName(ctx, id) })) : []
 }

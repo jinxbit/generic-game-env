@@ -663,7 +663,7 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
   }
   // Glory cards played this turn (rules version 12, engine/cardEventsReact.ts).
   const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
-  // Rules version 53: "these modifications occur after glory points (including purchased glory) are added up", so what
+  // Rules version 55: "these modifications occur after glory points (including purchased glory) are added up", so what
   // an empire bought is in its sum while the cards change it, and taken out again at the end: the player has it already.
   const bought = g.printedEvents ? (g.boughtBy ?? {}) : {}
   if (gm) {

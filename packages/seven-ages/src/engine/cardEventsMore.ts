@@ -227,8 +227,8 @@ function newWorldChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
  * The chain a Flood disorders: from the area, along the river's banks
  * (areas touching a river border, next to each other) towards the sea — never
  * to a bank farther from the coast — nearest first. AMBIG-20. From rules
- * version 53 it keeps to one river, `river` ("either side of that river",
- * AMBIG-62); before, it could pass on to another whose banks touch.
+ * version 55 it keeps to one river, `river` ("either side of that river",
+ * AMBIG-80); before, it could pass on to another whose banks touch.
  */
 function floodChain(ctx: Ctx, area: AreaId, river: AreaId[] | null): AreaId[] {
   const m = ix(ctx)

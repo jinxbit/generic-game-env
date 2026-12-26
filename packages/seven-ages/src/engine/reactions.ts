@@ -89,9 +89,9 @@ const MINES = ['Gold Mine', 'Silver Mine', 'Copper Mine'].map(eventKey)
  * rather than cancelling it (rules version 12, RULES.md AMBIG-22): Blowback
  * (c28, "play any time an event card is played: you control its play") and
  * Intervention (c138, "play whenever an event requires a pick from the
- * deck: substitute a card"). From rules version 53 also Efficient Mines
+ * deck: substitute a card"). From rules version 55 also Efficient Mines
  * (c147, "anytime a Gold, Silver or Copper mine is played to double its
- * value"), RULES.md AMBIG-62. Only the event itself, not an artefact or a
+ * value"), RULES.md AMBIG-80. Only the event itself, not an artefact or a
  * cancel, can be answered this way.
  */
 export function modifierOf(cardId: number): 'blowback' | 'intervention' | 'efficientMines' | null {

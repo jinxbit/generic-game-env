@@ -2,9 +2,10 @@
 // most of them have — an event in Civilise, one in Production, one at another
 // player's moment.
 
-import { ownerOf, by, cardId, check, flip, Name, play, world, type Check, type EffectCase, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
+import { ownerOf, by, cardId, check, flip, Name, placeName, play, world, type Check, type EffectCase, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
 import { cardById } from '../../src/data/cards/index.ts'
 import type { GameState } from '../../src/rules.ts'
+import type { GameData, MarkerFace } from '../../src/types.ts'
 
 /** The player of a seat, as an event's target ("play on a player"). */
 export const player = (seat: Seat) => `p${['red', 'blue', 'green', 'orange'].indexOf(seat) + 1}`
@@ -17,16 +18,37 @@ export const react = (seat: Seat, name?: string | number, target?: string, choic
   by(seat, { type: 'REACT', ...(name === undefined ? {} : { cardId: cardId(name) }), ...(target ? { target } : {}), ...(choice ? { choice } : {}) })
 /** Asked whether to play a card at this moment, the seat's player doesn't. */
 export const passWindow = (seat: Seat): Move => by(seat, { type: 'PASS_WINDOW' })
+/** Place the markers of a new turn: one on each empire of the player's, and any more in front of them. */
+export const placeMarkers = (seat: Seat, faces: Partial<Record<Seat, MarkerFace>>, loose: MarkerFace[] = []): Move =>
+  by(seat, (s) => ({ type: 'PLACE_MARKERS', prompt: s.game.step.kind === 'markers' ? s.game.step.prompt : 0, placements: [...Object.entries(faces).map(([empireId, face]) => ({ empireId, face })), ...loose.map((face) => ({ empireId: null, face }))] }))
 /** Carry a Plague on to an area. */
 export const chooseArea = (seat: Seat, area: string): Move => by(seat, { type: 'PLAGUE_AREA', area })
 /** Keep the card picked for an assassination or an uprising, or throw it back for another. */
 export const assassinPick = (seat: Seat, keep: boolean): Move => by(seat, { type: 'ASSASSIN_PICK', keep })
+
+/** An edit of a position: a neutral kingdom's units in an area (Option 10). */
+export const kingdom = (area: string, type: string, count: number) => (g: GameData): void => {
+  g.areas[area].heldBy = 'kingdom'
+  for (let i = 1; i <= count; i++) g.units[`kingdom-${area}-${i}`] = { id: `kingdom-${area}-${i}`, empireId: 'kingdom', type, set: 'kingdom', area, mp: 0 }
+}
 
 // ------------------------------------------------------------ checks
 
 export const ownedBy = (empire: Seat, seat: Seat): Check => check(`${Name(empire)}’s empire belongs to ${Name(seat)}’s player`, (s) => ownerOf(s.game, empire), player(seat))
 /** Who picks a card for an assassination or uprising now; null when it is settled. */
 export const picking = (seat: Seat | null): Check => check(seat ? `${Name(seat)} picks` : 'Both have their card, and it is settled', (s) => (s.game.step.kind === 'civilise' && s.game.step.assassination ? s.pendingPlayerIds[0] : null), seat ? player(seat) : null)
+
+/** The value of the card lying before one side of an assassination or uprising. */
+export const picked = (side: 'assassin' | 'target', value: number): Check =>
+  check(`The card in front of the ${side === 'assassin' ? 'attacker' : 'defender'} is a ${value}`, (s) => {
+    const card = s.game.step.kind === 'civilise' ? s.game.step.assassination?.[side].card : null
+    return card ? cardById(card).value : null
+  }, value)
+export const assassinate = (seat: Seat, victim: string): Move => by(seat, { type: 'ASSASSINATE', leaderId: victim })
+export const leadersAre = (seat: Seat, ...want: string[]): Check =>
+  check(`${Name(seat)}’s leaders: ${want.length ? want.join(', ') : 'none'}`, (s) => Object.values(s.game.leaders).filter((l) => l.empireId === seat).map((l) => l.name).sort(), [...want].sort())
+export const leaderAt = (seat: Seat, name: string, area: string): Check =>
+  check(`${Name(seat)}’s ${name} is in ${placeName(area)}`, (s) => Object.values(s.game.leaders).some((l) => l.empireId === seat && l.name === name && l.area === area))
 
 export const inHand = (seat: Seat, card: string | number, yes = true): Check =>
   check(`${Name(seat)}’s player ${yes ? 'holds' : 'no longer holds'} ${cardName(card)}`, (s) => s.game.players[ownerOf(s.game, seat)].hand.includes(cardId(card)), yes)

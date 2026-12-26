@@ -336,7 +336,7 @@ export function leaderWeight(ctx: Ctx, empireId: EmpireId): number {
   return leadersOf(ctx, empireId).reduce((n, l) => n + (l.types.includes('administrator') ? 2 : 1), 0)
 }
 
-/** An empire's leaders as an event card counts them: an Administrator is two of them (Leader Types; rules version 53, RULES.md AMBIG-62). */
+/** An empire's leaders as an event card counts them: an Administrator is two of them (Leader Types; rules version 55, RULES.md AMBIG-80). */
 export function eventLeaders(ctx: Ctx, empireId: EmpireId): number {
   return ctx.g.printedEvents ? leaderWeight(ctx, empireId) : leadersOf(ctx, empireId).length
 }

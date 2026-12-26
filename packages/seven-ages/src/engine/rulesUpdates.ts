@@ -116,7 +116,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 50, note: 'Cis-Alpine borders Illyria by land, at the head of the Adriatic.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 50, 50)) },
   { version: 51, note: 'The map’s last wrong borders follow the printed map: England and Wales border the Faeroes and Scotland not the Bay of Biscay; Norway borders the Baltic Sea and Sweden not the North Sea; and nine more, most of them at sea.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 51, 51)) },
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
-  { version: 53, note: 'Events that count an empire’s leaders count an Administrator as two; events no longer reduce a city in a Builder’s area; and Efficient Mines may be played on a Gold, Silver or Copper Mine as it is played, to double it (three times its value in Civilise).', takeOn: ({ g }) => void (g.printedEvents = true) },
+  { version: 55, note: 'Events that count an empire’s leaders count an Administrator as two; events no longer reduce a city in a Builder’s area; and Efficient Mines may be played on a Gold, Silver or Copper Mine as it is played, to double it (three times its value in Civilise).', takeOn: ({ g }) => void (g.printedEvents = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

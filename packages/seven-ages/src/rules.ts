@@ -1479,15 +1479,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * RULES.md AMBIG-59).
  * Version 52 halves the total cost of a Production's units, not each unit's
  * (`GameData.halvedTotals`, AMBIG-61).
- * Version 53 lets events count leaders and spare cities as the Leader Types
+ * Version 55 lets events count leaders and spare cities as the Leader Types
  * say, and Efficient Mines raise a mine being played (`GameData.printedEvents`,
- * AMBIG-62).
+ * AMBIG-80).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
  * `V6`-`V52`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 53,
+  rulesVersion: 55,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1555,7 +1555,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 46) game.printedArtefacts = true
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
-    if (lobby.rulesVersion >= 53) game.printedEvents = true
+    if (lobby.rulesVersion >= 55) game.printedEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)

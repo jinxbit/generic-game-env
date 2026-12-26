@@ -17,9 +17,9 @@ Two cards do nothing by Lior's choice (11 Dec 2026), and La Belle Alliance only 
 | EV-3 | Any number of events may be played in one Civilise. |  |
 | EV-4 | A card marked ∞ that nothing more is said about is played in its player's own Civilise, Destiny, Production or set-up (AMBIG-15). |  |
 | EV-5 | A card picked to check an event is discarded afterwards. |  |
-| EV-6 | Each Administrator counts as two leaders when an event counts an empire's leaders (AMBIG-62). |  |
+| EV-6 | Each Administrator counts as two leaders when an event counts an empire's leaders (AMBIG-80). |  |
 | EV-7 | A Golden Age is not a leader and isn't counted. |  |
-| EV-8 | A city in the area of a Builder is never reduced by an event; the area is disordered all the same (AMBIG-62). |  |
+| EV-8 | A city in the area of a Builder is never reduced by an event; the area is disordered all the same (AMBIG-80). |  |
 | EV-9 | With option 8 (Take that!) an event in Civilise can be played only on an empire within Range; without it, on any empire. |  |
 
 ## Being asked to answer
@@ -89,7 +89,7 @@ In the game (`c147`): “Cancel Earthquake or Volcano (C). Alternatively play on
 | E147-3 | It is played before anything is built. |  |
 | E147-4 | It goes only on the empire whose Production it is. |  |
 | E147-5 | An empire without an undisordered mountain area can't have it played on it. |  |
-| E147-6 | Played on a Gold, Silver or Copper Mine outside Civilise, the mine pays double (AMBIG-62). |  |
+| E147-6 | Played on a Gold, Silver or Copper Mine outside Civilise, the mine pays double (AMBIG-80). |  |
 | E147-7 | Played on a mine in Civilise, the mine pays three times its value: a Gold Mine 45. |  |
 | E147-8 | A player may play it on their own mine too. |  |
 | E147-9 | It can't be played on any other event. |  |
@@ -302,7 +302,7 @@ In the game (`c11`): “Play on an empire. Disorder the area that has its most l
 | E11-2 | An area with a leader in it is never struck, however many units it has. |  |
 | E11-3 | Every other area with more units than the card picked plus the empire's leaders is disordered too. |  |
 | E11-4 | An area with exactly as many as that isn't. |  |
-| E11-5 | Where several areas have the most, the player chooses which one it starts in (AMBIG-62). |  |
+| E11-5 | Where several areas have the most, the player chooses which one it starts in (AMBIG-80). |  |
 
 ### Plague (card 102)
 
@@ -673,7 +673,7 @@ In the game (`c58`): “Cancel Fire, Flood (C) or Drought. Alternatively, play o
 | E58-1 | The income from land areas is doubled. |  |
 | E58-2 | What cities pay isn't. |  |
 | E58-3 | What oil pays isn't. |  |
-| E58-4 | What sea areas pay isn't (AMBIG-62). |  |
+| E58-4 | What sea areas pay isn't (AMBIG-80). |  |
 | E58-5 | It cancels Fire. |  |
 | E58-6 | It cancels Flood. |  |
 | E58-7 | It cancels Drought. |  |
@@ -699,8 +699,8 @@ In the game (`c122`): “Play on an empire with a capital during production. Dou
 | --- | --- | --- |
 | E122-1 | The income from other continents than the capital's is doubled. |  |
 | E122-2 | The land area abroad that paid the most is disordered. |  |
-| E122-3 | Where several paid the most, the owner chooses which (AMBIG-62). |  |
-| E122-4 | The sea belongs to no continent and pays no more (AMBIG-62). |  |
+| E122-3 | Where several paid the most, the owner chooses which (AMBIG-80). |  |
+| E122-4 | The sea belongs to no continent and pays no more (AMBIG-80). |  |
 | E122-5 | It can't be played on an empire without a capital. |  |
 
 ### Something’s Fishy (card 25)
@@ -1556,7 +1556,7 @@ In the game (`c12`): “Cancel Ride to Glory (∞). Alternatively, play at the s
 | --- | --- | --- |
 | E12-1 | No empire takes glory at this Harvest. |  |
 | E12-2 | None loses any either. |  |
-| E12-3 | What was bought at this Harvest is lost too (AMBIG-62). |  |
+| E12-3 | What was bought at this Harvest is lost too (AMBIG-80). |  |
 | E12-4 | It cancels Ride to Glory. |  |
 
 ### Glorious Glory! (card 29)
@@ -1567,7 +1567,7 @@ In the game (`c29`): “Cancel Glory? Humbug. Alternatively, play at the start o
 | --- | --- | --- |
 | E29-1 | Every empire's glory is doubled at this Harvest. |  |
 | E29-2 | A loss of glory is doubled too. |  |
-| E29-3 | What was bought is doubled as well (AMBIG-62). |  |
+| E29-3 | What was bought is doubled as well (AMBIG-80). |  |
 | E29-4 | It cancels Glory? Humbug!. |  |
 
 ### La Gloire pour moi! (card 32)
@@ -1606,8 +1606,8 @@ In the game (`c105`): “Play at the start of Harvest glory. Halve all players�
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | E105-1 | Every player's glory of this Harvest is halved, half a point rounded up. |  |
-| E105-2 | The player's sum is halved, not each empire's (AMBIG-62). |  |
-| E105-3 | What was bought is halved too (AMBIG-62). |  |
+| E105-2 | The player's sum is halved, not each empire's (AMBIG-80). |  |
+| E105-3 | What was bought is halved too (AMBIG-80). |  |
 
 ### Bargain Glory (card 127)
 
@@ -1626,7 +1626,7 @@ In the game (`c135`): “Cancel Glory? Humbug (H). Alternatively, play anytime. 
 | --- | --- | --- |
 | E135-1 | Every glory category pays double for the rest of the turn. |  |
 | E135-2 | Immediate glory too. |  |
-| E135-3 | What was bought isn't doubled: it isn't a category (AMBIG-62). |  |
+| E135-3 | What was bought isn't doubled: it isn't a category (AMBIG-80). |  |
 | E135-4 | It cancels Glory? Humbug!. |  |
 
 ### Glory Now! (card 136)

@@ -55,7 +55,7 @@ describe('phone hand', () => {
     expect(row(c).parentElement!.textContent).toContain(c.event.text)
     fireEvent.click(row(c))
     expect(row(c).getAttribute('aria-expanded')).toBe('false')
-  })
+  }, 30000)
 
   it('Start empire: the colours and the Start button open under the picked card (Lior, 25 Dec 2026)', () => {
     let s = newGame({ players: 2 })

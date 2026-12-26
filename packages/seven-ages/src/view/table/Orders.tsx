@@ -1538,7 +1538,7 @@ interface PickedChoice {
   choice: BuildChoice
   /** How many the plan has of it in the picked areas. */
   planned: number
-  /** Buildable there before the plan's own builds: its button stays as it is, whatever they use up. */
+  /** Buildable there before the plan's own builds: its button stays in its place, dimmed once they use up what it needs. */
   offered: boolean
   can: { area: BuildArea; choice: BuildChoice }[]
   cant: { area: BuildArea; reasons: string[] }[]
@@ -1622,7 +1622,8 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
  * for every picked area says how many it will add.
  * A unit's button counts what is planned ("2/6": two of the six counters it
  * could take) and stays where it is; as in a Manoeuvre, a click past the last
- * that can be built takes them all back (Lior, 25 Dec 2026).
+ * that can be built takes them all back (Lior, 25 Dec 2026). One the plan leaves
+ * nothing for in the picked areas is dimmed, with the counters left now.
  */
 function BuildPicker({ t }: { t: Table }) {
   const b = t.building
@@ -1714,14 +1715,17 @@ function BuildPicker({ t }: { t: Table }) {
           {options.map((o) => {
             const k = choiceKey(o.choice)
             const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
-            // Offered, none planned, and the rest of the plan has used up what it needs: the same button, which says so.
+            // The counters left after the plan, also where no picked area takes it any more.
+            const pool = o.can[0]?.choice.pool ?? o.cant.flatMap((x) => x.area.unavailable.find((u) => choiceKey(u) === k)?.pool ?? [])[0]
+            // Offered, none planned here, and the rest of the plan has used up what it needs: the same button, dimmed
+            // like any other that can't be built (Lior, 26 Dec 2026), which says why on a tap.
             if (!o.can.length && !o.planned && o.offered) {
               return (
-                <WhyNotButton key={k} name={o.choice.name} cant="can’t be added to this plan" reasons={reasons} className="flex w-16 flex-col items-center rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1 text-[11px] leading-tight text-neutral-200">
+                <WhyNotButton key={k} name={o.choice.name} cant="can’t be added to this plan" reasons={reasons} className="flex w-16 flex-col items-center rounded-lg border border-neutral-800 px-1 py-1 text-[11px] leading-tight text-neutral-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60">
                   <ChoiceIcon c={o.choice} colour={colour} />
                   <ChoiceStats c={o.choice} set={set} />
                   <span className="w-full truncate text-center">{o.choice.name}</span>
-                  <ChoicePrice costs={[o.choice.cost]} pool={o.choice.pool} planned={0} />
+                  <ChoicePrice costs={[o.choice.cost]} pool={pool ?? o.choice.pool} planned={0} />
                 </WhyNotButton>
               )
             }
@@ -1748,7 +1752,6 @@ function BuildPicker({ t }: { t: Table }) {
             const reset = o.fits === 0 && o.planned > 0
             const costs = o.can.length ? o.can.map((x) => x.choice.cost) : [o.choice.cost]
             const total = o.can.slice(0, o.fits).reduce((n, x) => n + x.choice.cost, 0)
-            const pool = o.can[0]?.choice.pool ?? o.cant.flatMap((x) => x.area.unavailable.find((u) => choiceKey(u) === k)?.pool ?? [])[0]
             return (
               <button
                 key={k}

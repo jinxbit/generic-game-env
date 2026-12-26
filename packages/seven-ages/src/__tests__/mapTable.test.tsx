@@ -14,7 +14,7 @@ import { religiousValue } from '../engine/harvest.ts'
 import { productionOutlook } from '../engine/production.ts'
 import { startAge } from '../engine/start.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
-import { buildOptions } from '../view/buildOptions.ts'
+import { buildOptions, type BuildArea, type BuildChoice } from '../view/buildOptions.ts'
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { gridFor, scalePath } from '../view/grid/gridLayout.ts'
 import { DESTINATION_COLOUR } from '../view/Board.tsx'
@@ -426,6 +426,43 @@ describe('map table', () => {
     expect(button.textContent).toContain('×1/2')
     fireEvent.click(button)
     expect(screen.getByText(/Finish building \(1\)/)).toBeTruthy()
+  })
+
+  it('dims a unit in another area once the plan has taken its last counter, and counts none left (Lior, 26 Dec 2026)', () => {
+    let s = newGame({ players: 2 })
+    let found = null as { unit: BuildChoice; areas: BuildArea[] } | null
+    for (let i = 0; i < 3000 && s.status === 'active' && !found; i++) {
+      const st = s.game.step
+      if (st.kind === 'build') {
+        const areas = buildOptions(s, st.player)?.areas ?? []
+        const inAreas = (id: string) => areas.filter((a) => a.choices.some((c) => c.kind === 'unit' && c.id === id))
+        const unit = areas.flatMap((a) => a.choices).find((c) => c.kind === 'unit' && c.pool && c.pool.left > 0 && inAreas(c.id).length > 1)
+        if (unit) found = { unit, areas: inAreas(unit.id) }
+      }
+      if (!found) s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'build' || !found) throw new Error('no Production reached')
+    const { unit, areas } = found
+    // One counter left, and money for plenty.
+    s = arrange(s, (g) => {
+      const e = g.empires[st.empireId]
+      e.money = 100
+      const elsewhere = Object.keys(g.areas).find((a) => !areas.some((x) => x.id === a) && g.areas[a].heldBy === e.id) ?? areas[0].id
+      for (let i = 1; i < unit.pool!.left; i++) g.units[`spare-${i}`] = { id: `spare-${i}`, empireId: e.id, type: unit.id, set: e.counterSet, area: elsewhere, mp: 0 }
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const chip = (name: string) => screen.getAllByRole('button').find((x) => x.getAttribute('aria-pressed') !== null && x.textContent?.startsWith(name))!
+    fireEvent.click(chip(areas[0].name))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Build ${unit.name} for .*, 1 of ${unit.pool!.total} left$`) }))
+    if (chip(areas[0].name).getAttribute('aria-pressed') === 'true') fireEvent.click(chip(areas[0].name))
+    fireEvent.click(chip(areas[1].name))
+    const button = screen.getAllByRole('button').find((x) => x.getAttribute('aria-disabled') === 'true' && x.textContent?.includes(unit.name))!
+    expect(button.textContent).toContain('×0')
+    expect(button.className).toContain('aria-disabled:opacity-60')
+    // A tap still says why.
+    fireEvent.click(button)
+    expect(screen.getByRole('tooltip').textContent).toContain(`No ${unit.name} counters left`)
   })
 
   it('picks and drops build areas on the map as well as with the area buttons', () => {

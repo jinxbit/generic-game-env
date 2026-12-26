@@ -28,7 +28,9 @@ import { modernOnly } from '../modernUnits.ts'
 import { ink } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { Tooltip } from '../tooltip.tsx'
+import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 
 /** One empire's Production outlook, as a card. */
 export function ProductionCard({ t, empires }: { t: Table; empires: Empire[] }) {
@@ -73,7 +75,7 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
         <dt className="text-neutral-400">Treasury now</dt>
         <dd className="text-right">${o.money}</dd>
         {shown.map((a) => (
-          <span key={a.area} className="contents text-neutral-500">
+          <span key={a.area} className="contents text-neutral-500" {...areaHover(t, a.area)}>
             <dt className="truncate pl-2">
               {t.areaName(a.area)}
               {tribute(a.area) ? ' (tribute)' : isWaterArea(ctx, a.area) ? ' (sea)' : ''}
@@ -97,7 +99,7 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
         <dt className="text-neutral-400">Income{o.income.halvings.length ? ` (${coins(sum)}, halved)` : ` from ${plural(o.income.areas.length, 'area')}`}</dt>
         <dd className="text-right text-emerald-300">+${o.income.total}</dd>
         {o.tithes.map((x) => (
-          <span key={x.empireId} className="contents">
+          <span key={x.empireId} className="contents" {...empireHover(t, x.empireId)}>
             <dt className="text-neutral-400">Tithe to the {x.name}</dt>
             <dd className="text-right text-rose-300">−$1</dd>
           </span>
@@ -105,7 +107,7 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
         <dt className="text-neutral-400">Upkeep for {plural(o.units, 'unit')}</dt>
         <dd className="text-right text-rose-300">−${o.maintenance}</dd>
         {o.suffrage.map((x) => (
-          <span key={x.area} className="contents text-emerald-300">
+          <span key={x.area} className="contents text-emerald-300" {...areaHover(t, x.area)}>
             <dt className="pl-2">Universal suffrage: city in {t.areaName(x.area)}</dt>
             <dd className="text-right">${x.saved} less</dd>
           </span>

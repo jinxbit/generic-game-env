@@ -6,10 +6,11 @@
 // tooltip at the cursor, like the Production card (./ProductionTip.tsx;
 // Shift keeps it shut).
 
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { Tooltip } from '../tooltip.tsx'
+import { cardHover } from './CardTip.tsx'
 import type { Table } from './context.ts'
 
 export type StartCheck = { id: number; name: string } & ({ age: number } | { problem: string })
@@ -33,7 +34,7 @@ export function startChecks(t: Table): StartCheck[] {
   return out
 }
 
-function StartCard({ checks }: { checks: StartCheck[] }) {
+function StartCard({ t, checks }: { t: Table; checks: StartCheck[] }) {
   const can = checks.filter((c) => 'age' in c)
   const cannot = checks.filter((c) => 'problem' in c)
   return (
@@ -44,7 +45,7 @@ function StartCard({ checks }: { checks: StartCheck[] }) {
       ) : (
         <ul className="flex flex-col gap-0.5">
           {can.map((c) => (
-            <li key={c.id} className="flex justify-between gap-2">
+            <li key={c.id} className="flex justify-between gap-2" {...cardHover(t, c.id)}>
               <span className="text-emerald-300">{c.name}</span>
               <span className="text-neutral-400">age {(c as { age: number }).age}</span>
             </li>
@@ -53,7 +54,7 @@ function StartCard({ checks }: { checks: StartCheck[] }) {
       )}
       {cannot.length > 0 && (
         <div className="mt-0.5 border-t border-neutral-800 pt-0.5 text-[11px] text-neutral-500">
-          Can’t start now: {cannot.map((c) => c.name).join(', ')}
+          Can’t start now: {cannot.map((c, i) => <Fragment key={c.id}>{i > 0 && ', '}<span {...cardHover(t, c.id)}>{c.name}</span></Fragment>)}
         </div>
       )}
     </div>
@@ -61,14 +62,14 @@ function StartCard({ checks }: { checks: StartCheck[] }) {
 }
 
 /** Wraps the Start face with the list of empires that can start, at the cursor. */
-export function StartHover({ checks, children }: { checks: StartCheck[]; children: ReactNode }) {
+export function StartHover({ t, checks, children }: { t: Table; checks: StartCheck[]; children: ReactNode }) {
   const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   return (
     <span className="contents" onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY, anchor: e.currentTarget })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
       {children}
       {at && (
         <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
-          <StartCard checks={checks} />
+          <StartCard t={t} checks={checks} />
         </Tooltip>
       )}
     </span>

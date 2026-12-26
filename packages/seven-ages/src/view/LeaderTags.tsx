@@ -1,7 +1,7 @@
 // A leader's abilities as small tags (Ad, Ta, Re…), each with its full name
 // on hover — wherever a leader is named: the Civilise promote buttons and
 // plan, the empire cards, the hover card and the map's stack fan-out.
-// Popups and card descriptions can't be hovered inside, so there a named
+// Popups and card descriptions can't be hovered inside with a mouse, so there a named
 // leader carries its types spelled out (`NamedLeader`, `full` tags), and so
 // does every leader the planner names (moves, Civilise retire and draw).
 
@@ -36,7 +36,7 @@ export function leaderTypeName(type: LeaderType): string {
   return LEADER_TYPE_LABEL[type].replace(/ \(\w+\)$/, '')
 }
 
-/** The types as coloured tags: the counter's letters, or with `full` the names spelled out (for popups, which can't be hovered). */
+/** The types as coloured tags: the counter's letters, or with `full` the names spelled out (for popups, which a mouse can't hover). */
 export function LeaderTags({ types, full = false }: { types: LeaderType[]; full?: boolean }) {
   if (!types.length) return full ? <span className="text-neutral-500">no ability</span> : null
   return (

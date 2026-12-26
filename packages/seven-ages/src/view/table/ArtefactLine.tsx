@@ -13,7 +13,9 @@ import type { Ctx } from '../../engine/context.ts'
 import { holds } from '../../engine/query.ts'
 import type { AreaId, Empire } from '../../types.ts'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 
 /** An artefact of an empire: its own in `area` (a Peace treaty with its `treaty`), or one it has from the Progress track marker at `level`. */
@@ -48,7 +50,7 @@ export function ArtefactLine({ t, e, className = '' }: { t: Table; e: Empire; cl
         <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
           <ArtefactBadge id={x.id} />
           {'area' in x ? (
-            <span className="text-neutral-500">in {t.areaName(x.area)}</span>
+            <span className="text-neutral-500" {...areaHover(t, x.area)}>in {t.areaName(x.area)}</span>
           ) : (
             <span className="whitespace-nowrap text-neutral-500" title={`From the Progress track: every empire at level ${x.level} or beyond has it`}>
               (track, level {x.level})
@@ -56,7 +58,7 @@ export function ArtefactLine({ t, e, className = '' }: { t: Table; e: Empire; cl
           )}
           {'treaty' in x && x.treaty && (
             <span>
-              with <strong className="text-neutral-200">{t.empireName(x.treaty.other)}</strong>
+              with <strong className="text-neutral-200" {...empireHover(t, x.treaty.other)}>{t.empireName(x.treaty.other)}</strong>
             </span>
           )}
         </span>

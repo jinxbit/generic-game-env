@@ -24,7 +24,7 @@
 // the face is known (hotseat).
 
 import { cardById, hasCard } from '../../data/cards/index.ts'
-import type { MouseEvent } from 'react'
+import { Fragment, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
@@ -38,6 +38,8 @@ import { unitColour } from '../Board.tsx'
 import { tradePerks } from '../tradePerks.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { ArtefactLine } from './ArtefactLine.tsx'
+import { ambitionHover, extraHover } from './AmbitionTip.tsx'
+import { artefactTitle } from '../ArtefactBadge.tsx'
 import type { Table } from './context.ts'
 import { HalfPriceLine } from './HalfPrice.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
@@ -87,7 +89,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
   const areas = areasOf(ctx, e.id)
   const cities = areas.filter((a) => g.areas[a]?.city > 0).length
   const leaders = leaderOutlook(ctx, e)
-  const cards = [...religionsOf(e), ...(governmentOf(e) ? [governmentOf(e)!] : [])].map((x) => ARTEFACT_BY_ID[x]?.name ?? x)
+  const cards = [...religionsOf(e), ...(governmentOf(e) ? [governmentOf(e)!] : [])]
   const trade = tradeValue(ctx, e)
   const other = peek.vs ? g.empires[peek.vs] : null
   const otherTrade = other ? tradeValue(ctx, other) : null
@@ -108,7 +110,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       {dark.dark && <div className={dark.lifted ? 'text-violet-300/70' : 'text-violet-200'}>{dark.text}</div>}
       <div className="text-neutral-400">
         {areas.length} area{areas.length === 1 ? '' : 's'} · {cities} cit{cities === 1 ? 'y' : 'ies'} · {leaders.have}/{leaders.number} leaders
-        {cards.length ? ` · ${cards.join(' · ')}` : ''}
+        {cards.map((x) => <Fragment key={x}> · <span title={artefactTitle(x)}>{ARTEFACT_BY_ID[x]?.name ?? x}</span></Fragment>)}
       </div>
       <LimitsLine limits={empireLimits(ctx, e)} />
       <HalfPriceLine t={t} e={e} />
@@ -116,7 +118,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">
           <div className="mb-0.5 font-semibold text-amber-200">Ambitions · glory at Harvest</div>
-          <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(ctx, e)} sources={gloryCategorySources(ctx, e)} extras={ambitionExtras(ctx, e)} rows />
+          <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(ctx, e)} sources={gloryCategorySources(ctx, e)} extras={ambitionExtras(ctx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} rows />
         </div>
       )}
       <div className="text-neutral-300">{tokenText(g.markers.find((m) => m.empireId === e.id), t.me)}</div>

@@ -14,8 +14,12 @@
 // way (usePeekArea; Lior, 26 Dec 2026: "allow long holding an area to peek at
 // the area panel"): the map's selection, the tab on show and the area the Area
 // panel keeps all stay as they were.
-// Most are only looked at: their contents are `inert`, so nothing in them can
-// be pressed by the finger that opened or closes them, and the panels that are
+// Most are only looked at: a click in them reaches nothing but the preview, so
+// nothing in them can be pressed by the finger that opened or closes them, but
+// what has a tooltip still shows it — hovered, or held on a phone, where a tap
+// then closes that popup first (../longPress.tsx; Lior, 26 Dec 2026: "When a
+// pop up is open, allow long holding a section of it for a nested pop up").
+// The panels that are
 // worked in rather than read (PREVIEWED leaves them out) have none — a second
 // copy would not hold what is being planned or written in the first. The
 // Reference is looked things up in, so its buttons, folds and search work
@@ -105,16 +109,18 @@ function Preview({ title, live, close, children }: { title: string; live: boolea
   return createPortal(
     <div
       role="dialog"
+      data-press-zone
       aria-label={`${title} preview`}
       onPointerDown={() => (pressed.current = true)}
       onClickCapture={(e) => {
         // The click for the finger that opened it presses nothing in it either (a key's click has no detail).
-        if (pressed.current || e.detail === 0) return
+        if (live && (pressed.current || e.detail === 0)) return
         e.preventDefault()
         e.stopPropagation()
+        if (!live && pressed.current) close()
       }}
       onClick={(e) => {
-        if (!pressed.current || (live && (e.target as Element).closest(CONTROLS))) return
+        if (!pressed.current || (e.target as Element).closest(CONTROLS)) return
         close()
       }}
       className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-neutral-950 pt-[env(safe-area-inset-top)] text-neutral-100 select-none [-webkit-touch-callout:none] [&_input]:select-text"
@@ -124,7 +130,7 @@ function Preview({ title, live, close, children }: { title: string; live: boolea
         <span className="ml-auto text-[11px] text-neutral-500">{live ? 'Tap beside the buttons to close' : 'Tap to close'}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs">
-        <div inert={!live}>{children}</div>
+        <div className={live ? undefined : '[&_input]:pointer-events-none [&_select]:pointer-events-none [&_textarea]:pointer-events-none'}>{children}</div>
       </div>
     </div>,
     document.body,

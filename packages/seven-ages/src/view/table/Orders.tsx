@@ -859,7 +859,7 @@ function MarkersFlow({ t }: { t: Table }) {
               {b}
             </ProductionHover>
           ) : f.face === 'start' ? (
-            <StartHover key={f.face} checks={startNow}>
+            <StartHover key={f.face} t={t} checks={startNow}>
               {b}
             </StartHover>
           ) : preview ? (

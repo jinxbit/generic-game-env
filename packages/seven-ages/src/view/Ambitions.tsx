@@ -254,7 +254,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
     return (
       <ul className="flex flex-col gap-0.5" aria-label="Ambitions">
         {list.map((a, i) => (
-          <li key={i} className="flex justify-between gap-2" data-status={standings?.[i]?.status}>
+          <li key={i} {...hover?.(cats[i])} className="flex justify-between gap-2" data-status={standings?.[i]?.status}>
             <span className={standings?.[i] ? STATUS_TEXT[standings[i].status] : undefined}>
               {a.label}
               <Dots a={a} s={standings?.[i]} />
@@ -265,7 +265,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           </li>
         ))}
         {more.map(({ x, a }) => (
-          <li key={x.what} className="flex justify-between gap-2" data-status={a.status}>
+          <li key={x.what} {...extraHover?.(x.what)} className="flex justify-between gap-2" data-status={a.status}>
             <span className={STATUS_TEXT[a.status]}>
               {a.label}
               <ExtraDots x={x} />

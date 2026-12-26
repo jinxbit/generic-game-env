@@ -28,7 +28,7 @@
 // bottom sheet instead (`inline`, ./MapTable.tsx MobileTable).
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
+import { ArtefactIcon, artefactEffect, artefactTitle } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea, siteReligions } from '../../engine/map.ts'
 import { ageOfEmpire, greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
@@ -42,6 +42,8 @@ import { UnitIcon } from '../unitIcons.tsx'
 import { UnitValues } from '../UnitValues.tsx'
 import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
+import { areaHover } from './areaHover.ts'
+import { empireHover } from './EmpireTip.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
 import { AreaConflict } from './PlanConflicts.tsx'
@@ -155,7 +157,7 @@ const TempleLine = ({ religion, gone = false, children }: { religion: Religion; 
 /** The other side of a Peace treaty, under its name. */
 const SignedWith = ({ t, side }: { t: Table; side: TreatySide }) => (
   <div className="text-neutral-200">
-    Signed with <strong>{t.empireName(side.other)}</strong>, in {t.areaName(side.otherArea)}
+    Signed with <strong {...empireHover(t, side.other)}>{t.empireName(side.other)}</strong>, in <span {...areaHover(t, side.otherArea)}>{t.areaName(side.otherArea)}</span>
   </div>
 )
 
@@ -199,7 +201,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
     return `${ARTEFACT_BY_ID[id]?.name ?? id} (${t.empireName(emp)})`
   }
   return (
-    <div className={inline ? 'text-xs text-neutral-200' : 'pointer-events-none w-72 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl'} role={inline ? undefined : 'tooltip'}>
+    <div className={inline ? 'text-xs text-neutral-200' : 'w-72 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl'} role={inline ? undefined : 'tooltip'}>
       <div className="flex items-baseline gap-2">
         <strong className="text-sm text-neutral-50">{a.name}</strong>
         <span className="text-neutral-500">{a.grid}</span>
@@ -234,7 +236,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const top = s.units[0]
             return (
               <li key={s.empireId}>
-                <div className="flex items-baseline gap-1.5">
+                <div className="flex items-baseline gap-1.5" {...empireHover(t, s.empireId)}>
                   <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: swatch(s.colour) }} />
                   <strong>{s.name}</strong>
                   <span className="text-neutral-500">{gone ? 'none left' : s.units.length ? `${s.units.length} ${s.mine ? 'unit' : 'counter'}${s.units.length === 1 ? '' : 's'}` : 'no units'}</span>
@@ -310,7 +312,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       {a.religiousSite && <div className="text-neutral-400">Holy site: {siteReligions(a).map((r, i) => <Fragment key={r}>{i > 0 && ', '}<LandMarkIcon mark={r} />{cap(r)}</Fragment>)}</div>}
       {holder && !holderShown && (
         <div>
-          Held by <strong>{holder}</strong>
+          Held by <strong {...empireHover(t, st?.heldBy)}>{holder}</strong>
           {before && before.heldBy !== st?.heldBy && <Planned>planned</Planned>}
         </div>
       )}
@@ -357,7 +359,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       )}
       {st?.temple && (
         <TempleLine religion={st.temple.religion}>
-          Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)}){before && before.temple?.religion !== st.temple.religion && <Planned>planned</Planned>}
+          Temple of {cap(st.temple.religion)} (<span {...empireHover(t, st.temple.empireId)}>{t.empireName(st.temple.empireId)}</span>){before && before.temple?.religion !== st.temple.religion && <Planned>planned</Planned>}
         </TempleLine>
       )}
       {before?.temple && !st?.temple && (
@@ -375,7 +377,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const treaty = id === 'peaceTreaty' && how !== 'gone' ? treatyOf(g, area, owner, artRows.slice(0, i).filter(([x]) => x === k).length) : undefined
             return (
               <li key={`${k}-${i}`} className="pl-2">
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1" title={artefactTitle(id)}>
                   <ArtefactIcon id={id} />
                   {how === 'gone' ? <span className="text-neutral-500 line-through">{artName(k)}</span> : artName(k)}
                 </span>
@@ -388,7 +390,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
           {unmarked.map((x, i) => (
             <li key={`unmarked-${i}`} className="pl-2">
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1" title={artefactTitle('peaceTreaty')}>
                 <ArtefactIcon id="peaceTreaty" />
                 {artName(`peaceTreaty|${x.empire}`)}
               </span>
@@ -398,7 +400,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           ))}
         </ul>
       )}
-      {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
+      {homeOf.length > 0 && <div>Homeland of {homeOf.map((e, i) => <Fragment key={e.id}>{i > 0 && ', '}<span {...empireHover(t, e.id)}>{e.name}</span></Fragment>)}</div>}
       <RestoreOrder t={t} area={area} />
     </div>
   )

@@ -219,7 +219,7 @@ if (scene === 'land') {
     state.game.units[`land${i}`] = { ...unit, id: `land${i}`, area: a.id }
   }
 }
-// Area scene: on top of that, a disordered area with a fort, three kinds of unit, a cup leader and a named one, and a neighbour's stack beside them.
+// Area scene: on top of that, a disordered area with a fort, a temple, three kinds of unit, a cup leader and a named one, and a neighbour's stack beside them.
 if (scene === 'area' && state.game.step.kind === 'move') {
   const g = state.game
   const { empireId } = state.game.step
@@ -231,6 +231,7 @@ if (scene === 'area' && state.game.step.kind === 'move') {
     Object.assign(g.areas[u.area], { disordered: true, fort: true, city: Math.max(1, g.areas[u.area].city) })
     g.leaders.har0 = { id: 'har0', counter: 'har0', name: 'Populist', types: ['populist'], named: false, empireId, area: u.area } as (typeof g.leaders)[string]
     g.leaders.har1 = { id: 'har1', counter: 'har1', name: 'Hammurabi', types: ['administrator', 'strategist'], named: true, empireId, area: u.area } as (typeof g.leaders)[string]
+    g.areas[u.area].temple = { religion: 'pantheism', empireId }
   }
 }
 // Disorder scene: the first two areas held at the start disordered, the first crowded enough to calm, the second with its fort.

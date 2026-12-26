@@ -1,8 +1,8 @@
 // The area hover card: everything about one area, where the map itself only
 // shows a site and stack tokens — terrain and resources, the city (capital,
-// fort, disorder), what it pays its controller at Production (the engine's
+// fort, disorder), a temple with its religion's sign as on the map, right under the city, what the area pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
-// with what each does (a Peace treaty with whom it was signed, ./treaties.ts), the regions and continents it counts in, a temple, whose homeland it is, and the stacks there:
+// with what each does (a Peace treaty with whom it was signed, ./treaties.ts), the regions and continents it counts in, whose homeland it is, and the stacks there:
 // a cell per unit kind and per leader, in two columns (map icon in the
 // stack's counter colour, name, and under it the printed values
 // front-support | movement from ../UnitValues.tsx), so a stack can be read at
@@ -19,7 +19,7 @@
 // state (planDiff.ts), so every planner gets it: units new or arriving from
 // an area, and what the plan takes away kept in view, struck through, with
 // where it goes (leaving → Persia, unpaid → pool, retiring, artefacts lost);
-// a city's new value, a fort, disorder paid off. Only your own plan is ever
+// a city's new value, a fort, a temple built or torn down, disorder paid off. Only your own plan is ever
 // previewed.
 //
 // On a phone there is no hover: a tap on an area shows this card in the
@@ -30,7 +30,7 @@ import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea, siteReligions } from '../../engine/map.ts'
 import { ageOfEmpire, greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId, Leader, Unit } from '../../types.ts'
+import type { AreaId, Leader, Religion, Unit } from '../../types.ts'
 import { Fragment, type ReactNode } from 'react'
 import { coastOf } from '../../engine/coasts.ts'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
@@ -42,6 +42,7 @@ import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
+import { Disc } from './Religions.tsx'
 import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 import { Painted, swatch } from '../counterStripes.tsx'
 
@@ -137,6 +138,16 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
     </div>
   )
 }
+
+/** A temple with the disc the map marks it with, so it is found at a glance (Lior, 26 Dec 2026). `gone`: the plan tears it down. */
+const TempleLine = ({ religion, gone = false, children }: { religion: Religion; gone?: boolean; children: ReactNode }) => (
+  <div className="my-0.5 flex items-center gap-1.5" data-testid="temple">
+    <span className={`flex shrink-0 ${gone ? 'opacity-50' : ''}`}>
+      <Disc religion={religion} />
+    </span>
+    <span>{children}</span>
+  </div>
+)
 
 /** The other side of a Peace treaty, under its name. */
 const SignedWith = ({ t, side }: { t: Table; side: TreatySide }) => (
@@ -340,6 +351,17 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           )}
         </div>
       )}
+      {st?.temple && (
+        <TempleLine religion={st.temple.religion}>
+          Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)}){before && before.temple?.religion !== st.temple.religion && <Planned>planned</Planned>}
+        </TempleLine>
+      )}
+      {before?.temple && !st?.temple && (
+        <TempleLine religion={before.temple.religion} gone>
+          <span className="text-neutral-500 line-through">Temple of {cap(before.temple.religion)}</span> <Planned>torn down (planned)</Planned>
+        </TempleLine>
+      )}
+      {greatTemple && <TempleLine religion={greatTemple}>Great Temple: {cap(greatTemple)}</TempleLine>}
       {artRows.length + unmarked.length > 0 && (
         <ul className="mt-0.5">
           <li className="text-neutral-400">Artefacts:</li>
@@ -372,8 +394,6 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           ))}
         </ul>
       )}
-      {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}
-      {greatTemple && <div>Great Temple: {cap(greatTemple)}</div>}
       {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
       <RestoreOrder t={t} area={area} />
     </div>

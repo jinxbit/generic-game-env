@@ -123,12 +123,12 @@ function OpenCard({ t, card }: { t: Table; card: Card }) {
 const TIMING_WORD: Record<string, string> = { start: 'Start empire', production: 'Production', trade: 'Trade', manoeuvre: 'Manoeuvre', destiny: 'Destiny', civilise: 'Civilise', discard: 'Discard empire', harvest: 'Harvest', any: 'any time' }
 
 /** The phone's hand: one card per row, full width; a tapped card opens under its own row (or is picked, when the step asks for cards). */
-function HandRows({ t, cards, mode, startable, focus, click, under }: { t: Table; cards: Card[]; mode: ReturnType<typeof handPickMode>; startable: Set<number>; focus: number | null; click: (id: number) => void; under?: (card: Card) => ReactNode }) {
+function HandRows({ t, cards, mode, startable, focus, click, under, spread = false }: { t: Table; cards: Card[]; mode: ReturnType<typeof handPickMode>; startable: Set<number>; focus: number | null; click: (id: number) => void; under?: (card: Card) => ReactNode; /** As many columns as fit. */ spread?: boolean }) {
   const { list, tapped } = useShowUnder(t.handPick)
   return (
     <div ref={list} className="flex flex-col gap-1.5">
       {mode && <div className="sticky top-0 z-10 rounded bg-amber-900 px-2 py-1 text-xs text-amber-100">{mode.label}</div>}
-      <div className="flex flex-col gap-1.5" aria-label="Your hand">
+      <div className={spread ? 'grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-1.5' : 'flex flex-col gap-1.5'} aria-label="Your hand">
         {cards.map((c, i) => {
           const picked = Boolean(mode) && t.handPick.includes(c.id)
           const open = !mode && focus === c.id
@@ -164,7 +164,7 @@ function HandRows({ t, cards, mode, startable, focus, click, under }: { t: Table
                     <>
                       <span className="flex flex-col">
                         <ArtefactBadge id={c.artefact} ctx={t.ctx} />
-                        <ArtefactEffect id={c.artefact} lines={2} className="text-[11px]" />
+                        <ArtefactEffect id={c.artefact} lines={spread ? 0 : 2} className="text-[11px]" />
                       </span>
                       <span className="flex flex-col">
                         <span className="text-sky-300">
@@ -190,7 +190,12 @@ function HandRows({ t, cards, mode, startable, focus, click, under }: { t: Table
   )
 }
 
-export function HandTray({ t, focus, setFocus, wrap = false, under }: { t: Table; focus: number | null; setFocus: (id: number | null) => void; wrap?: boolean; /** On a phone: what opens right under a picked card (Start empire: its colour and Start button). */ under?: (card: Card) => ReactNode }) {
+/** The whole hand on one screen, for its preview (./PanelPreview.tsx): the phone's rows, in as many columns as fit. */
+export function HandPreview({ t }: { t: Table }) {
+  return t.me && t.g.players[t.me]?.hand.length ? <HandTray t={t} focus={null} setFocus={() => {}} spread /> : <p className="text-neutral-500">No cards in hand.</p>
+}
+
+export function HandTray({ t, focus, setFocus, wrap = false, under, spread }: { t: Table; focus: number | null; setFocus: (id: number | null) => void; wrap?: boolean; /** On a phone: what opens right under a picked card (Start empire: its colour and Start button). */ under?: (card: Card) => ReactNode; spread?: boolean }) {
   const hand = useMemo(() => (t.me ? (t.g.players[t.me]?.hand ?? []) : []), [t.me, t.g.players])
   const mode = handPickMode(t)
   const startable = useMemo(() => {
@@ -213,7 +218,7 @@ export function HandTray({ t, focus, setFocus, wrap = false, under }: { t: Table
       t.setHandPick(mode.many ? (on ? t.handPick.filter((x) => x !== id) : [...t.handPick, id]) : on ? [] : [id])
     } else setFocus(focus === id ? null : id)
   }
-  if (!wrap) return <HandRows t={t} cards={cards} mode={mode} startable={startable} focus={focus} click={click} under={under} />
+  if (!wrap) return <HandRows t={t} cards={cards} mode={mode} startable={startable} focus={focus} click={click} under={under} spread={spread} />
   const focused = focus ? cardById(focus) : null
   return (
     <div className="pointer-events-auto flex max-w-full flex-col items-stretch gap-1">

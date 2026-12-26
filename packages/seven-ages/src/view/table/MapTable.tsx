@@ -54,11 +54,11 @@ import { useMovePlan } from '../useMovePlan.ts'
 import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
-import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
+import { EmpireChips, EmpiresPanel, EmpiresPreview, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
-import { HandTray, handPickMode } from './HandTray.tsx'
+import { HandPreview, HandTray, handPickMode } from './HandTray.tsx'
 import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
@@ -73,6 +73,7 @@ import { StanceWindow, useStances } from './Stances.tsx'
 import { ReferencePanel } from './Reference.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
+import { PanelPreviewProvider, usePanelPeek } from './PanelPreview.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
@@ -731,6 +732,47 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
   }
 }
 
+/** A panel as its header's preview shows it over the whole screen (./PanelPreview.tsx): the hand, the empires and the progress laid out for that, the rest as they are. */
+function panelPreview(t: Table, render: RenderPanel, compact: boolean): RenderPanel {
+  return (id) => {
+    switch (id) {
+      // The hand and the track are sized for a dock: bigger where there is a whole desktop for them.
+      case 'cards':
+        return <div style={compact ? undefined : { zoom: 1.25 }}><HandPreview t={t} /></div>
+      case 'empires':
+        return <EmpiresPreview t={t} compact={compact} />
+      case 'progress':
+        return <div style={compact ? undefined : { zoom: 1.5 }}><ProgressTrack t={t} /></div>
+      case 'treasury':
+        return <TreasuryPanel t={t} compact={compact} />
+      default:
+        return <div className="mx-auto max-w-4xl [&_h3]:text-sm!">{render(id)}</div>
+    }
+  }
+}
+
+/** A button of the folded left dock: a click unfolds it on that panel, resting on it previews the panel. */
+function StripButton({ id, badge, open }: { id: PanelId; badge?: number; open: () => void }) {
+  const peek = usePanelPeek()(id)
+  return (
+    <button type="button" title={peek.onMouseEnter ? undefined : PANEL_TITLE[id]} aria-label={`Open ${PANEL_TITLE[id]}`} {...peek} className="relative h-7 w-7 rounded text-sm text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100" onClick={open}>
+      {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+      {badge ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badge}</span> : null}
+    </button>
+  )
+}
+
+/** A phone tab: a tap turns to it, a long press previews its panel. */
+function SheetTabButton({ tab, on, right, turn }: { tab: SheetTab; on: boolean; right: boolean; turn: () => void }) {
+  const peek = usePanelPeek()
+  return (
+    <button type="button" role="tab" aria-selected={on} onClick={turn} {...(tab.id === 'hand' ? peek('cards') : tab.id in PANEL_TITLE ? peek(tab.id as PanelId) : {})} className={`${right ? 'border-r-2' : 'border-l-2'} px-1 py-2 text-[11px] leading-tight ${on ? 'border-amber-400 bg-neutral-800 text-amber-200' : tab.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
+      {tab.label}
+      {tab.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{tab.badge}</span> : null}
+    </button>
+  )
+}
+
 /** A sheaf of grain, drawn in the text colour: the Harvest panel's icon on the folded dock's strip. */
 function HarvestIcon() {
   return (
@@ -1031,7 +1073,12 @@ export function MapTable(props: Props) {
   }, [])
   const left = usePanelRef()
   const [leftCollapsed, setLeftCollapsed] = useState(false)
-  if (narrow) return <MobileTable t={t} history={history} api={api} platform={platform} render={render} />
+  if (narrow)
+    return (
+      <PanelPreviewProvider render={panelPreview(t, render, true)}>
+        <MobileTable t={t} history={history} api={api} platform={platform} render={render} />
+      </PanelPreviewProvider>
+    )
   const sizes = PRESET_SIZES[api.layout.preset]
   // M / the top bar's $ button: the Treasury floats over the map, and goes back to its preset's dock (./Treasury.tsx).
   const treasuryFloats = api.layout.dock.treasury === 'float'
@@ -1044,93 +1091,90 @@ export function MapTable(props: Props) {
   const key = `v2:${api.layout.preset}:${showLeft ? 'L' : ''}${showRight ? 'R' : ''}`
   const bottomKey = `${api.layout.preset}:bottom`
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TopBar t={t} platform={platform} treasury={treasury} />
-      <Group key={`${key}:${api.generation}`} orientation="horizontal" id="seven-ages-table" defaultLayout={savedSizes(GAME_TYPE, key)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, key, l)} className="min-h-0 flex-1">
-        {showLeft && (
-          <>
-            <Panel id="left" panelRef={left} defaultSize={String(sizes.left)} minSize="12" collapsible collapsedSize="40px" onResize={(size) => setLeftCollapsed(size.inPixels < 60)} className="bg-neutral-950">
-              {leftCollapsed ? (
-                <div className="flex h-full min-h-0 flex-col">
-                  <div className="min-h-0 flex-1">
-                    <EmpireChips t={t} onOpen={() => left.current?.expand()} />
+    <PanelPreviewProvider render={panelPreview(t, render, false)}>
+      <div className="flex h-full min-h-0 flex-col">
+        <TopBar t={t} platform={platform} treasury={treasury} />
+        <Group key={`${key}:${api.generation}`} orientation="horizontal" id="seven-ages-table" defaultLayout={savedSizes(GAME_TYPE, key)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, key, l)} className="min-h-0 flex-1">
+          {showLeft && (
+            <>
+              <Panel id="left" panelRef={left} defaultSize={String(sizes.left)} minSize="12" collapsible collapsedSize="40px" onResize={(size) => setLeftCollapsed(size.inPixels < 60)} className="bg-neutral-950">
+                {leftCollapsed ? (
+                  <div className="flex h-full min-h-0 flex-col">
+                    <div className="min-h-0 flex-1">
+                      <EmpireChips t={t} onOpen={() => left.current?.expand()} />
+                    </div>
+                    {/* The folded dock's other panels: one click unfolds it on that tab. */}
+                    <div className="flex shrink-0 flex-col items-center gap-1 border-t border-neutral-800 py-1.5">
+                      {panelsIn(api.layout, 'left')
+                        .filter((id) => id !== headOf(api.layout, 'left'))
+                        .map((id) => (
+                          <StripButton
+                            key={id}
+                            id={id}
+                            badge={badges[id as keyof typeof badges]}
+                            open={() => {
+                              api.showTab('left', id)
+                              left.current?.expand()
+                            }}
+                          />
+                        ))}
+                    </div>
                   </div>
-                  {/* The folded dock's other panels: one click unfolds it on that tab. */}
-                  <div className="flex shrink-0 flex-col items-center gap-1 border-t border-neutral-800 py-1.5">
-                    {panelsIn(api.layout, 'left')
-                      .filter((id) => id !== headOf(api.layout, 'left'))
-                      .map((id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          title={PANEL_TITLE[id]}
-                          aria-label={`Open ${PANEL_TITLE[id]}`}
-                          className="relative h-7 w-7 rounded text-sm text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-                          onClick={() => {
-                            api.showTab('left', id)
-                            left.current?.expand()
-                          }}
-                        >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
-                          {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
-                        </button>
-                      ))}
+                ) : (
+                  <div className="flex h-full min-h-0 flex-col">
+                    <div className="flex items-center justify-end border-b border-neutral-800 px-1">
+                      <button type="button" className="px-1 text-xs text-neutral-500 hover:text-neutral-200" onClick={() => left.current?.collapse()} title="Fold the dock">
+                        ◂
+                      </button>
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      <DockContent dock="left" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div className="flex h-full min-h-0 flex-col">
-                  <div className="flex items-center justify-end border-b border-neutral-800 px-1">
-                    <button type="button" className="px-1 text-xs text-neutral-500 hover:text-neutral-200" onClick={() => left.current?.collapse()} title="Fold the dock">
-                      ◂
-                    </button>
-                  </div>
-                  <div className="min-h-0 flex-1">
-                    <DockContent dock="left" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
-                  </div>
-                </div>
-              )}
-            </Panel>
-            <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
-          </>
-        )}
-        <Panel id="centre" minSize="30">
-          {showBottom ? (
-            <Group key={`${bottomKey}:${api.generation}`} orientation="vertical" id="seven-ages-centre" defaultLayout={savedSizes(GAME_TYPE, bottomKey)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, bottomKey, l)}>
-              <Panel id="map" minSize="30">
-                <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+                )}
               </Panel>
-              <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
-              <Panel id="bottom" defaultSize={String(sizes.bottom)} minSize="10" collapsible collapsedSize="0" className="bg-neutral-950">
-                <DockContent dock="bottom" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
-              </Panel>
-            </Group>
-          ) : (
-            <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+              <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+            </>
           )}
-        </Panel>
-        {showRight && (
-          <>
-            <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
-            <Panel id="right" defaultSize={String(sizes.right)} minSize="16" collapsible collapsedSize="0" className="bg-neutral-950">
-              <div className="flex h-full min-h-0 flex-col">
-                <div className="min-h-0 flex-1">
-                  <DockContent dock="right" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+          <Panel id="centre" minSize="30">
+            {showBottom ? (
+              <Group key={`${bottomKey}:${api.generation}`} orientation="vertical" id="seven-ages-centre" defaultLayout={savedSizes(GAME_TYPE, bottomKey)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, bottomKey, l)}>
+                <Panel id="map" minSize="30">
+                  <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+                </Panel>
+                <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+                <Panel id="bottom" defaultSize={String(sizes.bottom)} minSize="10" collapsible collapsedSize="0" className="bg-neutral-950">
+                  <DockContent dock="bottom" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+                </Panel>
+              </Group>
+            ) : (
+              <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+            )}
+          </Panel>
+          {showRight && (
+            <>
+              <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+              <Panel id="right" defaultSize={String(sizes.right)} minSize="16" collapsible collapsedSize="0" className="bg-neutral-950">
+                <div className="flex h-full min-h-0 flex-col">
+                  <div className="min-h-0 flex-1">
+                    <DockContent dock="right" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+                  </div>
+                  <div className="shrink-0 border-t border-neutral-800 px-2 py-1">
+                    <LayoutBar api={api} />
+                  </div>
                 </div>
-                <div className="shrink-0 border-t border-neutral-800 px-2 py-1">
-                  <LayoutBar api={api} />
-                </div>
-              </div>
-            </Panel>
-          </>
+              </Panel>
+            </>
+          )}
+        </Group>
+        {!showRight && (
+          <div className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 py-1">
+            <LayoutBar api={api} />
+          </div>
         )}
-      </Group>
-      {!showRight && (
-        <div className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 py-1">
-          <LayoutBar api={api} />
-        </div>
-      )}
-      {panelsIn(api.layout, 'popout').length > 0 && <PopoutWindow api={api} render={render} badges={badges} title={`${platform?.title ?? '7 Ages'} — second screen`} />}
-    </div>
+        {panelsIn(api.layout, 'popout').length > 0 && <PopoutWindow api={api} render={render} badges={badges} title={`${platform?.title ?? '7 Ages'} — second screen`} />}
+      </div>
+    </PanelPreviewProvider>
   )
 }
 
@@ -1184,6 +1228,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * The phone is held in the left hand (Lior, 25 Dec 2026: "assume left thumb
  * control"), so the main button of a row is the first from the left. The Orders
  * still start at the panel's top, however short.
+ * A long press on a tab shows its panel over the whole screen (./PanelPreview.tsx; Lior, 26 Dec 2026).
  * The tabs run down the panel's left side, under ▴ and ✕ (Lior, 25 Dec 2026;
  * they were a row along its top): more of them show at once, in reach of that
  * thumb, and the content starts at the panel's top. The column scrolls on
@@ -1446,10 +1491,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
             <div ref={tabColumn} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
               <div role="tablist" aria-orientation="vertical" className="flex flex-col">
                 {tabs.map((x) => (
-                  <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => (setNotesOver(null), setCurrent(x.id))} className={`${tabsSide === 'right' ? 'border-r-2' : 'border-l-2'} px-1 py-2 text-[11px] leading-tight ${x.id === current ? 'border-amber-400 bg-neutral-800 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
-                    {x.label}
-                    {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
-                  </button>
+                  <SheetTabButton key={x.id} tab={x} on={x.id === current} right={tabsSide === 'right'} turn={() => (setNotesOver(null), setCurrent(x.id))} />
                 ))}
               </div>
               <button type="button" onClick={switchSide} aria-label={`Move the tabs to the ${tabsSide === 'right' ? 'left' : 'right'}`} className="flex w-full flex-col items-center gap-0.5 border-t border-neutral-800 px-1 py-2 text-[11px] leading-tight text-neutral-400">

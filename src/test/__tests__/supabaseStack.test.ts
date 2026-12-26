@@ -15,7 +15,7 @@
 // simulated players are).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Action, GameState } from '@game-platform/sdk'
+import { resolveHistory, type Action, type GameState } from '@game-platform/sdk'
 import { buildGenesisState } from '../../lib/gameGenesis.ts'
 import type { GameSettings } from '../../lib/dbTypes.ts'
 import { encodeGameStateExport, decodeGameStateExport } from '../../lib/gameStateExport.ts'
@@ -193,6 +193,22 @@ describe('production Supabase stack', () => {
     // Redo puts the game back exactly where it was, modulo the two markers
     // the undo/redo pair appended to the log.
     expect(stripTimestamps({ ...redone.state, actionHistory: state.actionHistory })).toEqual(stripTimestamps(state))
+  })
+
+  it('undoes from a point of the log as one entry, unless the game has moved on since', async () => {
+    const genesis = await seed(stack)
+    const { state } = await playThroughStack(stack, genesis, 3)
+    const length = state.actionHistory.length
+
+    expect(await stack.undoFrom(BOB, GAME_ID, 1, length - 1)).toMatchObject({ ok: false, status: 409 })
+    expect(await stack.undoFrom(BOB, GAME_ID, length, length)).toMatchObject({ ok: false, status: 400 })
+    expect(await stack.undoFrom(BOB, GAME_ID, -1, length)).toMatchObject({ ok: false, status: 400 })
+
+    const undone = await stack.undoFrom(BOB, GAME_ID, 1, length)
+    if (!undone.ok) throw new Error(undone.error)
+    expect(undone.state.actionHistory).toHaveLength(length + 1)
+    expect(undone.state.actionHistory.at(-1)?.action).toMatchObject({ type: 'UNDO_ACTION', steps: length - 1 })
+    expect(resolveHistory(undone.state.actionHistory).effective).toHaveLength(1)
   })
 
   it('takes a concede from the conceding seat, and ends a two-player game on the spot', async () => {

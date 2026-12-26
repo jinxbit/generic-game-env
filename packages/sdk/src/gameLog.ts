@@ -23,6 +23,8 @@ export interface LogLine {
   playerId: string | null
   message: string
   redactedMessage?: string
+  /** ActionDescription.data. */
+  data?: unknown
 }
 type DraftEvent = LogLine
 
@@ -30,7 +32,7 @@ function describeStep(action: Action, before: GameState, after: GameState): Draf
   if (!isFrameworkAction(action)) {
     const description = definitionFor(before).describeAction(action, before, after)
     return [
-      { playerId: action.playerId, message: description.message, redactedMessage: description.redactedMessage },
+      { playerId: action.playerId, message: description.message, redactedMessage: description.redactedMessage, ...(description.data !== undefined ? { data: description.data } : {}) },
       ...(description.extraLines ?? []).map((line) => ({ playerId: line.playerId, message: line.message })),
     ]
   }
@@ -38,6 +40,7 @@ function describeStep(action: Action, before: GameState, after: GameState): Draf
     case 'CONCEDE':
       return [{ playerId: action.playerId, message: `${PLAYER_PLACEHOLDER} conceded.` }]
     case 'UNDO_ACTION':
+      if (action.steps && action.steps > 1) return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} undid the last ${action.steps} actions.` : `The last ${action.steps} actions were undone.` }]
       return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} undid the last action.` : 'The last action was undone.' }]
     case 'REDO_ACTION':
       return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} redid an action.` : 'An action was redone.' }]
@@ -209,6 +212,7 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
             entryIndex: index,
             ...(draft.redactedMessage !== undefined ? { redactedMessage: draft.redactedMessage } : {}),
             ...(logged.viaAdminMode ? { adminMode: true } : {}),
+            ...(draft.data !== undefined ? { data: draft.data } : {}),
           })
         }
         state = { ...after, actionHistory: actionHistory.slice(0, index + 1) }

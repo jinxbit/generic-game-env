@@ -39,6 +39,8 @@ export interface ConcedeAction {
 export interface UndoAction {
   type: 'UNDO_ACTION'
   playerId: string | null
+  /** How many moves it takes back, when more than one: an Undo to an earlier point of the log (undoStepsTo, ./historyFold.ts). */
+  steps?: number
 }
 
 /** Re-applies the most recently undone action — see UndoAction above. */

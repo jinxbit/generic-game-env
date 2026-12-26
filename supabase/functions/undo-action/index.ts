@@ -17,9 +17,12 @@
 // takes the room owner or an admin with room admin mode on — the same
 // override, and the same hotseat exemption, as apply-action's check.
 //
-// Request body: `{ gameId: string }` — no action payload, by design. The
-// response's `state` is redacted the same way apply-action's is.
-import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, type GameState as EngineGameState } from '@game-platform/sdk'
+// Request body: `{ gameId: string }` — no action payload, by design — for the
+// last move, or with `from` and `historyLength` for everything from a log entry
+// on (one UNDO_ACTION carrying `steps`), under the same two exceptions for each
+// move it takes back. The response's `state` is redacted the same way
+// apply-action's is.
+import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, movesRulesChange, undoStepsTo, RULES_CHANGE_OWNER_ONLY, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
   getCallerUserId,
@@ -39,6 +42,10 @@ import {
 
 interface UndoActionRequest {
   gameId: string
+  /** Undo from this raw log entry on, itself included, instead of the last move only. */
+  from?: number
+  /** With `from`: how long the log the player chose from was, so that a move made meanwhile isn't taken back unseen. */
+  historyLength?: number
   /**
    * The caller's own cached `actionHistory` prefix length, and which delta
    * contract it speaks — both forwarded straight to `respondWithState`
@@ -63,7 +70,7 @@ serveGameEndpoint('undo-action', async (req) => {
   } catch {
     return jsonResponse(400, { ok: false, error: 'Invalid JSON body.' })
   }
-  const { gameId, sinceActionIndex, protocol, fallbackReason, viewLog } = body
+  const { gameId, sinceActionIndex, protocol, fallbackReason, viewLog, from: undoFrom, historyLength } = body
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
@@ -77,7 +84,14 @@ serveGameEndpoint('undo-action', async (req) => {
   if (!isSeated && !ctx.isOwnerOrAdmin) {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may undo.' })
   }
-  if (!ctx.isOwnerOrAdmin && movesRulesChange(ctx.gameState.state.actionHistory, 'undo')) {
+  let steps = 1
+  if (undoFrom !== undefined) {
+    if (!Number.isInteger(undoFrom) || undoFrom < 0) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId, from, historyLength }.' })
+    if (historyLength !== ctx.gameState.state.actionHistory.length) return jsonResponse(409, { ok: false, error: 'The game has moved on since. Look at the log again.' })
+    steps = undoStepsTo(ctx.gameState.state.actionHistory, undoFrom)
+    if (steps === 0) return jsonResponse(400, { ok: false, error: 'Nothing left to undo.' })
+  }
+  if (!ctx.isOwnerOrAdmin && movesRulesChange(ctx.gameState.state.actionHistory, 'undo', steps)) {
     return jsonResponse(403, { ok: false, error: RULES_CHANGE_OWNER_ONLY })
   }
 
@@ -98,9 +112,9 @@ serveGameEndpoint('undo-action', async (req) => {
   // 7 Ages game went past the Edge Runtime's CPU hard limit, which kills the
   // worker and answers 500. Checkpoints the replay passes are kept, so the
   // next undo is cheap even when this one had to start from genesis.
-  const from = await replayCheckpointFor(storedCheckpoints, historyWithUndo(ctx.gameState.state, callerPlayerId))
+  const from = await replayCheckpointFor(storedCheckpoints, historyWithUndo(ctx.gameState.state, callerPlayerId, steps))
   const passed: EngineGameState[] = []
-  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId, { from, onCheckpoint: (checkpoint) => passed.push(checkpoint) })
+  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId, { from, onCheckpoint: (checkpoint) => passed.push(checkpoint) }, steps)
   if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
   // Kept before anything else runs, not after the response: a long replay
   // leaves little of the runtime's CPU budget, and a worker killed on the way
@@ -111,7 +125,7 @@ serveGameEndpoint('undo-action', async (req) => {
   if (passed.length > 0) await keepReplayCheckpoints(supabase, gameId, passed.slice(-2))
 
   const ownerOverrideAvailable = ctx.isOwnerOrAdmin && Boolean(ctx.gameState.state.adminModeActive)
-  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state, result.state)) {
+  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state, result.state, steps)) {
     return jsonResponse(403, {
       ok: false,
       error: 'That move revealed information to the players, so undoing it takes the room owner or an admin, with room admin mode on.',

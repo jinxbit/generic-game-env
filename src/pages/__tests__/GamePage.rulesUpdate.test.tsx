@@ -3,7 +3,7 @@
 // the client-trusted path, where the page runs and writes the change itself.
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createNewGame, type GameState } from '@game-platform/sdk'
+import { applyAction, createNewGame, type GameState } from '@game-platform/sdk'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +22,7 @@ vi.mock('../../hooks/useTrafficStats', () => ({ useTrafficStats: () => '' }))
 vi.mock('../../components/ChatPanel', () => ({ ChatPanel: () => null }))
 vi.mock('../../lib/chatApi', () => ({ CHAT_PAGE_SIZE: 50, isChatEnabled: async () => false, formatUnreadBadge: () => '', getChatDisplayNames: vi.fn(), listChatMessages: vi.fn(), listOlderChatMessages: vi.fn() }))
 vi.mock('../../lib/gameStateCache', () => ({ loadCachedGameState: async () => null, saveCachedGameState: async () => {} }))
-vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ platform }: { platform: { menu: ReactNode; notices: ReactNode; log: ReactNode } }) => <div><p>Board</p>{platform.menu}{platform.notices}{platform.log}</div> }) }))
+vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ platform }: { platform: { menu: ReactNode; notices: ReactNode; log: ReactNode; undoFrom?: ((i: number) => void) | null } }) => <div><p>Board</p>{platform.menu}{platform.notices}{platform.log}{platform.undoFrom && <button onClick={() => platform.undoFrom!(0)}>Undo from the first move</button>}</div> }) }))
 vi.mock('../../lib/gameApi', () => ({
   getGameByRoomCode: async () => room(),
   listPlayers: async () => seats,
@@ -115,5 +115,23 @@ describe('newer rules on the game screen', () => {
     )
     expect(await screen.findByText(/plays by newer rules/)).toBeInTheDocument()
     expect(screen.queryByText('Board')).toBeNull()
+  })
+})
+
+describe('an undo from the log', () => {
+  it('asks first, and leaves a change of the rules to the owner', async () => {
+    api.owner = 'guest1'
+    api.state = (applyAction(api.state as GameState, { type: 'CHANGE_RULES', playerId: 'p1', rulesVersion: 2 }) as { state: GameState }).state
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo from the first move' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Undo the last move?'))
+    expect(api.written).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo from the first move' }))
+    expect(await screen.findByText(/only the room owner or an admin can undo/)).toBeInTheDocument()
+    expect(api.written).not.toHaveBeenCalled()
+    confirm.mockRestore()
   })
 })

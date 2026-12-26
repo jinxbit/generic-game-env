@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { resolveHistory } from '../historyFold'
+import { buildGameLog } from '../gameLog'
+import { resolveHistory, undoStepsTo } from '../historyFold'
 import { applyRedoAction, applyUndoAction } from '../undoRedo'
 import { act, asGame, newGame, pick, type GameState } from './helpers'
 
@@ -111,5 +112,31 @@ describe('applyRedoAction', () => {
 
     expect(branched.game.picks.p1).toBe(5)
     expect(applyRedoAction(genesis, branched, 'p1')).toEqual({ ok: false, error: 'Nothing left to redo.' })
+  })
+})
+
+describe('an undo to an earlier point of the log', () => {
+  const genesis = newGame({ players: 3 })
+  const first = pick(genesis, 'p1', 3)
+  const third = pick(pick(first, 'p2', 4), 'p3', 5)
+
+  it('takes back every move from there on as one entry, and says so', () => {
+    const steps = undoStepsTo(third.actionHistory, 1)
+    expect(steps).toBe(2)
+    const back = applyUndoAction(genesis, third, 'p1', undefined, steps)
+    if (!back.ok) throw new Error(back.error)
+    expect(gameplay(asGame(back.state))).toEqual(gameplay(first))
+    expect(back.state.actionHistory).toHaveLength(4)
+    expect(back.state.actionHistory[3].action).toEqual({ type: 'UNDO_ACTION', playerId: 'p1', steps: 2 })
+    expect(buildGameLog(genesis, back.state.actionHistory).at(-1)?.message).toBe('{player} undid the last 2 actions.')
+    // Redo brings them back one at a time.
+    expect(asGame(redo(genesis, asGame(back.state))).game.picks.p2).toBe(4)
+  })
+
+  it('counts only moves still in effect', () => {
+    const undone = undo(genesis, third)
+    expect(undoStepsTo(undone.actionHistory, 0)).toBe(2)
+    expect(undoStepsTo(undone.actionHistory, 2)).toBe(0)
+    expect(undoStepsTo(undo(genesis, undo(genesis, undone)).actionHistory, 0)).toBe(0)
   })
 })

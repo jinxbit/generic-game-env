@@ -1450,9 +1450,9 @@ export async function applyActionEnforced(gameId: string, action: Action, previo
   return invokeGameFunction('apply-action', { gameId, action }, previous, replay)
 }
 
-/** Server-enforced undo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/undo-action/index.ts. */
-export async function undoActionEnforced(gameId: string, previous?: EngineGameState | null, replay?: DeltaReplayContext): Promise<GameEnforcementResult> {
-  return invokeGameFunction('undo-action', { gameId }, previous, replay)
+/** Server-enforced undo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/undo-action/index.ts. `to`: everything from that log entry on, instead of the last move. */
+export async function undoActionEnforced(gameId: string, previous?: EngineGameState | null, replay?: DeltaReplayContext, to?: { from: number; historyLength: number }): Promise<GameEnforcementResult> {
+  return invokeGameFunction('undo-action', { gameId, ...to }, previous, replay)
 }
 
 /** Server-enforced redo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/redo-action/index.ts. */

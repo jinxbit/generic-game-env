@@ -24,6 +24,13 @@ export interface ActionDescription {
    * every viewer, so it must not reveal anything secret.
    */
   extraLines?: { playerId: string | null; message: string }[]
+  /**
+   * What the game's own view needs to know of the step beside its words, to
+   * draw a log of its own (GameEvent.data). Kept on the entry for a
+   * hidden-information game and shown to every viewer, secret entry or not:
+   * keep it small, plain JSON, and free of secrets.
+   */
+  data?: unknown
 }
 
 /**

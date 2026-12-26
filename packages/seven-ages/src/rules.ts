@@ -67,7 +67,7 @@ import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { RULES_NOTES, takeOnRules, UPDATES_FROM } from './engine/rulesUpdates.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
+import type { ActionKind, AnnalEntry, AnnalMeta, AreaState, EmpireId, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -1364,7 +1364,27 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
           : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)
           ? `${who} made a secret choice.`
           : undefined
-  return { message: head, redactedMessage: redacted }
+  const data = stepData(action, before.game, after.game)
+  return { message: head, redactedMessage: redacted, ...(data ? { data } : {}) }
+}
+
+/** What describeAction tells the game log of a step (view/table/gameLog.ts), as ActionDescription.data: nothing secret, only pointers into what everyone sees. */
+export interface StepData {
+  /** The chronicle events it added, by their numbers: the first and the last. */
+  ev?: [number, number]
+  /** The empire's action it began: a marker flipped, or a Forum's +1 go. */
+  act?: { player: PlayerId; empireId: EmpireId | null; action: ActionKind }
+}
+
+function stepData(action: GameAction, before: GameData, after: GameData): StepData | null {
+  const was = before.chronicle.at(-1)?.seq ?? 0
+  const now = after.chronicle.at(-1)?.seq ?? 0
+  const ev = now > was ? { ev: [was + 1, now] as [number, number] } : {}
+  if (action.type === 'USE_PLUS_GO') return { ...ev, act: { player: action.playerId, empireId: action.empireId, action: action.as } }
+  // Read before the flip: one that ends the turn (the last marker) leaves no marker to read. The step names the action, a Wild card's too.
+  const marker = action.type === 'FLIP' ? before.markers.find((m) => m.id === action.markerId) : undefined
+  if (marker && before.step.kind === 'flip') return { ...ev, act: { player: marker.owner, empireId: marker.empireId, action: before.step.action } }
+  return now > was ? ev : null
 }
 
 // ---------------------------------------------------------------- definition

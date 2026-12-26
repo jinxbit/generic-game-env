@@ -66,7 +66,7 @@ export interface ViewerLogEntry {
   timestamp: string
   viaAdminMode?: boolean
   /** The entry's narration as this viewer may read it. */
-  lines: { playerId: string | null; message: string }[]
+  lines: { playerId: string | null; message: string; data?: unknown }[]
   /** Their view before this entry → after it. Omitted when an entry is re-sent only because its secrecy changed. */
   patch?: StatePatch
 }
@@ -186,6 +186,7 @@ export function viewerEntry(entry: LoggedAction, state: GameState, viewerId: str
   const lines = (entry.lines ?? []).map((line: LogLine) => ({
     playerId: line.playerId,
     message: secret ? (line.redactedMessage ?? (line.playerId ? `${PLAYER_PLACEHOLDER} made a move.` : 'A move was made.')) : line.message,
+    ...(line.data !== undefined ? { data: line.data } : {}),
   }))
   return {
     action: secret ? { type: 'HIDDEN_ACTION', playerId } : entry.action,
@@ -229,6 +230,7 @@ export function buildGameLogFromViewerEntries(entries: readonly ViewerLogEntry[]
       timestamp: entry.timestamp,
       entryIndex,
       ...(entry.viaAdminMode ? { adminMode: true } : {}),
+      ...(line.data !== undefined ? { data: line.data } : {}),
     })),
   )
 }

@@ -63,6 +63,7 @@ import { type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandPreview, HandTray, handPickMode } from './HandTray.tsx'
 import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
+import { GameLog } from './GameLog.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { AreaDetails, PeekTips } from './PeekTips.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
@@ -731,7 +732,7 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
       case 'past':
         return <EmpireHistoryPanel t={t} history={history} pick={past} setPick={setPast} />
       case 'log':
-        return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        return platform?.logEvents ? <GameLog t={t} platform={platform} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
         return <CombatTab t={t} />
       case 'chat':

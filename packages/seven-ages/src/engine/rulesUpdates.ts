@@ -117,6 +117,14 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 51, note: 'The map’s last wrong borders follow the printed map: England and Wales border the Faeroes and Scotland not the Bay of Biscay; Norway borders the Baltic Sea and Sweden not the North Sea; and nine more, most of them at sea.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 51, 51)) },
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
   { version: 53, note: 'An empire whose card has two religious glory categories has room for two religions. A Socialist empire pays its units with the 1 money each unit it leaves unpaid brings.', takeOn: ({ g }) => void (g.printedFaiths = true) },
+  {
+    version: 60,
+    note: 'Production and trade follow the rulebook: five areas have the terrain printed on the map (the Low Countries, Cyprus and the Kurile Is forest, Cambodia fertile, Mindanao mountain); a gift in a trade may use the money the trade has just paid; Elephants count as cavalry and Nukes and Star Wars as aircraft in what they cost and who may build them; progressing in a trade with an empire that controls an elephant area brings an Elephant; Elephants stay gone once any empire has entered age 7; a Populist at sea doubles that sea’s income; and a capital lost as a neutral kingdom is no longer a capital.',
+    takeOn: ({ g }) => {
+      g.map = withLateBorders(g.map, 60, 60)
+      g.printedProduction = true
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

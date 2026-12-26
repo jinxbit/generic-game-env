@@ -93,7 +93,8 @@ are structured data from rules version 2, and more of them run from version 8
   option. Scenarios and tests keep the schematic sample map. Areas can hold
   several religious sites (`religiousSites`, read through `siteReligions`).
   Items to check against the printed map:
-  - terrain on tiny islands: Kurile Islands and Maldives are jungle, Crete is mountain;
+  - terrain on tiny islands: the Maldives are jungle, Crete is mountain (every land
+    area's terrain was compared again on 26 Dec 2026: AMBIG-180);
   - religious sites: Deccan buddhism + hinduism, Palestine christianity + judaism,
     Kiangsi confucianism, Mecca islam; no pantheism site is printed;
   - Japan (Honshu, Mt. Fuji) is placed in North-East Asia; Ireland in Britain;
@@ -929,6 +930,32 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Socialist empire that can't pay its units gains 1 money for each it leaves
   unpaid, which may pay for others; and after a kingdom resisted conversion
   the Christians were asked once more about a power they had used.
+- **AMBIG-180 (Production and Trade as printed, rules version 60).** Their effect
+  tests (`effects/production/`) and a comparison of every land area with the
+  printed map found these differences (`GameData.printedProduction`, and
+  `LATE_TERRAIN` in `engine/map.ts`, laid over a new game's map like the late
+  borders; a running game gets both when it moves to these rules):
+  - Terrain: the Low Countries, Cyprus and the Kurile Islands are forest, Cambodia
+    is fertile, Mindanao mountain. The Maldives are too small on the printed map
+    to tell, and stay jungle. Grain and oil were right.
+  - "Either trading empire may now gift money" comes after the trade has paid, so a
+    gift may use what the trade pays. A gift chosen before the other side has
+    settled changes hands once both have.
+  - Elephants are cavalry and Nukes and Star Wars aircraft on the unit chart: an
+    empire that can't build cavalry can't build Elephants, and what makes cavalry
+    or aircraft cheaper or dearer (Autocracy, Revolution, a card's special) does so
+    for them.
+  - An empire at level 10 or higher that progresses in a trade with an empire
+    controlling an elephant area gains an Elephant in its own Unit pool
+    (`Empire.elephants`). The rulebook says "may"; the game always takes it.
+  - Elephants stay gone once any empire has been in age 7.
+  - A Populist doubles "every area", also one at sea.
+  - A capital whose units all go unpaid and become a neutral kingdom's (option 10)
+    is no longer a capital.
+
+  Not in the game: tracing Range through another empire's area with its permission
+  (and paying for it), and the elephants of each area with their own strengths,
+  which can be taken from another empire's Unit pool.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

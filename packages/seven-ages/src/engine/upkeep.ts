@@ -8,7 +8,7 @@ import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, EmpireId, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areasOf, controller, hasLeaderIn, holds, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { ageOfEmpire, areasOf, controller, elephantsLeave, hasLeaderIn, holds, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -58,6 +58,8 @@ export function endOfAction(ctx: Ctx): void {
   for (const r of lost.values()) unitsLost(ctx, { empireId: r.empireId, area: r.area, types: r.types, why: r.why, verb: 'lose', kind: 'lostAtSea' })
   removeLoneLeaders(ctx)
   clearVacantAreas(ctx)
+  // Elephants leave for good the moment any empire is in age 7, one that starts there too (rules version 60).
+  if (ctx.g.printedProduction && !ctx.g.elephantsGone && Object.values(ctx.g.empires).some((e) => ageOfEmpire(e) >= 7)) elephantsLeave(ctx, 'an empire has reached age 7')
   dropArtefactsOfLostAreas(ctx)
   for (const e of Object.values(ctx.g.empires)) {
     if (unitsOf(ctx, e.id).length === 0) discardEmpire(ctx, e, 'wiped out')

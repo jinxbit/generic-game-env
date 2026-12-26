@@ -6,6 +6,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Production and trade | [production/EFFECTS.md](production/EFFECTS.md) | `production/*.cases.ts` |
 
 ## The rule
 
@@ -93,3 +94,11 @@ What we learned from the artefacts:
 - **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
 - **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
+
+What we learned from production and trade:
+
+- **Compare the game's data with the printed map and charts too**, not only the rules: five areas had the wrong terrain, and no rule would have shown it. Write the numbers of a chart into the cases by hand (`production/building.cases.ts`: `CHART`), don't import them.
+- **A Production takes its upkeep in the same step as its income.** Check the income by itself with `earns` and `pays` (`production/parts.ts`), the treasury with `gainsMoney`.
+- **Building the year after a trade** takes a turn: play it to its end (`until(…, nextTurn)`) and place new markers (`placeMarkers`).
+- **Green is as advanced as Red** unless a case says otherwise. That matters where one empire's age counts for everybody (Elephants).
+- **Run the new cases on the older rules as well** (`src/__tests__/printedProduction.test.ts`): a case that also passes there doesn't show the change.

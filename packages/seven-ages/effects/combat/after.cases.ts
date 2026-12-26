@@ -2,7 +2,7 @@
 // battle leaves behind: elites, disorder, cities, capitals and treasuries.
 
 import type { GameData } from '../../src/types.ts'
-import { answer, asks, check, cityIs, endMovement, flip, gainsMoney, hasElites, play, refuse, waitsFor, world, type EffectCase } from '../kit.ts'
+import { answer, check, cityIs, endMovement, flip, gainsMoney, hasElites, play, refuse, waitsFor, world, type EffectCase } from '../kit.ts'
 import { attack, battleAsks, between, CARD, commit, conflictOf, field, fightIn, fortIn, has, hasMoney, heldBy, inDisorder, invade, leadersIn, loses, markers, over, pickAgain, retreat, round, roundsFought, send, stay, totals, type Army } from './parts.ts'
 
 /** Red commits its whole army and beats a Spear; Red now has a conflict disorder marker, so Blue may retreat. */
@@ -269,8 +269,8 @@ export const cases: EffectCase[] = [
     start: () => fall({ cities: { rome: 3 }, age: 2 }, [['spear', 1]], { age: 2, card: 53 }),
     script: [
       ...falls().slice(0, 3),
-      play('Red, a barbarian empire, takes Rome. What becomes of its city?', commit('red', [['sword', 4]]), heldBy('rome', 'red'), cityIs('rome', 1), asks('sack'), waitsFor('red')),
-      play(pick === 'keep' ? 'It keeps it.' : 'It destroys it.', answer('red', pick), cityIs('rome', pick === 'keep' ? 1 : 0), asks(null)),
+      play('Red, a barbarian empire, takes Rome. What becomes of its city?', commit('red', [['sword', 4]]), heldBy('rome', 'red'), cityIs('rome', 1), check('Red is asked whether it destroys the city', (s) => s.game.choices?.[0]?.kind, 'sack'), waitsFor('red')),
+      play(pick === 'keep' ? 'It keeps it.' : 'It destroys it.', answer('red', pick), cityIs('rome', pick === 'keep' ? 1 : 0)),
     ],
   })),
   {

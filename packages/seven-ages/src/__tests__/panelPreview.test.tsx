@@ -77,6 +77,29 @@ describe('panel preview on a phone', () => {
     expect(preview('Hand')).toBeNull()
   })
 
+  it('keeps the Reference open while its buttons, folds and search are used', () => {
+    show(390)
+    openPanel()
+    const tab = hold(/^Reference/)
+    fireEvent.touchEnd(tab)
+    const inside = () => within(preview('Reference')!)
+    // The click for the finger that opened it presses nothing.
+    const religions = inside().getByRole('button', { name: 'Religions' })
+    fireEvent.click(religions, { detail: 1 })
+    expect(religions).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.pointerDown(religions)
+    fireEvent.click(religions, { detail: 1 })
+    expect(religions).toHaveAttribute('aria-pressed', 'true')
+    expect(inside().getByRole('list', { name: 'Religions list' })).toBeTruthy()
+    tap(inside().getByText('Rules they share'))
+    const search = inside().getByRole('searchbox')
+    tap(search)
+    fireEvent.change(search, { target: { value: 'autocracy' } })
+    expect(inside().getByRole('listitem', { name: 'Autocracy' })).toBeTruthy()
+    tap(inside().getByRole('listitem', { name: 'Autocracy' }))
+    expect(preview('Reference')).toBeNull()
+  })
+
   it('opens every player\'s empires', () => {
     show(390)
     openPanel()

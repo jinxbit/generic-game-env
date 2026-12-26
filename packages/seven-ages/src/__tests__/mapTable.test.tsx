@@ -268,6 +268,24 @@ describe('map table', () => {
     }
   })
 
+  it('marks each blue artefact on its Progress track space and names it in full under that row', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    s = { ...s, game: { ...s.game, blueMarkers: { renaissance: 25, printing: 23, railways: 52 } } }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+    const track = screen.getAllByLabelText('Progress track')[0]
+    const marker = within(track).getByLabelText('Renaissance blue marker')
+    expect(marker.getAttribute('title')).toContain('Blue marker at level 25')
+    expect(marker.parentElement!.textContent).toMatch(/^25/)
+    expect(within(track).getByLabelText('Railways blue marker').parentElement!.textContent).toMatch(/^50\+/)
+    // One line for age 4, in order of level, and one for the 50+ box.
+    expect(within(track).getAllByLabelText('Blue artefacts').map((l) => l.textContent)).toEqual(['23Printing25Renaissance', '52Railways'])
+  })
+
   it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 2000 && s.status === 'active'; i++) {

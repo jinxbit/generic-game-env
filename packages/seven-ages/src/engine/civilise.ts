@@ -19,7 +19,7 @@ import { ARTEFACT_BY_ID, GREEN_COUNTERS, RELIGION_ARTEFACT } from '../data/artef
 import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { CANAL_BANKS } from '../data/rivers.ts'
-import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
+import { DISORDER_MIN_COST, isDark, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
 import { openReaction } from './reactions.ts'
@@ -28,6 +28,7 @@ import { playEvent } from './events.ts'
 import { borderBetween, isLand, siteReligions } from './map.ts'
 import { areaIncome, buildAreaProblem } from './production.ts'
 import {
+  cityLimit,
   addGlory,
   addMoney,
   ageOfEmpire,
@@ -956,8 +957,7 @@ export function freeDisorder(ctx: Ctx, player: PlayerId, via: 'greatPyramid' | '
 
 /** The value a city here would reach (08.043-08.044, 08.048 Capitalism, 08.046 Builder one age early; a capital one level higher with the special of c57, c107). */
 function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean, area?: AreaId): number {
-  const higher = area !== undefined && e.capital === area && specialsOf(ctx, e).capitalOneHigher
-  const limit = maxCityValue(ageOfEmpire(e) + (builder || higher ? 1 : 0))
+  const limit = cityLimit(ctx, e, area !== undefined && e.capital === area, builder)
   let v = nextCityValue(current)
   if (hasEffect(ctx, e.id, 'capitalism')) v = nextCityValue(v)
   return Math.min(v, Math.max(limit, current))

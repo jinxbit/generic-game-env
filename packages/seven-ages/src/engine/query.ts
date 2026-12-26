@@ -6,7 +6,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
-import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
+import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
@@ -589,6 +589,19 @@ export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]
 }
 
 // ---------------------------------------------------------------- unit pool
+
+/**
+ * The biggest city the empire may build now (08.044): its age's, a Builder's
+ * the next age's (08.046). A capital with the special of c57 and c107 is one
+ * level higher than its age allows, 5 in age 2 as the card says; before rules
+ * version 56 it was the next age's, still 3 in age 2.
+ */
+export function cityLimit(ctx: Ctx, e: Empire, capital: boolean, builder = false): number {
+  const age = ageOfEmpire(e)
+  const higher = capital && Boolean(specialsOf(ctx, e).capitalOneHigher)
+  if (higher && ctx.g.printedSpecials) return Math.max(nextCityValue(maxCityValue(age)), maxCityValue(age + (builder ? 1 : 0)))
+  return maxCityValue(age + (builder || higher ? 1 : 0))
+}
 
 /** How many counters of a line a counter set has. */
 export function poolSize(g: Pick<GameData, 'manifestUnits'>, set: string, line: string): number {

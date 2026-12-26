@@ -1613,6 +1613,11 @@ export interface GameData {
    */
   halvedTotals?: boolean
   /**
+   * Rules version 56: the empire specials that still differed from their cards
+   * follow them (RULES.md AMBIG-100 lists them).
+   */
+  printedSpecials?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

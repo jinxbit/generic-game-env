@@ -940,6 +940,39 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Socialist empire that can't pay its units gains 1 money for each it leaves
   unpaid, which may pay for others; and after a kingdom resisted conversion
   the Christians were asked once more about a power they had used.
+- **AMBIG-80 (event cards as printed, rules version 55).** Their effect tests
+  (`effects/events/`) found these differences from the cards and the rulebook
+  (`GameData.printedEvents`):
+  - *Who may answer an event.* A card that names it (Earthquake: "Cancel a
+    Gold, Silver or Copper mine") may also be played by an owner of an empire
+    within Range of the acting one, even if the event is played on somebody
+    else; before, a player's card on their own empire could be cancelled by
+    nobody. Bad Augury stays with the players involved (AMBIG-21). Lior,
+    2026-12-26. An event on the whole table (one with no target at the start
+    of a turn, in Free progress or at Harvest; Slept in and Time Wrinkle,
+    played on a kind of marker; Ride to Glory) involves every player. Side Kick
+    and Partner in Crime involve the owner of the second empire too.
+  - *Leaders.* An event that counts an empire's leaders counts an Administrator
+    as two (Leader Types); Defector!, which moves one leader, doesn't. A city
+    in a Builder's area is never reduced by an event.
+  - *Efficient Mines* may be played on a Gold, Silver or Copper Mine as it is
+    played, by anybody involved and by its own player: outside Civilise the
+    mine pays double; in Civilise, where it is doubled already, three times.
+  - *Bumper Harvest* and *Colonial Taxes* are about land: income from sea areas
+    isn't doubled, nor taken.
+  - *Where areas tie* for Barracks Revolt or Colonial Taxes the player the card
+    leaves the pick to chooses.
+  - *Flood* follows one river; where the area lies on two, its player chooses.
+  - *Uprising* disorders land areas only.
+  - *What, this knife?* is against two leaders: the second try isn't on the one
+    that got away.
+  - *Mercenaries* on an empire being started count its Range from its start
+    areas, as it has no area of its own yet.
+  - *Reserves Forward!* may be played when a side has just lost its last
+    committed units: they are put back in time to go on.
+  - *Cataphracts* raises elephants too: the cost chart lists them as cavalry.
+  - *Golden Age* is a Builder in Civilise too. Its marker goes for good when the
+    empire loses the area, unless Conservator keeps it for the liberator.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

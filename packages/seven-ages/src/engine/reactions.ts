@@ -35,6 +35,7 @@ import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../type
 /** The moments other players are asked at (./windows.ts). */
 export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun', 'lastStand']
 import { recordBattleReactions } from './battleCards.ts'
+import { empiresNear } from './query.ts'
 import { chronicle, cloneGame, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
 /** An event name as the cancel clauses write it: lower case, letters only, without the "(C)" timing notes. */
@@ -178,9 +179,27 @@ export function askReaction(ctx: Ctx, player: PlayerId, cardId: number, part: Re
   // A question already being asked stays asked: "Let it happen" answers it.
 }
 
-/** The players an event play involves: who played it, the acting empire's owner, and the owner of its target (an empire, an area's holder, or a player). */
+/** The moments that belong to the whole table rather than to one empire's action. */
+const TABLE_MOMENTS: string[] = ['turnStart', 'markersPlaced', 'freeProgress', 'harvest']
+const RIDE_TO_GLORY = eventKey('Ride to Glory')
+
+/** Whether an event is played on the whole table (rules version 55, RULES.md AMBIG-80): on nobody in particular at a moment of everybody's (Enlightenment, Glory? Humbug!), on a kind of marker (Slept in, Time Wrinkle), or Ride to Glory, whenever it is played. */
+function onEverybody(ctx: Ctx, play: ReactionPlay): boolean {
+  if (!ctx.g.printedEvents || play.artefact) return false
+  if (eventKey(cardById(play.cardId).event.name) === RIDE_TO_GLORY) return true
+  return TABLE_MOMENTS.includes(play.moment ?? '') && (!play.target || ctx.g.markers.some((m) => m.id === play.choice))
+}
+
+/**
+ * The players an event play involves: who played it, the acting empire's
+ * owner, and the owner of its target (an empire, an area's holder, or a
+ * player). From rules version 55 also the owner of a second empire it is
+ * played on (Side Kick, Partner in Crime), and everybody for an event on the
+ * whole table, which nobody could answer before.
+ */
 export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
   const g = ctx.g
+  if (onEverybody(ctx, play)) return playerOrder(ctx)
   const out = new Set<PlayerId>([play.player])
   if (play.acting) {
     const owner = g.empires[play.acting]?.owner
@@ -196,14 +215,31 @@ export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
     else if (g.areas[t]?.heldBy && g.empires[g.areas[t].heldBy!]?.owner) out.add(g.empires[g.areas[t].heldBy!].owner!)
     else if (g.players[t]) out.add(t)
   }
+  const second = g.printedEvents && play.choice ? g.empires[play.choice]?.owner : null
+  if (second) out.add(second)
   return playerOrder(ctx).filter((p) => out.has(p))
+}
+
+/**
+ * Whether a player who isn't involved may still cancel this play (rules
+ * version 55, RULES.md AMBIG-80): an owner of an empire within Range of the
+ * acting one, with a card that names the event (Earthquake on a Gold Mine,
+ * Lost! on a Forced March). Bad Augury stays with the players involved.
+ */
+function neighbourCancels(ctx: Ctx, player: PlayerId, play: ReactionPlay): boolean {
+  const g = ctx.g
+  const acting = play.acting ? g.empires[play.acting] : null
+  if (!g.printedEvents || play.artefact || !acting || player === play.player) return false
+  if (!cancellers(ctx, player, play, true).some((id) => cancelClause(cardById(id).event.text).includes(eventKey(cardById(play.cardId).event.name)))) return false
+  return empiresNear(ctx, acting, Object.values(g.empires).filter((e) => e.owner === player)).length > 0
 }
 
 /** Who is asked about the top play: the involved players, but not the one who made it, holding a card that cancels it (or changes the event). Efficient Mines goes with a player's own mine too. */
 function askFor(ctx: Ctx, involved: PlayerId[], plays: ReactionPlay[]): PlayerId[] {
   const top = plays[plays.length - 1]
   const raises = (p: PlayerId) => plays.length === 1 && modifiers(ctx, p, top, true).some((id) => modifierOf(id) === 'efficientMines')
-  return involved.filter((p) => raises(p) || (p !== top.player && (cancellers(ctx, p, top, true).length > 0 || (plays.length === 1 && modifiers(ctx, p, top, true).length > 0))))
+  const may = playerOrder(ctx).filter((p) => involved.includes(p) || neighbourCancels(ctx, p, top))
+  return may.filter((p) => raises(p) || (p !== top.player && (cancellers(ctx, p, top, true).length > 0 || (plays.length === 1 && modifiers(ctx, p, top, true).length > 0))))
 }
 
 /** Whether any other player holds a card that could cancel or change this card's event, or the player Efficient Mines for their own mine: a plan sends an event like that rather than planning past it (hotseat, where every hand is on the table anyway). */

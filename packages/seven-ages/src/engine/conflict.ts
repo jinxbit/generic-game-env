@@ -875,7 +875,8 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
   // Conflict cards on this side (rules version 12): Cataphracts, Darkening the sun, Crossing the T, Trained Bands, Backbone.
   if (c.cards?.length) {
     const has = (effect: string) => conflictCard(c, effect, side)
-    if (has('cataphracts') && t.cls === 'cavalry') (front++, support++)
+    // The cost chart on the map lists elephants under cavalry (rules version 55, RULES.md AMBIG-80).
+    if (has('cataphracts') && (t.cls === 'cavalry' || (ctx.g.printedEvents && t.cls === 'elephant'))) (front++, support++)
     if (has('darkeningTheSun') && t.cls === 'missile') (front++, support++)
     if (has('crossingTheT') && t.cls === 'ship') ((front += 2), support++)
     if (has('trainedBands') && t.cls === 'infantry') (front++, support++)
@@ -1688,6 +1689,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   // Conservator (c46, rules version 12): the liberator keeps them all, now its own.
   const conserve = winner && actionEffect(ctx, winner, 'conservator')
   if (conserve) for (const mk of st.artefacts) mk.empireId = winner.id
+  // The Golden Age (c161) there is the liberator's too, where it was the loser's (rules version 55, RULES.md AMBIG-80).
+  if (g.printedEvents && conserve && loser && g.goldenAge?.area === area && g.goldenAge.empireId === loser.id) g.goldenAge.empireId = winner.id
   st.artefacts = st.artefacts.filter((mk) => {
     if (conserve) return true
     if (ctx.opts.artefactEffects && (mk.id === 'greatTemple' || mk.id === 'greatCanal') && winner) {

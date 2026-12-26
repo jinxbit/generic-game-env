@@ -325,6 +325,12 @@ export function goldenAgeArea(ctx: Ctx, empireId: EmpireId): AreaId | null {
   return controller(ctx, ga.area) === empireId ? ga.area : null
 }
 
+/** The Golden Age marker as the Builder it also is, for the leader's own power in Civilise (rules version 55, RULES.md AMBIG-80); null where it isn't. */
+export function goldenBuilder(ctx: Ctx, empireId: EmpireId): Leader | null {
+  const area = ctx.g.printedEvents ? goldenAgeArea(ctx, empireId) : null
+  return area ? { id: 'golden', counter: 'golden', name: 'The Golden Age', types: GOLDEN_AGE_TYPES, named: false, empireId, area } : null
+}
+
 /** Blitzkrieg (c70, rules version 12): every leader of the empire is a Tactician and a Strategist this action. */
 export function blitzkrieg(ctx: Ctx, empireId: EmpireId): boolean {
   const e = ctx.g.empires[empireId]
@@ -586,6 +592,12 @@ export function empiresInRange(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
   return among.filter((x) => areasOf(ctx, x.id).some((a) => reach.has(a)))
 }
 
+/** The same for an empire that may still be being set up: with no area of its own to count from until its first unit is built, it counts from its start areas (rules version 55, RULES.md AMBIG-80). */
+export function empiresNear(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
+  if (areasOf(ctx, e.id).length) return empiresInRange(ctx, e, among)
+  return among.filter((x) => startsOf(e).some((a) => distance(ctx, e, a, new Set(areasOf(ctx, x.id)), rangeOf(ctx, e)) !== Infinity))
+}
+
 /** Range from a single area (an artefact or leader) using the owning empire's Range (Oracle, Pharos, Temple of Diana, Scientists/Artists). */
 export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]): boolean {
   if (hasEffect(ctx, e.id, 'satellites')) return true
@@ -654,9 +666,7 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
   const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
-  // A new empire has no area to count from until its first unit is built: from rules version 55 it counts from its start areas (RULES.md AMBIG-80).
-  if (ctx.g.printedEvents && !areasOf(ctx, e.id).length) return [e, ...others.filter((x) => startsOf(e).some((a) => distance(ctx, e, a, new Set(areasOf(ctx, x.id)), rangeOf(ctx, e)) !== Infinity))]
-  return [e, ...empiresInRange(ctx, e, others)]
+  return [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
 }
 
 /**

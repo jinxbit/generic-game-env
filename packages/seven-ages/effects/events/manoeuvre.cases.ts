@@ -188,7 +188,7 @@ export const cases: EffectCase[] = [
       ...blues('Blue’s people take to the woods.', 'Guerillas', 'red'),
       strike,
       onward,
-      fight('Red wins without a loss in the battle, and still loses a Sword in Normandy.', holds('red', 'normandy'), unitsIn('red', 'normandy', 4), check('No Sword fell in the battle', (s) => (s.game.chronicle.findLast((x) => x.kind === 'battle')?.data?.losses as { active: number }).active, 0)),
+      fight('Red wins without a loss in the battle, and still loses a Sword in Normandy.', holds('red', 'normandy'), unitsIn('red', 'normandy', 4), check('No Sword fell in the battle', (s) => (s.game.chronicle.findLast((x) => x.kind === 'battle')?.data?.losses as { active: number } | undefined)?.active, 0)),
     ],
   }),
   marching({
@@ -198,6 +198,21 @@ export const cases: EffectCase[] = [
     world: { ...conquest, blue: { ...conquest.blue, forts: ['normandy'], onMap: { normandy: ['summerPalace'] } } },
     hand: ['Conservator'],
     script: [play('Red conserves what it finds.', event('red', 'Conservator', 'red')), strike, onward, fight('Red takes Normandy.', holds('red', 'normandy'), fort('normandy', true), has('red', 'summerPalace'), hasNot('blue', 'summerPalace'))],
+  }),
+  marching({
+    id: 'E46-3a',
+    title: 'Conservator: the Golden Age goes on',
+    covers: ['E46-3'],
+    world: { ...conquest, hands: { blue: ['Golden Age'] } },
+    hand: ['Conservator'],
+    script: [
+      play('Blue has a Golden Age in Normandy.', event('blue', 'Golden Age', 'normandy')),
+      play('Blue is done.', passWindow('blue')),
+      play('Red conserves what it finds.', event('red', 'Conservator', 'red')),
+      strike,
+      onward,
+      fight('Red takes Normandy, and the Golden Age with it.', holds('red', 'normandy'), check('The Golden Age in Normandy is Red’s', (s) => [s.game.goldenAge?.area, s.game.goldenAge?.empireId], ['normandy', 'red'])),
+    ],
   }),
   marching({
     id: 'E46-4a',

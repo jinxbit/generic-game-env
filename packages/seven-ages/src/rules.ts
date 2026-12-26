@@ -1483,7 +1483,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
  * Version 55 lets events count leaders and spare cities as the Leader Types
- * say, and Efficient Mines raise a mine being played (`GameData.printedEvents`,
+ * say, lets neighbours and, for an event on everybody, the whole table answer,
+ * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
  * AMBIG-80).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
  * `V6`-`V53`), so a game replays exactly as it was played.

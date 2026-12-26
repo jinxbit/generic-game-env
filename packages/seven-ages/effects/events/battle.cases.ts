@@ -141,6 +141,20 @@ export const cases: EffectCase[] = [
     ],
   }),
 
+  battle({
+    id: 'E31-4a',
+    title: 'Cataphracts: elephants as well',
+    covers: ['E31-4'],
+    army: [['elephant', 1]],
+    foe: spears(1),
+    hand: ['Cataphracts'],
+    script: [
+      play('Red plays Cataphracts.', event('red', 'Cataphracts', 'red')),
+      goOn('red'),
+      until('Its Elephant, which fights with 3 and 2 otherwise, has 4 and 3.', battleOver, values('Red’s Elephant fights with 4 and 3', 1, 'active', [v(4, 3)])),
+    ],
+  }),
+
   // ------------------------------------------------------------ Outflank
   battle({
     id: 'E64-1a',

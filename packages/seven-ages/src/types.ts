@@ -1628,7 +1628,12 @@ export interface GameData {
    * Harvest and Colonial Taxes leave the sea's income out, and the player picks
    * where Barracks Revolt starts and Colonial Taxes disorder when areas tie,
    * a Flood keeps to one river, an Uprising disorders land areas only, and the
-   * second attempt of What, this knife? is on another leader. Before, every
+   * second attempt of What, this knife? is on another leader. Mercenaries work
+   * for an empire being started, Reserves Forward! brings back a side's last
+   * units, the Golden Age builds like a Builder, goes with its area and is
+   * kept by Conservator, an event on the whole table may be answered by
+   * everybody, and a card that names an event may cancel it from within Range
+   * of the acting empire. Before, every
    * leader counted as one, those cities fell too, Efficient Mines only raised a
    * Production, the sea paid as well, the first area by id was taken, a Flood
    * could pass on to another river, a sea area could take up one of an

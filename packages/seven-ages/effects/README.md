@@ -7,6 +7,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
 | Event cards | [events/EFFECTS.md](events/EFFECTS.md) | `events/*.cases.ts` |
+| Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
 
 ## The rule
 
@@ -97,3 +98,13 @@ What we learned from the artefacts:
 - **A deck of one value beats a seed.** `deck: [3]` in `world` leaves only cards worth 3, so every card picked is known and the case survives a change in what is drawn. Use `lucky` only where two picks have to differ.
 - **A card in somebody's hand asks questions.** Whoever holds a card for a moment is asked at it, and the game waits: play `passWindow(seat)` (`events/parts.ts`) after the card that matters, or leave it out of the hand. A player keeps being asked until they pass.
 - **What cancels what is a table** (`events/cancels.cases.ts`): where, on whom and by whom each event is played, and one line for each card that takes it back. A new cancel clause is a new line.
+
+
+What we learned from combat:
+
+- **The charts on the map are rules too.** The cost chart says Elephants are cavalry and Star Wars aircraft; the Terrain Effects Chart has notes the rulebook doesn't repeat.
+- **Give every card in the deck one value** (`deck: [4]`), so the sums can be followed.
+- **A side's last unit commits itself**, and with it the round is fought. Leave a spare unit when the case is about what somebody commits.
+- **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
+- **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
+- **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.

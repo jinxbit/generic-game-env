@@ -18,16 +18,16 @@
 import { cardById } from '../data/cards/index.ts'
 import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
+import { ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
-import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { areaName, chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { askArtefact, confucianConquest, printedArtefacts, wrongBuddhists } from './artefactChoices.ts'
 import { coastOf, coastStep, setCoast } from './coasts.ts'
 import { battleCardDid } from './battleCards.ts'
 import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
 import { openWindow } from './windows.ts'
-import { isLand, isWater, siteReligions } from './map.ts'
-import { afterConflicts } from './manoeuvre.ts'
+import { borderBetween, isLand, isOcean, isWater, siteReligions } from './map.ts'
+import { afterConflicts, arrowBlocked, crossingDefence } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { afterStartConflicts } from './start.ts'
 import {
@@ -74,6 +74,11 @@ import {
 import { endOfAction } from './upkeep.ts'
 
 type Who = EmpireId | 'kingdom'
+
+/** Cavalry in battle. The cost chart on the map lists elephants under cavalry (rules version 54). */
+const isCavalry = (ctx: Ctx, t: UnitType) => t.cls === 'cavalry' || (Boolean(ctx.g.printedCombat) && t.cls === 'elephant')
+/** Aircraft in battle. The same chart lists nukes and Star Wars under aircraft (rules version 54). */
+const isAircraft = (ctx: Ctx, t: UnitType) => t.cls === 'aircraft' || (Boolean(ctx.g.printedCombat) && (t.cls === 'nuke' || t.cls === 'starwars'))
 
 export function startConflicts(ctx: Ctx, markerId: string, player: PlayerId, e: Empire, areas: AreaId[], after: 'move' | 'setup'): void {
   ctx.g.step = { kind: 'conflicts', marker: markerId, player, empireId: e.id, areas: [...areas], conflict: null, after }
@@ -140,6 +145,7 @@ function beginConflict(ctx: Ctx, area: AreaId): void {
     duringStart: step.after === 'setup',
     controllerBefore: controller(ctx, area) ?? held,
     startUnits: { active: unitsIn(ctx, area, e.id).map((u) => u.id), defender: unitsIn(ctx, area, defender).map((u) => u.id) },
+    ...(g.printedCombat ? { startLeaders: { active: leadersIn(ctx, area, e.id).map((l) => l.id), defender: defender === 'kingdom' ? [] : leadersIn(ctx, area, defender).map((l) => l.id) } } : {}),
   }
   step.conflict = conflict
   if (defender !== 'kingdom') {
@@ -450,12 +456,19 @@ function evade(ctx: Ctx, c: Conflict, to: Record<UnitId, AreaId>): void {
 export function retreatOptions(ctx: Ctx, area: AreaId, u: Unit): AreaId[] {
   const m = ix(ctx)
   const cls = UNIT_TYPE[u.type].cls
+  const e = ctx.g.empires[u.empireId]
   return (m.neighbours.get(area) ?? []).filter((a) => {
     if (controller(ctx, a) !== u.empireId) return false
     if (presentIn(ctx, a).some((x) => x !== u.empireId)) return false
     if ((cls === 'infantry' || cls === 'cavalry' || cls === 'missile' || cls === 'elephant') && !isLand(m, a)) return false
     if (cls === 'ship' && isLand(m, a) && !m.coastal.has(a)) return false
     if (cls === 'ship' && !coastLetsGo(ctx, u, area, a)) return false
+    // Only where it could go in a movement (rules version 54): not into an ocean closed to it, nor over a crossing arrow another empire's ships hold.
+    if (ctx.g.printedCombat && e && cls !== 'aircraft' && cls !== 'nuke' && cls !== 'starwars') {
+      if (isOcean(m, a) && ((ctx.opts.artefactEffects && !hasEffect(ctx, e.id, 'rutters')) || (UNIT_TYPE[u.type].galley && !specialsOf(ctx, e).galleysInOcean))) return false
+      const arrow = borderBetween(m, area, a)?.arrow
+      if (arrow && arrowBlocked(ctx, e.id, arrow.seas)) return false
+    }
     return true
   })
 }
@@ -479,24 +492,32 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const stranded: string[] = []
   const went = new Map<AreaId, string[]>()
   // Pursuit (Option 6, 06.047).
-  if (pursue && ctx.opts.pursuit && other.empireId !== 'kingdom') {
+  // What a quick conflict's loser owes the winner's reserves is part of the result, owed whether or not it is pursued (Sauve Qui Peut!).
+  const chased = pursue && ctx.opts.pursuit
+  if ((chased || c.reserveLosses) && (other.empireId !== 'kingdom' || g.printedCombat)) {
     const pursuers = ctx.opts.quickConflict ? unitsIn(ctx, c.area, other.empireId).filter((u) => !other.committed.includes(u.id)) : unitsIn(ctx, c.area, other.empireId)
     let owed = 0
     let cavalry = 0
-    for (const u of pursuers) {
+    if (chased) for (const u of pursuers) {
       const t = UNIT_TYPE[u.type]
-      if (t.cls === 'aircraft') owed += 2
+      if (isAircraft(ctx, t)) owed += 2
       else if (t.tank) owed += 1
-      else if (t.cls === 'cavalry') cavalry++
+      else if (isCavalry(ctx, t)) cavalry++
     }
     owed += Math.floor(cavalry / 2)
-    const terrain = m.area.get(c.area)!.terrain
+    const printed = m.area.get(c.area)!.terrain
+    // The forest a retreating army hides in is fertile land to an empire of age 6 or 7 (rules version 54).
+    const terrain = printed && g.printedCombat ? effectiveTerrain(printed, sideAge(ctx, side, other), g.climateCollapsed) : printed
     if (terrain === 'mountain') owed = halve(owed)
     if (terrain === 'forest') owed = Math.max(0, owed - 1)
+    // What a quick conflict's loser owes the winner's reserves is added before the losses are taken.
+    owed += c.reserveLosses ?? 0
+    delete c.reserveLosses
     const best = Math.max(0, ...unitsIn(ctx, c.area, other.empireId).map((u) => UNIT_TYPE[u.type].level))
     const weight = (u: Unit) => {
+      if (!chased) return 1
       const t = UNIT_TYPE[u.type]
-      const fast = t.cls === 'cavalry' || t.cls === 'aircraft'
+      const fast = isCavalry(ctx, t) || isAircraft(ctx, t)
       const higher = t.level > best
       return higher ? (fast ? 3 : 2) : fast ? 2 : 1
     }
@@ -521,12 +542,15 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     units = unitsIn(ctx, c.area, side.empireId)
     if (!units.length) for (const l of leadersIn(ctx, c.area, side.empireId)) if (l.empireId === side.empireId) loseLeader(ctx, l.id, 'lost in the rout')
   }
+  const left: UnitId[] = []
   for (const u of units) {
     const options = retreatOptions(ctx, c.area, u)
     const dest = to[u.id] && options.includes(to[u.id]) ? to[u.id] : options[0]
     if (!dest) {
       stranded.push(u.type)
-      loseUnit(ctx, side, u.id)
+      // From rules version 54 they are lost once the others and the leaders have gone: a leader left with none of its units is lost at once.
+      if (g.printedCombat) left.push(u.id)
+      else loseUnit(ctx, side, u.id)
       continue
     }
     went.set(dest, [...(went.get(dest) ?? []), u.type])
@@ -540,9 +564,10 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   }
   for (const l of leadersIn(ctx, c.area, side.empireId === 'kingdom' ? undefined : side.empireId)) {
     if (l.empireId !== side.empireId) continue
-    const dest = [...new Set(units.map((u) => g.units[u.id]?.area).filter(Boolean))][0]
+    const dest = [...new Set(units.filter((u) => !left.includes(u.id)).map((u) => g.units[u.id]?.area).filter(Boolean))][0]
     if (dest) l.area = dest
   }
+  for (const id of left) loseUnit(ctx, side, id)
   // Both armies are in plain view in the conflict being fought, so the units are named (context.ts, chronicle wording).
   const parts = [...went].map(([a, types]) => `to ${m.area.get(a)!.name} (${unitWords(ctx, types, true)})`)
   const losses = [...(pursued.length ? [`losing ${unitWords(ctx, pursued, true)} to the pursuit (06.047)`] : []), ...(stranded.length ? [`losing ${unitWords(ctx, stranded, true)} with nowhere to go (06.046)`] : [])]
@@ -761,6 +786,15 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
     side.conflictDisorder += 1
     side.setAside = []
     side.committed = []
+    // It is destroyed before the round (rules version 54): the units free again are committed as in any round, and a side with none left has lost.
+    if (g.printedCombat) {
+      side.lost += 1
+      side.lostTypes = [...(side.lostTypes ?? []), free[0].type]
+      if (!unitsIn(ctx, c.area, side.empireId).length) return endConflict(ctx)
+      // Its commit is asked anew.
+      if (!autoCommitLone(ctx)) maybeResolve(ctx)
+      return
+    }
     side.ready = true
     if (!autoCommitLone(ctx)) maybeResolve(ctx)
     return
@@ -774,6 +808,8 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
       const cls = UNIT_TYPE[u.type].cls
       if ((cls === 'infantry' || cls === 'missile') && (!u.aboard || !unitIds.includes(u.aboard))) fail('Marines are committed with the ships carrying them (06.049).')
     }
+    // And their ships never fight without them (rules version 54).
+    if (g.printedCombat && free.some((u) => u.aboard && unitIds.includes(u.aboard) && !unitIds.includes(u.id))) fail('A ship is committed with the land units it carries (06.049).')
   }
   if (tactician && !(side.empireId !== 'kingdom' && hasLeaderIn(ctx, side.empireId, 'tactician', c.area))) fail('No Tactician in the area to commit.')
   if (front !== undefined) {
@@ -824,6 +860,11 @@ function sideAge(ctx: Ctx, side: ConflictSide, other: ConflictSide): number {
   return ageOfEmpire(ctx.g.empires[side.empireId])
 }
 
+/** The age a side sees the land in: a kingdom's is the active empire's (rules version 54; before, it counted as age 1 here). */
+function ownAge(ctx: Ctx, c: Conflict, side: ConflictSide): number {
+  return sideAge(ctx, side, ctx.g.printedCombat ? (side.empireId === c.active.empireId ? c.defender : c.active) : side)
+}
+
 /** A unit's front and support in this conflict, after terrain and artefact modifiers. */
 export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, otherCommitted: Unit[]): { front: number; support: number } {
   const m = ix(ctx)
@@ -849,7 +890,7 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
       support += b.support ?? 0
     }
   }
-  if (terrain && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed)) && (t.cls === 'cavalry' || t.cls === 'ship' || t.cls === 'aircraft')) {
+  if (terrain && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, ownAge(ctx, c, side), ctx.g.climateCollapsed)) && (isCavalry(ctx, t) || t.cls === 'ship' || isAircraft(ctx, t))) {
     front = Math.max(0, front - 1)
     support = Math.max(0, support - 1)
   }
@@ -912,7 +953,7 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const ranked = [...values].sort((x, y) => y.front - y.support - (x.front - x.support))
   const sorted = [...ranked.filter((v) => inFront.has(v.id)), ...ranked.filter((v) => !inFront.has(v.id))]
   const allFoot = mine.every((u) => ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls))
-  const allFast = theirs.length > 0 && theirs.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
+  const allFast = theirs.length > 0 && theirs.every((u) => isAircraft(ctx, UNIT_TYPE[u.type]) || isCavalry(ctx, UNIT_TYPE[u.type]))
   const frontMul = (sure ? sure.halved : mine.length > 0 && allFoot && allFast) ? 0.5 : 1
   const units = sorted.map((v) => ({ type: v.type, set: v.set, front: v.front, support: v.support, ...(inFront.has(v.id) ? { role: 'front' as const, value: v.front * frontMul } : { role: 'support' as const, value: v.support }) }))
   const unitTotal = Math.floor(units.reduce((t, u) => t + u.value, 0) + 0.5)
@@ -936,7 +977,7 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const step = g.step
     // A new empire's units rise where they fight: no movement brought them, and what is remembered is an earlier Manoeuvre's (rules version 45).
     const movement = step.kind === 'conflicts' && !(g.noStartInvasion && c.duringStart) ? g.moveMemory : null
-    const crossed = movement?.crossed.includes(c.area) ?? false
+    const crossed = movement ? crossingDefence(c.area, movement) : 0
     const invaded = movement?.invaded.includes(c.area) ?? false
     // Area cards (rules version 12): Amphibious Training, Sappers, Wrong Hill!, Stout Walls; Secret Valley on the attacker's Manoeuvre.
     const amphibious = conflictCard(c, 'amphibiousTraining')
@@ -944,7 +985,7 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const walls = conflictCard(c, 'stoutWalls') ? 2 : 1
     const valley = other.empireId !== 'kingdom' && actionEffect(ctx, g.empires[other.empireId], 'secretValley') && def.terrain && ['mountain', 'forest', 'jungle'].includes(effectiveTerrain(def.terrain, sideAge(ctx, side, other), g.climateCollapsed))
     if (def.terrain && !valley) add(`terrain (${def.terrain})${conflictCard(c, 'wrongHill') ? ' ×2 (Wrong Hill!)' : ''}`, terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence * (conflictCard(c, 'wrongHill') ? 2 : 1))
-    if (crossed && !amphibious) add('river or crossing', RIVER_DEFENCE)
+    if (crossed && !amphibious) add('river or crossing', crossed)
     if (fortified(ctx, c.area, side) && !sappers) add(walls > 1 ? 'fort ×2 (Stout Walls)' : 'fort', 2 * walls)
     // Special (Irish, c87): the attacker ignores the invasion modifier in some ages.
     const ignoresInvasion = other.empireId !== 'kingdom' && specialsOf(ctx, g.empires[other.empireId]).ignoreInvasion?.includes(sideAge(ctx, other, side))
@@ -1025,8 +1066,9 @@ export function commitValues(ctx: Ctx, player: PlayerId, unitIds: UnitId[]): { v
 function valueNotes(ctx: Ctx, c: Conflict, side: ConflictSide, unitIds: UnitId[]): string[] {
   const notes: string[] = []
   const terrain = ix(ctx).area.get(c.area)!.terrain
-  const here = terrain ? effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed) : null
-  if (here && ROUGH_TERRAIN.includes(here) && unitIds.some((id) => ['cavalry', 'ship', 'aircraft'].includes(UNIT_TYPE[ctx.g.units[id]?.type]?.cls))) {
+  const here = terrain ? effectiveTerrain(terrain, ownAge(ctx, c, side), ctx.g.climateCollapsed) : null
+  const rough = (t?: UnitType) => t && (t.cls === 'ship' || isCavalry(ctx, t) || isAircraft(ctx, t))
+  if (here && ROUGH_TERRAIN.includes(here) && unitIds.some((id) => rough(UNIT_TYPE[ctx.g.units[id]?.type]))) {
     notes.push(`Ships, cavalry and aircraft fight at −1 front and support in ${here} (Terrain Effects Chart, note 2).`)
   }
   if (isWater(ix(ctx), c.area) && unitIds.some((id) => ['infantry', 'missile'].includes(UNIT_TYPE[ctx.g.units[id]?.type]?.cls))) {
@@ -1065,7 +1107,6 @@ interface Fieldable {
 
 const NO_FRONT_AGAINST_ELEPHANTS = ['chariot', 'ltHorse', 'hsArcher']
 const isFoot = (t: UnitType) => t.cls === 'infantry' || t.cls === 'missile'
-const isFast = (t: UnitType) => t.cls === 'cavalry' || t.cls === 'aircraft'
 
 /**
  * Whether a side is certain to commit such units and only those, or could
@@ -1105,7 +1146,7 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   const defender: ConflictSide = { ...newSide(who, e.owner), committed: theirs.ids }
   const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: setup || (step.kind === 'conflicts' && step.after === 'setup'), controllerBefore: ctx.g.areas[area].heldBy }
   // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement; the end of a set-up build leaves the memory as it is): what the defence reads of the movement.
-  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, startControl: s.startControl })
+  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, ...(s.crossedBy ? { crossedBy: s.crossedBy } : {}), startControl: s.startControl })
   const at: Ctx = {
     ...ctx,
     g: {
@@ -1125,6 +1166,7 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   const field = { active: fieldable(active, mine.hidden), defender: fieldable(defender, theirs.hidden) }
   const siegeUnit = (t: UnitType) => Boolean(t.siege)
   const elephant = (t: UnitType) => t.cls === 'elephant'
+  const isFast = (t: UnitType) => isCavalry(ctx, t) || isAircraft(ctx, t)
   const rules = (own: Fieldable, enemy: Fieldable): SureRules => ({
     // Foot units at sea fight beside the ship carrying them (06.049), never alone.
     halved: !isWater(ix(ctx), area) && surely(own, isFoot) && surely(enemy, isFast),
@@ -1229,18 +1271,30 @@ function resolveRound(ctx: Ctx): void {
   const c = current(ctx)
   const a = c.active
   const d = c.defender
-  // Nukes (06.045).
+  // Nukes (06.045). Each one committed costs its player 7 glory, whichever goes off first (rules version 54).
+  const nukesOf = (side: ConflictSide) => side.committed.filter((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'nuke')
+  const pay = (side: ConflictSide) => {
+    const n = nukesOf(side).length
+    if (n && side.empireId !== 'kingdom') addGlory(ctx, g.empires[side.empireId].owner, -7 * n, 'committing a nuke')
+  }
+  if (g.printedCombat) for (const side of [a, d]) pay(side)
   for (const [side, other] of [[a, d], [d, a]] as const) {
-    const nukes = side.committed.filter((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'nuke')
+    const nukes = nukesOf(side)
     if (!nukes.length) continue
-    if (side.empireId !== 'kingdom') addGlory(ctx, g.empires[side.empireId].owner, -7 * nukes.length, 'committing a nuke')
+    if (!g.printedCombat) pay(side)
     if (other.committed.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'starwars')) {
-      for (const id of nukes) removeUnit(ctx, id)
+      if (g.printedCombat) {
+        // A unit lost like any other; the rest of the line closes up.
+        for (const id of nukes) loseUnit(ctx, side, id)
+        delete side.front
+      } else for (const id of nukes) removeUnit(ctx, id)
       side.committed = side.committed.filter((id) => !nukes.includes(id))
       power(ctx, 'starWars', { text: `Star Wars shoots down ${nukes.length === 1 ? 'the nuke' : `${nukes.length} nukes`} over ${ix(ctx).area.get(c.area)!.name}.`, empires: [other.empireId, side.empireId].filter((x): x is string => x !== 'kingdom'), areas: [c.area], data: { nukes: nukes.length } })
     } else {
       const owner = controller(ctx, c.area)
       for (const u of unitsIn(ctx, c.area)) {
+        // Only the two sides' units; a third empire's stay (rules version 54).
+        if (g.printedCombat && u.empireId !== a.empireId && u.empireId !== d.empireId) continue
         if (u.empireId === a.empireId) a.lost++
         else d.lost++
         removeUnit(ctx, u.id)
@@ -1292,14 +1346,17 @@ function resolveRound(ctx: Ctx): void {
   const losers = round.loser === 'both' ? [a, d].filter((s) => !s.tactician) : [round.loser === 'active' ? a : d]
   const lostThisRound = new Map<ConflictSide, string[]>(losers.map((s) => [s, s.committed.map((id) => g.units[id]?.type).filter(Boolean)]))
   let elephantLost: ConflictSide | null = null
+  const elephantsLost = new Set<ConflictSide>()
   for (const side of losers) {
     for (const id of side.committed) {
-      if (UNIT_TYPE[g.units[id]?.type]?.cls === 'elephant') elephantLost = side
+      if (UNIT_TYPE[g.units[id]?.type]?.cls === 'elephant') {
+        elephantLost = side
+        elephantsLost.add(side)
+      }
       loseUnit(ctx, side, id)
     }
     if (side.tactician && side.empireId !== 'kingdom') {
-      const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician')) ?? (blitzkrieg(ctx, side.empireId) ? leadersIn(ctx, c.area, side.empireId)[0] : undefined)
-      if (t) loseLeader(ctx, t.id, 'fell leading the charge')
+      loseTactician(ctx, c, side)
     }
     side.committed = []
   }
@@ -1316,6 +1373,12 @@ function resolveRound(ctx: Ctx): void {
     treasonGain(ctx, c, win, lostThisRound.get(lose) ?? [])
   }
   c.lastLost = { active: (a.lostTypes ?? []).slice(lostBefore.active), defender: (d.lostTypes ?? []).slice(lostBefore.defender) }
+  // Both sides lost one in a tie: both leave, nobody pursues, and the area is empty (rules version 54).
+  if (g.printedCombat && elephantsLost.size === 2 && unitsIn(ctx, c.area, a.empireId).length && unitsIn(ctx, c.area, d.empireId).length) {
+    doRetreat(ctx, c, a, d, {}, false)
+    doRetreat(ctx, c, d, a, {}, false)
+    return endConflict(ctx)
+  }
   // 06.043: an elephant lost — the rest of its side retreats at once.
   if (elephantLost && unitsIn(ctx, c.area, elephantLost.empireId).length) {
     return retreatAndEnd(ctx, c, elephantLost, elephantLost === a ? d : a, {})
@@ -1346,6 +1409,14 @@ function nextRound(ctx: Ctx, c: Conflict): void {
   }
   c.round += 1
   startRound(ctx)
+}
+
+/** A side that lost the round loses the Tactician it committed. */
+function loseTactician(ctx: Ctx, c: Conflict, side: ConflictSide): void {
+  if (side.empireId === 'kingdom') return
+  const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician')) ?? (blitzkrieg(ctx, side.empireId) ? leadersIn(ctx, c.area, side.empireId)[0] : undefined)
+  if (!t) return
+  loseLeader(ctx, t.id, 'fell leading the charge')
 }
 
 /** Totaler Krieg (c60, rules version 12): the winner of a round won by 2 loses one of its committed units too, the weakest. */
@@ -1421,10 +1492,13 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   }
   const winnerReserves = reserves(win).length
   lose(loseSide, loseSide.committed)
+  if (g.printedCombat && loseSide.tactician) loseTactician(ctx, c, loseSide)
   const winLoss = halve(Math.min(win.committed.length, loseSide.committed.length))
   lose(win, weakest(win.committed).slice(0, winLoss))
   const left = unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id)
-  lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
+  // With Pursuit both kinds of losses are added up before the retreating player takes them (rules version 54).
+  if (g.printedCombat && ctx.opts.pursuit && loseSide.empireId !== 'kingdom') c.reserveLosses = halve(winnerReserves)
+  else lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
   cardLosses()
   // The winner's last units were lost to the cards: whoever is left holds the area.
   if (g.exactCards && !unitsIn(ctx, c.area, win.empireId).length) return endConflict(ctx)
@@ -1514,6 +1588,8 @@ function endConflict(ctx: Ctx): void {
   const liberated = after && after !== before ? changeControl(ctx, c, before, after) : null
   g.areas[c.area].heldBy = after
   if (liberated) liberationGlory(ctx, liberated)
+  if (g.printedCombat) plunder(ctx, c, after)
+  if (c.sack && after && after !== 'kingdom') askArtefact(ctx, { kind: 'sack', player: g.empires[after].owner, empireId: after, area: c.area })
   if (after && after !== 'kingdom') replaceLostEnemy(ctx, c, after)
   if (g.moreSpecials) conflictWon(ctx, c, aLeft > 0 && !dLeft ? c.active : dLeft > 0 && !aLeft ? c.defender : null)
   step.conflict = null
@@ -1522,6 +1598,35 @@ function endConflict(ctx: Ctx): void {
   if (unitsIn(ctx, c.area, step.empireId).length && presentIn(ctx, c.area).length > 1) step.areas.unshift(c.area)
   endOfAction(ctx)
   nextConflict(ctx)
+}
+
+/**
+ * What losing a conflict does to a treasury beyond a capital taken (rules
+ * version 54, 06.063): a capital the battle leaves empty, both armies destroyed
+ * or both in retreat, takes its empire's money with it, to nobody; and an empire without a capital that loses both
+ * the conflict and a leader in it loses all its money, half to the empire that
+ * now controls the area. A leader left without an army is lost with it.
+ */
+function plunder(ctx: Ctx, c: Conflict, after: Who | null): void {
+  const g = ctx.g
+  const name = areaName(ctx, c.area)
+  if (!after) {
+    const e = Object.values(g.empires).find((x) => x.capital === c.area)
+    if (!e) return
+    e.money = 0
+    chronicle(ctx, { kind: 'capitalFalls', text: `${name}, capital of the ${e.name}, lies empty after the battle; its treasury is lost.`, empires: [e.id], areas: [c.area] })
+    return
+  }
+  const side = after === c.active.empireId ? c.defender : c.active
+  if (side.empireId === 'kingdom' || unitsIn(ctx, c.area, side.empireId).length) return
+  const e = g.empires[side.empireId]
+  // Its capital was just taken: that has been paid for (changeControl).
+  if (!e || e.capital || e.money === 0 || !c.startLeaders?.[sideKey(c, side)].some((id) => !g.leaders[id])) return
+  const money = e.money
+  e.money = 0
+  const w = after === 'kingdom' ? null : g.empires[after]
+  if (w) addMoney(w, halve(money))
+  chronicle(ctx, { kind: 'treasuryLost', text: `The ${e.name}, without a capital, lose their treasury with their leader in ${name}${w ? `; half of it goes to the ${w.name}` : ''}.`, empires: [e.id, ...(w ? [w.id] : [])], areas: [c.area], data: { money } })
 }
 
 /**
@@ -1678,13 +1783,15 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     const money = loser.money
     loser.money = 0
     loser.capital = null
-    if (winner) addMoney(winner, Math.floor(money / 2))
+    if (winner) addMoney(winner, g.printedCombat ? halve(money) : Math.floor(money / 2))
     chronicle(ctx, { kind: 'capitalFalls', text: `${m.area.get(area)!.name}, capital of the ${loser.name}, falls${winner ? ` to the ${winner.name}` : ''}; its treasury is plundered.`, empires: [loser.id, ...(winner ? [winner.id] : [])], areas: [area] })
   }
   if (st.capitalOf) st.capitalOf = null
   const builder = winner ? hasLeaderIn(ctx, winner.id, 'builder', area) || actionEffect(ctx, winner, 'veniVidiVici') : false
   if (winner && isBarbarian(ctx, winner) && st.city > 0 && c.duringStart) st.city = 0
   else if (!builder) st.city = previousCityValue(st.city)
+  // Barbarians may destroy a city instead (06.062, rules version 54); one already gone is no question.
+  const sack = Boolean(g.printedCombat && winner && isBarbarian(ctx, winner) && st.city > 0)
   // Artefacts and fort go (06.061); a Great Temple and a canal stay (option 16).
   // Conservator (c46, rules version 12): the liberator keeps them all, now its own.
   const conserve = winner && actionEffect(ctx, winner, 'conservator')
@@ -1710,6 +1817,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
       say(ctx, `Guerillas: the ${winner.name} lose a ${UNIT_TYPE[weakest.type].name} in ${m.area.get(area)!.name}.`)
     }
   }
+  c.sack = sack
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
   if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)
   if (!winner || !land) return liberation

@@ -1482,12 +1482,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 53 gives an empire whose card has two religious glory categories room
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
+ * Version 54 fights battles as the living rules and the map's charts print them
+ * (`GameData.printedCombat`, AMBIG-63).
  * Version 55 lets events count leaders and spare cities as the Leader Types
  * say, lets neighbours and, for an event on everybody, the whole table answer,
  * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
  * AMBIG-80).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V53`), so a game replays exactly as it was played.
+ * `V6`-`V54`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
@@ -1560,6 +1562,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
+    if (lobby.rulesVersion >= 54) game.printedCombat = true
     if (lobby.rulesVersion >= 55) game.printedEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1772,5 +1775,8 @@ export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 52 — no card gave room for two religions, and the units a Socialist empire left unpaid didn’t pay for others. Kept registered so games started under it still replay. */
 export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }
 
-/** Rules version 53 — events counted an Administrator as one leader and reduced a Builder's cities. Kept registered so games started under it still replay. */
+/** Rules version 53 — battles differed from the printed rules in a dozen details. Kept registered so games started under it still replay. */
 export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
+
+/** Rules version 54 — events counted an Administrator as one leader, reduced a Builder's cities, and could be cancelled only by the players involved. Kept registered so games started under it still replay. */
+export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }

@@ -489,10 +489,11 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
   flood: {
     random: true,
     at: ['civilise'],
-    // An area between two rivers (Mordovia, on the Volga and the Don): the player says which one floods.
+    // An area between two rivers (Mordovia, on the Volga and the Don): the player says which one floods, where that makes a difference.
     choices(ctx, play) {
       const rivers = ctx.g.printedEvents && play.target ? riversBy(ctx, play.target) : []
-      return rivers.length < 2 ? [] : rivers.map((r, i) => ({ id: String(i), label: `the river by ${areaList(ctx, r.filter((a) => a !== play.target))}` }))
+      const reaches = new Set(rivers.map((r) => floodChain(ctx, play.target!, r).filter((a) => nonNeutral(ctx, a)).join()))
+      return reaches.size < 2 ? [] : rivers.map((r, i) => ({ id: String(i), label: `the river by ${areaList(ctx, r.filter((a) => a !== play.target))}` }))
     },
     run(ctx, play) {
       const area = targetArea(ctx, play)

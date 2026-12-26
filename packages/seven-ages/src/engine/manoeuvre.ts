@@ -168,9 +168,10 @@ interface CheckedMove {
  * Whether the rules allow a move: throws their reason if not. It only reads
  * the game and never changes it, so the planner (view/movePlanner.ts) can try
  * thousands of moves on the same game without copying it for each; `move`
- * carries it out.
+ * carries it out. `onward` asks instead whether the stack may be in the last
+ * area on its way further, leaving out what only forbids ending there.
  */
-export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): CheckedMove {
+export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[], onward = false): CheckedMove {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move' || step.player !== player) fail('You are not manoeuvring.')
@@ -269,7 +270,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   if (g.printedMovement && units.some((u) => !unmoved(step, u))) passing(from)
   for (let i = 0; i < path.length; i++) {
     const to = path[i]
-    const last = i === path.length - 1
+    const last = !onward && i === path.length - 1
     const border = borderBetween(m, prev, to)
     const water = isWater(m, to)
     if (!border) {
@@ -332,7 +333,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
     if (units.some((u) => cls(u) === 'nuke') && unitsIn(ctx, to).some((u) => u.empireId !== e.id && cls(u) === 'starwars')) fail('Nukes may never enter an area with another empire’s Star Wars (06.016).')
     prev = to
   }
-  if (g.printedMovement) checkPassed(ctx, e, step, slipped, prev)
+  if (g.printedMovement) checkPassed(ctx, e, step, slipped, onward ? null : prev)
   // Leave at least one non-aircraft unit in each land area you control (06.021), unless an Explorer leads and this isn't where it started.
   // Aircraft may vacate any area (rules version 58): when they are all there is, they may all go.
   if (isLand(m, from) && controller(ctx, from) === e.id && !(g.printedMovement && units.every(byAir))) {
@@ -350,7 +351,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   }
   // Celts (c14): the rider and its chariot end their move.
   if (riding) for (const u of [riding.rider, riding.mount]) used.set(u.id, Math.max(used.get(u.id) ?? 0, statsOf(u).move + (explorer ? 1 : 0)))
-  censure(prev)
+  if (!onward) censure(prev)
   return { used, coasts, canals, riding, through, builder, touchesWater, perShip, ...(carried ? { carried } : {}), slipped: slipped.map((s) => s.empire) }
 }
 

@@ -99,6 +99,15 @@ function shipKinds(g: GameData, area: AreaId, empireId: string): Unit[] {
   return [...kinds.values()]
 }
 
+/** What checkMove answers, or null where the rules refuse. */
+function tryMove(ctx: Ctx, me: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[], onward = false): ReturnType<typeof checkMove> | null {
+  try {
+    return checkMove(ctx, me, unitIds, leaderIds, path, onward)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Whether a unit may still make any move this action, as the rules see it: one
  * step anywhere the engine accepts, alone or with what it would need from its
@@ -116,12 +125,9 @@ export function canMove(state: GameState, g: GameData, me: PlayerId, id: UnitId)
   const ctx = reading(state, g)
   return stacks.some(([units, ls]) =>
     steps.some((to) => {
-      try {
-        checkMove(ctx, me, units, ls, [to])
-        return true
-      } catch {
-        return false
-      }
+      if (tryMove(ctx, me, units, ls, [to])) return true
+      // Only past it, not into it: whether they get anywhere from there.
+      return Boolean(tryMove(ctx, me, units, ls, [to], true)) && destinations(state, g, me, units, ls).size > 0
     }),
   )
 }
@@ -129,7 +135,10 @@ export function canMove(state: GameState, g: GameData, me: PlayerId, id: UnitId)
 /**
  * Every area the stack can end its move in, with the cheapest path the rules
  * accept (by the most movement points any unit of it spends, then by length).
- * Paths are grown one area at a time from areas the stack could stop in.
+ * Paths are grown one area at a time, also through areas the stack may pass but
+ * not stop in: a sea held by an empire whose fleet it, or an earlier move, went
+ * past (06.018). Past whom a path went decides where it may end, so paths that
+ * went past different empires are kept apart.
  */
 export function destinations(state: GameState, g: GameData, me: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[]): Map<AreaId, AreaId[]> {
   const out = new Map<AreaId, AreaId[]>()
@@ -138,33 +147,35 @@ export function destinations(state: GameState, g: GameData, me: PlayerId, unitId
   if (!from) return out
   const m = ix({ g } as Ctx)
   const ctx = reading(state, g)
-  const tryPath = (path: AreaId[]): number | null => {
-    try {
-      return Math.max(0, ...checkMove(ctx, me, unitIds, leaderIds, path).used.values())
-    } catch {
-      return null
-    }
-  }
   // Star Wars go anywhere in one move (06.005).
   if (unitIds.every((id) => UNIT_TYPE[g.units[id].type].cls === 'starwars')) {
-    for (const a of g.map.areas) if (a.id !== from && tryPath([a.id]) !== null) out.set(a.id, [a.id])
+    for (const a of g.map.areas) if (a.id !== from && tryMove(ctx, me, unitIds, leaderIds, [a.id])) out.set(a.id, [a.id])
     return out
   }
-  const best = new Map<AreaId, number>([[from, -1]])
-  let frontier: { path: AreaId[]; cost: number }[] = [{ path: [], cost: -1 }]
+  const spent = (r: ReturnType<typeof checkMove>) => Math.max(0, ...r.used.values())
+  /** The cheapest way to stop in each area, and to be in it having gone past the same empires. */
+  const stop = new Map<AreaId, number>()
+  const best = new Map<string, number>()
+  let frontier: AreaId[][] = [[]]
   for (let depth = 0; depth < 10 && frontier.length; depth++) {
-    const next: { path: AreaId[]; cost: number }[] = []
-    for (const { path } of frontier) {
+    const next: AreaId[][] = []
+    for (const path of frontier) {
       const at = path.length ? path[path.length - 1] : from
       for (const n of m.neighbours.get(at) ?? []) {
         if (n === from || path.includes(n)) continue
-        const cost = tryPath([...path, n])
-        if (cost === null) continue
-        const known = best.get(n)
-        if (known !== undefined && known <= cost) continue
-        best.set(n, cost)
-        out.set(n, [...path, n])
-        next.push({ path: [...path, n], cost })
+        const to = [...path, n]
+        const ends = tryMove(ctx, me, unitIds, leaderIds, to)
+        const there = ends ?? tryMove(ctx, me, unitIds, leaderIds, to, true)
+        if (!there) continue
+        const cost = spent(there)
+        if (ends && cost < (stop.get(n) ?? Infinity)) {
+          stop.set(n, cost)
+          out.set(n, to)
+        }
+        const key = `${n}|${[...new Set(there.slipped)].sort().join()}`
+        if ((best.get(key) ?? Infinity) <= cost) continue
+        best.set(key, cost)
+        next.push(to)
       }
     }
     frontier = next

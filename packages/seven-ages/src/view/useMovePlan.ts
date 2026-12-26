@@ -32,6 +32,9 @@
 // again) or its head dragged onto another area (retarget); each arrow is red
 // when the move ends where another empire stands, and `narration` is what
 // the rules say the plan will do — the Orders panel's consequences box.
+// The moves already sent in this pass keep their arrows (`sentArrows`; Lior, 26
+// Dec 2026: after an Undo of the step after them the map showed none); they
+// can't be changed, so a click opens where they went.
 //
 // Which areas each unit can reach is worked out ahead, while the player thinks,
 // so a press on an area finds its answer ready (./movePlanner.ts ReachAhead).
@@ -57,6 +60,7 @@ import { convertMoves, convertPreview } from './christianityPlan.ts'
 import { applyPlan, canMove, destinations, movesLeft, planBesides, ReachAhead, routes, sentTo, setSent, without, type Leg, type PlannedMove, type Reacher } from './movePlanner.ts'
 import type { EventPlay } from './eventTargets.ts'
 import { problem } from './probe.ts'
+import { sentMoves } from './sentMoves.ts'
 import { undone } from './undone.ts'
 import { loadPlan, planKey, planStamp, planStamps, savePlan } from './planStore.ts'
 
@@ -159,6 +163,8 @@ export interface MovePlan {
   open: (area: AreaId) => void
   /** Arrows for the map; `danger` = the move ends where another empire stands (a conflict). */
   arrows: PlannedArrow[]
+  /** The same for the moves this pass has already sent (./sentMoves.ts), drawn after `arrows` on the map (`mapArrows`). */
+  sentArrows: PlannedArrow[]
   /** What the plan will do, in the rules' own words (the consequences box). */
   narration: string[]
   /** Picked units that are already part of a planned move. */
@@ -170,7 +176,7 @@ export interface MovePlan {
   pickNone: () => void
   sendBack: () => void
   removeMove: (index: number) => void
-  /** Open a planned move again (clicking its arrow): its destination with every area units go there from; Christianity's, its unit. */
+  /** Open a planned move again (clicking its arrow, by its place in `mapArrows`): its destination with every area units go there from; Christianity's, its unit. One already sent: its destination. */
   pickMove: (index: number) => void
   /** Send a planned move somewhere else (its arrow head dropped on an area); false if they can't go there. */
   retarget: (index: number, area: AreaId) => boolean
@@ -179,6 +185,9 @@ export interface MovePlan {
   /** Put a changed plan in place, the target and its origins staying open (`origins`: these instead). */
   replacePlan: (plan: PlannedMove[], note?: string | null, origins?: AreaId[]) => void
 }
+
+/** Every arrow the map shows: the plan's, then those of the moves already sent. */
+export const mapArrows = (p: MovePlan): PlannedArrow[] => [...p.arrows, ...p.sentArrows]
 
 export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSource = 'manoeuvre'): MovePlan | null {
   const s = live.game.step
@@ -285,6 +294,7 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
   }, [ahead, draft.plan])
   // With the plan's moves to the target left out, so sending units there doesn't change the list.
   const reaching = useMemo(() => (ahead && draft.target ? (ahead.get(planBesides(draft.plan, draft.target)).get(draft.target) ?? []) : []), [ahead, draft.plan, draft.target])
+  const sent = useMemo(() => (manoeuvring ? sentMoves(live, me).moves : []), [manoeuvring, live, me])
   const reachable = () => ahead?.get(draft.plan) ?? new Map<AreaId, Reacher[]>()
   if (!active || !me || !applied) return null
   const preview = applied.g
@@ -299,6 +309,14 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     if (error) update({ note: error })
     else update({ plan, origins: draft.origins.filter((a) => a !== area) })
   }
+  const contested = (area: AreaId) => Object.values(preview.units).some((u) => u.area === area && !u.aboard && u.empireId !== empireId)
+  const sentArrows = sent.flatMap((mv): PlannedArrow[] => {
+    if (!mv.from) return []
+    const end = mv.path[mv.path.length - 1]
+    // Only those still there: the plan, or a later move, may have taken some on.
+    const units = mv.unitIds.filter((id) => preview.units[id]?.area === end).map((id) => ({ type: preview.units[id].type, to: coastOf(preview.units[id], end) }))
+    return [{ from: mv.from, path: mv.path, count: mv.unitIds.length, danger: contested(end), empireId, units, sent: true }]
+  })
   const areaName = (a: AreaId) => g.map.areas.find((x) => x.id === a)?.name ?? a
   return {
     source: convert ? 'christianity' : 'manoeuvre',
@@ -347,11 +365,12 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
     open: (area) => update({ origin: area === draft.origin ? null : area, target: null, origins: [], units: [], leaders: [] }),
     arrows: draft.plan.map((mv) => {
       const end = mv.path[mv.path.length - 1]
-      const danger = Object.values(preview.units).some((u) => u.area === end && !u.aboard && u.empireId !== empireId)
+      const danger = contested(end)
       const from = mv.from ?? g.units[mv.unitIds[0]]?.area
       const units = mv.unitIds.filter((id) => g.units[id]).map((id) => ({ type: preview.units[id]?.type ?? g.units[id].type, from: coastOf(g.units[id], from), to: preview.units[id] && coastOf(preview.units[id], end) }))
       return { from, path: mv.path, count: mv.unitIds.length, danger, empireId, units }
     }),
+    sentArrows,
     narration: applied.narration,
     pickedPlanned: draft.units.some((id) => planned.has(id)),
     clickArea: (area) => {
@@ -376,6 +395,7 @@ export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSo
       const mv = draft.plan[i]
       if (mv && !convert) setTarget(mv.path[mv.path.length - 1])
       else if (mv) update({ origin: mv.path[mv.path.length - 1], target: null, units: mv.unitIds, leaders: mv.leaderIds })
+      else if (sentArrows[i - draft.plan.length]) setTarget(sentArrows[i - draft.plan.length].path.at(-1)!)
     },
     retarget: (i, area) => {
       const mv = draft.plan[i]

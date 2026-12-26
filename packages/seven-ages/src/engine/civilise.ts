@@ -18,6 +18,7 @@
 import { ARTEFACT_BY_ID, GREEN_COUNTERS, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { CANAL_BANKS } from '../data/rivers.ts'
 import { DISORDER_MIN_COST, isDark, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
@@ -72,6 +73,7 @@ import {
   unitsOf,
   unitType,
   typesOfNamed,
+  namedLeadersOf,
 } from './query.ts'
 import { finishGame, finishMarker } from './turn.ts'
 
@@ -621,7 +623,7 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'leaders')
   promoteRoom(ctx, step, e)
-  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
+  const named = namedLeadersOf(ctx.g, cardOf(e)).find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} isn’t a leader of the ${e.name} in age ${ageOfEmpire(e)} (08.026).`)
   const why = namedUnavailable(ctx, e, name)
   if (why) fail(why)
@@ -650,6 +652,10 @@ export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | nu
     if ((e.specialsUsed ?? []).includes(repromoteKey(e, name))) return `${name} may be promoted only once per age (special).`
     return null
   }
+  // Alaric is the Goths' only while the Visigoths aren't on the map (rules version 61).
+  const l = ctx.g.printedStarts ? cardOf(e).empire.namedLeaders?.find((x) => x.name === name && x.unlessOnMap) : undefined
+  const other = l && Object.values(ctx.g.empires).find((x) => l.unlessOnMap!.includes(x.cardId - CE_ID_BASE))
+  if (other) return `${name} belongs to the ${other.name} while they are on the map.`
   return ctx.g.namedUsed.includes(name) ? `${name} has already appeared in this game (08.026).` : null
 }
 
@@ -661,7 +667,7 @@ export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | nu
  */
 export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
   const age = ageOfEmpire(e)
-  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: typesOfNamed(ctx, l) }))
+  const named = namedLeadersOf(ctx.g, cardOf(e)).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: typesOfNamed(ctx, l) }))
   return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
 }
 
@@ -725,7 +731,7 @@ function keepNamed(ctx: Ctx, step: CiviliseStep, e: Empire, name: string, keep: 
     say(ctx, `The ${e.name} let ${name} go.`)
     return
   }
-  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name)
+  const named = namedLeadersOf(ctx.g, cardOf(e)).find((l) => l.name === name)
   if (!named || g.namedUsed.includes(name)) fail(`${name} can’t join the ${e.name}.`)
   const at = placeLeaderArea(ctx, e, area)
   step.drawnLeader = null

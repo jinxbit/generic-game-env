@@ -539,7 +539,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const where = buildAreaProblem(ctx, e, type, area, inSetup ? startsOf(e) : undefined)
   if (where) return { never: where, blocked: [], cost: null }
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
-  const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
+  const out = common ? commonProblems(ctx, e, type, step.kind === 'build' || g.printedStarts ? step.commonBuilt ?? 0 : 0) : typeProblems(ctx, e, type)
   if (out.never) return { ...out, cost: null }
   if (step.kind === 'build') {
     if (placedToLimit(step, area) + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
@@ -547,7 +547,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const full = unitCost(ctx, e, type, area, inSetup)
   const halvings = costHalvings(ctx, e)
   // The total is halved, not each unit's price (rules version 52, AMBIG-61): one more costs what it adds to the halved total.
-  const before = g.halvedTotals && step.kind === 'build' ? step.fullCost ?? 0 : 0
+  const before = g.halvedTotals && (step.kind === 'build' || g.printedStarts) ? step.fullCost ?? 0 : 0
   const cost = halve(before + full, halvings) - halve(before, halvings)
   if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
   return { ...out, cost }
@@ -569,7 +569,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if ('problem' in next) fail(next.problem)
     addMoney(e, -next.cost)
     spent += next.cost
-    if (g.halvedTotals && step.kind === 'build' && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area)
+    if (g.halvedTotals && (step.kind === 'build' || g.printedStarts) && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area, inSetup)
     const id = newId(ctx, 'u')
     made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
@@ -590,7 +590,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       step.placed[area] = (step.placed[area] ?? 0) + 1
       if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
-    }
+    } else if (common && g.printedStarts) step.commonBuilt = (step.commonBuilt ?? 0) + 1
   }
   if (step.kind === 'build') noteBuilt(step, type.id, area, count, made)
   say(ctx, `${e.name} build ${count} ${type.name}${count === 1 ? '' : 's'} in ${ix(ctx).area.get(area)!.name} for ${spent} (treasury ${e.money}).`)

@@ -24,7 +24,7 @@ import { eventSummary } from '../eventSummaries.ts'
 import { eventRulesNote } from '../eventTargets.ts'
 import { NamedLeader } from '../LeaderTags.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
-import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
+import { conditionalStarts, onlyIfText, hasSetup, setupText, startAreasText, startMoneyText } from '../startConditionsText.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 
 export function EmpireCardDetails({ t, cardId, special = false, artefact = false, collapsible = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; collapsible?: boolean; className?: string }) {
@@ -37,7 +37,7 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
   }
   const also = conditionalStarts(e, nameOf)
   const onlyIf = onlyIfText(e, nameOf)
-  const starts = e.starts.map((a) => t.areaName(a)).join(', ')
+  const starts = startAreasText(e, t.areaName)
   const head = (
     <>
       Card · {e.name} #{c.id} · value {c.value}
@@ -55,9 +55,8 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
         ))}
       </div>
       <div className="text-neutral-400">
-        Starts with ${e.money}
-        {e.moneyPerAge ? ` +${e.moneyPerAge}/age` : ''} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
-        {e.setup ? ` · set-up ${e.setup > 0 ? '+' : ''}${e.setup}` : ''}
+        Starts with {startMoneyText(e)} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
+        {hasSetup(e) ? ` · set-up ${setupText(e)}` : ''}
       </div>
       {starts && <div className="text-neutral-400">Start areas: {starts}</div>}
       {e.namedLeaders?.length ? (

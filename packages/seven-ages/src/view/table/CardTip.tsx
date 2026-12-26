@@ -18,7 +18,7 @@ import { cardById, hasCard } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { agesText } from '../agesText.ts'
-import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
+import { conditionalStarts, onlyIfText, hasSetup, setupText, startAreasText, startMoneyText } from '../startConditionsText.ts'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, cardLimits } from '../Limits.tsx'
@@ -57,7 +57,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
   } catch {
     start = null
   }
-  const starts = e.starts.map((a) => t.areaName(a)).join(', ')
+  const starts = startAreasText(e, t.areaName)
   const nameOf = (a: string) => {
     const grid = t.g.map.areas.find((x) => x.id === a)?.grid
     return grid ? `${t.areaName(a)} (${grid})` : t.areaName(a)
@@ -90,9 +90,8 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
       )}
       {start && ('age' in start ? <div className="text-emerald-300">Could start now: age {start.age}, level {start.level}</div> : <div className="text-neutral-400">{start.problem}</div>)}
       <div className="text-neutral-400">
-        ${e.money}
-        {e.moneyPerAge ? ` +${e.moneyPerAge}/age` : ''} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
-        {e.setup ? ` · set-up ${e.setup > 0 ? '+' : ''}${e.setup}` : ''}
+        {startMoneyText(e)} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
+        {hasSetup(e) ? ` · set-up ${setupText(e)}` : ''}
       </div>
       {starts && <div className="text-neutral-400">Starts in {starts}</div>}
       <LimitsLine limits={cardLimits(t.g, c)} />

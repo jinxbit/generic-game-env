@@ -1889,7 +1889,7 @@ function nextConflict(ctx: Ctx): void {
   if (step.areas.length === 1) return beginConflict(ctx, step.areas[0])
   if (step.areas.length > 1) return
   // All resolved.
-  if (step.after === 'setup') return afterStartConflicts(ctx, step.marker, step.player, step.empireId)
+  if (step.after === 'setup') return afterStartConflicts(ctx, step.marker, step.player, step.empireId, true)
   afterConflicts(ctx, step.marker, step.player, step.empireId)
 }
 

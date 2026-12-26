@@ -49,7 +49,7 @@ import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
 import { discardEmpire, discardSpentArtefacts } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
-import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
+import { finishSetupStage, setupCapital, setupFort, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { keepLateral } from './engine/cardEventsReact.ts'
@@ -519,7 +519,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'USE_PLUS_GO':
       return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
-      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts, a.startsWith)
+      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts, a.startsWith, a.beside)
     case 'SETUP_LEADER':
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
@@ -533,7 +533,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'BUILD':
       return build(ctx, p, a.unitType, a.area, a.count ?? 1)
     case 'BUILD_FORT':
-      return buildFort(ctx, p, a.area)
+      return ctx.g.step.kind === 'setup' && ctx.g.step.stage === 'forts' ? setupFort(ctx, p, a.area) : buildFort(ctx, p, a.area)
     case 'BUILD_ELITE':
       return buildElite(ctx, p)
     case 'TRADE_WITH':
@@ -1277,6 +1277,8 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
   if (s.kind === 'civilise' && s.assassination) {
     for (const side of [s.assassination.assassin, s.assassination.target]) if (side.player !== viewer && side.card !== null) side.card = HIDDEN_CARD
   }
+  // The cadence markers lie face-down until the End of turn: only the First player, who set them, knows them (option 9).
+  if (g.cadence && cadenceHidden(g) && g.firstPlayer !== viewer) g.cadence = { noProgress: 'wild', noProgressIfTradeNeg: 'wild', extraIfTradeHigh: 'wild' }
   // Cards on the table are face-down until used.
   g.table = g.table.map(() => HIDDEN_CARD)
   // Only the top counter of another player's stack shows (the rest keep their count, not their type) —
@@ -1300,6 +1302,12 @@ function actionPrompt(a: GameAction): number | null {
   return 'prompt' in a && typeof a.prompt === 'number' ? a.prompt : null
 }
 
+/** Whether the cadence markers are still face-down: until the End of turn begins. */
+function cadenceHidden(g: GameData): boolean {
+  if (g.step.kind === 'cadenceChoice' || g.step.kind === 'buyGlory' || g.step.kind === 'gameOver') return false
+  return g.window?.moment !== 'freeProgress' && g.window?.moment !== 'harvest'
+}
+
 export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: PlayerId | null): boolean {
   if (state.status === 'completed') return false
   const a = entry.action as GameAction
@@ -1307,6 +1315,9 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a Wild card really is stays as secret as its face.
   if (a.type === 'WILD_PLAN') return true
+  // This turn's cadence markers, face-down until the End of turn: told by the turn, never by the faces, or an older
+  // entry with the same three would turn secret again and give them away. One that was undone stays secret too.
+  if (a.type === 'PLACE_CADENCE') return entry.turn >= state.game.turn && cadenceHidden(state.game)
   // What a player builds or modernises goes into a stack the others see only the top of.
   if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true
@@ -1346,7 +1357,7 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
         : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')
           ? `${who} civilised, modernising or reforming ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' || x.type === 'REFORM' ? x.unitIds.length : 0), 0)} unit(s).`
-          : action.type === 'WILD_PLAN'
+          : action.type === 'WILD_PLAN' || action.type === 'PLACE_CADENCE'
           ? `${who} made a secret choice.`
           : action.type === 'STANCE' && action.private
           ? `${who} set their stances in private.`
@@ -1499,12 +1510,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 60 makes Production and Trade follow the rulebook where they still
  * differed (`GameData.printedProduction` and LATE_TERRAIN, engine/map.ts,
  * AMBIG-180).
+ * Version 61 starts empires as their cards and the rulebook print it, and puts a
+ * discarded empire's card on the discard pile (`GameData.printedStarts`,
+ * AMBIG-200).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V59`), so a game replays exactly as it was played.
+ * `V6`-`V60`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 60,
+  rulesVersion: 61,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1580,6 +1594,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 58) game.printedMovement = true
     if (lobby.rulesVersion >= 59) game.printedDisorder = true
     if (lobby.rulesVersion >= 60) game.printedProduction = true
+    if (lobby.rulesVersion >= 61) game.printedStarts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1788,6 +1803,7 @@ export const gameDefinitionV50: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 51 — a World war and Democracy halved each unit's price, not the total. Kept registered so games started under it still replay. */
 export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 51 }
 
+
 /** Rules version 52 — no card gave room for two religions, and the units a Socialist empire left unpaid didn’t pay for others. Kept registered so games started under it still replay. */
 export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }
 
@@ -1811,3 +1827,6 @@ export const gameDefinitionV58: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 59 — a gift couldn’t use what the trade paid, Elephants, Nukes and Star Wars were priced apart from cavalry and aircraft, and five areas had the wrong terrain. Kept registered so games started under it still replay. */
 export const gameDefinitionV59: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 59 }
+
+/** Rules version 60 — some empires started differently from what their cards print. Kept registered so games started under it still replay. */
+export const gameDefinitionV60: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 60 }

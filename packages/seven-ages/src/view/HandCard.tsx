@@ -16,7 +16,7 @@ import type { Ctx } from '../engine/context.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { Card, EmpireSide, MapData } from '../types.ts'
 import { agesText } from './agesText.ts'
-import { conditionalStarts, extraAges, onlyIfText, startAgesTitle } from './startConditionsText.ts'
+import { conditionalStarts, extraAges, onlyIfText, startAgesTitle, hasSetup, setupText, startAreasText, startMoneyText } from './startConditionsText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from './ArtefactBadge.tsx'
@@ -80,7 +80,6 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
   const e: EmpireSide = card.empire
   const ce = card.set === 'ce'
   const notes = ce ? notesBesidesSpecial(card) : ''
-  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
   return (
     <div className="flex flex-col gap-0.5">
       {conditionalStarts(e, (id) => areaName(map, id)).map((c, i) => (
@@ -89,12 +88,9 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
         </Row>
       ))}
       {onlyIfText(e, (id) => areaName(map, id)) && <Row label="Starts">{onlyIfText(e, (id) => areaName(map, id))}</Row>}
-      <Row label="Set-up">{e.setup === 0 ? 'level with the most advanced empire' : `${signed(e.setup)} from the most advanced empire`}</Row>
-      <Row label="Starts in">{e.starts.length ? e.starts.map((s) => areaName(map, s)).join(', ') : <span className="text-amber-300">{printedStarts(e) ?? 'no fixed area'}</span>}</Row>
-      <Row label="Money">
-        {e.money}
-        {e.moneyPerAge ? ` + ${e.moneyPerAge} per starting age` : ''}
-      </Row>
+      <Row label="Set-up">{hasSetup(e) ? `${setupText(e)} from the most advanced empire` : 'level with the most advanced empire'}</Row>
+      <Row label="Starts in">{e.starts.length ? startAreasText(e, (id) => areaName(map, id)) : <span className="text-amber-300">{printedStarts(e) ?? 'no fixed area'}</span>}</Row>
+      <Row label="Money">{startMoneyText(e)}</Row>
       <Row label="Trade">
         {e.trade}
         {e.tradeByAge && Object.keys(e.tradeByAge).length ? ` (${Object.entries(e.tradeByAge).map(([age, t]) => `${t} in age ${age}`).join(', ')})` : ''}

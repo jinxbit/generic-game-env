@@ -490,6 +490,11 @@ export function universities(ctx: Ctx, empireId: EmpireId): number {
   return n
 }
 
+/** The named leaders a card gives in this game: before rules version 61 without the ones it read past (`late`). */
+export function namedLeadersOf(g: GameData, card: Card): NonNullable<Card['empire']['namedLeaders']> {
+  return (card.empire.namedLeaders ?? []).filter((l) => !l.late || g.printedStarts)
+}
+
 export function leaderNumber(ctx: Ctx, e: Empire): number {
   // Cabinet Reshuffle (c148, rules version 9): +1 for the action it is played in.
   return cardOf(e).empire.leaders + (hasEffect(ctx, e.id, 'democracy') ? 1 : 0) + (actionEffect(ctx, e, 'cabinetReshuffle') ? 1 : 0)

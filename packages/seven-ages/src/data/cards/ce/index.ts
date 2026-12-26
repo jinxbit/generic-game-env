@@ -15,7 +15,7 @@
 
 import { ARTEFACTS } from '../../artefacts.ts'
 import { namedLeaderTypes } from '../../leaders.ts'
-import type { ActionKind, Card, EmpireSide, EventSide, StartRule } from '../../../types.ts'
+import type { ActionKind, Card, EmpireSide, EventSide, StartExtras, StartRule } from '../../../types.ts'
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
 import { CE_SPECIALS } from './specials.ts'
@@ -187,6 +187,44 @@ export const START_RULES: Record<number, StartRule> = {
   162: { pick: 'disorderedOfLeaderlessEmpire' }, // Successor State
 }
 
+/**
+ * What else the cards print about their start, by printed card number (rules
+ * version 61, RULES.md AMBIG-200): another set-up number in some age, "or
+ * beside" another empire, money taken from other empires, start areas joined
+ * by "or", and areas of other empires.
+ */
+export const START_EXTRAS: Record<number, StartExtras> = {
+  1: { setupByAge: { 1: 1 } }, // Egyptians: -1 (age 1 +1)
+  21: { oneOf: true }, // Franks
+  27: { oneOf: true }, // Srivijayans
+  32: { plus: { cards: [21], how: 'or', around: 'normandy' } }, // French
+  33: { plus: { cards: [21], how: 'or', around: 'germany' } }, // Germans
+  34: { oneOf: true }, // Russians
+  35: { oneOf: true }, // Spanish
+  47: { setupByAge: { 6: -3 } }, // Ottomans
+  54: { beside: [12, 5, 15], money: { cards: [5, 15, 12], share: 'half' }, plus: { cards: [5, 15, 12], how: 'all', nextTo: 'easternMediterranean' } }, // Byzantines
+  69: { beside: [24] }, // Fatimids
+  70: { beside: [30] }, // Norwegians
+  73: { oneOf: true }, // Polynesians
+  76: { oneOf: true }, // Hopewell
+  78: { setupByAge: { 1: -6, 2: -5, 3: -4, 4: -3, 5: -2, 6: -1, 7: 0 } }, // Australians: the most advanced empire's age - 7
+  91: { beside: [34, 26, 134] }, // Ukrainians
+  101: { oneOf: true }, // Han
+  102: { oneOf: true }, // Tang
+  103: { oneOf: true }, // Song
+  105: { plus: { cards: [24], how: 'one', nextTo: 'parthia' } }, // Abbasid
+  114: { oneOf: true }, // Numidians
+  116: { oneOf: true }, // Thracians
+  121: { beside: [2] }, // Akkadians
+  124: { beside: [20], plus: { cards: [20], how: 'one', nextTo: 'alps' } }, // Ostrogoths
+  125: { beside: [20] }, // Visigoths
+  127: { beside: [41] }, // Golden Horde
+  134: { money: { cards: [34], share: 'all' }, plus: { cards: [34], how: 'all', disordered: true } }, // Soviet Union
+}
+
+/** Named leaders a card has only while another isn't on the map: Alaric for the Goths, while the Visigoths (c125) aren't. */
+const NAMED_UNLESS: Record<number, Record<string, number[]>> = { 20: { Alaric: [125] } }
+
 function ageNumbers(text: string): number[] {
   const out = new Set<number>()
   for (const m of text.matchAll(/(\d)\s*~\s*(\d)|(\d)/g)) {
@@ -235,12 +273,24 @@ export function parseTrade(text: string): { trade: number; tradeByAge?: Record<n
 export function parseLeaders(text: string): { leaders: number; namedLeaders?: EmpireSide['namedLeaders'] } {
   const leaders = leadingInt(text) ?? 0
   const named: NonNullable<EmpireSide['namedLeaders']> = []
-  for (const m of (/\((.*)\)/.exec(text.replace(/\s*\(c\d+\)/g, ''))?.[1] ?? '').matchAll(/([^,~()]+?)\s*~\s*(\d|all)/g)) {
+  // "Orpheus, Spartacus~2": a name without an age has the next one's; "Theodoric~2 or 3": both ages.
+  const waiting: string[] = []
+  const clean = (/\((.*)\)/.exec(text.replace(/\s*\(c\d+\)/g, ''))?.[1] ?? '').replace(/^([^,~()]+), ([^,~()]+~\d)$/, '$1~, $2')
+  for (const m of clean.matchAll(/([^,~()]+?)\s*~\s*(\d(?: or \d)*|all|(?=,))/g)) {
     const name = m[1].replace(/^\s*(?:and|or)\s+/, '').trim()
-    if (m[2] === 'all') for (let age = 1; age <= 7; age++) named.push({ age, name, types: namedLeaderTypes(name) })
-    else named.push({ age: Number(m[2]), name, types: namedLeaderTypes(name) })
+    if (!m[2]) {
+      waiting.push(name)
+      continue
+    }
+    const ages = m[2] === 'all' ? [1, 2, 3, 4, 5, 6, 7] : m[2].split(' or ').map(Number)
+    for (const who of [...waiting.splice(0), name]) for (const age of ages) named.push({ age, name: who, types: namedLeaderTypes(who), ...(who !== name || (m[2] !== 'all' && age !== ages[0]) ? { late: true as const } : {}) })
   }
   return named.length ? { leaders, namedLeaders: named } : { leaders }
+}
+
+function namedUnless(no: number, x: ReturnType<typeof parseLeaders>): ReturnType<typeof parseLeaders> {
+  const unless = NAMED_UNLESS[no]
+  return unless && x.namedLeaders ? { ...x, namedLeaders: x.namedLeaders.map((l) => (unless[l.name] ? { ...l, unlessOnMap: unless[l.name] } : l)) } : x
 }
 
 /** The printed glory tokens in card notation (./notation.ts). */
@@ -339,9 +389,10 @@ export function toCard(p: PrintedCard): Card {
     ...(START_RULES[p.no] ? { startRule: START_RULES[p.no] } : {}),
     ...(START_AREA_AGES[p.no] ? { startAreaAges: START_AREA_AGES[p.no] } : {}),
     ...(START_CONDITIONS[p.no] ? { startConditions: START_CONDITIONS[p.no] } : {}),
+    ...(START_EXTRAS[p.no] ? { startExtras: START_EXTRAS[p.no] } : {}),
     ...parseMoney(p.money),
     ...parseTrade(p.trade),
-    ...parseLeaders(p.leaders),
+    ...namedUnless(p.no, parseLeaders(p.leaders)),
     glory,
     ...(CE_GLORY_BEFORE_V14[p.no] ? { gloryBeforeV14: parseGlory(gloryNotation(CE_GLORY_BEFORE_V14[p.no])).glory } : {}),
     ...(immediate.length ? { immediateGlory: immediate } : {}),

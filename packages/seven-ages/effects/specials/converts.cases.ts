@@ -22,10 +22,13 @@ interface Meeting {
   spec?: Rising['spec']
 }
 
+/** Cards whose start areas are printed with “or”: the empire starts in one of them (rules version 61). */
+const ONE_START = [34, 35]
+
 const meets = (o: Meeting): EffectCase => {
   const at = o.at ?? home(o.no)
   const away = far(0, at)
-  const others = starts(o.no).length > 1 && o.no !== 50
+  const others = starts(o.no).length > 1 && o.no !== 50 && !ONE_START.includes(o.no)
   const rising: Rising = { no: o.no, age: o.age, ...(o.at && !others ? { at: [o.at] } : {}), spec: o.spec, blue: { areas: [away], ...o.blue, units: { [at]: [['spear', 2]] }, ...(o.leaders ? { leaders: { [at]: o.leaders } } : {}) } }
   const where = others ? undefined : [at]
   const [flipStep, startStep] = rise({ ...rising, at: where })

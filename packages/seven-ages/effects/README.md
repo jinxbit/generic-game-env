@@ -14,6 +14,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 | Disorder | [disorder/EFFECTS.md](disorder/EFFECTS.md) | `disorder/*.cases.ts` |
 | Production and trade | [production/EFFECTS.md](production/EFFECTS.md) | `production/*.cases.ts` |
+| Starting and ending empires | [starting/EFFECTS.md](starting/EFFECTS.md) | `starting/*.cases.ts` |
 
 ## The rule
 
@@ -145,3 +146,10 @@ What we learned from production and trade:
 - **Building the year after a trade** takes a turn: play it to its end (`until(…, nextTurn)`) and place new markers (`placeMarkers`).
 - **Green is as advanced as Red** unless a case says otherwise. That matters where one empire's age counts for everybody (Elephants).
 - **Run the new cases on the older rules as well** (`src/__tests__/printedProduction.test.ts`): a case that also passes there doesn't show the change.
+
+What we learned from starting and ending empires:
+
+- **A family of 165 cards needs a table, not 165 cases by hand.** `starting/cards.ts` is typed from the printed cards, never from the game's own data, and `starting/cards.cases.ts` turns each line into its cases. What a card has of its own is in `starting/unusual.cases.ts`.
+- **An empire started during a case** has no id you know beforehand. Leave `red` out of the `world` and use the seat all the same: `empireOf` finds the empire its player started.
+- **The most advanced empire sets the age**, so its level is part of every position. `TOP` in `starting/parts.ts` has one for each age that keeps most set-up numbers off level 1.
+- **A case over two turns** places the markers again with `placeMarkers`, one move for each player.

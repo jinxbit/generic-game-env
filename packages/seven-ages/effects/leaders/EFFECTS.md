@@ -781,6 +781,7 @@ In the game (`card-116`): “2 (Orpheus, Spartacus~2)”
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | N116-1 | In age 2 it may promote Spartacus, a Tactician. | N116-1a |
+| N116-2 | In age 2 it may promote Orpheus, an Artist. | N116-2a |
 
 ## Scythian/Sarmatian
 
@@ -813,6 +814,7 @@ In the game (`card-124`): “2 (Theodoric~2 or 3)”
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | N124-1 | In age 2 it may promote Theodoric, a Populist and a Tactician. | N124-1a |
+| N124-2 | In age 3 it may promote Theodoric too, a Populist and a Tactician. | N124-2a |
 
 ## Visigoths
 

@@ -61,7 +61,7 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
   const ctx = contextFor(state, null)
   const card = cardById(e.cardId).empire
   const candidates = inSetup ? startsOf(e) : areasOf(ctx, e.id)
-  const leaders = inSetup ? (card.namedLeaders ?? []).filter((l) => l.age === ageOfEmpire(e)) : []
+  const leaders = inSetup ? (card.namedLeaders ?? []).filter((l) => (!l.late || g.printedStarts) && l.age === ageOfEmpire(e)) : []
   const areas: BuildArea[] = []
   for (const id of candidates) {
     const a = g.map.areas.find((x) => x.id === id)

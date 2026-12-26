@@ -270,6 +270,8 @@ export interface EmpireSide {
   starts: AreaId[]
   /** A start rule instead of named areas ('any steppe area'): the player picks the start area(s) when starting it (engine/start.ts `startOptions`). */
   startRule?: StartRule
+  /** What else the card prints about its start, in force from rules version 61 (engine/start.ts, RULES.md AMBIG-200). */
+  startExtras?: StartExtras
   /** Starting money; `perAge` adds that many per starting age (03.010). */
   money: number
   moneyPerAge?: number
@@ -279,7 +281,7 @@ export interface EmpireSide {
   /** Leader number (08.025). */
   leaders: number
   /** Named leaders available by age (03.011, 08.026). */
-  namedLeaders?: { age: number; name: string; types: LeaderType[] }[]
+  namedLeaders?: { age: number; name: string; types: LeaderType[]; /** Not while one of these CE cards is on the map (Alaric for the Goths; rules version 61). */ unlessOnMap?: number[]; /** Printed in a way the game only reads from rules version 61: Orpheus (c116), Theodoric in age 3 (c124). */ late?: true }[]
   glory: GloryCategory[]
   /** The area icons as first transcribed, land and total swapped (data/cards/ce/gloryBeforeV14.ts): what a game started under rules versions 1-13 scores instead of `glory`. Only on cards whose areas changed. */
   gloryBeforeV14?: GloryCategory[]
@@ -445,6 +447,7 @@ export interface StartPick {
   counterSet: string
   starts?: AreaId[]
   startsWith?: string
+  beside?: EmpireId
 }
 
 export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat' | 'tradeBegun' | 'lastStand'
@@ -692,6 +695,20 @@ export interface AreaState {
   /** Option 16 Great Temple: area becomes a religious site. */
   /** Set when a Great Temple is placed, and never cleared: read it through `greatTempleOf` (engine/query.ts). */
   greatTemple: Religion | null
+}
+
+/** Printed start details beyond a fixed set-up number, a sum of money and a list of areas (rules version 61, `GameData.printedStarts`). Empires are named by CE card number. */
+export interface StartExtras {
+  /** Another set-up number while the game is in this age (Egyptians, Ottomans, Australians). */
+  setupByAge?: Record<number, number>
+  /** May start level with one of these empires instead ("-2 or Goths"). */
+  beside?: number[]
+  /** Takes half or all of these empires' money when it starts. */
+  money?: { cards: number[]; share: 'half' | 'all' }
+  /** Its start areas are printed with "or": it starts in one of them. */
+  oneOf?: true
+  /** Areas of these empires it starts in instead of its own ('or'), or as well: all of them, or one. */
+  plus?: { cards: number[]; how: 'or' | 'all' | 'one'; /** In or next to this area. */ around?: AreaId; /** Next to this area. */ nextTo?: AreaId; disordered?: true }
 }
 
 /**
@@ -1016,7 +1033,7 @@ export type Step =
   | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
   /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. `picked`: the empire chosen, waiting while the 'startPicked' window is open (rules version 18). */
   | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean; picked?: StartPick }
-  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
+  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'forts' | 'special' | 'manoeuvre'; /** Common units bought in this set-up, and what its units would cost without halving (rules version 61). */ commonBuilt?: number; fullCost?: number; /** Its start areas were fought over: forts are offered once more afterwards (rules version 61). */ fought?: boolean }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   /** `built`/`forts`: what this Production raised so far, told as one chronicle event when it ends (`built`). */
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; /** Units built in each area so far. */ placed: Record<AreaId, number>; /** Those of them that were ships at the Great Shipyard, which don’t use up the area’s limit (04.027). */ shipyard?: Record<AreaId, number>; /** What its units would cost without halving, while their total is halved (rules version 52). */ fullCost?: number; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
@@ -1709,6 +1726,12 @@ export interface GameData {
   /** An empire has entered age 7, so no Elephant may be built again, even if no empire is in age 7 any more (rules version 60). */
   elephantsGone?: boolean
   /**
+   * Rules version 61: empires start as their cards and the rulebook print it
+   * (`EmpireSide.startExtras`, forts after the battles, counters that run out),
+   * and a discarded empire's card goes to the discard pile (RULES.md AMBIG-200).
+   */
+  printedStarts?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.
@@ -1913,7 +1936,7 @@ export type GameAction =
   | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
   | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
   // 1 start empire
-  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[]; /** An artefact the card's special lets it start with (`EmpireSpecials.mayStartWith`: democracy for c5 in age 2, c159). */ startsWith?: string })
+  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** Where a card leaves a choice of start areas: those picked, one of `startOptions`. */ starts?: AreaId[]; /** The empire to start level with, where the card allows it instead of its set-up number (rules version 61). */ beside?: EmpireId; /** An artefact the card's special lets it start with (`EmpireSpecials.mayStartWith`: democracy for c5 in age 2, c159). */ startsWith?: string })
   | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
   | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
   | (Base & { type: 'MARRY'; /** Hapsburgs (c46): the empire whose card gets the marriage marker. */ empireId: EmpireId })

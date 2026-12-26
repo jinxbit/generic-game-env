@@ -93,3 +93,36 @@ export function startAgesTitle(e: EmpireSide, areaName: AreaName = ceAreaName): 
   for (const c of conditionalStarts(e, areaName)) lines.push(`Also age${c.ages.length === 1 ? '' : 's'} ${agesText(c.ages)} ${c.when}.`)
   return lines.join('\n')
 }
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
+
+/** The set-up number with what the card prints beside it: "-1, +1 in age 1", "-2, or level with the Goths (c20)". */
+export function setupText(e: EmpireSide): string {
+  const x = e.startExtras
+  const byAge = Object.entries(x?.setupByAge ?? {}).filter(([, n]) => n !== e.setup)
+  // Australians: one number for every age.
+  if (byAge.length > 3) return 'the age minus 7'
+  return [signed(e.setup), ...byAge.map(([age, n]) => `${signed(n)} in age ${age}`), ...(x?.beside ? [`or level with ${list(x.beside.map(empireName), 'or')}`] : [])].join(', ')
+}
+
+/** Whether there is a set-up number worth a line. */
+export const hasSetup = (e: EmpireSide): boolean => Boolean(e.setup || e.startExtras?.setupByAge || e.startExtras?.beside)
+
+/** The start areas in words, with the choice between them and the areas of other empires; '' for a card with a start rule. */
+export function startAreasText(e: EmpireSide, areaName: AreaName = ceAreaName): string {
+  if (!e.starts.length) return ''
+  const x = e.startExtras
+  const plus = x?.plus
+  const own = list(e.starts.map(areaName), x?.oneOf ? 'or' : 'and')
+  if (!plus) return own
+  const whose = list(plus.cards.map(empireName), 'or')
+  const where = plus.around ? ` in or next to ${areaName(plus.around)}` : plus.nextTo ? ` next to ${areaName(plus.nextTo)}` : ''
+  const areas = `${plus.disordered ? 'disordered ' : ''}${plus.how === 'one' ? 'area' : 'areas'} of ${whose}${where}`
+  return `${own} ${plus.how === 'or' ? 'or all' : plus.how === 'all' ? 'and all' : 'and one'} ${areas}`
+}
+
+/** The starting money in words: "$15", "$0 +5/age", "$10 and half the money of …". */
+export function startMoneyText(e: EmpireSide): string {
+  const from = e.startExtras?.money
+  return `$${e.money}${e.moneyPerAge ? ` ${signed(e.moneyPerAge)}/age` : ''}${from ? ` and ${from.share} the money of ${list(from.cards.map(empireName))}` : ''}`
+}

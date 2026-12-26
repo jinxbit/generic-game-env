@@ -35,6 +35,7 @@ import { cancelText, effectText, modifierOf, muted } from '../../engine/reaction
 import { useShowUnder } from './useShowUnder.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import type { Card } from '../../types.ts'
+import { startAreasText } from '../startConditionsText.ts'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -91,7 +92,7 @@ function ReactionTag({ t, id, className = '' }: { t: Table; id: number; classNam
 function OpenCard({ t, card }: { t: Table; card: Card }) {
   return (
     <>
-      {card.empire.starts.length > 0 ? <div className="text-neutral-400">Start areas outlined on the map</div> : card.empire.startRule ? <div className="text-neutral-400">You pick its start area; where it may start now is outlined on the map</div> : <div className="text-amber-300">No fixed start area</div>}
+      {card.empire.startExtras?.oneOf || card.empire.startExtras?.plus ? <div className="text-neutral-400">Starts in {startAreasText(card.empire, t.areaName)}; outlined on the map</div> : card.empire.starts.length > 0 ? <div className="text-neutral-400">Start areas outlined on the map</div> : card.empire.startRule ? <div className="text-neutral-400">You pick its start area; where it may start now is outlined on the map</div> : <div className="text-amber-300">No fixed start area</div>}
       {card.empire.specialText && (
         <div className="mt-1">
           <span className="text-amber-200">Special: </span>

@@ -9,7 +9,7 @@ import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
 import { choiceOptions, defaultAnswer } from './engine/artefactChoices.ts'
 import { MARKER_SET } from './engine/turn.ts'
-import { allowedCounterSets, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
+import { allowedCounterSets, picksStart, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
 import { maintenanceCost, moneyForUpkeep } from './engine/production.ts'
 import { tradePartners } from './engine/trade.ts'
@@ -124,7 +124,7 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       for (const c of [...hand].sort((a, b) => Math.min(...cardById(a).empire.ages) - Math.min(...cardById(b).empire.ages))) {
         if ('problem' in startAge(ctx, cardById(c))) continue
         const card = cardById(c)
-        const options = card.empire.startRule ? startOptions(ctx, card).slice(0, 3) : [undefined]
+        const options = picksStart(ctx, card) ? startOptions(ctx, card).slice(0, 3) : [undefined]
         for (const set of allowedCounterSets(ctx, player)) for (const starts of options) add({ type: 'START_EMPIRE', cardId: c, counterSet: set, ...(starts ? { starts } : {}) })
       }
       add({ type: 'END_ACTION' })
@@ -133,6 +133,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       const e = g.empires[s.empireId]
       if (s.stage === 'capital') {
         for (const a of startsOf(e)) add({ type: 'SETUP_CAPITAL', area: a })
+        break
+      }
+      if (s.stage === 'forts') {
+        add({ type: 'END_ACTION' })
         break
       }
       if (s.stage === 'special') {

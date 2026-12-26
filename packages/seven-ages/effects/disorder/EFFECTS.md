@@ -10,7 +10,7 @@ Much of what brings, avoids or ends disorder belongs to one card, artefact, reli
 - **Artefacts** ([../artefacts/EFFECTS.md](../artefacts/EFFECTS.md)): the Revolution brings it; the Great Pyramid and the Summer Palace end it; Just rule ends it and may avoid it; the Great Wall helps to remove it; the Temple of Diana pays all the same; the Oracle, the Forum and Universal suffrage look at it.
 - **Religions and governments** ([../faiths/EFFECTS.md](../faiths/EFFECTS.md)): gaining Christianity or Socialism, discarding a religion or government, Christian neighbours, Buddhist revenge and land taken from Confucians bring it; Pantheism and Confucianism may avoid it; Buddhists and Socialist Populists end it before an action. An empire with disorder can’t adopt.
 - **Event cards** (Fire, Flood, Plague, Uprising and others) and what the cards of single **empires** do: their own lists.
-- **Glory**: a disordered area counts for none at Harvest, except a homeland: the list of glory and the Harvest.
+- **Glory**: at Harvest a disordered area, its city and its artefacts count for nothing, except as a homeland; the units and leaders there do count (Lior, 26 Dec 2026): the list of glory and the Harvest.
 - **New empires** that may start in disordered land, or earlier where a capital is in disorder: starting and ending empires.
 
 ## What disorder is

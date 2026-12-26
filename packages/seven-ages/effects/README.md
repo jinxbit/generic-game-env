@@ -6,6 +6,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
 
 ## The rule
 
@@ -93,3 +94,12 @@ What we learned from the artefacts:
 - **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
 - **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
+
+What we learned from combat:
+
+- **The charts on the map are rules too.** The cost chart says Elephants are cavalry and Star Wars aircraft; the Terrain Effects Chart has notes the rulebook doesn't repeat.
+- **Give every card in the deck one value** (`deck: [4]`), so the sums can be followed.
+- **A side's last unit commits itself**, and with it the round is fought. Leave a spare unit when the case is about what somebody commits.
+- **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
+- **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
+- **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.

@@ -1,8 +1,8 @@
 // How a disordered area can be put back in order by its own empire's actions
 // (Lior, 20 Dec 2026: "the exact unit count or money that is required"), for
 // the area card (./HoverCard.tsx). Artefacts that calm disorder (Great
-// Pyramid, Summer Palace) and religions are left out on purpose; a Populist
-// leader in the area is named, since it is a leader on the map.
+// Pyramid, Summer Palace) and religions are left out on purpose; the Populist
+// is always named, also when the empire has none (Lior, 26 Dec 2026).
 //
 // Both figures come from the engine itself, so the card can't drift from
 // what the action will check:
@@ -19,7 +19,7 @@
 // Civilise price ignores leaders, so a Populist's doubled income isn't charged.
 
 import { disorderCost } from '../../engine/civilise.ts'
-import { countsAsFort, unitsToCalm } from '../../engine/manoeuvre.ts'
+import { countsAsFort, crossingDefence, unitsToCalm } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, hasLeaderIn, ix, leadersOf, unitsIn, UNIT_TYPE } from '../../engine/query.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { terrainRow } from '../../data/terrain.ts'
@@ -59,16 +59,17 @@ export function disorderHelp(ctx: Ctx, area: AreaId): DisorderHelp | null {
   const moving = step.kind === 'move' && step.empireId === e.id ? step : null
   const invaded = moving?.invaded ?? []
   const crossed = moving?.crossed ?? []
+  const crossing = crossingDefence(area, { crossed, crossedBy: moving?.crossedBy })
   const defence = def.terrain ? terrainRow(def.terrain, ageOfEmpire(e), g.climateCollapsed).defence : 0
   const siege = unitsIn(ctx, area, e.id).some((u) => UNIT_TYPE[u.type]?.siege)
   const parts = ['base 2']
   if (defence) parts.push(`${def.terrain} +${defence}`)
   if (st.city > 0) parts.push(siege ? 'city not counted (siege unit there)' : `city +${st.city}`)
-  if (crossed.includes(area)) parts.push('river crossed +1')
+  if (crossing) parts.push(crossing > 1 ? 'river and arrow crossed +2' : 'river crossed +1')
   if (invaded.includes(area)) parts.push('invaded +2')
   return {
     empireId: e.id,
-    need: unitsToCalm(ctx, e, area, invaded, crossed),
+    need: unitsToCalm(ctx, e, area, invaded, crossed, moving?.crossedBy),
     have: unitsIn(ctx, area, e.id).length + (countsAsFort(ctx, e, area) ? 1 : 0),
     parts,
     fort: countsAsFort(ctx, e, area),

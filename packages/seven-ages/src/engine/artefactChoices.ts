@@ -62,6 +62,8 @@ export function choiceOptions(ctx: Ctx, c: ArtefactChoice): ChoiceOption[] {
         { id: 'keep', label: 'Keep it' },
         { id: 'destroy', label: 'Destroy it' },
       ]
+    case 'sack':
+      return controller(ctx, c.area) === e!.id && g.areas[c.area].city > 0 ? [{ id: 'keep', label: 'Keep the city' }, { id: 'destroy', label: 'Destroy it' }] : []
     case 'climate':
       return [
         { id: 'halve', label: 'Halve the income' },
@@ -81,7 +83,7 @@ export function choiceOptions(ctx: Ctx, c: ArtefactChoice): ChoiceOption[] {
 export function defaultAnswer(ctx: Ctx, c: ArtefactChoice): string {
   if (c.kind === 'penance') return choiceOptions(ctx, c)[0]?.id ?? ''
   if (c.kind === 'censure') return { call: 'let', vote: 'no', accept: 'refuse' }[c.ask]
-  return { confucianism: 'no', buddhism: 'none', monument: 'keep', climate: 'full' }[c.kind]
+  return { confucianism: 'no', buddhism: 'none', monument: 'keep', climate: 'full', sack: 'keep' }[c.kind]
 }
 
 /** ANSWER_ARTEFACT. */
@@ -128,6 +130,11 @@ function carryOut(ctx: Ctx, c: ArtefactChoice, pick: string): void {
       chronicle(ctx, { kind: 'artefactLost', text: `The ${e.name} destroy ${ARTEFACT_BY_ID[c.artefact].name} in ${areaName(ctx, c.area)}.`, players: [e.owner], empires: [e.id], areas: [c.area], data: { artefact: c.artefact } })
       return
     }
+    case 'sack':
+      if (pick === 'keep') return say(ctx, `The ${e.name} spare the city in ${areaName(ctx, c.area)}.`)
+      g.areas[c.area].city = 0
+      chronicle(ctx, { kind: 'citySacked', text: `The ${e.name} destroy the city in ${areaName(ctx, c.area)}.`, players: [e.owner], empires: [e.id], areas: [c.area] })
+      return
     case 'climate': {
       const marker = g.markers.find((mk) => mk.id === c.marker)
       if (marker) beginProduction(ctx, marker, e, pick === 'halve')

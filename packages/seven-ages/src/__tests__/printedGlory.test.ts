@@ -24,7 +24,7 @@ for (const id of ['HRV-11c', 'TIE-6a', 'CAV-3a', 'ARF-11a', 'RLG-1a', 'RLG-9a', 
     const start = () => {
       const state = older()
       const ctx = contextFor(state, null)
-      takeOnRules(ctx, 53, 57)
+      takeOnRules(ctx, 54, 57)
       return { ...state, game: ctx.g }
     }
     expect(runCase({ ...found, start }).problems).toEqual([])

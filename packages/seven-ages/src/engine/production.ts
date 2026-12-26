@@ -441,15 +441,20 @@ export function unitCost(ctx: Ctx, e: Empire, type: UnitType, area: AreaId, setu
   return Math.max(1, cost)
 }
 
-/** Total-cost halvings: Democracy after losing an area (04.036), World war (04.041). */
-export function costHalvings(ctx: Ctx, e: Empire): number {
-  let n = 0
-  if (hasEffect(ctx, e.id, 'democracy') && e.lostAreaTurn >= ctx.g.turn - 1 && e.lostAreaTurn > 0) n++
-  if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) n++
+/** What halves the total cost of an empire's units. */
+export type CostHalving = 'democracy' | 'worldWar' | 'patrieEnDanger'
+
+/** Total-cost halvings, each halving again: Democracy after losing an area (04.036), World war (04.041), Patrie en Danger. */
+export function costHalvingReasons(ctx: Ctx, e: Empire): CostHalving[] {
+  const why: CostHalving[] = []
+  if (hasEffect(ctx, e.id, 'democracy') && e.lostAreaTurn >= ctx.g.turn - 1 && e.lostAreaTurn > 0) why.push('democracy')
+  if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) why.push('worldWar')
   // Patrie en Danger (c145, rules version 7): half cost this Production.
-  if (actionEffect(ctx, e, 'patrieEnDanger')) n++
-  return n
+  if (actionEffect(ctx, e, 'patrieEnDanger')) why.push('patrieEnDanger')
+  return why
 }
+
+export const costHalvings = (ctx: Ctx, e: Empire): number => costHalvingReasons(ctx, e).length
 
 /** Whether the empire's Great Shipyard is in this area (Trade expansion, artefact effects on). */
 const atShipyard = (ctx: Ctx, e: Empire, area: AreaId): boolean =>

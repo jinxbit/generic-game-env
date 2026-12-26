@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -103,6 +103,7 @@ function startableCards(s: GameState): number {
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
+  'half-price': (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   land: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
@@ -338,6 +339,19 @@ if (scene === 'dark') {
   Object.values(state.game.empires).forEach((e, i) => {
     if (i % 2 === 0) e.level = 7
   })
+}
+// Half-price scene (src/view/table/HalfPrice.tsx): the viewer's empires are Democracies, and each lost an area to another player's last turn.
+if (scene === 'half-price') {
+  const g = state.game
+  Object.assign(state.options, { artefactEffects: true })
+  const viewer = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
+  const by = Object.values(g.empires).find((e) => e.owner !== viewer)
+  const lost = g.map.areas.find((a) => a.name === 'Argentina') ?? g.map.areas[0]
+  for (const e of Object.values(g.empires).filter((x) => x.owner === viewer)) {
+    e.cardArtefacts = ['democracy']
+    e.lostAreaTurn = g.turn - 1
+    if (by) g.chronicle.push({ seq: (g.chronicle.at(-1)?.seq ?? 0) + 1, turn: g.turn - 1, when: 'start', kind: 'battle', text: `Battle of ${lost.name}.`, empires: [by.id, e.id], areas: [lost.id], data: { winner: 'active' } })
+  }
 }
 // Leaders scene: the bots seldom raise any, so put a few counters on the map —
 // a named and an unnamed one with a stack, three on one stack, one alone.

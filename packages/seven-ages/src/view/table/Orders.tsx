@@ -67,6 +67,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { empireBand, empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
+import { PowerResults } from './PowerResult.tsx'
 import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, mayAnswerWith, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
@@ -256,11 +257,18 @@ function MarriageRow({ t, targets }: { t: Table; targets: EmpireId[] }) {
 function OrdersBody({ t }: { t: Table }) {
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
   // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
+  // What a power used before this action did stays on top while the action goes on (./PowerResult.tsx).
   const planned = actingPlanEmpire(t)
-  if (!planned) return <OrdersFlow t={t} />
+  const flow = (
+    <>
+      <PowerResults t={t} />
+      <OrdersFlow t={t} />
+    </>
+  )
+  if (!planned) return flow
   return (
     <WithPlanNote t={t} empireId={planned}>
-      <OrdersFlow t={t} />
+      {flow}
     </WithPlanNote>
   )
 }

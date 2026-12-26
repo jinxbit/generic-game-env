@@ -90,9 +90,12 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
       const t = christianityTargets(ctx, e).convert.find((c) => c.area === args.area && c.units.includes(args.unitId ?? ''))
       if (!t || !args.unitId) fail('Move one adjacent unit into a neutral land area.')
       const kingdoms = unitsIn(ctx, t.area, 'kingdom')
+      /** The card its kingdom was tested with, when it has one. */
+      let picked: number | null = null
       if (kingdoms.length && ctx.opts.neutralKingdoms) {
         // Converting a kingdom needs a card ≥ the number of kingdom units (02.005).
         const pick = drawCheck(ctx)
+        picked = pick
         if (pick < kingdoms.length) {
           chroniclePower(ctx, 'christianityConvert', { text: `Christianity: the ${e.name} send missionaries to ${m.area.get(t.area)!.name}, but its kingdom resists conversion (picked ${pick}, needed ${kingdoms.length}).`, players: [player], empires: [e.id], areas: [t.area], data: { outcome: 'resisted', pick, kingdomUnits: kingdoms.length } })
           step.used.push('christianity')
@@ -108,11 +111,11 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
       g.areas[t.area].heldBy = e.id
       const won = kingdoms.length && ctx.opts.neutralKingdoms ? kingdoms.length : 0
       chroniclePower(ctx, 'christianityConvert', {
-        text: `Christianity: the ${e.name} convert ${m.area.get(t.area)!.name}${won ? `, winning over its kingdom (${won} unit${won === 1 ? '' : 's'})` : ''}; their ${UNIT_TYPE[u.type]?.name ?? u.type} goes in from ${m.area.get(from)!.name}.`,
+        text: `Christianity: the ${e.name} convert ${m.area.get(t.area)!.name}${won ? `, winning over its kingdom (${won} unit${won === 1 ? '' : 's'}; picked ${picked}, needed ${won})` : ''}; their ${UNIT_TYPE[u.type]?.name ?? u.type} goes in from ${m.area.get(from)!.name}.`,
         players: [player],
         empires: [e.id],
         areas: [t.area, from],
-        data: { outcome: 'converted', unitType: u.type, from, kingdomUnits: won },
+        data: { outcome: 'converted', unitType: u.type, from, kingdomUnits: won, ...(picked === null ? {} : { pick: picked }) },
       })
       step.used.push('christianity')
       break

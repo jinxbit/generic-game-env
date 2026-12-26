@@ -29,7 +29,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
-import { placementLimit } from '../../engine/production.ts'
+import { placedToLimit, placementLimit } from '../../engine/production.ts'
 import { areasInRange, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
@@ -296,7 +296,7 @@ function stepMarks(t: Table, focus: number | null) {
       buildable.add(a.id)
       if (s.kind === 'build' && e) {
         const limit = Math.max(...a.choices.filter((c) => c.kind === 'unit').map((c) => placementLimit(t.ctx, e, a.id, UNIT_TYPE[c.id])), 0)
-        const left = limit === Infinity ? '∞' : String(Math.max(0, limit - (s.placed[a.id] ?? 0)))
+        const left = limit === Infinity ? '∞' : String(Math.max(0, limit - placedToLimit(s, a.id)))
         badges[a.id] = { text: `${left} left`, tone: 'ok' }
       }
       if (n) badges[a.id] = { text: `+${n} planned`, tone: 'info' }

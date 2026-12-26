@@ -100,7 +100,7 @@ export default defineConfig({
       },
       output: {
         entryFileNames: (chunk) => (chunk.name === 'playtest' ? 'playtest-assets/[name]-[hash].js' : 'assets/[name]-[hash].js'),
-        chunkFileNames: (chunk) => (chunk.moduleIds.some((id) => id.endsWith('?raw') || id.includes('/packages/seven-ages/ux/')) ? 'playtest-assets/[name]-[hash].js' : 'assets/[name]-[hash].js'),
+        chunkFileNames: (chunk) => (chunk.moduleIds.some((id) => id.endsWith('?raw') || id.includes('/packages/seven-ages/ux/') || id.includes('/packages/seven-ages/effects/')) ? 'playtest-assets/[name]-[hash].js' : 'assets/[name]-[hash].js'),
       },
     },
   },

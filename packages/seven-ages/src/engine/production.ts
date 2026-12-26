@@ -11,7 +11,7 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, grainPays, OCEAN_INCOME, OIL_INCOME, oilPays, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
-import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
+import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, Step, UnitType } from '../types.ts'
 import { askArtefact, printedArtefacts } from './artefactChoices.ts'
 import { irrigated } from './rivers.ts'
 import { chronicle, fail, halve, list, newId, say, unitsLost, type Ctx } from './context.ts'
@@ -431,13 +431,20 @@ export function costHalvings(ctx: Ctx, e: Empire): number {
   return n
 }
 
+/** Whether the empire's Great Shipyard is in this area (Trade expansion, artefact effects on). */
+const atShipyard = (ctx: Ctx, e: Empire, area: AreaId): boolean =>
+  ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)
+
+/** Units built in the area this Production that count toward its limit: not the ships of its Great Shipyard, of which any number may be built. */
+export const placedToLimit = (step: Extract<Step, { kind: 'build' }>, area: AreaId): number => (step.placed[area] ?? 0) - (step.shipyard?.[area] ?? 0)
+
 /** Placement limit per area this Production (04.027). */
 export function placementLimit(ctx: Ctx, e: Empire, area: AreaId, type: UnitType): number {
   if (hasLeaderIn(ctx, e.id, 'administrator', area)) return Infinity
   // Mass Mobilisation (c97, rules version 7): no limit this Production.
   if (actionEffect(ctx, e, 'massMobilisation')) return Infinity
   if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) return Infinity
-  if (type.cls === 'ship' && ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)) return Infinity
+  if (type.cls === 'ship' && atShipyard(ctx, e, area)) return Infinity
   const city = ctx.g.areas[area]?.city ?? 0
   return city > 0 ? city : 1
 }
@@ -512,8 +519,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
   if (out.never) return { ...out, cost: null }
   if (step.kind === 'build') {
-    const placed = step.placed[area] ?? 0
-    if (placed + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
+    if (placedToLimit(step, area) + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
   }
   const cost = halve(unitCost(ctx, e, type, area, inSetup), costHalvings(ctx, e))
   if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
@@ -544,6 +550,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       e.reserve = [...(e.reserve ?? []), g.units[id]]
       delete g.units[id]
       step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
       continue
     }
@@ -551,6 +558,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if (!g.areas[area].heldBy || unitsIn(ctx, area).every((u) => u.empireId === e.id)) g.areas[area].heldBy = e.id
     if (step.kind === 'build') {
       step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
     }
   }

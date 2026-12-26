@@ -903,6 +903,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fuji) and Shikoku & Kyushu.
   - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
     run behind the crossing arrows of Srivijaya.
+- **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
+  version).** Any number of ships may be built in the Shipyard's area, but they
+  still used up that area's limit for other units, so a unit could be built
+  before the ships and not after them. They no longer do (`placedToLimit`). No
+  version bump: it only allows builds that were refused.
   - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
     the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
   - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.

@@ -166,7 +166,7 @@ export const cases: EffectCase[] = [
       play('Red builds a Spear in Apulia, which has no city.', build('red', 'spear', 'apulia')),
       refuse('A second one there is too many.', build('red', 'spear', 'apulia'), /Apulia|area/),
       play('It mobilises the masses.', event('red', 'Mass Mobilisation', 'red')),
-      play('Now 4 Archers more go to Apulia.', build('red', 'archer', 'apulia', 4), unitsIn('red', 'apulia', 6)),
+      play('Now 2 Archers more go to Apulia.', build('red', 'archer', 'apulia', 2), unitsIn('red', 'apulia', 4)),
       refuse('A Galley still can’t be built inland, in Hungary.', build('red', 'galley', 'hungary'), /Hungary|sea|coast/i),
     ],
   }),

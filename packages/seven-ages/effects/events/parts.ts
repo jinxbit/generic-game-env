@@ -5,7 +5,7 @@
 import { ownerOf, by, cardId, check, flip, Name, placeName, play, world, type Check, type EffectCase, type Move, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
 import { cardById } from '../../src/data/cards/index.ts'
 import type { GameState } from '../../src/rules.ts'
-import type { GameData, MarkerFace } from '../../src/types.ts'
+import type { Empire, GameData, MarkerFace } from '../../src/types.ts'
 
 /** The player of a seat, as an event's target ("play on a player"). */
 export const player = (seat: Seat) => `p${['red', 'blue', 'green', 'orange'].indexOf(seat) + 1}`
@@ -106,3 +106,20 @@ export const civilising = opening('civilise', 'Red civilises.')
 export const producing = opening('production', 'Red produces: the income comes in and its units are paid.')
 /** Red starts its Destiny. */
 export const inDestiny = opening('destiny', 'Red turns to Destiny.')
+
+/** Red has a Start empire marker in front of it, and flips it. Its cards are `hand`; its own empire is Red, in Rome or where the case puts it. */
+export const starting = (o: Spec): EffectCase => ({
+  id: o.id,
+  title: o.title,
+  covers: o.covers,
+  start: () => world({ ...o.world, markers: [['red', 'start'], ...(o.later ?? [])], hands: { ...o.world.hands, red: o.hand }, edit: (g) => { g.markers[0].empireId = null; o.world.edit?.(g) } }),
+  script: [play('Red turns over Start empire.', by('red', (s) => ({ type: 'FLIP', markerId: s.game.markers[0].id }))), ...o.script],
+})
+/** Choose the empire to start, by its card's number. */
+export const raise = (card: number): Move => by('red', { type: 'START_EMPIRE', cardId: cardId(card), counterSet: 'red-light' })
+/** The empire just started, or null when none was. */
+export const newborn = (s: GameState): Empire | null => Object.values(s.game.empires).find((e) => !['red', 'blue', 'green', 'orange'].includes(e.id)) ?? null
+/** Play an event on the empire being set up. */
+export const onNewborn = (name: string | number, choice?: string): Move =>
+  by('red', (s) => ({ type: 'PLAY_EVENT', cardId: cardId(name), target: newborn(s)?.id, ...(choice ? { choice } : {}) }))
+export const newbornHas = (text: string, area: string, count: number): Check => check(text, (s) => Object.values(s.game.units).filter((u) => u.empireId === newborn(s)?.id && u.area === area).length, count)

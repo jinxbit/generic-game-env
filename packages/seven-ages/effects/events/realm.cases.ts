@@ -210,8 +210,8 @@ export const cases: EffectCase[] = [
     start: () => world({ red, blue: { areas: ['greece', 'gaul'], units: { gaul: [['spear', 2]] } }, markers: [['blue', 'manoeuvre'], ['green', 'civilise']], edit: tribute }),
     script: [
       play('Blue manoeuvres.', flip('blue', 'manoeuvre')),
-      play('A Spear goes from Gaul to Cisalpine.', march('blue', 'gaul', ['cisalpine'], { count: 1 })),
-      play('Blue ends its movement: the tribute is broken, and it loses 1 glory.', endMovement('blue'), holds('blue', 'cisalpine'), gainsGlory('blue', -1), gainsGlory('red', 0), check('There is no tribute marker left', (s) => s.game.tributes ?? [], [])),
+      play('A Spear goes from Gaul to Cisalpine: the tribute is broken, and Blue loses 1 glory.', march('blue', 'gaul', ['cisalpine'], { count: 1 }), holds('blue', 'cisalpine'), gainsGlory('blue', -1), gainsGlory('red', 0)),
+      play('Blue ends its movement.', endMovement('blue'), check('There is no tribute marker left', (s) => s.game.tributes ?? [], [])),
       until('The turn ends.', nextTurn),
       play('In the next turn Red places its marker,', placeMarkers('red', { red: 'production' })),
       play('and Blue,', placeMarkers('blue', { blue: 'civilise' })),

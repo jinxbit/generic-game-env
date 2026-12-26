@@ -1678,8 +1678,6 @@ export interface GameData {
   cadenceBonus: Record<PlayerId, EmpireId> | null
   /** Glory bought this Harvest, per player (added to the total before events, 11.017). */
   boughtGlory: Record<PlayerId, number> | null
-  /** The same by the empire that paid, for the cards that change an empire's glory (rules version 55). */
-  boughtBy?: Record<EmpireId, number>
   /** Empires whose passing level 49 has been paid its 7 glory. */
   endGloryPaid: EmpireId[] | null
   /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */

@@ -1556,7 +1556,7 @@ In the game (`c12`): “Cancel Ride to Glory (∞). Alternatively, play at the s
 | --- | --- | --- |
 | E12-1 | No empire takes glory at this Harvest. |  |
 | E12-2 | None loses any either. |  |
-| E12-3 | What was bought at this Harvest is lost too (AMBIG-80). |  |
+| E12-3 | What was bought at this Harvest is lost too. | none: listed and played in effects/glory |
 | E12-4 | It cancels Ride to Glory. |  |
 
 ### Glorious Glory! (card 29)
@@ -1567,7 +1567,7 @@ In the game (`c29`): “Cancel Glory? Humbug. Alternatively, play at the start o
 | --- | --- | --- |
 | E29-1 | Every empire's glory is doubled at this Harvest. |  |
 | E29-2 | A loss of glory is doubled too. |  |
-| E29-3 | What was bought is doubled as well (AMBIG-80). |  |
+| E29-3 | What was bought is doubled as well. | none: listed and played in effects/glory |
 | E29-4 | It cancels Glory? Humbug!. |  |
 
 ### La Gloire pour moi! (card 32)
@@ -1607,7 +1607,7 @@ In the game (`c105`): “Play at the start of Harvest glory. Halve all players�
 | --- | --- | --- |
 | E105-1 | Every player's glory of this Harvest is halved, half a point rounded up. |  |
 | E105-2 | The player's sum is halved, not each empire's (AMBIG-80). |  |
-| E105-3 | What was bought is halved too (AMBIG-80). |  |
+| E105-3 | What was bought is halved too. | none: listed and played in effects/glory |
 
 ### Bargain Glory (card 127)
 
@@ -1626,7 +1626,7 @@ In the game (`c135`): “Cancel Glory? Humbug (H). Alternatively, play anytime. 
 | --- | --- | --- |
 | E135-1 | Every glory category pays double for the rest of the turn. |  |
 | E135-2 | Immediate glory too. |  |
-| E135-3 | What was bought isn't doubled: it isn't a category (AMBIG-80). |  |
+| E135-3 | What was bought isn't doubled: it isn't a category. | none: listed and played in effects/glory |
 | E135-4 | It cancels Glory? Humbug!. |  |
 
 ### Glory Now! (card 136)

@@ -1025,7 +1025,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           </defs>
           {moves.map(({ ar, i, ids, pts, bare }) => (
             <g key={i} data-move={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(ids[ids.length - 1]))} style={{ cursor: 'pointer' }}>
-              <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${ids.map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — tap to change`}</title>
+              <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${ids.map((id) => byId.get(id)?.name ?? id).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — ${ar.sent ? 'already sent' : 'tap to change'}`}</title>
               <MoveLine pts={pts} count={ar.count} danger={ar.danger} head="grid-move-head" width={1.1} dot={bare} />
             </g>
           ))}

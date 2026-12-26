@@ -11,7 +11,10 @@
 // must come first. Until it is sent, the plan is kept in this browser
 // (../planStore.ts), so a reload opens it again. What each part costs is read
 // off the plan itself (`costs`), so a plan opened again — after a reload or an
-// Undo — lists the same as one just made (Lior, 25 Dec 2026).
+// Undo — lists the same as one just made (Lior, 25 Dec 2026). Builds run in the
+// order they were clicked, except an elite marker, which can be put before all
+// the others (`eliteFirst`): it costs 1 for each unit on the map (04.030), so
+// before the new units it is cheaper (Lior, 26 Dec 2026).
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
@@ -36,6 +39,10 @@ export interface BuildPlan {
   add: (part: BuildPlanPart) => void
   /** Add several parts in turn, each only if the rules still take it after those before it (money, counters, an area's limit); returns the ones added. */
   addAll: (parts: BuildPlanPart[]) => BuildPlanPart[]
+  /** What an elite marker would cost built before every other build, planned already or not; null when the rules refuse that, or it stands there. */
+  eliteFirst: number | null
+  /** Put the elite marker before every other build: moves the planned one, or adds it there. */
+  putEliteFirst: () => void
   /** Null when the rules would accept this part in its place in the plan; else why not. */
   check: (part: BuildPlanPart) => string | null
   /** The units not maintained (a Production that can't pay for them all): the plan's first part. */
@@ -53,6 +60,12 @@ export interface BuildPlan {
 const rank = (p: BuildPlanPart) => (p.type === 'DISBAND' ? 0 : p.type === 'PLAY_EVENT' ? 1 : 2)
 function placed(parts: BuildPlanPart[], part: BuildPlanPart): BuildPlanPart[] {
   return [...parts.filter((p) => rank(p) <= rank(part)), part, ...parts.filter((p) => rank(p) > rank(part))]
+}
+
+/** The plan with its elite marker (added when it has none) before every other build; the upkeep and the events stay ahead of it. */
+export function withEliteFirst(parts: BuildPlanPart[]): BuildPlanPart[] {
+  const rest = parts.filter((p) => p.type !== 'BUILD_ELITE')
+  return [...rest.filter((p) => rank(p) < 2), { type: 'BUILD_ELITE' }, ...rest.filter((p) => rank(p) === 2)]
 }
 
 function run(state: GameState, me: PlayerId, parts: BuildPlanPart[]): { state: GameState | null; error: string | null } {
@@ -101,6 +114,12 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
     const start = active && me ? run(state, me, JSON.parse(before) as BuildPlanPart[]).state : null
     return start && buildOptions(start, me)
   }, [active, me, state, before])
+  const eliteFirst = useMemo(() => {
+    const first = withEliteFirst(parts)
+    const at = first.findIndex((p) => p.type === 'BUILD_ELITE')
+    if (!active || !me || parts[at]?.type === 'BUILD_ELITE' || run(state, me, first).error) return null
+    return partCosts(state, me, first.slice(0, at + 1))[at]
+  }, [active, me, state, parts])
   if (!active || !me || !result) return null
   const set = (next: BuildPlanPart[]) => {
     setRaw({ at, parts: next })
@@ -126,6 +145,8 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
       if (added.length) set(next)
       return added
     },
+    eliteFirst,
+    putEliteFirst: () => set(withEliteFirst(parts)),
     check: (part) => run(state, me, placed(parts, part)).error,
     notMaintained: parts[0]?.type === 'DISBAND' ? parts[0].unitIds : [],
     setNotMaintained: (ids) => {

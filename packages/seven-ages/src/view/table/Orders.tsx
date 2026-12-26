@@ -1992,6 +1992,10 @@ function BuildFlow({ t }: { t: Table }) {
   if (!b || !bp || (s.kind !== 'build' && s.kind !== 'setup')) return null
   const e = pg.empires[s.empireId]
   const elite = s.kind === 'build' && e && !problem(bp.preview, { type: 'BUILD_ELITE', playerId: t.me ?? '' } as GameAction) ? eliteCost(contextFor(bp.preview, null), e) : null
+  // Built before the planned units, an elite marker is cheaper (04.030): offered while that saves money, or is the only way to pay for it.
+  const eliteAt = bp.parts.findIndex((p) => p.type === 'BUILD_ELITE')
+  const eliteNow = eliteAt >= 0 ? (bp.error ? null : bp.costs[eliteAt]) : elite
+  const eliteFirst = bp.eliteFirst !== null && (eliteNow === null || bp.eliteFirst < eliteNow) ? bp.eliteFirst : null
   const built = bp.parts.filter((p) => p.type !== 'DISBAND')
   const dock = (
     <PlanDock
@@ -1999,7 +2003,14 @@ function BuildFlow({ t }: { t: Table }) {
       items={bp.parts.flatMap((p, i) =>
         p.type === 'DISBAND'
           ? []
-          : [{ label: partName(t, p), area: 'area' in p ? p.area : undefined, figure: p.type !== 'PLAY_EVENT' && bp.costs[i] ? <span className="text-rose-300">−${bp.costs[i]}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
+          : [{ label: i === eliteAt && eliteFirst !== null ? (
+              <>
+                {partName(t, p)}{' '}
+                <button type="button" className="ml-1 rounded border border-neutral-600 px-1.5 text-neutral-200 hover:bg-neutral-800" onClick={bp.putEliteFirst} title="Built before the new units, it costs less">
+                  Build first <strong className="text-amber-300">${eliteFirst}</strong>
+                </button>
+              </>
+            ) : partName(t, p), area: 'area' in p ? p.area : undefined, figure: p.type !== 'PLAY_EVENT' && bp.costs[i] ? <span className="text-rose-300">−${bp.costs[i]}</span> : null, onDrop: () => bp.remove(i), dropLabel: `Drop ${partName(t, p)}` }],
       )}
       empty="Nothing planned yet."
       restored={bp.restored}
@@ -2026,11 +2037,19 @@ function BuildFlow({ t }: { t: Table }) {
       <Question>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
       <OwnMomentEvents t={t} timing={s.kind === 'setup' ? 'start' : 'production'} />
       <BuildPicker t={t} />
-      {elite !== null && (
-        <div className="mt-2">
-          <button type="button" className={secondary} disabled={t.submitting} onClick={() => bp.add({ type: 'BUILD_ELITE' })}>
-            Add an elite <strong className="text-amber-300">${elite}</strong>
-          </button>
+      {(elite !== null || eliteFirst !== null) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {elite !== null && (
+            <button type="button" className={secondary} disabled={t.submitting} onClick={() => bp.add({ type: 'BUILD_ELITE' })}>
+              Add an elite <strong className="text-amber-300">${elite}</strong>
+            </button>
+          )}
+          {eliteFirst !== null && (
+            <button type="button" className={secondary} disabled={t.submitting} onClick={bp.putEliteFirst} title="Built before the new units, it costs less">
+              {eliteAt >= 0 ? 'Build the elite first' : 'Add an elite, built first'} <strong className="text-amber-300">${eliteFirst}</strong>
+              {eliteAt >= 0 && eliteNow !== null && ` instead of $${eliteNow}`}
+            </button>
+          )}
         </div>
       )}
     </PlanFlow>

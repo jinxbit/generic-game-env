@@ -2,8 +2,7 @@
 // ownership, Heresy, Religious strife, Revolution, the World war and the
 // United Nations.
 
-import { answer, asks, battleOver, build, by, cardId, check, disordered, endAction, endMovement, flip, gainsGlory, gainsLevels, gainsMoney, has, hasNot, holds, march, nextTurn, play, playArtefact, putUp, refuse, tradeWith, unitsIn, until, waitsFor, world, type EffectCase, type EmpireSpec, type Move, type Seat } from '../kit.ts'
-import { traded } from './reach.cases.ts'
+import { answer, asks, battleOver, build, by, cardId, check, disordered, endAction, endMovement, flip, gainsGlory, gainsLevels, gainsMoney, has, hasNot, holds, march, nextTurn, play, playArtefact, putUp, refuse, tradeWith, unitsIn, until, waitsFor, world, traded, type EffectCase, type EmpireSpec, type Move, type Seat } from '../kit.ts'
 
 /** The neighbour's Christians put an area into disorder: the simplest way to trouble one. */
 const spark = (seat: Seat, area: string) => by(seat, { type: 'PRE_ACTION', power: 'christianityDisorder', area })

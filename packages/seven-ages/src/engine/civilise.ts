@@ -208,7 +208,10 @@ export function exoticOnly(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
 }
 
 function religionCap(ctx: Ctx, e: Empire): number {
-  return cardOf(e).empire.twoReligions || ctx.opts.deusVult ? 2 : 1
+  const { twoReligions, glory } = cardOf(e).empire
+  if (twoReligions || ctx.opts.deusVult) return 2
+  // The card's religious glory categories (from rules version 53, RULES.md AMBIG-62); a card without any still has room for one.
+  return ctx.g.printedFaiths ? Math.max(1, glory.filter((c) => c.kind === 'religion').length) : 1
 }
 
 function controlsRegionLand(ctx: Ctx, e: Empire, regions: string[]): boolean {

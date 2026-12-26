@@ -2,16 +2,12 @@
 // the Pharos, the Summer Palace and the Temple of Diana, and those of the
 // later ages: the Great Canal, the Great University, Social Media.
 
-import { answer, asks, battleOver, build, by, cardId, check, disordered, endAction, endMovement, firstRound, flip, fought, gainsMoney, harvested, has, hasNot, holds, march, modifier, Name, nextTurn, play, playArtefact, refuse, putUp, tradeWith, unitsIn, until, waitsFor, world, type EffectCase, type EmpireSpec, type Seat } from '../kit.ts'
-import type { GameState } from '../../src/rules.ts'
+import { answer, asks, battleOver, build, by, cardId, check, disordered, endAction, endMovement, firstRound, flip, fought, gainsMoney, harvested, has, hasNot, holds, march, modifier, Name, nextTurn, play, playArtefact, refuse, putUp, tradeWith, unitsIn, until, waitsFor, world, tradeValue, traded, type EffectCase, type EmpireSpec, type Seat } from '../kit.ts'
 
 const oracle = (target: Seat) => by('red', (s) => ({ type: 'PRE_ACTION', power: 'oracle', target: s.game.empires[target].owner }))
 const saw = (n: number) => check(`Red’s player has seen ${n} cards`, (s) => s.game.peeks.filter((p) => p.player === 'p1').at(-1)?.cards.length ?? 0, n)
 const inHand = (seat: Seat, n: number) => check(`${Name(seat)}’s player holds ${n} card${n === 1 ? '' : 's'}`, (s) => s.game.players[s.game.empires[seat].owner].hand.length, n)
 const calm = (area: string) => by('red', { type: 'FREE_DISORDER', via: 'summerPalace', area })
-/** What each side's trade came to. */
-export const tradeValue = (seat: Seat, n: number) => check(`${Name(seat)}’s trade comes to ${n}`, (s) => (s.game.chronicle.findLast((x) => x.kind === 'trade')?.data?.values as Record<string, number> | undefined)?.[seat], n)
-export const traded = (s: GameState) => s.game.chronicle.some((x) => x.kind === 'trade')
 const signed = (g: { peaceTreaties: { a: string; b: string; areaA: string; areaB: string }[] }, area: string, area2: string) => void g.peaceTreaties.push({ a: 'red', b: 'blue', areaA: area, areaB: area2 })
 const setPrice = (seat: Seat, price: number | null, canal = 'suez') => by(seat, { type: 'SET_CANAL', canal, price })
 

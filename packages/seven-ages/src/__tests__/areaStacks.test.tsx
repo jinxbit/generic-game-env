@@ -12,7 +12,7 @@ import { HoverCard } from '../view/table/HoverCard.tsx'
 afterEach(cleanup)
 
 /** An empire's area with two galleys, a spear and a leader, disordered; the plan sends one galley away and brings a spear. */
-function moment(mine: boolean, contested = false) {
+function moment(mine: boolean, contested = false, populist: 'here' | 'away' | 'none' = 'here') {
   let s = newGame({ players: 2 })
   const held = () => Object.values(s.game.units).find((u) => u.empireId !== 'kingdom' && s.game.areas[u.area]?.heldBy === u.empireId)
   for (let i = 0; i < 2000 && !held(); i++) s = play(s, simplestMove(s, 1), i)
@@ -22,7 +22,7 @@ function moment(mine: boolean, contested = false) {
   const unit = (id: string, type: string, at = area): Unit => ({ ...base, id, type, area: at })
   const was = arrange(s, (g) => {
     g.units = Object.fromEntries([unit('g1', 'galley'), unit('g2', 'galley'), unit('s1', 'spear'), unit('s2', 'spear', away.id)].map((u) => [u.id, u]))
-    g.leaders = { l1: { id: 'l1', counter: 'l1', name: 'Populist', types: ['populist'], named: false, empireId: base.empireId as string, area } }
+    g.leaders = populist === 'none' ? {} : { l1: { id: 'l1', counter: 'l1', name: 'Populist', types: ['populist'], named: false, empireId: base.empireId as string, area: populist === 'here' ? area : away.id } }
     g.areas[area].disordered = true
     // A neutral kingdom's unit beside them, so the headings alone don't say who holds the area.
     if (contested) g.units.k1 = { ...unit('k1', 'sword'), empireId: 'kingdom', set: 'kingdom' }
@@ -92,5 +92,17 @@ describe('the stacks in an area’s details', () => {
     const help = screen.getByTestId('restore-order')
     expect(help.nextElementSibling).toBeNull()
     expect(within(help).getByText('Manoeuvre:')).toBeInTheDocument()
+  })
+
+  it('always names the Populist among the ways to remove a disorder', () => {
+    moment(true, false, 'none')
+    expect(screen.getByTestId('restore-order')).toHaveTextContent('Populist: one here during a Manoeuvre removes it, no units needed, none lost. You have none.')
+    cleanup()
+    const { away } = moment(true, false, 'away')
+    expect(screen.getByTestId('restore-order')).toHaveTextContent(`none lost. You have a Populist in ${away}.`)
+    cleanup()
+    moment(true)
+    expect(screen.getByTestId('restore-order')).toHaveTextContent('the Populist here removes it, no unit lost.')
+    expect(screen.queryByText('Populist:')).toBeNull()
   })
 })

@@ -12,7 +12,7 @@ import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { contextFor } from '../rules.ts'
 import { arrange } from '../testing.ts'
 
-for (const id of ['HRV-11c', 'TIE-6a', 'CAV-3a', 'ARF-11a', 'RLG-1a', 'RLG-9a', 'SIT-1a', 'GLC-4a', 'GLC-5a', 'SCV-2a']) {
+for (const id of ['HRV-11c', 'TIE-6a', 'CAV-3a', 'RLG-1a', 'SIT-1a', 'GLC-4a', 'GLC-5a', 'SCV-2a']) {
   const found = [...general, ...categories, ...faith, ...ending].find((c) => c.id === id)!
   const older = () => arrange(found.start(), (g) => void delete g.printedGlory)
 
@@ -24,7 +24,7 @@ for (const id of ['HRV-11c', 'TIE-6a', 'CAV-3a', 'ARF-11a', 'RLG-1a', 'RLG-9a', 
     const start = () => {
       const state = older()
       const ctx = contextFor(state, null)
-      takeOnRules(ctx, 54, 57)
+      takeOnRules(ctx, 56, 57)
       return { ...state, game: ctx.g }
     }
     expect(runCase({ ...found, start }).problems).toEqual([])

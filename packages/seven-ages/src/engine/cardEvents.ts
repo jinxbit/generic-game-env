@@ -37,12 +37,12 @@ import {
   controller,
   disorder,
   drawCheck,
+  eventLeaders,
   hasEffect,
   hasLeaderIn,
   ix,
   landAreasOf,
   leadersIn,
-  leadersOf,
   mayBuildType,
   mostAdvancedLevel,
   removeUnit,
@@ -67,6 +67,8 @@ export interface CeEventPlay {
   marker: string | null
   /** It was played earlier and waited for the others' answers: whether this is its moment was settled then, by the rules of then (engine/rulesUpdates.ts). */
   answered?: boolean
+  /** Efficient Mines raises this mine (rules version 55). */
+  richer?: boolean
 }
 
 export interface EventChoice {
@@ -154,7 +156,7 @@ export function ownEmpire(ctx: Ctx, play: CeEventPlay, e: Empire): void {
 /** "Pick a card and subtract the number of leaders that empire has" (08.004). */
 export function pickLessLeaders(ctx: Ctx, e: Empire, min: number | null): { pick: number; total: number } {
   const pick = drawCheck(ctx)
-  const raw = pick - leadersOf(ctx, e.id).length
+  const raw = pick - eventLeaders(ctx, e.id)
   return { pick, total: min === null ? raw : Math.max(min, raw) }
 }
 
@@ -212,6 +214,9 @@ function reduceCity(ctx: Ctx, area: AreaId): void {
   const st = ctx.g.areas[area]
   const before = st.city
   if (before <= 0) return say(ctx, `${areaName(ctx, area)} has no city to reduce.`)
+  // "Cities in a builder's area never get reduced (e.g., events…)" (Leader Types; rules version 55, RULES.md AMBIG-80).
+  const owner = controller(ctx, area)
+  if (ctx.g.printedEvents && owner && owner !== 'kingdom' && hasLeaderIn(ctx, owner, 'builder', area)) return say(ctx, `A Builder keeps the city in ${areaName(ctx, area)} standing.`)
   st.city = before >= 7 ? 5 : before >= 5 ? 3 : before >= 3 ? 1 : 0
   say(ctx, st.city > 0 ? `The city in ${areaName(ctx, area)} is reduced from level ${before} to ${st.city}.` : `The city in ${areaName(ctx, area)} (level ${before}) is destroyed.`)
 }
@@ -283,10 +288,39 @@ function extraIncome(ctx: Ctx, e: Empire, part: (area: AreaId, value: number) =>
 function landOnlyIncome(ctx: Ctx, e: Empire, area: AreaId, value: number): number {
   const st = ctx.g.areas[area]
   const def = ix(ctx).area.get(area)!
+  // "Income earned from land areas": not a sea's (rules version 55, RULES.md AMBIG-80).
+  if (ctx.g.printedEvents && def.kind !== 'land') return 0
   const factor = (hasLeaderIn(ctx, e.id, 'populist', area) ? 2 : 1) * (ctx.opts.deusVult && st.temple ? 0.5 : 1)
   const cityPart = st.city * ((ctx.g.printedArtefacts ? hasEffect(ctx, e.id, 'industrialRevolution') : e.cardArtefacts.includes('industrialRevolution')) ? 2 : 1)
   const oil = !ctx.g.climateCollapsed && def.resources?.includes('oil') && ageOfEmpire(e) >= 7 ? OIL_INCOME : 0
   return Math.max(0, value - (cityPart + oil) * factor)
+}
+
+/** The continent of an area; null at sea and on the ocean islands that belong to none. */
+function continentIn(ctx: Ctx, a: AreaId): string | null {
+  return ix(ctx).area.get(a)?.regions.find((r) => ctx.g.map.regions?.some((x) => x.id === r && x.isContinent)) ?? null
+}
+
+/** What an empire earns on other continents than its capital's, the most first (Colonial Taxes). Until rules version 55 the sea counted as another continent. */
+function incomeAbroad(ctx: Ctx, e: Empire): { area: AreaId; value: number }[] {
+  if (!e.capital) return []
+  const home = continentIn(ctx, e.capital)
+  return incomeOf(ctx, e).areas
+    .filter((x) => x.value > 0 && continentIn(ctx, x.area) !== home && !(ctx.g.printedEvents && continentIn(ctx, x.area) === null))
+    .sort((a, b) => b.value - a.value || a.area.localeCompare(b.area))
+}
+
+/** Barracks Revolt: the empire's land areas with units but no leader, the most units first. */
+function leaderlessAreas(ctx: Ctx, e: Empire): { area: AreaId; units: number }[] {
+  return landAreasOf(ctx, e.id)
+    .map((area) => ({ area, units: leadersIn(ctx, area, e.id).length ? 0 : unitsIn(ctx, area, e.id).length }))
+    .filter((x) => x.units > 0)
+    .sort((a, b) => b.units - a.units || a.area.localeCompare(b.area))
+}
+
+/** The areas that tie for the first place, for a card that leaves the pick to the player ("your choice if more than one"): asked from rules version 55, the first by id before (RULES.md AMBIG-80). */
+function tiedFirst(ctx: Ctx, areas: AreaId[]): EventChoice[] {
+  return ctx.g.printedEvents && areas.length > 1 ? areas.map((id) => ({ id, label: areaName(ctx, id) })) : []
 }
 
 /** Land unit types the empire may build now (Freikorps). */
@@ -296,12 +330,15 @@ export function buildableLand(ctx: Ctx, e: Empire): string[] {
 
 // ---------------------------------------------------------------- the effects
 
+/** A mine: twice its value in Civilise. Efficient Mines raises that to double, and three times in Civilise. */
 const MINE = (amount: number): CeEventEffect => ({
   at: ['civilise', 'destiny', 'production', 'setup'],
   run(ctx, play) {
     const e = targetEmpire(ctx, play)
-    const n = play.moment === 'civilise' ? amount * 2 : amount
-    money(ctx, e, n, `${cardById(play.cardId).event.name}${play.moment === 'civilise' ? ' (doubled in Civilise)' : ''}`)
+    const civilising = play.moment === 'civilise'
+    const times = 1 + Number(civilising) + Number(Boolean(play.richer))
+    const why = play.richer ? ` (${civilising ? 'three times its value in Civilise' : 'doubled'} by Efficient Mines)` : civilising ? ' (doubled in Civilise)' : ''
+    money(ctx, e, amount * times, `${cardById(play.cardId).event.name}${why}`)
   },
 })
 
@@ -411,7 +448,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const cav = unitsIn(ctx, area, e.id).filter((u) => UNIT_TYPE[u.type]?.cls === 'cavalry')
       if (!cav.length) fail('There is no cavalry there.')
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Equine Fever: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Equine Fever: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       lose(ctx, harshest(cav).slice(0, total), 'Equine Fever')
     },
   },
@@ -423,7 +460,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (terrainOf(ctx, area) !== 'mountain') fail('Volcano: play on a mountain area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Volcano: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Volcano: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       lose(ctx, harshest(unitsIn(ctx, area)).slice(0, total), 'a volcano erupts')
     },
   },
@@ -435,7 +472,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!isWater(ix(ctx), area)) fail('Tsunami: play on a sea or ocean area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Tsunami: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Tsunami: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       lose(ctx, harshest(unitsIn(ctx, area), true).slice(0, total), 'a tsunami')
     },
   },
@@ -447,7 +484,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!isWater(ix(ctx), area)) fail('Hurricane: play on a sea or ocean area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Hurricane: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Hurricane: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       const reach = [area, ...neighbours(ctx, area).filter((a) => unitsIn(ctx, a).length > 0)]
       sayReach(ctx, 'Hurricane', reach, total)
       const hit = reach.slice(0, total)
@@ -467,7 +504,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (terrainOf(ctx, area) !== 'mountain') fail('Earthquake: play on a mountain area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, null)
-      say(ctx, `Earthquake: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Earthquake: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       if (total <= 0) return say(ctx, `Earthquake: a total under 1 leaves ${areaList(ctx, [area])} unharmed.`)
       const reach = [area, ...neighbours(ctx, area).filter((a) => terrainOf(ctx, a) === 'mountain' && nonNeutral(ctx, a))]
       sayReach(ctx, 'Earthquake', reach, total)
@@ -498,7 +535,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!burns(area)) fail('Fire: play on a forest or jungle area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Fire: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Fire: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       const reach = [area, ...neighbours(ctx, area).filter((a) => burns(a) && nonNeutral(ctx, a))]
       sayReach(ctx, 'Fire', reach, total)
       for (const a of reach.slice(0, total)) strikeDisorder(ctx, a, 'fire')
@@ -513,7 +550,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const cities = areasOf(ctx, e.id).filter((a) => [3, 5, 7].includes(ctx.g.areas[a].city)).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city || a.localeCompare(b))
       if (!cities.length) fail(`${e.name} have no city of level 3, 5 or 7.`)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Urban Riots: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      say(ctx, `Urban Riots: picked ${pick}, less ${leadersWord(eventLeaders(ctx, e.id))} = ${total}.`)
       sayReach(ctx, 'Urban Riots', cities, total)
       for (const a of cities.slice(0, total)) {
         reduceCity(ctx, a)
@@ -524,19 +561,25 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
   barracksRevolt: {
     random: true,
     at: ['civilise'],
+    choices(ctx, play) {
+      const e = ctx.g.empires[play.target ?? '']
+      const areas = e ? leaderlessAreas(ctx, e) : []
+      return tiedFirst(ctx, areas.filter((x) => x.units === areas[0].units).map((x) => x.area))
+    },
     run(ctx, play) {
       const e = targetEmpire(ctx, play)
-      const leaderless = (a: AreaId) => (leadersIn(ctx, a, e.id).length ? 0 : unitsIn(ctx, a, e.id).length)
-      const areas = landAreasOf(ctx, e.id).filter((a) => leaderless(a) > 0).sort((a, b) => leaderless(b) - leaderless(a) || a.localeCompare(b))
-      if (!areas.length) fail(`${e.name} have no leaderless units in a land area.`)
+      const found = leaderlessAreas(ctx, e)
+      if (!found.length) fail(`${e.name} have no leaderless units in a land area.`)
       // Counted before anything falls: what each area was judged by, for the lines below.
-      const count = new Map(areas.map((a) => [a, leaderless(a)]))
+      const count = new Map(found.map((x) => [x.area, x.units]))
+      const first = found.find((x) => x.area === play.choice && x.units === found[0].units)?.area ?? found[0].area
+      const areas = [first, ...found.map((x) => x.area).filter((a) => a !== first)]
       const units = (a: AreaId) => count.get(a) ?? 0
       const tied = areas.slice(1).filter((a) => units(a) === units(areas[0]))
       say(ctx, `Barracks Revolt starts in ${areaList(ctx, [areas[0]])}, with the most units without a leader there (${units(areas[0])})${tied.length ? `, as many as ${areaList(ctx, tied)}` : ''}.`)
       strikeDisorder(ctx, areas[0], 'a barracks revolt')
       const pick = drawCheck(ctx)
-      const leaders = leadersOf(ctx, e.id).length
+      const leaders = eventLeaders(ctx, e.id)
       const total = pick + leaders
       const others = areas.slice(1)
       const hit = others.filter((a) => units(a) > total)
@@ -695,19 +738,22 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
   colonialTaxes: {
     random: true,
     at: ['production'],
+    choices(ctx, play) {
+      const e = ctx.g.empires[play.target ?? '']
+      const abroad = e ? incomeAbroad(ctx, e) : []
+      return tiedFirst(ctx, abroad.filter((x) => x.value === abroad[0].value).map((x) => x.area))
+    },
     run(ctx, play) {
       const e = targetEmpire(ctx, play)
       ownActing(play, e)
       beforeBuilding(ctx)
       if (!e.capital) fail(`${e.name} have no capital.`)
       const m = ix(ctx)
-      const continent = (a: AreaId) => ix(ctx).area.get(a)?.regions.find((r) => ctx.g.map.regions?.some((x) => x.id === r && x.isContinent)) ?? null
-      const home = continent(e.capital)
-      const abroad = incomeOf(ctx, e).areas.filter((x) => continent(x.area) !== home && x.value > 0)
+      const abroad = incomeAbroad(ctx, e)
       if (!abroad.length) fail(`${e.name} earn nothing outside their capital’s continent.`)
-      const n = extraIncome(ctx, e, (a, v) => (continent(a) !== home ? v : 0))
+      const n = extraIncome(ctx, e, (a, v) => (abroad.some((x) => x.area === a) ? v : 0))
       money(ctx, e, n, 'colonial taxes')
-      const worst = [...abroad].sort((a, b) => b.value - a.value || a.area.localeCompare(b.area))[0]
+      const worst = abroad.find((x) => x.area === play.choice && x.value === abroad[0].value) ?? abroad[0]
       const rest = abroad.filter((a) => a.area !== worst.area)
       if (isLand(m, worst.area)) say(ctx, `Colonial Taxes: the unrest falls on ${areaList(ctx, [worst.area])}, their richest area abroad (income ${worst.value})${rest.length ? `, ahead of ${areaList(ctx, rest.map((a) => a.area), (a) => rest.find((x) => x.area === a)!.value)}` : ''}.`)
       if (isLand(m, worst.area)) strikeDisorder(ctx, worst.area, 'colonial taxes')

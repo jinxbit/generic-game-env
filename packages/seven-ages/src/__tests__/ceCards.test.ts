@@ -73,10 +73,8 @@ describe('7 Ages CE deck', () => {
 })
 
 describe('7 Ages CE leaders', () => {
-  it('gives every named leader on a card the abilities on its counter', () => {
-    // The module has no counter for these three (data gap, README).
-    const noCounter = ['Lincoln', 'Whitlam', 'Zelensky']
-    const missing = CE_CARDS.flatMap((c) => (c.empire.namedLeaders ?? []).filter((l) => l.types.length === 0 && !noCounter.includes(l.name)).map((l) => `${c.empire.name}: ${l.name}`))
+  it('gives every named leader on a card the abilities on its counter, or those Lior gave where there is none', () => {
+    const missing = CE_CARDS.flatMap((c) => (c.empire.namedLeaders ?? []).filter((l) => l.types.length === 0).map((l) => `${c.empire.name}: ${l.name}`))
     expect(missing).toEqual([])
   })
 

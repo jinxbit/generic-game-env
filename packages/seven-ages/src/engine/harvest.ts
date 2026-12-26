@@ -4,23 +4,17 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Leader, LeaderType, PlayerId, Religion, Resource, UnitClass } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Leader, PlayerId, Religion, Resource, UnitClass } from '../types.ts'
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionPenalty, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leaderTypeCount, workingLeaders, religionPenalty, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire, held: AreaId[] = areasOf(ctx, e.id)): AreaId[] {
   const g = ctx.g
   const diana = hasEffect(ctx, e.id, 'templeOfDiana') ? Object.entries(g.areas).find(([, a]) => a.artefacts.some((m) => m.id === 'templeOfDiana' && m.empireId === e.id))?.[0] : undefined
   return held.filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
-}
-
-/** The leaders of a type that count for glory, in disordered areas too (Lior 2026-12-26, RULES.md AMBIG-120): one leader of a type works in each area (p.12), which before rules version 57 only Philosophers kept to. */
-function gloryLeaders(ctx: Ctx, e: Empire, type: LeaderType): Leader[] {
-  const out = leadersOf(ctx, e.id).filter((l) => l.types.includes(type))
-  return ctx.g.printedGlory ? out.filter((l, i) => out.findIndex((x) => x.area === l.area) === i) : out
 }
 
 /** What a Religious leader adds to a religion (11.014): 1 and the value of its city, but from rules version 57 not of a city in disorder, which counts for nothing. */
@@ -77,12 +71,9 @@ export function religiousValue(ctx: Ctx, e: Empire, religion: Religion): number 
 
 /** The empire's Artists by name, a Golden Age (c161, rules version 12: an artist too) among them: each adds 1 to its artefact glory (11.009). */
 function artistsOf(ctx: Ctx, e: Empire): string[] {
-  const artists = gloryLeaders(ctx, e, 'artist')
-  const names = artists.map((l) => (l.name.startsWith('Artist') ? l.name : `Artist ${l.name}`))
   const golden = goldenAgeArea(ctx, e.id)
-  if (!golden) return names
-  // Its artist, too, is one of a type in its area.
-  return ctx.g.printedGlory && artists.some((l) => l.area === golden) ? names : [...names, 'Golden Age']
+  const names = workingLeaders(ctx, e.id, 'artist').filter((l) => !ctx.g.printedSpecials || l.area !== golden).map((l) => (l.name.startsWith('Artist') ? l.name : `Artist ${l.name}`))
+  return golden ? [...names, 'Golden Age'] : names
 }
 
 /** Areas the religion category counts without option 12 (11.014): "land, sea and ocean"; before rules version 57 land only. */
@@ -154,7 +145,7 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
       if (ctx.opts.deusVult) return religiousValue(ctx, e, r)
       // Core (11.014): eligible areas, +1 per Religious leader (+ its city's value).
       let v = religionAreas(ctx, e, areas).length
-      for (const l of gloryLeaders(ctx, e, 'religious')) v += religiousLeaderValue(ctx, l, areas)
+      for (const l of workingLeaders(ctx, e.id, 'religious')) v += religiousLeaderValue(ctx, l, areas)
       return v
     }
     default:
@@ -230,7 +221,7 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
       if (!r) return []
       if (ctx.opts.deusVult) return templeParts(ctx, e, r)
       const out: ValuePart[] = landSea(religionAreas(ctx, e, areas)).map((p) => ({ ...p, what: `${p.what} areas` }))
-      for (const l of gloryLeaders(ctx, e, 'religious')) {
+      for (const l of workingLeaders(ctx, e.id, 'religious')) {
         const n = religiousLeaderValue(ctx, l, areas)
         out.push({ what: `Religious ${l.name}${n > 1 ? ` + city ${n - 1}` : ''}`, n })
       }

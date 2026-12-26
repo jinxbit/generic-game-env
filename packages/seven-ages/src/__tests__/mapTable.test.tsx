@@ -172,7 +172,7 @@ describe('map table', () => {
     // A disordered area is not offered at all (08.042); the old "pick areas, then Urbanise" button is gone.
     expect(offers().some((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(unrest)}:`))).toBe(false)
     // The Builder's fort is its own button, marked with the leader.
-    const fort = offers().find((b) => b.getAttribute('aria-label') === `Urbanise ${name(calm)}: Fort (Builder)`)
+    const fort = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: Fort (Builder)`))
     expect(fort).toBeTruthy()
     expect(fort!.querySelector('[title*="Builder"]')).toBeTruthy()
     // One click adds a plain Urbanise to the plan.
@@ -402,7 +402,7 @@ describe('map table', () => {
     const unit = area.choices.find((c) => c.kind === 'unit' && c.cost <= b!.money)!
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
-    const chipFor = () => screen.getAllByRole('button').find((x) => x.textContent?.startsWith(area.name) && !x.getAttribute('aria-label'))!
+    const chipFor = () => screen.getByRole('button', { name: new RegExp(`^Build in ${area.name}\\b`) })
     fireEvent.click(chipFor())
     const build = screen.getByRole('button', { name: `Build ${unit.name} for ${unit.cost}, ${unit.pool!.left} of ${unit.pool!.total} left` })
     // The unit's printed strength and movement, from the empire's counter shade (Lior, 19 Dec 2026).

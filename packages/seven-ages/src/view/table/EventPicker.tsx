@@ -48,7 +48,7 @@ import type { ActionBody, Table } from './context.ts'
 import { reactionPossible } from '../../engine/reactions.ts'
 import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import { contextFor, type GameState } from '../../rules.ts'
-import { areaHover } from './areaHover.ts'
+import { AreaButton } from './AreaButton.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
@@ -407,7 +407,7 @@ function SumPicker({ max, sum, saved, from, to, disabled, label, onPick, onPlay 
 }
 
 /**
- * An event's area buttons. More than a dozen: grouped by continent, A to Z
+ * An event's area buttons, the standard ones (./AreaButton.tsx). More than a dozen: grouped by continent, A to Z
  * inside each (../areaGroups.ts), with a box that filters them by name (Enter
  * picks the only one left). The map and the ~ search answer the same question
  * (Table.eventPick).
@@ -419,9 +419,7 @@ function AreaButtons({ t, label, ids, name, on, disabled, onClick, aria }: { t: 
   const shown = (id: AreaId) => !q || foldName(name(id)).includes(q) || foldName(t.areaName(id)).includes(q)
   const left = ids.filter(shown)
   const button = (id: AreaId) => (
-    <button key={id} type="button" {...areaHover(t, id)} className={chip(on(id))} aria-pressed={on(id)} disabled={disabled(id)} onClick={() => onClick(id)} aria-label={aria(id)}>
-      {name(id)}
-    </button>
+    <AreaButton key={id} t={t} area={id} name={name(id)} on={on(id)} disabled={disabled(id)} onClick={() => onClick(id)} label={aria(id)} />
   )
   return (
     <div>

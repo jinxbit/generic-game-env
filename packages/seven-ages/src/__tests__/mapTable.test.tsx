@@ -465,6 +465,42 @@ describe('map table', () => {
     expect(screen.getByRole('tooltip').textContent).toContain(`No ${unit.name} counters left`)
   })
 
+  it('greys an area that takes no more units, though a fort still can go there, and keeps it clickable (Lior, 26 Dec 2026)', () => {
+    let s = newGame({ players: 2 })
+    // An area with room for one more unit and no fort yet, in a Production.
+    let area: BuildArea | undefined
+    for (let i = 0; i < 3000 && s.status === 'active' && !area; i++) {
+      const st = s.game.step
+      if (st.kind === 'build') area = buildOptions(s, st.player)?.areas.find((a) => !s.game.areas[a.id].city && a.choices.some((c) => c.kind === 'unit') && [...a.choices, ...a.unavailable].some((c) => c.kind === 'fort'))
+      if (!area) s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'build' || !area) throw new Error('no Production reached')
+    s = arrange(s, (g) => {
+      g.empires[st.empireId].money = 100
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const { name } = area
+    const chip = () => screen.getAllByRole('button').find((x) => x.getAttribute('aria-pressed') !== null && x.textContent?.startsWith(name))! as HTMLButtonElement
+    fireEvent.click(chip())
+    expect(chip().className).not.toContain('opacity-50')
+    const unit = area.choices.find((c) => c.kind === 'unit')!
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Build ${unit.name} for `) }))
+    // One unit is all it takes: greyed, picked or not; a fort is still offered there.
+    expect(chip().textContent).toContain('1 built')
+    expect(chip().className).toContain('opacity-50')
+    expect(screen.getByRole('button', { name: /^Build Fort for / })).toBeTruthy()
+    // A click still drops it and picks it again, and the unit can be taken back there.
+    expect(chip().disabled).toBe(false)
+    fireEvent.click(chip())
+    expect(chip().getAttribute('aria-pressed')).toBe('false')
+    expect(chip().className).toContain('opacity-50')
+    fireEvent.click(chip())
+    expect(chip().getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Take back ${unit.name}`) }))
+    expect(chip().className).not.toContain('opacity-50')
+  })
+
   it('picks and drops build areas on the map as well as with the area buttons', () => {
     let s = newGame({ players: 2 })
     let b = null as ReturnType<typeof buildOptions>

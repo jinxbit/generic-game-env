@@ -25,6 +25,7 @@ import { REST } from '../grid/whenStill.ts'
 import { keyBlocked } from '../keyHints.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, SiteRow, siteRowWidth, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
 import { NEUTRAL_NAME, realmGroups } from '../realmLabels.ts'
+import { touchPlacementNow } from '../tooltip.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { between, clampLat, framing, groundAt, holdAt, rotation, turn, zoomAt, type Camera } from './camera.ts'
 import { globeRenderer, type GlobeRenderer } from './globeGl.ts'
@@ -585,6 +586,14 @@ function GlobeDrawing(props: MapProps) {
     })
   }
 
+  // A long press sends a mousemove where the finger rests (../longPress.tsx): the area there is held, and lifting the finger neither picks it nor turns the globe.
+  const onLongPress = (e: React.MouseEvent) => {
+    if (!touchPlacementNow()) return
+    grab.current = null
+    const at = place(e)
+    onHover?.(areaAt(at.x, at.y))
+  }
+
   // The wheel needs a non-passive listener to keep the page still; a notch eases there, a trackpad's small steps follow at once.
   const zoomTo = useRef<number | null>(null)
   useEffect(() => {
@@ -660,6 +669,7 @@ function GlobeDrawing(props: MapProps) {
       onPointerUp={onUp}
       onPointerCancel={onUp}
       onPointerLeave={() => onHover?.(null)}
+      onMouseMove={onLongPress}
     >
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
       <div ref={pinBox} className="pointer-events-none absolute inset-0">

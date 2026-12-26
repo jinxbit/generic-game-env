@@ -48,6 +48,15 @@ function convertMoment(): GameState {
   throw new Error('no conversion came up')
 }
 
+/** A press on an area of the map. */
+const pressArea = (id: string) => fireEvent.click(document.querySelector(`[data-area="${id}"]`)!)
+
+/** Its unit's button, unless it was picked already (the only kind there). */
+function pickUnit(s: GameState, unit: string) {
+  const button = within(screen.getByRole('group', { name: /^Units in / })).getByRole('button', { name: new RegExp(`^${UNIT_TYPE[s.game.units[unit].type].name}:`) })
+  if (button.getAttribute('aria-pressed') !== 'true') fireEvent.click(button)
+}
+
 function legal(s: GameState) {
   const st = s.game.step
   if (st.kind !== 'preAction') throw new Error('not before an action')
@@ -89,18 +98,21 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     fireEvent.click(screen.getByRole('button', { name: 'Christianity: convert' }))
-    const starts = within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const [unit, areas] = [...byUnit][0]
     const from = s.game.units[unit].area
-    expect(starts.map((b) => b.getAttribute('aria-label')!.split(':')[0]).sort()).toEqual([...new Set([...byUnit.keys()].map((u) => name(s.game.units[u].area)))].sort())
-    fireEvent.click(starts.find((b) => b.getAttribute('aria-label')!.startsWith(`${name(from)}:`))!)
-    const unitsGroup = screen.getByRole('group', { name: `Units in ${name(from)}` })
-    fireEvent.click(within(unitsGroup).getByRole('button', { name: new RegExp(`^${UNIT_TYPE[s.game.units[unit].type].name}:`) }))
-    const dest = within(screen.getByRole('group', { name: 'Send them to' })).getAllByRole('button')
-    expect(dest.map((b) => b.getAttribute('aria-label')!.match(/^Send to (.+?) \(/)![1]).sort()).toEqual(areas.map(name).sort())
+    // Where it can start from is outlined on the map, not listed (Lior, 26 Dec 2026).
+    expect(screen.getByRole('heading', { name: 'Pick an outlined area on the map to send a unit from' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: /can start from/ })).toBeNull()
+    pressArea(from)
+    pickUnit(s, unit)
+    expect(screen.getByRole('heading', { name: 'Which area does it convert?' })).toBeTruthy()
+    const dest = within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button')
+    const sendsTo = (b: HTMLElement) => b.getAttribute('aria-label')!.replace('Send to ', '').replace(' (its kingdom may resist)', '')
+    expect(dest.map(sendsTo).sort()).toEqual(areas.map(name).sort())
     fireEvent.click(dest[0])
-    const to = areas.find((a) => dest[0].getAttribute('aria-label')!.startsWith(`Send to ${name(a)} (`))!
+    const to = areas.find((a) => sendsTo(dest[0]) === name(a))!
+    expect(screen.getByRole('heading', { name: `Ready to convert ${name(to)}` })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: `Convert ${name(to)}` }))
     expect(sent).toHaveLength(1)
     const a = sent[0] as Extract<GameAction, { type: 'PRE_ACTION' }>
@@ -114,7 +126,8 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     window.innerWidth = 390
     try {
       const s = convertMoment()
-      const { me } = legal(s)
+      const { me, byUnit } = legal(s)
+      const unit = [...byUnit.keys()][0]
       const sent: GameAction[] = []
       render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
       if (!screen.queryByRole('button', { name: 'Christianity: convert' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
@@ -127,9 +140,17 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
       expect(beside()!.disabled).toBe(true)
       expect(beside()!.className).toContain('bg-amber-600')
       expect(goOn().className).not.toContain('bg-amber-600')
-      fireEvent.click(within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0])
-      if (!screen.queryByRole('group', { name: 'Send them to' })) fireEvent.click(within(screen.getByRole('group', { name: /^Units in / })).getAllByRole('button', { name: /:/ })[0])
-      fireEvent.click(within(screen.getByRole('group', { name: 'Send them to' })).getAllByRole('button')[0])
+      const plan = () => {
+        pressArea(s.game.units[unit].area)
+        pickUnit(s, unit)
+        fireEvent.click(within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button')[0])
+      }
+      plan()
+      // The move planned stands in the Orders too, and can be taken back there.
+      expect(screen.getByRole('group', { name: 'The conversion planned' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Change the move' }))
+      expect(beside()!.disabled).toBe(true)
+      plan()
       fireEvent.click(beside()!)
       expect(sent).toHaveLength(1)
       expect(sent[0]).toMatchObject({ type: 'PRE_ACTION', power: 'christianityConvert', playerId: me })
@@ -155,27 +176,36 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     for (const [id, areas] of legal(s).byUnit) for (const area of areas) expect(rejection(s, { ...convertAction(id, area), playerId: me })).toBeNull()
   }, 60000)
 
-  it('“none” unpicks the units and the leaders together', () => {
+  it('outlines what is left to pick, and starts over from another area pressed', () => {
     const s = convertMoment()
     const { me, byUnit } = legal(s)
     const { result } = renderHook(() => useMovePlan(s, me, 'christianity'))
-    const unit = [...byUnit.keys()][0]
-    act(() => result.current!.open(s.game.units[unit].area))
+    const [unit, [to]] = [...byUnit][0]
+    const from = s.game.units[unit].area
+    const starts = [...new Set([...byUnit.keys()].map((u) => s.game.units[u].area))].sort()
+    expect([...result.current!.highlight].sort()).toEqual(starts)
+    act(() => result.current!.clickArea(from))
     act(() => result.current!.setUnits([unit]))
-    act(() => result.current!.setLeaders(['someone']))
-    expect([result.current!.units, result.current!.leaders]).toEqual([[unit], ['someone']])
-    act(() => result.current!.pickNone())
-    expect([result.current!.units, result.current!.leaders, result.current!.origin]).toEqual([[], [], s.game.units[unit].area])
+    expect([...result.current!.highlight].sort()).toEqual([...byUnit.get(unit)!].sort())
+    act(() => result.current!.clickArea(to))
+    expect(result.current!.plan).toHaveLength(1)
+    expect(result.current!.highlight).toEqual([])
+    // Its arrow opens the same unit again.
+    act(() => result.current!.pickMove(0))
+    expect(result.current).toMatchObject({ plan: [], origin: from, units: [unit] })
+    act(() => result.current!.clickArea(to))
+    act(() => result.current!.clickArea(from))
+    expect(result.current).toMatchObject({ plan: [], origin: from })
   }, 60000)
 
-  it('its “none” button in the Orders panel unpicks the units', () => {
-    const s = convertMoment()
-    const { me } = legal(s)
-    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Christianity: convert' }))
-    fireEvent.click(within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0])
-    fireEvent.click(screen.getByText('all', { selector: 'button' }))
-    fireEvent.click(screen.getByText('none', { selector: 'button' }))
-    expect(screen.queryByText('none', { selector: 'button' })).toBeNull()
+  it('picks the unit by itself when all that may go from the area are alike', () => {
+    const s = structuredClone(convertMoment())
+    const { me, byUnit } = legal(s)
+    const from = s.game.units[[...byUnit.keys()][0]].area
+    const there = [...byUnit.keys()].filter((u) => s.game.units[u].area === from)
+    for (const id of there) s.game.units[id].type = s.game.units[there[0]].type
+    const { result } = renderHook(() => useMovePlan(s, me, 'christianity'))
+    act(() => result.current!.clickArea(from))
+    expect(result.current!.units).toEqual([there[0]])
   }, 60000)
 })

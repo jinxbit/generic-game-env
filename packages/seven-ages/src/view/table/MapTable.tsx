@@ -877,7 +877,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const mergeHighlight = useStable(marks.mergeHighlight)
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
-  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target ? undefined : t.moving?.starts.map((x) => x.area))
+  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target || (t.moving?.source === 'christianity' && t.moving.plan.length) ? undefined : t.moving?.starts.map((x) => x.area))
   // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from (where they are sent has its own colour: `destination`).
   const picked = useStable(t.mode === 'history' ? undefined : t.building ? t.buildPicks : t.moving?.origins)
   const arrows = useStable(t.mode === 'history' || !t.moving ? undefined : mapArrows(t.moving))

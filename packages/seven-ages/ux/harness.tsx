@@ -185,7 +185,16 @@ function convertScene(): GameState {
     const st = s.game.step
     if (st.kind === 'preAction' && s.game.turn >= 2) {
       const e = s.game.empires[s.game.markers.find((m) => m.id === st.marker)!.empireId!]
-      if (christianityTargets(contextFor(s, null), e).convert.length) return s
+      const [first] = christianityTargets(contextFor(s, null), e).convert
+      if (first) {
+        // A second kind of unit to choose from, and a kingdom that may resist.
+        s = structuredClone(s)
+        s.options = { ...s.options, neutralKingdoms: true }
+        const u = s.game.units[first.units[0]]
+        s.game.units.hc1 = { ...u, id: 'hc1', type: 'ltHorse' }
+        for (const n of [1, 2]) s.game.units[`hk${n}`] = { ...u, id: `hk${n}`, area: first.area, empireId: 'kingdom' }
+        return s
+      }
     }
     if (st.kind === 'flip') {
       s = structuredClone(s)

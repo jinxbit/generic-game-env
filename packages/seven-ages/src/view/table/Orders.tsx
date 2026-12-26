@@ -1538,7 +1538,7 @@ interface PickedChoice {
   choice: BuildChoice
   /** How many the plan has of it in the picked areas. */
   planned: number
-  /** Buildable there before the plan's own builds: its button stays as it is, whatever they use up. */
+  /** Buildable there before the plan's own builds: its button stays in its place, dimmed once they use up what it needs. */
   offered: boolean
   can: { area: BuildArea; choice: BuildChoice }[]
   cant: { area: BuildArea; reasons: string[] }[]
@@ -1622,7 +1622,9 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
  * for every picked area says how many it will add.
  * A unit's button counts what is planned ("2/6": two of the six counters it
  * could take) and stays where it is; as in a Manoeuvre, a click past the last
- * that can be built takes them all back (Lior, 25 Dec 2026).
+ * that can be built takes them all back (Lior, 25 Dec 2026). One the plan leaves
+ * nothing for in the picked areas is dimmed, with the counters left now; so is
+ * an area that takes no more units, which can still be picked.
  */
 function BuildPicker({ t }: { t: Table }) {
   const b = t.building
@@ -1669,10 +1671,12 @@ function BuildPicker({ t }: { t: Table }) {
       {picks.length === 0 && <div className="mb-1">{moneyLeft}</div>}
       <div className="flex flex-wrap gap-1">
         {byMapPosition(t.g.map, b.areas).map((a) => {
-          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
-          const full = a.choices.length === 0 && a.unavailable.length === 0
-          const blocked = a.choices.length === 0 && !full
+          // Nothing at all: struck through. No more units now, though a fort may still go there: greyed, but open,
+          // to see why or to take a build back (Lior, 26 Dec 2026).
           const on = picks.some((x) => x.id === a.id)
+          const full = a.choices.length === 0 && a.unavailable.length === 0
+          const blocked = !full && a.choices.every((c) => c.kind === 'fort')
+          const blockedTitle = `No more units can be built here now${a.choices.length ? '; a fort still can' : ''}. ${on ? 'Picked: click to drop it' : 'Click to see why'}`
           // Picked, but nothing more can be built here while other picks still can (or not the unit pointed at): marked.
           const spent = on && a.choices.length === 0 && anyLeft
           const notThis = on && !spent && pointedAt !== null && pointedAt.can.length > 0 && !pointedAt.can.some((x) => x.area.id === a.id)
@@ -1685,8 +1689,8 @@ function BuildPicker({ t }: { t: Table }) {
               disabled={full && !on}
               aria-pressed={on}
               onClick={() => toggle(a.id)}
-              className={`${chip(on)} ${full ? 'line-through' : ''} ${blocked && !on ? 'text-neutral-500' : ''} ${mark ? 'border-dashed border-rose-400! bg-rose-950/60! text-rose-200!' : ''}`}
-              title={spent ? 'Nothing more can be built here now; the other picked areas still take builds' : notThis ? `${pointedAt!.choice.name} can't be built here` : full ? 'Nothing more can be built here' : on ? 'Picked: click to drop it' : 'Click to pick it too'}
+              className={`${chip(on)} ${full ? 'line-through' : ''} ${blocked && !mark ? 'opacity-50' : ''} ${mark ? 'border-dashed border-rose-400! bg-rose-950/60! text-rose-200!' : ''}`}
+              title={spent ? 'Nothing more can be built here now; the other picked areas still take builds' : notThis ? `${pointedAt!.choice.name} can't be built here` : full ? 'Nothing more can be built here' : blocked ? blockedTitle : on ? 'Picked: click to drop it' : 'Click to pick it too'}
             >
               {a.name}
               {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
@@ -1714,14 +1718,17 @@ function BuildPicker({ t }: { t: Table }) {
           {options.map((o) => {
             const k = choiceKey(o.choice)
             const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
-            // Offered, none planned, and the rest of the plan has used up what it needs: the same button, which says so.
+            // The counters left after the plan, also where no picked area takes it any more.
+            const pool = o.can[0]?.choice.pool ?? o.cant.flatMap((x) => x.area.unavailable.find((u) => choiceKey(u) === k)?.pool ?? [])[0]
+            // Offered, none planned here, and the rest of the plan has used up what it needs: the same button, dimmed
+            // like any other that can't be built (Lior, 26 Dec 2026), which says why on a tap.
             if (!o.can.length && !o.planned && o.offered) {
               return (
-                <WhyNotButton key={k} name={o.choice.name} cant="can’t be added to this plan" reasons={reasons} className="flex w-16 flex-col items-center rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1 text-[11px] leading-tight text-neutral-200">
+                <WhyNotButton key={k} name={o.choice.name} cant="can’t be added to this plan" reasons={reasons} className="flex w-16 flex-col items-center rounded-lg border border-neutral-800 px-1 py-1 text-[11px] leading-tight text-neutral-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60">
                   <ChoiceIcon c={o.choice} colour={colour} />
                   <ChoiceStats c={o.choice} set={set} />
                   <span className="w-full truncate text-center">{o.choice.name}</span>
-                  <ChoicePrice costs={[o.choice.cost]} pool={o.choice.pool} planned={0} />
+                  <ChoicePrice costs={[o.choice.cost]} pool={pool ?? o.choice.pool} planned={0} />
                 </WhyNotButton>
               )
             }
@@ -1748,7 +1755,6 @@ function BuildPicker({ t }: { t: Table }) {
             const reset = o.fits === 0 && o.planned > 0
             const costs = o.can.length ? o.can.map((x) => x.choice.cost) : [o.choice.cost]
             const total = o.can.slice(0, o.fits).reduce((n, x) => n + x.choice.cost, 0)
-            const pool = o.can[0]?.choice.pool ?? o.cant.flatMap((x) => x.area.unavailable.find((u) => choiceKey(u) === k)?.pool ?? [])[0]
             return (
               <button
                 key={k}

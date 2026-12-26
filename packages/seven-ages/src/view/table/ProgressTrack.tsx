@@ -22,12 +22,21 @@
 // (../unitIcons.tsx) — Lior, 15 Dec 2026: "show units gained on the progress
 // map. make optional". A checkbox under the track turns them off, remembered
 // in this browser.
+//
+// A blue artefact's marker (08.023: every empire at its level or beyond has
+// the artefact's benefits) shows as the artefact's diamond in its space, and
+// its whole name with the level in a line right under that age's row (Lior, 21
+// Dec 2026: "where there are blue artefacts, show which artefact it is"). The
+// name doesn't go in the space itself: on a phone a space is some 32px wide,
+// where only its first letter fits (Lior, 26 Dec 2026: "Make the blue
+// artefacts more readable").
 
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { useState } from 'react'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from '../../data/progress.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import type { Empire, UnitType } from '../../types.ts'
+import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
 import { unitColour } from '../Board.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
@@ -104,7 +113,9 @@ export function ProgressTrack({ t }: { t: Table }) {
     if (now(e) !== e.level) ghosts.set(cellOf(now(e)), [...(ghosts.get(cellOf(now(e))) ?? []), e])
   }
   const blue = new Map<number, string[]>()
-  for (const [id, level] of Object.entries(t.g.blueMarkers)) blue.set(cellOf(level), [...(blue.get(cellOf(level)) ?? []), ARTEFACT_BY_ID[id]?.name ?? id])
+  for (const [id, level] of Object.entries(t.g.blueMarkers)) blue.set(cellOf(level), [...(blue.get(cellOf(level)) ?? []), id])
+  const artefactName = (id: string) => ARTEFACT_BY_ID[id]?.name ?? id
+  const blueTitle = (id: string) => `${artefactTitle(id)}\nBlue marker at level ${t.g.blueMarkers[id]}: every empire at this level or beyond has its benefits`
   const worldWar = t.g.worldWar === null ? null : cellOf(t.g.worldWar)
 
   const chip = (e: Empire, ghost: boolean) => {
@@ -143,11 +154,30 @@ export function ProgressTrack({ t }: { t: Table }) {
         {showUnits && <Gained level={level} />}
         {[...here].sort((a, b) => Number(b.id === acting) - Number(a.id === acting)).map((e) => chip(e, false))}
         {was.map((e) => chip(e, true))}
-        {blues.map((name) => (
-          <span key={name} className="h-2.5 w-2.5 rounded-full bg-sky-500 ring-1 ring-black/60" title={`${name} (blue marker)`} aria-label={`${name} blue marker`} />
+        {blues.map((id) => (
+          <span key={id} className="flex text-[15px] leading-none" title={blueTitle(id)} role="img" aria-label={`${artefactName(id)} blue marker`} data-blue-marker={id}>
+            <ArtefactIcon id={id} />
+          </span>
         ))}
         {worldWar === level && <span className="h-2.5 w-2.5 rounded-full bg-black ring-1 ring-neutral-400" title="World war marker" aria-label="World war marker" />}
       </div>
+    )
+  }
+
+  /** The blue artefacts on these levels by name, in a line under their row; nothing when there are none. */
+  const blueNames = (levels: number[]) => {
+    const ids = levels.flatMap((level) => blue.get(level) ?? []).sort((a, b) => t.g.blueMarkers[a] - t.g.blueMarkers[b])
+    if (ids.length === 0) return null
+    return (
+      <ul className="col-span-7 col-start-2 mb-1 flex flex-wrap gap-1 text-[12px] leading-tight" aria-label="Blue artefacts">
+        {ids.map((id) => (
+          <li key={id} className="flex items-center gap-1 rounded-sm bg-sky-950 px-1.5 py-0.5 ring-1 ring-sky-700" title={blueTitle(id)}>
+            <ArtefactIcon id={id} />
+            <span className="font-semibold text-sky-300 tabular-nums">{t.g.blueMarkers[id]}</span>
+            <span className="text-sky-50">{artefactName(id)}</span>
+          </li>
+        ))}
+      </ul>
     )
   }
 
@@ -155,17 +185,22 @@ export function ProgressTrack({ t }: { t: Table }) {
   return (
     <div className="flex flex-col gap-2 text-xs" aria-label="Progress track">
       <div className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-0.5">
-        {Array.from({ length: 7 }, (_, i) => i + 1).map((age) => (
-          <div key={age} className="contents">
-            <div className="flex flex-col justify-center pr-1 text-right leading-tight" title={`Age ${age}: cities up to ${maxCityValue(age)}`}>
-              <span className="text-[10px] font-semibold text-neutral-300">Age {age}</span>
-              <span className="text-[8px] text-neutral-500">city {maxCityValue(age)}</span>
+        {Array.from({ length: 7 }, (_, i) => i + 1).map((age) => {
+          const levels = Array.from({ length: LEVELS_PER_AGE }, (_, j) => (age - 1) * LEVELS_PER_AGE + j + 1)
+          return (
+            <div key={age} className="contents">
+              <div className="flex flex-col justify-center pr-1 text-right leading-tight" title={`Age ${age}: cities up to ${maxCityValue(age)}`}>
+                <span className="text-[10px] font-semibold text-neutral-300">Age {age}</span>
+                <span className="text-[8px] text-neutral-500">city {maxCityValue(age)}</span>
+              </div>
+              {levels.map((level) => cell(level, String(level), isDark(level)))}
+              {blueNames(levels)}
             </div>
-            {Array.from({ length: LEVELS_PER_AGE }, (_, j) => (age - 1) * LEVELS_PER_AGE + j + 1).map((level) => cell(level, String(level), isDark(level)))}
-          </div>
-        ))}
+          )
+        })}
         <div className="flex items-center justify-end pr-1 text-[10px] text-neutral-500">Beyond</div>
         <div className="col-span-7">{cell(BEYOND, `${LAST_LEVEL + 1}+`, false)}</div>
+        {blueNames([BEYOND])}
       </div>
       <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-neutral-400">
         {ranked.map((e) => (

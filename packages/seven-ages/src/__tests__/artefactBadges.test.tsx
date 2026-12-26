@@ -47,6 +47,13 @@ function playable(s: GameState, me: PlayerId, cardId: number): boolean {
 }
 
 describe('artefacts on cards', () => {
+  it('a black artefact has a light line round its diamond, so it shows on the dark panels', () => {
+    const line = (id: string) => render(<ArtefactBadge id={id} />).container.querySelector('path')!.getAttribute('stroke')
+    expect(line('generalAI')).toBe('#e5e7eb')
+    expect(line('internet')).toBe('#e5e7eb')
+    expect(line('capitalism')).toBe('#0b0f17')
+  })
+
   it('Civilise offers only the artefacts that can be played, and every hand card shows its artefact', () => {
     let s = civiliseMoment()
     const st = s.game.step

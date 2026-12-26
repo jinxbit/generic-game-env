@@ -95,6 +95,18 @@ describe('phone action selection', () => {
     expect(cards().map((e) => e.id)).toEqual([mine[1].id])
   })
 
+  it('has no list of the players in the Orders; the top bar shows who is still placing', () => {
+    const s = afterHarvest()
+    render(view(s))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const other = s.players[1].displayName
+    const bar = screen.getByRole('list', { name: 'Glory' })
+    expect(within(bar).getByText(other)).toBeTruthy()
+    const orders = screen.getByRole('heading', { name: 'Place your markers' }).parentElement!
+    expect(within(orders).queryByRole('list')).toBeNull()
+    expect(within(orders).queryByText(other)).toBeNull()
+  })
+
   it('keeps the rest of the highlighted empire\'s card folded until "More" is tapped', () => {
     const s = afterHarvest(2)
     const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)

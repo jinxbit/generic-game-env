@@ -80,6 +80,18 @@ describe('removing disorder, asked about before a Manoeuvre ends', () => {
     expect(sent).toEqual([expect.objectContaining({ type: 'REMOVE_DISORDER', area })])
   })
 
+  it('lets the player pick which kind of unit it costs', () => {
+    const { moved, me, area } = setUp(true)
+    const mixed = arrange(moved, (g) => {
+      for (const [id, type] of [['calm-0', 'sword'], ['calm-1', 'archer']]) g.units[id] = { ...g.units[id], type }
+    })
+    const sent = show(mixed, me)
+    const pick = screen.getByRole('group', { name: `The unit it costs in ${areaName(mixed, area)}` })
+    fireEvent.click(within(pick).getByRole('button', { name: 'Archer' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Remove disorder' })).getByRole('button', { name: areaName(mixed, area) }))
+    expect(sent).toEqual([expect.objectContaining({ type: 'REMOVE_DISORDER', area, unitId: 'calm-1' })])
+  })
+
   it('can be left, or put off to move more units; ending then asks again', () => {
     const { moved, me } = setUp(true)
     const sent = show(moved, me)

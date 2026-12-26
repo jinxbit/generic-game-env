@@ -23,7 +23,7 @@ import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
-import { policingUnit } from '../../engine/manoeuvre.ts'
+import { policingUnits } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
@@ -531,6 +531,8 @@ function artefactAsks(t: Table, c: ArtefactChoice): { question: string; sub?: st
       return { question: `Keep ${ARTEFACT_BY_ID[c.artefact].name} in ${t.areaName(c.area)}?`, sub: `It belongs to ${who} now.` }
     case 'sack':
       return { question: `Destroy the city in ${t.areaName(c.area)}?`, sub: `${who[0].toUpperCase()}${who.slice(1)} are Barbarians. A city they keep pays and defends, but they can’t improve it without a Builder.` }
+    case 'temple':
+      return { question: `Destroy the temple in ${t.areaName(c.area)}?`, sub: `${who.replace(/^t/, 'T')} just took the area. Its temple halves the income there.` }
     case 'climate':
       return { question: `Halve the income of ${who} for the climate?`, sub: `The climate clock is at ${t.g.climateClock}. Two halved Productions in a row push the collapse back.` }
     case 'censure': {
@@ -2441,10 +2443,13 @@ function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
  * Manoeuvre began, a button each — disabled with the rules' reason when they'd
  * refuse it (too few units there, a fort counting one), the reason also shown
  * beside it. It ends movement, so while moves are planned it waits for them to
- * be submitted or cleared. Beside each is the unit the policing costs (06.031).
+ * be submitted or cleared. Beside each is the unit the policing costs (06.031),
+ * for the player to pick where several kinds stand there.
  * `asked`: under the question about it (./useDisorderAsk.ts), which says the rest.
  */
 function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
+  /** The kind of unit picked to lose, by area. */
+  const [lose, setLose] = useState<Record<AreaId, string>>({})
   const s = t.g.step
   if (s.kind !== 'move') return null
   const areas = s.startControl.filter((a) => t.g.areas[a]?.disordered)
@@ -2456,7 +2461,9 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
       <div className="flex flex-col items-start gap-1">
         {areas.map((a) => {
           const reason = planned ? 'Submit or clear your plan first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
-          const cost = reason ? null : policingUnit(t.ctx, t.g.empires[s.empireId], a)
+          // The kinds of unit the policing may cost, the weakest first: more than one, and the player picks (rules: any of them, 06.031).
+          const kinds = reason ? [] : policingUnits(t.ctx, t.g.empires[s.empireId], a).filter((u, i, all) => all.findIndex((x) => x.type === u.type) === i)
+          const cost = kinds.find((u) => u.type === lose[a]) ?? kinds[0]
           return (
             <div key={a} className="flex flex-wrap items-center gap-2">
               {planned ? (
@@ -2464,12 +2471,22 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
                   {t.areaName(a)}
                 </button>
               ) : (
-                <Act t={t} kind="chip" area={a} action={{ type: 'REMOVE_DISORDER', area: a }}>
+                <Act t={t} kind="chip" area={a} action={{ type: 'REMOVE_DISORDER', area: a, ...(cost && kinds.length > 1 ? { unitId: cost.id } : {}) }}>
                   {t.areaName(a)}
                 </Act>
               )}
               {reason && <span className="text-[11px] text-rose-300">{reason}</span>}
-              {!reason && <span className="text-[11px] text-neutral-400">{cost ? `costs 1 ${UNIT_TYPE[cost.type]?.name ?? cost.type}` : 'costs no unit'}</span>}
+              {!reason && kinds.length < 2 && <span className="text-[11px] text-neutral-400">{cost ? `costs 1 ${UNIT_TYPE[cost.type]?.name ?? cost.type}` : 'costs no unit'}</span>}
+              {kinds.length > 1 && (
+                <span className="flex flex-wrap items-center gap-1 text-[11px] text-neutral-400" role="group" aria-label={`The unit it costs in ${t.areaName(a)}`}>
+                  costs 1
+                  {kinds.map((u) => (
+                    <button key={u.type} type="button" className={chip(u === cost)} aria-pressed={u === cost} onClick={() => setLose({ ...lose, [a]: u.type })}>
+                      {UNIT_TYPE[u.type]?.name ?? u.type}
+                    </button>
+                  ))}
+                </span>
+              )}
             </div>
           )
         })}

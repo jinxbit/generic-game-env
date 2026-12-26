@@ -1103,6 +1103,14 @@ export function destroyTemple(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const done = step.used.filter((u) => u === 'destroyTemple').length
   if (done >= 1 + (actionEffect(ctx, e, 'kingIsDead') ? 1 : 0) + (hasLeaderIn(ctx, e.id, 'religious', area) && done >= 1 ? 1 : 0)) fail('Only one temple may be destroyed (a second needs a Religious leader there, 08.047).')
   step.used.push('destroyTemple')
+  razeTemple(ctx, e, area)
+}
+
+/** An empire destroys a temple of its own, in Civilise or as it takes the area: the area falls into disorder, and so does each area of it next door with a temple of that religion. */
+export function razeTemple(ctx: Ctx, e: Empire, area: AreaId): void {
+  const g = ctx.g
+  const t = g.areas[area].temple
+  if (!t) return
   g.areas[area].temple = null
   chronicle(ctx, { kind: 'templeDestroyed', text: `The ${e.name} tear down the temple of ${t.religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion: t.religion } })
   disorder(ctx, area, 'temple destroyed')

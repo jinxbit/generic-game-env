@@ -10,7 +10,7 @@
 //   removeDisorder. Units there, plus 1 for a fort, must reach 2 + the
 //   terrain's defence + the city's value (not added with a siege unit there),
 //   +1 if units came across a river this Manoeuvre, +2 if they invaded from
-//   the sea. Without a fort, one unit (the weakest) is lost to the policing.
+//   the sea. Without a fort, one unit is lost to the policing: the weakest unless its player picks another.
 // - Civilise (08.039): engine/civilise.ts disorderCost, the area's income
 //   ignoring leaders, at least 5.
 // Leader effects (Lior, 20 Dec 2026): a Populist in the area at the moment of

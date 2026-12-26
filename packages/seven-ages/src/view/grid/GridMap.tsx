@@ -692,7 +692,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   }
   /** Land an empire's name (Political, History) or a faith's (Religion) is written across, in place of the areas' own names, as on the printed map (Lior, 23 Dec 2026). */
   const nameless = (a: MapArea) => a.kind === 'land' && !contents && Boolean((political && realm(a.id)) || tintNames?.[a.id])
-  const hasSite = (id: AreaId) => hasSiteRow(game?.areas[id], byId.get(id)!, layers)
+  const hasSite = (id: AreaId) => hasSiteRow(game, byId.get(id)!, layers)
   /** How high an area's markers and units stand together, in drawing units. */
   const standing = (site: boolean, units: boolean) => (site ? SITE_H + 0.4 : 0) + (units ? TOKEN + 1.4 : 0)
   // The realms' and faiths' names: across each piece of two tiles or more, keeping clear of the markers (at the foot of
@@ -1288,9 +1288,8 @@ function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: R
   const x0 = room.x * S
   const y0 = room.y * S
   const w = room.w * S
-  const st = game.areas[area.id]
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = hasSiteRow(st, area, layers)
+  const hasSite = hasSiteRow(game, area, layers)
   const font = 3
   // The name as big as it reads well: a sea has the room for a little more.
   const land = area.kind === 'land'

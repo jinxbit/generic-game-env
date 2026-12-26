@@ -5,8 +5,12 @@
 //
 //  - grain: a golden tile with a dark ear of wheat;
 //  - oil: a black tile, light round its edge, with a white drop;
-//  - either one in outline, grey and struck through, while the empire holding
-//    the area gets nothing from it (./landNow.ts; Lior, 26 Dec 2026);
+//  - either one in outline, grey and struck through, while the empire acting
+//    is too early to use it (./landNow.ts; Lior, 26 Dec 2026);
+//  - a shield, on a forest its holder sees otherwise than the empire acting,
+//    whose view the map's colour is: dark green with a tree while it is forest
+//    to the holder (a defender's bonus), light green with furrows once it is
+//    fertile to it;
 //  - a holy site: an eight-pointed star in the religion's colour, its sign on
 //    a pale middle, so it isn't taken for a temple, a plain disc in that colour.
 //
@@ -15,16 +19,20 @@
 
 import type { ReactNode } from 'react'
 import { siteReligions } from '../engine/map.ts'
-import type { AreaState, GameData, MapArea, Religion } from '../types.ts'
-import { resourceAsleep } from './landNow.ts'
+import type { GameData, MapArea, Religion } from '../types.ts'
+import { holderSees, resourceAsleep } from './landNow.ts'
 import { RELIGION_COLOUR } from './religionColours.ts'
 import { ReligionSign } from './religionSigns.tsx'
 
-export type LandMark = 'grain' | 'oil' | Religion
+/** `heldForest`/`heldFertile`: a forest that is still forest, or already fertile, to its holder but not to the empire acting. */
+export type LandMark = 'grain' | 'oil' | 'heldForest' | 'heldFertile' | Religion
 
-/** The marks of an area: its grain and oil, and the religions it is a holy site of (a Great Temple's too: option 16, 11.014). */
-export function landMarks(a: MapArea, st: AreaState | undefined, show: { resources: boolean; holySites: boolean }): LandMark[] {
+/** The marks of an area: what its forest is to its holder when that differs from the map's colour, its grain and oil, and the religions it is a holy site of (a Great Temple's too: option 16, 11.014). */
+export function landMarks(g: GameData | undefined, a: MapArea, show: { sites: boolean; resources: boolean; holySites: boolean }): LandMark[] {
+  const st = g?.areas[a.id]
   const out: LandMark[] = []
+  const held = show.sites ? holderSees(g, a) : null
+  if (held === 'forest' || held === 'fertile') out.push(held === 'forest' ? 'heldForest' : 'heldFertile')
   if (show.resources) for (const r of ['grain', 'oil'] as const) if (a.resources?.includes(r)) out.push(r)
   if (show.holySites) {
     out.push(...siteReligions(a))
@@ -55,7 +63,21 @@ const EAR = (
 )
 const DROP = 'M16 5c4.5 6 7.5 9.5 7.5 14a7.5 7.5 0 0 1-15 0c0-4.5 3-8 7.5-14z'
 
-const DRAW: Record<'grain' | 'oil', ReactNode> = {
+const SHIELD = 'M16 1.5c4 2.4 8.5 3.3 13 3.3c.6 11-2.5 20.5-13 25.7c-10.5-5.2-13.6-14.7-13-25.7c4.5 0 9-.9 13-3.3z'
+
+const DRAW: Record<'grain' | 'oil' | 'heldForest' | 'heldFertile', ReactNode> = {
+  heldForest: (
+    <g>
+      <path d={SHIELD} fill="#14532d" stroke="#f8fafc" strokeWidth={2.4} strokeLinejoin="round" />
+      <path d="M16 5.5l6.2 8h-3l4.3 6.5h-6v5h-3v-5h-6l4.3-6.5h-3z" fill="#f8fafc" />
+    </g>
+  ),
+  heldFertile: (
+    <g>
+      <path d={SHIELD} fill="#bef264" stroke="#0b0f17" strokeWidth={2.4} strokeLinejoin="round" />
+      <path d="M7.5 11h17M8.5 16h15M10.5 21h11" stroke="#1a2e05" strokeWidth={2.8} strokeLinecap="round" />
+    </g>
+  ),
   grain: (
     <g>
       <rect x={1.2} y={1.2} width={29.6} height={29.6} rx={6} fill="#facc15" stroke="#0b0f17" strokeWidth={2.4} />
@@ -78,11 +100,13 @@ const DRAW_ASLEEP: Record<'grain' | 'oil', ReactNode> = {
   oil: <path d={DROP} fill={ASLEEP_INK} />,
 }
 
-/** One mark, `size` across, centred on (cx, cy); `asleep`: grain or oil its holder can't use yet. */
+/** One mark, `size` across, centred on (cx, cy); `asleep`: grain or oil the empire acting can't use yet. */
 export function LandMarkSign({ mark, cx, cy, size, asleep = false }: { mark: LandMark; cx: number; cy: number; size: number; asleep?: boolean }) {
   return (
     <g data-mark={mark} data-asleep={asleep || undefined} transform={`translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 32})`}>
-      {mark === 'grain' || mark === 'oil' ? (
+      {mark === 'heldForest' || mark === 'heldFertile' ? (
+        DRAW[mark]
+      ) : mark === 'grain' || mark === 'oil' ? (
         asleep ? (
           <g>
             <rect x={1.2} y={1.2} width={29.6} height={29.6} rx={6} fill={ASLEEP_FACE} stroke="#0b0f17" strokeWidth={2.4} />
@@ -104,7 +128,7 @@ export function LandMarkSign({ mark, cx, cy, size, asleep = false }: { mark: Lan
   )
 }
 
-/** Whether a mark is grain or oil the area's holder can't use yet (./landNow.ts). */
+/** Whether a mark is grain or oil the empire acting can't use yet (./landNow.ts). */
 export const markAsleep = (g: GameData | undefined, a: MapArea, mark: LandMark): boolean => (mark === 'grain' || mark === 'oil') && resourceAsleep(g, a, mark) !== null
 
 /** A mark as an icon in a line of text. */

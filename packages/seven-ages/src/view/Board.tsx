@@ -696,7 +696,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const place = (a: MapArea) => {
     const st = game?.areas[a.id]
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = hasSiteRow(st, a, layers)
+    const hasSite = hasSiteRow(game, a, layers)
     const isSel = selected === a.id
     const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
     const busy = hasSite || stacks.length > 0
@@ -943,7 +943,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
               </g>
             )}
             {!!st?.artefacts.length && <text x={a.x - r - 4 * k} y={a.y + r + 2 * k} fontSize={10 * k} fill="#a7f3d0">◆{st.artefacts.length}</text>}
-            {landMarks(a, st, layers).map((mark, i) => (
+            {landMarks(game, a, layers).map((mark, i) => (
               <LandMarkSign key={mark} mark={mark} cx={a.x + r + (2 + i * 13) * k} cy={a.y + r - 2 * k} size={12 * k} asleep={markAsleep(game, a, mark)} />
             ))}
             {leaders.length > 0 && <text x={a.x - 4 * k} y={a.y - r - 3 * k} fontSize={10 * k} fill="#fbbf24">{'♛'.repeat(Math.min(3, leaders.length))}</text>}

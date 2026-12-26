@@ -104,6 +104,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
+  land: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   'undone-setup': (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build' && Object.values(s.game.units).some((u) => s.game.empires[u.empireId] && s.game.empires[u.empireId].owner !== (s.game.step as { player: string }).player),
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
@@ -204,12 +205,14 @@ if ((scene === 'move' || scene === 'area' || scene === 'disorder') && state.game
 // Land scene: the empires differ in age, for land and resources that depend on it: the first two in age 7 and 6, the rest as they are.
 if (scene === 'land') {
   Object.values(state.game.empires).forEach((e, i) => (e.level = i % 3 === 0 ? 40 : i % 3 === 1 ? 36 : 12))
+  if (state.game.step.kind === 'build') state.game.empires[state.game.step.empireId].level = params.has('early') ? 12 : 36
   const byAge = Object.values(state.game.empires)
+  // One in two stays unheld; all of it is shown for the empire building, in age 6 (&early: age 2).
   for (const [i, a] of state.game.map.areas.filter((x) => x.kind === 'land' && (x.terrain === 'forest' || x.resources?.length)).entries()) {
     const st = state.game.areas[a.id]
     const e = byAge[i % byAge.length]
     const unit = Object.values(state.game.units).find((u) => u.empireId === e.id)
-    if (!st || st.heldBy || !unit) continue
+    if (!st || st.heldBy || !unit || i % 2) continue
     st.heldBy = e.id
     state.game.units[`land${i}`] = { ...unit, id: `land${i}`, area: a.id }
   }

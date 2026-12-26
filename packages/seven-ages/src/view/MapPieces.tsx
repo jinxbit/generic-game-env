@@ -27,7 +27,7 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ARTEFACT_COLOUR } from './ArtefactBadge.tsx'
 import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
-import type { AreaId, AreaState, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
+import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
 import { unitColour } from './Board.tsx'
 import { landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
 import { RELIGION_COLOUR } from './religionColours.ts'
@@ -39,7 +39,7 @@ export type Detail = 'far' | 'normal' | 'close'
 export interface Layers {
   units: boolean
   cities: boolean
-  /** Forts, and disorder where no city shows it. */
+  /** Forts, disorder where no city shows it, and forests that are something else to their holder. */
   sites: boolean
   artefacts: boolean
   /** Grain and oil, as printed on the map (./landMarks.tsx). */
@@ -52,8 +52,9 @@ export interface Layers {
 export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, resources: true, holySites: true, homelands: true }
 
 /** Whether the layers shown leave an area anything for its row of sites (SiteRow). */
-export function hasSiteRow(st: AreaState | undefined, area: MapArea, layers: Layers): boolean {
-  return landMarks(area, st, layers).length > 0 || Boolean(st && ((layers.cities && st.city) || (layers.sites && (st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
+export function hasSiteRow(g: GameData | undefined, area: MapArea, layers: Layers): boolean {
+  const st = g?.areas[area.id]
+  return landMarks(g, area, layers).length > 0 || Boolean(st && ((layers.cities && st.city) || (layers.sites && (st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
 }
 
 export { RELIGION_COLOUR }
@@ -352,7 +353,7 @@ function siteItems(g: GameData, area: MapArea, cy: number, h: number, layers: La
   const done = () => ({ items, gap, width: items.reduce((t, it) => t + it.w, 0) + gap * Math.max(0, items.length - 1) })
   const st = g.areas[area.id]
   // A little larger than the rest: they are looked for across the whole map.
-  for (const mark of landMarks(area, st, layers)) items.push({ w: h * 1.2, draw: (x) => <LandMarkSign key={mark} mark={mark} cx={x + h * 0.6} cy={cy} size={h * 1.25} asleep={markAsleep(g, area, mark)} /> })
+  for (const mark of landMarks(g, area, layers)) items.push({ w: h * 1.2, draw: (x) => <LandMarkSign key={mark} mark={mark} cx={x + h * 0.6} cy={cy} size={h * 1.25} asleep={markAsleep(g, area, mark)} /> })
   if (!st) return done()
   const city = layers.cities && st.city > 0
   if (layers.cities || layers.sites) {

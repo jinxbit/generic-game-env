@@ -83,7 +83,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const { game, me } = p
   const st = game?.areas[area.id]
   const stacks = game && layers.units ? stacksIn(game, area.id, me) : []
-  const hasSite = hasSiteRow(st, area, layers)
+  const hasSite = hasSiteRow(game, area, layers)
   const badge = p.badges?.[area.id]
   if (nameless && !stacks.length && !hasSite && !badge) return null
   // The Contents list's chips: each kind of unit with its count; else one counter per stack.

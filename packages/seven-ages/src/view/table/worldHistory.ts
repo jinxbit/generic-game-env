@@ -82,6 +82,8 @@ function shared<T extends object>(before: Record<string, T> | undefined, record:
 function slim(g: GameData, before: GameData | undefined): GameData {
   return {
     ...g,
+    // Nobody acts in the past: land then goes by its holder (../landNow.ts), so its marks don't flicker with every action played back.
+    step: { kind: 'gameOver' },
     areas: shared(before?.areas, g.areas),
     units: shared(before?.units, g.units),
     empires: shared(before?.empires, g.empires),

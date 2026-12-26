@@ -1386,7 +1386,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     </div>
   )
   /** Undo is there to press at all (the server still judges each move an undo from the log takes back). */
-  const undoFromLog = undoing || submitting || !gameState || !historyPointer.canUndo ? null : handleUndoFrom
+  // A redacted view without a view log ends at the first move still secret from this viewer, so neither its
+  // length nor its count of moves is the game's: the undo-action Edge Function would refuse it.
+  const undoFromLog = undoing || submitting || !gameState || !historyPointer.canUndo || !(viewLog || seesWholeGame) ? null : handleUndoFrom
   const reviewBannerNode = isReviewingHistory ? (
     <div ref={reviewBannerRef} className="flex flex-wrap items-center gap-3 rounded-md border border-amber-700/40 bg-amber-500/10 p-3 text-sm text-amber-200">
       <span className="font-medium">Reviewing history</span>

@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes'
 
-const api = vi.hoisted(() => ({ owner: 'host', state: null as unknown, written: vi.fn() }))
+const api = vi.hoisted(() => ({ owner: 'host', state: null as unknown, settings: {}, written: vi.fn() }))
 
 vi.mock('../../hooks/useAuth', () => {
   const auth = { session: { user: { id: 'host' } }, loading: false }
@@ -44,7 +44,7 @@ const seats: PlayerRow[] = ['Alice', 'Bob', 'Cem'].map((name, i) => ({ id: `p${i
 function room(): GameRow {
   return {
     id: 'game', room_code: 'ONE', name: 'Room ONE', game_type: 'shark', play_mode: 'live', status: 'active', min_players: 3, max_players: 6,
-    created_by: api.owner, created_at: '', updated_at: '', settings: { ruleEnforcementEnabled: false, rulesVersion: 1 } as GameRow['settings'], config_version: 1, visibility: 'private',
+    created_by: api.owner, created_at: '', updated_at: '', settings: { ruleEnforcementEnabled: false, rulesVersion: 1, ...api.settings } as GameRow['settings'], config_version: 1, visibility: 'private',
   }
 }
 
@@ -54,6 +54,7 @@ afterEach(cleanup)
 beforeEach(() => {
   localStorage.clear()
   api.owner = 'host'
+  api.settings = {}
   api.written.mockClear()
   api.state = createNewGame({ gameId: 'game', gameType: 'shark', rulesVersion: 1, playMode: 'live', players: seats.map((p) => ({ id: p.id, authUserId: p.user_id, displayName: p.display_name, color: p.color })) })
 })
@@ -133,5 +134,12 @@ describe('an undo from the log', () => {
     expect(await screen.findByText(/only the room owner or an admin can undo/)).toBeInTheDocument()
     expect(api.written).not.toHaveBeenCalled()
     confirm.mockRestore()
+  })
+
+  it('is not offered on a view cut short at a secret move: neither its length nor its count is the game’s', async () => {
+    api.settings = { ruleEnforcementEnabled: true, hiddenInformationEnabled: true }
+    api.state = (applyAction(api.state as GameState, { type: 'CHANGE_RULES', playerId: 'p0', rulesVersion: 2 }) as { state: GameState }).state
+    await show()
+    expect(screen.queryByRole('button', { name: 'Undo from the first move' })).toBeNull()
   })
 })

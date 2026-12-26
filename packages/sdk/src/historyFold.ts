@@ -103,13 +103,16 @@ export function undoTargets(history: LoggedAction[], steps: number): LoggedActio
 
 /**
  * How many moves an Undo has to take back for the game to stand where it did
- * just before raw log entry `index`: every gameplay entry from there on that
- * is still in effect. 0 when there is none.
+ * just before raw log entry `index`: the moves in effect now beyond those in
+ * effect then (a Redo since may have brought back one logged before `index`).
+ * 0 when there is none, or when no Undo leads there: some move in effect then
+ * has been taken back and played over since.
  */
 export function undoStepsTo(history: LoggedAction[], index: number): number {
-  const { substantive, pointer } = walkHistory(history)
-  const later = new Set(history.slice(Math.max(0, index)))
-  return substantive.slice(0, pointer).filter((entry) => later.has(entry)).length
+  const now = walkHistory(history)
+  const then = walkHistory(history.slice(0, Math.max(0, index)))
+  for (let i = 0; i < then.pointer; i++) if (i >= now.pointer || now.substantive[i] !== then.substantive[i]) return 0
+  return now.pointer - then.pointer
 }
 
 /**

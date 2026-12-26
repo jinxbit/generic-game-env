@@ -139,6 +139,17 @@ describe('an undo to an earlier point of the log', () => {
     expect(undoStepsTo(undone.actionHistory, 2)).toBe(0)
     expect(undoStepsTo(undo(genesis, undo(genesis, undone)).actionHistory, 0)).toBe(0)
   })
+
+  it('counts a move a Redo brought back, and finds no way to a point played over since', () => {
+    // [p1's, p2's, UNDO, REDO, p3's]
+    const redone = pick(redo(genesis, undo(genesis, pick(first, 'p2', 4))), 'p3', 5)
+    expect(undoStepsTo(redone.actionHistory, 3)).toBe(2)
+    expect(undoStepsTo(redone.actionHistory, 4)).toBe(1)
+    // [p1's, p2's 4, UNDO, p2's 5]
+    const replaced = pick(undo(genesis, pick(first, 'p2', 4)), 'p2', 5)
+    expect(undoStepsTo(replaced.actionHistory, 2)).toBe(0)
+    expect(undoStepsTo(replaced.actionHistory, 3)).toBe(1)
+  })
 })
 
 describe('the log of a game with a move that can no longer be replayed', () => {

@@ -15,6 +15,8 @@
 // reached becomes the case's genesis: its log starts empty, and Undo goes
 // back no further than the start of the case.
 
+import type { LoadedArea } from '../effects/areas.ts'
+import type { EffectCase } from '../effects/kit.ts'
 import { createRandom } from '@game-platform/sdk'
 import { simplestMove } from '../src/bots.ts'
 import { CE_CARDS } from '../src/data/cards/ce/index.ts'
@@ -60,11 +62,14 @@ export interface Case {
   id: string
   section: string
   title: string
-  tag: 'R' | 'E'
+  /** Everyday, edge, or an effect test to watch (../effects, ./EffectPlayer.tsx). */
+  tag: 'R' | 'E' | 'W'
   rules?: string
   /** Only testable in a real room (two browsers, the options form, the server). */
   room?: boolean
   setup?: Setup
+  /** The effect test this is; it plays itself, so it has no steps or expected results of its own. */
+  watch?: { area: LoadedArea; case: EffectCase }
   steps: string[]
   expected: string[]
 }

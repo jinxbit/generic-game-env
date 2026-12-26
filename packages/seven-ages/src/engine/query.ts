@@ -6,7 +6,8 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
-import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
+import { TYPED_LATER } from '../data/leaders.ts'
+import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
@@ -310,6 +311,22 @@ export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType):
   return areas.size
 }
 
+/** The types a named leader takes the stage with: those of `TYPED_LATER` were not known before rules version 56 (RULES.md AMBIG-100). */
+export function typesOfNamed(ctx: Ctx, l: { name: string; types: LeaderType[] }): LeaderType[] {
+  return TYPED_LATER.includes(l.name) && !ctx.g.printedSpecials ? [] : l.types
+}
+
+/**
+ * The empire's leaders of a type that each bring something: one for each area
+ * (08.029, rules version 56). Until then every leader did in the places that
+ * ask here: an Artist's or Scientist's glory for an artefact placed near them,
+ * an Artist's step in the artefacts category, a Religious leader's worth.
+ */
+export function workingLeaders(ctx: Ctx, empireId: EmpireId, type: LeaderType): Leader[] {
+  const all = leadersOf(ctx, empireId).filter((l) => l.types.includes(type))
+  return ctx.g.printedSpecials ? all.filter((l, i) => all.findIndex((x) => x.area === l.area) === i) : all
+}
+
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
   if (GOLDEN_AGE_TYPES.includes(type) && goldenAgeArea(ctx, empireId) === area) return true
   return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type) || (blitzkrieg(ctx, empireId) && (type === 'tactician' || type === 'strategist')))
@@ -325,6 +342,12 @@ export function goldenAgeArea(ctx: Ctx, empireId: EmpireId): AreaId | null {
   return controller(ctx, ga.area) === empireId ? ga.area : null
 }
 
+/** The Golden Age marker as the Builder it also is, for the leader's own power in Civilise (rules version 55, RULES.md AMBIG-80); null where it isn't. */
+export function goldenBuilder(ctx: Ctx, empireId: EmpireId): Leader | null {
+  const area = ctx.g.printedEvents ? goldenAgeArea(ctx, empireId) : null
+  return area ? { id: 'golden', counter: 'golden', name: 'The Golden Age', types: GOLDEN_AGE_TYPES, named: false, empireId, area } : null
+}
+
 /** Blitzkrieg (c70, rules version 12): every leader of the empire is a Tactician and a Strategist this action. */
 export function blitzkrieg(ctx: Ctx, empireId: EmpireId): boolean {
   const e = ctx.g.empires[empireId]
@@ -334,6 +357,11 @@ export function blitzkrieg(ctx: Ctx, empireId: EmpireId): boolean {
 /** Leaders counted for events and common units: an Administrator counts 2 (08.008, 04.033). */
 export function leaderWeight(ctx: Ctx, empireId: EmpireId): number {
   return leadersOf(ctx, empireId).reduce((n, l) => n + (l.types.includes('administrator') ? 2 : 1), 0)
+}
+
+/** An empire's leaders as an event card counts them: an Administrator is two of them (Leader Types; rules version 55, RULES.md AMBIG-80). */
+export function eventLeaders(ctx: Ctx, empireId: EmpireId): number {
+  return ctx.g.printedEvents ? leaderWeight(ctx, empireId) : leadersOf(ctx, empireId).length
 }
 
 // ---------------------------------------------------------------- artefacts (option 16)
@@ -581,6 +609,12 @@ export function empiresInRange(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
   return among.filter((x) => areasOf(ctx, x.id).some((a) => reach.has(a)))
 }
 
+/** The same for an empire that may still be being set up: with no area of its own to count from until its first unit is built, it counts from its start areas (rules version 55, RULES.md AMBIG-80). */
+export function empiresNear(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
+  if (areasOf(ctx, e.id).length) return empiresInRange(ctx, e, among)
+  return among.filter((x) => startsOf(e).some((a) => distance(ctx, e, a, new Set(areasOf(ctx, x.id)), rangeOf(ctx, e)) !== Infinity))
+}
+
 /** Range from a single area (an artefact or leader) using the owning empire's Range (Oracle, Pharos, Temple of Diana, Scientists/Artists). */
 export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]): boolean {
   if (hasEffect(ctx, e.id, 'satellites')) return true
@@ -589,6 +623,19 @@ export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]
 }
 
 // ---------------------------------------------------------------- unit pool
+
+/**
+ * The biggest city the empire may build now (08.044): its age's, a Builder's
+ * the next age's (08.046). A capital with the special of c57 and c107 is one
+ * level higher than its age allows, 5 in age 2 as the card says; before rules
+ * version 56 it was the next age's, still 3 in age 2.
+ */
+export function cityLimit(ctx: Ctx, e: Empire, capital: boolean, builder = false): number {
+  const age = ageOfEmpire(e)
+  const higher = capital && Boolean(specialsOf(ctx, e).capitalOneHigher)
+  if (higher && ctx.g.printedSpecials) return Math.max(nextCityValue(maxCityValue(age)), maxCityValue(age + (builder ? 1 : 0)))
+  return maxCityValue(age + (builder || higher ? 1 : 0))
+}
 
 /** How many counters of a line a counter set has. */
 export function poolSize(g: Pick<GameData, 'manifestUnits'>, set: string, line: string): number {
@@ -648,7 +695,8 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 /** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
-  return [e, ...empiresInRange(ctx, e, Object.values(ctx.g.empires).filter((x) => x.id !== e.id))]
+  const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
+  return [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
 }
 
 /**
@@ -699,9 +747,11 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
   let delta = amount
   if (delta < 0) delta = -Math.min(p.glory, -delta)
   if (ctx.g.gloryBank !== null && delta > 0) {
+    // "If a player earns glory and there is none remaining available, the game ends"; before rules version 57 it did as the last marker was taken.
+    const short = ctx.g.printedGlory ? delta > ctx.g.gloryBank : delta >= ctx.g.gloryBank
     delta = Math.min(delta, ctx.g.gloryBank)
     ctx.g.gloryBank -= delta
-    if (ctx.g.gloryBank <= 0 && !ctx.g.ended) ctx.g.ended = { reason: 'The glory markers ran out (Option 11).' }
+    if (short && !ctx.g.ended) ctx.g.ended = { reason: 'The glory markers ran out (Option 11).' }
   } else if (ctx.g.gloryBank !== null && delta < 0) {
     ctx.g.gloryBank -= delta
   }

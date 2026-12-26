@@ -20,7 +20,7 @@
 import { cardById } from '../data/cards/index.ts'
 import type { AssassinPicks, Assassination, Empire, LeaderId, PlayerId, Step } from '../types.ts'
 import { chronicle, fail, laterDid, power, type Ctx } from './context.ts'
-import { areasOf, disorder, drawCard, immediateGlory, inRangeOfEmpire, leaderNumber, loseLeader, specialsOf } from './query.ts'
+import { areasOf, disorder, drawCard, immediateGlory, inRangeOfEmpire, landAreasOf, leaderNumber, loseLeader, specialsOf } from './query.ts'
 
 /** The assassination cards (c9, c19, c116), as their play's line opens. */
 const ASSASSIN_CARDS = ['I’m very accident prone Officer', 'Open window?', 'What, this knife?']
@@ -43,7 +43,7 @@ export function assassinationTargets(ctx: Ctx, player: PlayerId): LeaderId[] {
   // Its cards stage (0) is where events are played; it is passed once anything later is done.
   if (s.stage > 0) return []
   return Object.values(ctx.g.leaders)
-    .filter((l) => l.area && l.empireId !== e.id && ctx.g.empires[l.empireId] && inRangeOfEmpire(ctx, e, l.empireId))
+    .filter((l) => l.area && l.empireId !== e.id && !(card && s.assassins!.tried?.includes(l.id)) && ctx.g.empires[l.empireId] && inRangeOfEmpire(ctx, e, l.empireId))
     .map((l) => l.id)
 }
 
@@ -80,7 +80,11 @@ export function assassinate(ctx: Ctx, player: PlayerId, leaderId: LeaderId): voi
   if (!assassinationTargets(ctx, player).includes(leaderId)) fail('Target a leader of another empire within Range, once each Civilise, before anything but cards.')
   const l = ctx.g.leaders[leaderId]
   const target = ctx.g.empires[l.empireId]
-  if (card) s.assassins!.left -= 1
+  if (card) {
+    s.assassins!.left -= 1
+    // What, this knife? (c116): "against two leaders", so not the same one again (rules version 55, AMBIG-80).
+    if (ctx.g.printedEvents) s.assassins!.tried = [...(s.assassins!.tried ?? []), leaderId]
+  }
   else s.used.push('assassinate')
   s.assassination = {
     ...(card ? { byCard: true as const } : {}),
@@ -170,7 +174,8 @@ function settle(ctx: Ctx, s: CiviliseStep, a: Assassination): void {
   if (a.uprising) {
     if (!target) return
     const n = mine > theirs ? 2 * (mine - theirs) : mine === theirs ? 1 : 0
-    const areas = areasOf(ctx, target.id).filter((x) => !g.areas[x].disordered).sort((x, y) => g.areas[y].city - g.areas[x].city).slice(0, n)
+    // Only land can be in disorder: from rules version 55 a sea area no longer takes one of the places (AMBIG-80).
+    const areas = (g.printedEvents ? landAreasOf : areasOf)(ctx, target.id).filter((x) => !g.areas[x].disordered).sort((x, y) => g.areas[y].city - g.areas[x].city).slice(0, n)
     let hit = 0
     for (const x of areas) if (disorder(ctx, x, 'an uprising')) hit++
     chronicle(ctx, { kind: 'event', text: hit ? `Uprising in the lands of the ${target.name}: ${hit} area${hit > 1 ? 's' : ''} in disorder (${mine} against ${theirs}).` : `The ${target.name} put down the uprising (${mine} against ${theirs}).`, players: [e.owner, target.owner], empires: [target.id], areas })

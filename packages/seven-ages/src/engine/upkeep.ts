@@ -14,6 +14,8 @@ import { cardById } from '../data/cards/index.ts'
 /** Run after every action and after every step that can move or remove units. */
 export function endOfAction(ctx: Ctx): void {
   const m = ix(ctx)
+  // Rules version 58: elephants and Nukes at sea are lost like other land units and aircraft, and Marines when their ship has left them.
+  const printed = Boolean(ctx.g.printedMovement)
   // Losses at sea, gathered per empire, area and cause into one chronicle event each.
   const lost = new Map<string, { empireId: string; area: AreaId; why: string; types: string[] }>()
   const sank = new Set<string>()
@@ -33,9 +35,9 @@ export function endOfAction(ctx: Ctx): void {
       const t = UNIT_TYPE[u.type]
       if (!isWater(m, u.area)) continue
       const friendlyCoast = (m.neighbours.get(u.area) ?? []).some((n) => isLand(m, n) && controller(ctx, n) === u.empireId)
-      if (t.cls === 'infantry' || t.cls === 'missile' || t.cls === 'cavalry') {
+      if (t.cls === 'infantry' || t.cls === 'missile' || t.cls === 'cavalry' || (printed && t.cls === 'elephant')) {
         // Marines (02.016): infantry/missiles may stay aboard next to a friendly coast; anything else at sea is lost.
-        const marine = ctx.opts.marines && (t.cls === 'infantry' || t.cls === 'missile') && u.aboard && ctx.g.units[u.aboard] && friendlyCoast
+        const marine = ctx.opts.marines && (t.cls === 'infantry' || t.cls === 'missile') && u.aboard && ctx.g.units[u.aboard] && (!printed || ctx.g.units[u.aboard].area === u.area) && friendlyCoast
         if (!marine) {
           lose(u, sank.has(u.id) ? 'gone down with the ship that carried them' : 'stranded at sea with no ship to carry them (02.016)')
           again = true
@@ -44,9 +46,9 @@ export function endOfAction(ctx: Ctx): void {
         // Galleys away from a friendly coast are lost (06.014).
         lose(u, 'too far from a friendly coast for galleys (06.014)')
         again = true
-      } else if (t.cls === 'aircraft') {
+      } else if (t.cls === 'aircraft' || (printed && t.cls === 'nuke')) {
         // Aircraft must be with or next to their empire's non-aircraft units (06.020).
-        const near = [u.area, ...(m.neighbours.get(u.area) ?? [])].some((a) => unitsIn(ctx, a, u.empireId).some((x) => UNIT_TYPE[x.type].cls !== 'aircraft' && UNIT_TYPE[x.type].cls !== 'starwars'))
+        const near = [u.area, ...(m.neighbours.get(u.area) ?? [])].some((a) => unitsIn(ctx, a, u.empireId).some((x) => !['aircraft', 'starwars', ...(printed ? ['nuke'] : [])].includes(UNIT_TYPE[x.type].cls)))
         if (!near) {
           lose(u, 'no friendly units for aircraft to land with (06.020)')
           again = true
@@ -63,6 +65,8 @@ export function endOfAction(ctx: Ctx): void {
     if (unitsOf(ctx, e.id).length === 0) discardEmpire(ctx, e, 'wiped out')
   }
   ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => controller(ctx, t.areaA) === t.a && controller(ctx, t.areaB) === t.b)
+  // The Golden Age marker goes with its area: it doesn't come back if the area is retaken (c161; rules version 55, RULES.md AMBIG-80).
+  if (ctx.g.printedEvents && ctx.g.goldenAge && controller(ctx, ctx.g.goldenAge.area) !== ctx.g.goldenAge.empireId) delete ctx.g.goldenAge
   discardSpentArtefacts(ctx)
 }
 

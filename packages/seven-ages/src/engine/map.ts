@@ -114,13 +114,17 @@ export const LATE_RIVERS: Record<string, { a: AreaId; b: AreaId; since: number }
 /**
  * Crossing arrows a built-in map had over a sea they don't cross on the printed
  * one, with the seas they do cross, set on a game's copy from the rules version
- * `since`, the same way LATE_BORDERS are added (AMBIG-59).
+ * `since`, the same way LATE_BORDERS are added (AMBIG-59). Three were digitised
+ * without a sea, and so could never be crossed (AMBIG-140).
  */
 export const LATE_ARROWS: Record<string, { a: AreaId; b: AreaId; seas: AreaId[]; since: number }[]> = {
   'ce-world': [
     { a: 'alaska', b: 'aleutianIs', seas: ['beringSea'], since: 51 },
     { a: 'papua', b: 'bismarckArchipelago', seas: ['theSolomons'], since: 51 },
     { a: 'bismarckArchipelago', b: 'solomons', seas: ['theSolomons'], since: 51 },
+    { a: 'denmark', b: 'sweden', seas: ['balticSea'], since: 58 },
+    { a: 'formosa', b: 'fukien', seas: ['eastChinaSea', 'southChinaSea'], since: 58 },
+    { a: 'labrador', b: 'newfoundland', seas: ['baffinBay'], since: 58 },
   ],
 }
 

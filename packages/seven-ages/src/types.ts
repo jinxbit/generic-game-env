@@ -697,13 +697,6 @@ export interface AreaState {
   greatTemple: Religion | null
 }
 
-/**
- * A card's start rule (03.009), for cards whose start areas are described
- * rather than named. Every condition listed must hold for each start area,
- * which is always a land area. `pick` says how many: one area, up to two
- * adjacent ones (India), or every disordered area of one leaderless empire
- * (Successor State).
- */
 /** Printed start details beyond a fixed set-up number, a sum of money and a list of areas (rules version 61, `GameData.printedStarts`). Empires are named by CE card number. */
 export interface StartExtras {
   /** Another set-up number while the game is in this age (Egyptians, Ottomans, Australians). */
@@ -718,6 +711,13 @@ export interface StartExtras {
   plus?: { cards: number[]; how: 'or' | 'all' | 'one'; /** In or next to this area. */ around?: AreaId; /** Next to this area. */ nextTo?: AreaId; disordered?: true }
 }
 
+/**
+ * A card's start rule (03.009), for cards whose start areas are described
+ * rather than named. Every condition listed must hold for each start area,
+ * which is always a land area. `pick` says how many: one area, up to two
+ * adjacent ones (India), or every disordered area of one leaderless empire
+ * (Successor State).
+ */
 export interface StartRule {
   pick: 'one' | 'upToTwoAdjacent' | 'disorderedOfLeaderlessEmpire'
   terrain?: Terrain

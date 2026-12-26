@@ -28,6 +28,17 @@ it('the log says nothing about them either', () => {
   expect(gameDefinition.describeAction!(entry.action as GameAction, before, after)).toMatchObject({ redactedMessage: expect.stringMatching(/made a secret choice\.$/) })
 })
 
+it('an earlier turn’s markers stay in the open, also when this turn’s are the same', () => {
+  const after = play('CDN-1a').at(-1)!.state
+  const entry = after.actionHistory.at(-1)!
+  expect(gameDefinition.isActionSecret!({ ...entry, turn: entry.turn - 1 }, after, 'p2')).toBe(false)
+})
+
+it('a placing that was undone stays secret', () => {
+  const [before, after] = play('CDN-1a').slice(-2).map((f) => f.state)
+  expect(gameDefinition.isActionSecret!(after.actionHistory.at(-1)!, before, 'p2')).toBe(true)
+})
+
 it('everyone sees them at the End of turn', () => {
   const state = play('CDN-11a').find((f) => f.state.game.step.kind === 'cadenceChoice')!.state
   expect(redact(state, 'p2').cadence).toEqual(state.game.cadence)

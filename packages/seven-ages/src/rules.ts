@@ -1315,11 +1315,9 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a Wild card really is stays as secret as its face.
   if (a.type === 'WILD_PLAN') return true
-  // This turn's cadence markers, face-down until the End of turn.
-  if (a.type === 'PLACE_CADENCE') {
-    const c = state.game.cadence
-    return Boolean(c) && cadenceHidden(state.game) && a.noProgress === c!.noProgress && a.noProgressIfTradeNeg === c!.noProgressIfTradeNeg && a.extraIfTradeHigh === c!.extraIfTradeHigh
-  }
+  // This turn's cadence markers, face-down until the End of turn: told by the turn, never by the faces, or an older
+  // entry with the same three would turn secret again and give them away. One that was undone stays secret too.
+  if (a.type === 'PLACE_CADENCE') return entry.turn >= state.game.turn && cadenceHidden(state.game)
   // What a player builds or modernises goes into a stack the others see only the top of.
   if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true

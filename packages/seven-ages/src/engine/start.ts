@@ -28,7 +28,6 @@ export function beginStart(ctx: Ctx, marker: ActionMarker): void {
   ctx.g.step = { kind: 'startEmpire', marker: marker.id, player: marker.owner }
 }
 
-/** The age a card would start in now, or why it can't start (03.004-03.006, Option 1). `ripple`: Time Ripple (c24) widens the age range by one each way (by default, as played in this Start empire). */
 /** The set-up number a card has while the game is in this age: some print another one for an age (rules version 61). */
 function setupNumber(ctx: Ctx, side: Card['empire'], age: number): number {
   return (ctx.g.printedStarts ? side.startExtras?.setupByAge?.[age] : undefined) ?? side.setup
@@ -46,6 +45,7 @@ export function startBeside(ctx: Ctx, card: Card): { empireId: EmpireId; name: s
     .map((x) => ({ empireId: x.id, name: x.name, age: ageOf(x.level), level: x.level }))
 }
 
+/** The age a card would start in now, or why it can't start (03.004-03.006, Option 1). `ripple`: Time Ripple (c24) widens the age range by one each way (by default, as played in this Start empire). */
 export function startAge(ctx: Ctx, card: Card, ripple = ctx.g.step.kind === 'startEmpire' && Boolean(ctx.g.step.ripple)): { age: number; level: number } | { problem: string } {
   const g = ctx.g
   const e = card.empire

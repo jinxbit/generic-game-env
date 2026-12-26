@@ -60,7 +60,7 @@ describe('the globe’s geometry', () => {
   })
 
   it('never lets two lands touch that are no neighbours', () => {
-    const neighbours = new Set(CE_MAP.borders.map((b) => pair(b.a, b.b)))
+    const neighbours = new Set(withLateBorders(CE_MAP, gameDefinition.rulesVersion).borders.map((b) => pair(b.a, b.b)))
     const false_ = [...touching].filter((p) => p.split('-').every((id) => kind.get(id) === 'land') && !neighbours.has(p))
     expect(false_).toEqual([])
   })

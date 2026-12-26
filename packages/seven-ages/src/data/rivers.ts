@@ -8,6 +8,9 @@
 //
 // Also the land border each canal runs along, which counts as a river when its
 // Great Canal is built.
+//
+// The lower Don (Don Basin–Caucasus) is a river only from rules version 47
+// (LATE_RIVERS, ../engine/map.ts); on older maps the pair is passed over.
 
 import type { AreaId } from '../types.ts'
 
@@ -19,7 +22,7 @@ export const RIVERS: Record<string, [AreaId, AreaId][]> = {
   niger: [['benin', 'ghana'], ['mali', 'ghana'], ['mali', 'ivoryCoast'], ['niger', 'ghana']],
   congo: [['cameroon', 'congo'], ['chad', 'congo'], ['congo', 'gabon'], ['congo', 'sanga'], ['gabon', 'angola'], ['gabon', 'sanga'], ['sudan', 'congo']],
   volga: [['caucasus', 'volga'], ['mordovia', 'bashkir'], ['mordovia', 'gorky'], ['mordovia', 'volga'], ['muscovy', 'gorky']],
-  don: [['mordovia', 'donBasin']],
+  don: [['mordovia', 'donBasin'], ['donBasin', 'caucasus']],
   mekong: [['champa', 'cambodia'], ['champa', 'siam'], ['tongKing', 'siam']],
   eider: [['denmark', 'schleswig']],
   amazon: [['ecuador', 'theAmazon'], ['guiana', 'granChaco'], ['guiana', 'graoPara'], ['guiana', 'theAmazon'], ['theAmazon', 'granChaco'], ['venezuela', 'theAmazon']],

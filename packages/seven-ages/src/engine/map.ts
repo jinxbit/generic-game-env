@@ -46,6 +46,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
   // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
   // And the Tasman Sea to the areas round it, New Zealand to the Pacific Islands (read off the printed map 2026-12-24, AMBIG-48).
   // And the Cape Basin to the areas west of it (Lior 2026-12-25, AMBIG-52; FALSE_BORDERS below).
+  // And Mordovia to the Caucasus, over land between the Don and the Volga (Lior 2026-12-26, AMBIG-56).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
@@ -57,6 +58,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
     { a: 'capeBasin', b: 'westAfricanCoast', since: 43 },
     { a: 'capeBasin', b: 'tristanDeCunha', since: 43 },
     { a: 'capeBasin', b: 'namibia', since: 43 },
+    { a: 'mordovia', b: 'caucasus', since: 47 },
   ],
 }
 
@@ -73,14 +75,26 @@ export const FALSE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number
   ],
 }
 
-/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) and without those they took off (FALSE_BORDERS), as a new object; the map itself when nothing changes. */
+/**
+ * Borders a built-in map had as plain land that the printed one draws as a
+ * river, made one on a game's copy from the rules version `since`, the same
+ * way LATE_BORDERS are added. The lower Don runs behind the word "EUROPE" on
+ * the printed map, and the digitising missed it (Lior 2026-12-26, AMBIG-56).
+ */
+export const LATE_RIVERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
+  'ce-world': [{ a: 'donBasin', b: 'caucasus', since: 47 }],
+}
+
+/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS) and without those they took off (FALSE_BORDERS), as a new object; the map itself when nothing changes. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const now = (b: { since: number }) => b.since >= from && b.since <= version
   const gone = new Set((FALSE_BORDERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
-  const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b)))
+  const wet = new Set((LATE_RIVERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
+  const dry = (b: MapBorder) => !b.river && wet.has(key(b.a, b.b))
+  const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b))).map((b) => (dry(b) ? { ...b, river: true } : b))
   const have = new Set(kept.map((b) => key(b.a, b.b)))
   const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => now(b) && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
-  return extra.length || kept.length < map.borders.length ? { ...map, borders: [...kept, ...extra] } : map
+  return extra.length || kept.length < map.borders.length || map.borders.some(dry) ? { ...map, borders: [...kept, ...extra] } : map
 }
 
 function key(a: AreaId, b: AreaId): string {

@@ -863,6 +863,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Hinduism's −1 too); its powers don't.
   A running game that takes on these rules isn't given what its artefacts would
   have brought as they arrived.
+- **AMBIG-56 (the lower Don, rules version 47).** On the printed map the Don
+  runs on between the Don Basin and the Caucasus to the Black Sea, partly
+  behind the word "EUROPE", and a short red line between the Don and the Volga
+  joins Mordovia to the Caucasus. The digitising had the first as plain land
+  and missed the second. From version 47 (Lior 2026-12-26; a running game when
+  it moves to these rules) the Don Basin–Caucasus border is a river
+  (`LATE_RIVERS`), of the same river as Mordovia–Don Basin for Irrigation, and
+  Mordovia borders the Caucasus by land, with no river (`LATE_BORDERS`).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

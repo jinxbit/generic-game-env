@@ -5,7 +5,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { buildCase, CASES } from '../../ux/playtestCases.ts'
 import type { GameState } from '../rules.ts'
 import { play, simplestMove } from '../testing.ts'
@@ -22,6 +22,9 @@ if (!('ResizeObserver' in globalThis)) {
   }
 }
 Element.prototype.scrollIntoView ??= () => {}
+
+// The whole table is drawn and searched by role, which takes seconds on a slow machine.
+vi.setConfig({ testTimeout: 30_000 })
 
 const CELTS = 'p2'
 let sent: GameAction[] = []

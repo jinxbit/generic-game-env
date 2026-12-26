@@ -301,7 +301,7 @@ export interface EmpireSide {
   galleysInOcean?: boolean
   /** Desert and tundra count for area glory (11.012). */
   countDesertTundra?: boolean
-  /** Two religious glory categories → up to two religions (08.014). */
+  /** Room for two religions, on an invented card without the two religious glory categories that give it (08.014). */
   twoReligions?: boolean
   /** Initial unit cost changes (03.020), by unit class. */
   initialCostModifier?: Partial<Record<UnitClass, number>>
@@ -1615,17 +1615,24 @@ export interface GameData {
    */
   halvedTotals?: boolean
   /**
+   * Rules version 53 (RULES.md AMBIG-62): an empire whose card has two religious
+   * glory categories has room for two religions; a unit a Socialist empire
+   * leaves unpaid pays it 1 money towards the others; a kingdom that resists
+   * conversion doesn't hold up the action.
+   */
+  printedFaiths?: boolean
+  /**
    * Rules version 55 (RULES.md AMBIG-80): an event that counts leaders counts
    * an Administrator as two, a city in a Builder's area is never reduced by an
    * event, Efficient Mines may be played on a mine being played, Bumper
    * Harvest and Colonial Taxes leave the sea's income out, and the player picks
    * where Barracks Revolt starts and Colonial Taxes disorder when areas tie,
-   * the Harvest cards change what was bought too, Glory? by the player's sum,
-   * and a Flood keeps to one river.
-   * Before, every leader counted as one, those cities fell too, Efficient Mines
-   * only raised a Production, the sea paid as well, and the first area by id
-   * was taken, and bought glory was left alone and Glory? halved each empire's,
-   * and a Flood could pass on to another river.
+   * a Flood keeps to one river, an Uprising disorders land areas only, and the
+   * second attempt of What, this knife? is on another leader. Before, every
+   * leader counted as one, those cities fell too, Efficient Mines only raised a
+   * Production, the sea paid as well, the first area by id was taken, a Flood
+   * could pass on to another river, a sea area could take up one of an
+   * Uprising's, and both attempts could be on the same leader.
    */
   printedEvents?: boolean
   /**

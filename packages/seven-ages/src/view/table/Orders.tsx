@@ -22,7 +22,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
-import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
+import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
@@ -269,7 +269,7 @@ function OrdersFlow({ t }: { t: Table }) {
   if (!t.me) return <Waiting t={t} />
   // A card waiting for someone (a reaction, Plague, Nine Lives, what an artefact asks, a window to play a card) comes before the step it stops.
   const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
-  // Simultaneous steps say who is done even while you are. A window at the start of a turn or once
+  // Markers are placed by everyone at once, so this shows even once yours are locked in. A window at the start of a turn or once
   // every marker is down leaves the step at markers with nobody placing: that is the window's, not this.
   // Keyed: in hotseat the next player places on the same page, and must not inherit the last one's rows.
   if (s.kind === 'markers' && !interrupted) return <MarkersFlow key={`${t.me}-${s.prompt}`} t={t} />
@@ -730,24 +730,13 @@ function MarkersFlow({ t }: { t: Table }) {
   })
   if (s.kind !== 'markers') return null
   const waitingMe = s.waiting.includes(me)
-  const done = t.state.turnOrder.filter((p) => !s.waiting.includes(p))
   // Bribed Minister (c131): the markers of the player you were shown.
   const bribe = t.g.turnCards?.turn === t.g.turn ? t.g.turnCards.bribed : undefined
   const peeked = bribe && bribe.player === me && waitingMe ? t.g.markers.filter((m) => m.owner === bribe.peek && !m.flipped) : []
-  // Who has locked in (green) and who is still placing (grey), by name only.
-  const status = (
-    <ul className="ml-auto flex flex-wrap justify-end gap-1 text-[11px]" aria-label={`${done.length} of ${t.state.turnOrder.length} locked in`}>
-      {t.state.turnOrder.map((p) => (
-        <li key={p} title={s.waiting.includes(p) ? 'Placing' : 'Locked in'} className={`rounded px-1.5 ${s.waiting.includes(p) ? 'bg-neutral-800 text-neutral-400' : 'bg-emerald-900/70 text-emerald-200'}`}>
-          {t.name(p)}
-        </li>
-      ))}
-    </ul>
-  )
+  // No list of the players here: the bar at the top shows who is still placing (Lior, 26 Dec 2026).
   const header = (title: string) => (
     <div className={`mb-1.5 flex flex-wrap items-center gap-1 ${phone ? 'pr-9 [&>h3]:pr-0!' : ''}`}>
       <h3 className="text-sm font-semibold text-neutral-50">{title}</h3>
-      {status}
     </div>
   )
   if (!waitingMe) return header('Markers locked in')
@@ -1797,7 +1786,8 @@ function Upkeep({ t }: { t: Table }) {
   }
   const picked = bp.notMaintained
   const cost = maintenanceCost(t.ctx, e, new Set(picked))
-  const short = cost - e.money
+  const money = moneyForUpkeep(t.ctx, e, picked.length)
+  const short = cost - money
   const units = Object.values(t.g.units).filter((u) => u.empireId === e.id)
   const areas = [...new Set(units.map((u) => u.area))]
   // Alike units (same area — its disorder is what an unpaid unit costs — type and counter set) are one button:
@@ -1827,7 +1817,7 @@ function Upkeep({ t }: { t: Table }) {
           <span className="text-amber-300">Leave units unpaid until upkeep fits: ${short} still short.</span>
         ) : (
           <>
-            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${e.money - cost}. Unpaid units are lost and their areas disordered.
+            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${money - cost}. Unpaid units are lost and their areas disordered.
           </>
         )}
       </p>

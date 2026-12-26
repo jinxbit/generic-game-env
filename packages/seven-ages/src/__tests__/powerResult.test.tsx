@@ -78,6 +78,15 @@ describe('what a power did', () => {
     expect(screen.getByRole('listitem').textContent).toContain('Apulia resisted')
   })
 
+  it('is not shown again when the empire takes the same action a second time in the turn', () => {
+    const g = after('CHR-11a').game
+    if (!('marker' in g.step)) throw new Error('no action under way')
+    const first = g.markers.find((m) => m.id === (g.step as { marker: string }).marker)!
+    const again = { ...g, markers: [...g.markers, { ...first, id: 'again1' }], step: { ...g.step, marker: 'again1' } } as GameState['game']
+    expect(powersOfAction(g)).toHaveLength(1)
+    expect(powersOfAction(again)).toEqual([])
+  })
+
   it('stands on top of the Orders of the action it came before', () => {
     const s = after('CHR-11a')
     const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null }

@@ -27,7 +27,7 @@ export function isPowerUse(ev: ChronicleEvent): boolean {
   return ev.kind === 'power' && Object.hasOwn(POWER_NAME, String(ev.data?.power))
 }
 
-/** The powers used before the action under way, oldest first. */
+/** The powers used before the action under way, oldest first: those of its own marker, as an empire may take the same action twice in a turn. Entries from before the marker was written down go by the empire and the action. */
 export function powersOfAction(g: GameData): ChronicleEvent[] {
   const s = g.step
   const marker = 'marker' in s && s.marker ? g.markers.find((m) => m.id === s.marker) : undefined
@@ -35,7 +35,7 @@ export function powersOfAction(g: GameData): ChronicleEvent[] {
   const out: ChronicleEvent[] = []
   for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].turn === g.turn; i--) {
     const e = g.chronicle[i]
-    if (isPowerUse(e) && e.empires?.[0] === marker.empireId && e.when === marker.usedAs) out.unshift(e)
+    if (isPowerUse(e) && (e.data?.marker === undefined ? e.empires?.[0] === marker.empireId && e.when === marker.usedAs : e.data.marker === marker.id)) out.unshift(e)
   }
   return out
 }

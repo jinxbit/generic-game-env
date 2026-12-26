@@ -6,6 +6,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Disorder | [disorder/EFFECTS.md](disorder/EFFECTS.md) | `disorder/*.cases.ts` |
 
 ## The rule
 
@@ -93,3 +94,9 @@ What we learned from the artefacts:
 - **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
 - **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
+
+What we learned from disorder:
+
+- **One subject, many areas.** What a card, a battle or a religion does with disorder stays on that list; a list of general rules names those lists at its top instead of repeating them.
+- **A capital gets a city of 1.** Where a case counts what an area pays or needs, put the capital somewhere else (`honan` first in `areas`).
+- **Vacant land is tidied up when the action ends**, not in the step that emptied it: check who holds it after `endAction`.

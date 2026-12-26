@@ -119,7 +119,7 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
           <>
             have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}). {who} {h.have}
             {short > 0 ? <span className="text-rose-300">, {short} short</span> : <span className="text-emerald-300">, enough</span>}.{' '}
-            {h.fort ? 'No unit is lost (fort).' : 'The weakest unit is lost.'}
+            {h.fort ? 'No unit is lost (fort).' : 'One unit is lost.'}
           </>
         )}
         {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: not held when it began.</span> : null}

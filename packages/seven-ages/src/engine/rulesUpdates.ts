@@ -117,6 +117,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 51, note: 'The map’s last wrong borders follow the printed map: England and Wales border the Faeroes and Scotland not the Bay of Biscay; Norway borders the Baltic Sea and Sweden not the North Sea; and nine more, most of them at sea.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 51, 51)) },
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
   { version: 53, note: 'An empire whose card has two religious glory categories has room for two religions. A Socialist empire pays its units with the 1 money each unit it leaves unpaid brings.', takeOn: ({ g }) => void (g.printedFaiths = true) },
+  { version: 59, note: 'Removing disorder in a Manoeuvre never leaves an area to aircraft alone. With Deus Vult!, an empire that takes an area with a temple may destroy it, which disorders the area.', takeOn: ({ g }) => void (g.printedDisorder = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

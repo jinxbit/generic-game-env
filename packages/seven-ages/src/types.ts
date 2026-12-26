@@ -1403,6 +1403,7 @@ export interface StanceEntry {
  * - `buddhism`: disorder one area of `against`, which took land from it;
  * - `penance`: which area a Christian empire disorders for a fertile one lost, when it isn't the capital;
  * - `monument`: keep or destroy the canal or Great Temple in the `area` it took;
+ * - `temple`: keep or destroy the temple in the `area` it took (option 12, rules version 59);
  * - `climate`: halve its income for the climate, or not;
  * - `censure`: the United Nations. `ask` goes from its owner (`call`) to the others (`vote`, `waiting`, `voted`) to the empire censured (`accept`).
  *   `event`: the card played, waiting for the outcome; absent when units moved into another empire's area.
@@ -1412,6 +1413,7 @@ export type ArtefactChoice =
   | { kind: 'buddhism'; player: PlayerId; empireId: EmpireId; against: EmpireId }
   | { kind: 'penance'; player: PlayerId; empireId: EmpireId }
   | { kind: 'monument'; player: PlayerId; empireId: EmpireId; area: AreaId; artefact: 'greatCanal' | 'greatTemple' }
+  | { kind: 'temple'; player: PlayerId; empireId: EmpireId; area: AreaId }
   | { kind: 'climate'; player: PlayerId; empireId: EmpireId; marker: string }
   | { kind: 'censure'; player: PlayerId; empireId: EmpireId | null; mover: PlayerId; marker: string; ask: 'call' | 'vote' | 'accept'; waiting: PlayerId[]; voted: PlayerId[]; event?: ReactionPlay }
 
@@ -1619,6 +1621,14 @@ export interface GameData {
    * conversion doesn't hold up the action.
    */
   printedFaiths?: boolean
+  /**
+   * Rules version 59 (RULES.md AMBIG-160): policing leaves no land to aircraft
+   * alone, and an empire that takes land with a temple may destroy it (option
+   * 12).
+   */
+  printedDisorder?: boolean
+  /** The areas whose temple the empire of this action marker was already asked about (`printedDisorder`). */
+  templesAsked?: { marker: string; areas: AreaId[] }
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
@@ -1841,7 +1851,7 @@ export type GameAction =
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   /** Several MOVEs submitted together, applied in order (all or none). `events` (rules version 32): the cards planned with them, played before the first move; with any, `moves` may be empty. */
   | (Base & { type: 'MOVES'; moves: { unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] }[]; events?: { cardId: number; target?: string; choice?: string }[] })
-  | (Base & { type: 'REMOVE_DISORDER'; area: AreaId })
+  | (Base & { type: 'REMOVE_DISORDER'; area: AreaId; /** The unit the policing costs (06.031); without it, the weakest that may go. */ unitId?: UnitId })
   | (Base & { type: 'END_MOVEMENT' })
   | (Base & { type: 'RESOLVE_CONFLICT'; area: AreaId })
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })

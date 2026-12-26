@@ -21,7 +21,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
-import { askArtefact, confucianConquest, printedArtefacts, wrongBuddhists } from './artefactChoices.ts'
+import { askAboutTemple, askArtefact, confucianConquest, printedArtefacts, wrongBuddhists } from './artefactChoices.ts'
 import { coastOf, coastStep, setCoast } from './coasts.ts'
 import { battleCardDid } from './battleCards.ts'
 import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
@@ -1722,6 +1722,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     const target = areasOf(ctx, winner.id).find((a) => isLand(m, a) && !g.areas[a].disordered && areasOf(ctx, fromEmpire.id).some((own) => inRangeFrom(ctx, fromEmpire, own, [a])))
     if (target) disorder(ctx, target, 'Buddhist resistance')
   }
+  // Option 12 (06.065): the liberator may destroy a temple there.
+  askAboutTemple(ctx, (g.step as { marker?: string | null }).marker ?? '', winner, area)
   // Defender of the faith & holy war (06.071-06.072).
   if (ctx.opts.artefactEffects) {
     const great = greatTempleOf(ctx, area)

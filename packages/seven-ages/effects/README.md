@@ -12,6 +12,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
 | Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
 | Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
+| Disorder | [disorder/EFFECTS.md](disorder/EFFECTS.md) | `disorder/*.cases.ts` |
 
 ## The rule
 
@@ -129,3 +130,9 @@ What we learned from movement:
 - **A Galley left alone at sea at the end of the action is lost** when no coast of its own is beside it; check its fate only when the case is about that.
 - **`spent` gives the points a type has used**, which shows a cost better than the first area that is out of reach.
 - **Compare arrows and coasts with the printed map**, not with the game's data: four arrows had no sea there.
+
+What we learned from disorder:
+
+- **One subject, many areas.** What a card, a battle or a religion does with disorder stays on that list; a list of general rules names those lists at its top instead of repeating them.
+- **A capital gets a city of 1.** Where a case counts what an area pays or needs, put the capital somewhere else (`honan` first in `areas`).
+- **Vacant land is tidied up when the action ends**, not in the step that emptied it: check who holds it after `endAction`.

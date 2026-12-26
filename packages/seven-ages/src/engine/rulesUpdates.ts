@@ -138,6 +138,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       settleCoasts(ctx)
     },
   },
+  { version: 59, note: 'Removing disorder in a Manoeuvre never leaves an area to aircraft alone. With Deus Vult!, an empire that takes an area with a temple may destroy it, which disorders the area.', takeOn: ({ g }) => void (g.printedDisorder = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

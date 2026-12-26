@@ -14,7 +14,7 @@ import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { AreaId, ArtefactChoice, Empire, EmpireId, PlayerId, ReactionPlay } from '../types.ts'
-import { adoptConfucianism, religionRoom, unrestAreas } from './civilise.ts'
+import { adoptConfucianism, razeTemple, religionRoom, unrestAreas } from './civilise.ts'
 import { setCoast } from './coasts.ts'
 import { areaName, chronicle, fail, list, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { resumeCensuredEvent } from './events.ts'
@@ -64,6 +64,12 @@ export function choiceOptions(ctx: Ctx, c: ArtefactChoice): ChoiceOption[] {
       ]
     case 'sack':
       return controller(ctx, c.area) === e!.id && g.areas[c.area].city > 0 ? [{ id: 'keep', label: 'Keep the city' }, { id: 'destroy', label: 'Destroy it' }] : []
+    case 'temple':
+      if (controller(ctx, c.area) !== e!.id || !g.areas[c.area].temple) return []
+      return [
+        { id: 'keep', label: 'Keep it' },
+        { id: 'destroy', label: `Destroy it: disorder in ${list(templeUnrest(ctx, e!, c.area).map((a) => areaName(ctx, a)))}` },
+      ]
     case 'climate':
       return [
         { id: 'halve', label: 'Halve the income' },
@@ -83,7 +89,7 @@ export function choiceOptions(ctx: Ctx, c: ArtefactChoice): ChoiceOption[] {
 export function defaultAnswer(ctx: Ctx, c: ArtefactChoice): string {
   if (c.kind === 'penance') return choiceOptions(ctx, c)[0]?.id ?? ''
   if (c.kind === 'censure') return { call: 'let', vote: 'no', accept: 'refuse' }[c.ask]
-  return { confucianism: 'no', buddhism: 'none', monument: 'keep', climate: 'full', sack: 'keep' }[c.kind]
+  return { confucianism: 'no', buddhism: 'none', monument: 'keep', temple: 'keep', climate: 'full', sack: 'keep' }[c.kind]
 }
 
 /** ANSWER_ARTEFACT. */
@@ -134,6 +140,9 @@ function carryOut(ctx: Ctx, c: ArtefactChoice, pick: string): void {
       if (pick === 'keep') return say(ctx, `The ${e.name} spare the city in ${areaName(ctx, c.area)}.`)
       g.areas[c.area].city = 0
       chronicle(ctx, { kind: 'citySacked', text: `The ${e.name} destroy the city in ${areaName(ctx, c.area)}.`, players: [e.owner], empires: [e.id], areas: [c.area] })
+      return
+    case 'temple':
+      if (pick === 'destroy') razeTemple(ctx, e, c.area)
       return
     case 'climate': {
       const marker = g.markers.find((mk) => mk.id === c.marker)
@@ -253,6 +262,32 @@ function penanceAreas(ctx: Ctx, e: Empire): AreaId[] {
   if (e.capital && calm.includes(e.capital)) return [e.capital]
   const cities = calm.filter((a) => ctx.g.areas[a].city > 0)
   return cities.length ? cities : calm
+}
+
+// ---------------------------------------------------------------- temples (option 12)
+
+/** Where destroying the temple in an area brings disorder: there, and next door where the empire has a temple of that religion. */
+function templeUnrest(ctx: Ctx, e: Empire, area: AreaId): AreaId[] {
+  const religion = ctx.g.areas[area].temple?.religion
+  return [area, ...(ix(ctx).neighbours.get(area) ?? []).filter((n) => controller(ctx, n) === e.id && ctx.g.areas[n]?.temple?.religion === religion)]
+}
+
+/** 06.065: an empire that has just taken an area with a temple may destroy it (rules version 59). Asked once in an action. */
+export function askAboutTemple(ctx: Ctx, marker: string, e: Empire, area: AreaId): void {
+  const g = ctx.g
+  if (!g.printedDisorder || !ctx.opts.deusVult || !g.areas[area].temple) return
+  const asked = g.templesAsked?.marker === marker ? g.templesAsked.areas : []
+  if (asked.includes(area)) return
+  g.templesAsked = { marker, areas: [...asked, area] }
+  askArtefact(ctx, { kind: 'temple', player: e.owner, empireId: e.id, area })
+}
+
+/** The end of movement: the same for vacant land it took without a battle. Returns whether the movement waits for an answer. */
+export function askAboutTemples(ctx: Ctx, marker: string, e: Empire): boolean {
+  const step = ctx.g.step
+  if (step.kind !== 'move' || !ctx.g.printedDisorder) return false
+  for (const a of landAreasOf(ctx, e.id)) if (!step.startControl.includes(a)) askAboutTemple(ctx, marker, e, a)
+  return waitForAnswers(ctx, { kind: 'movementEnds', marker })
 }
 
 // ---------------------------------------------------------------- the United Nations

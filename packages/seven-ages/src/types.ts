@@ -805,6 +805,9 @@ export interface PlayerData {
 /** The parts of a card a reaction can use, each muted on its own (engine/reactions.ts). */
 export type ReactionPart = 'cancel' | 'effect'
 
+/** What units cross to enter an area: a river (or a canal that counts as one), or a crossing arrow. */
+export type Crossing = 'river' | 'arrow'
+
 export interface ConflictSide {
   empireId: EmpireId | 'kingdom'
   /** Player who decides for this side. */
@@ -839,6 +842,8 @@ export interface Conflict {
   area: AreaId
   /** The units each side had in the area as the conflict began: the battle event names who fought, fell and lived (unit histories, 11 Dec 2026). */
   startUnits?: { active: string[]; defender: string[] }
+  /** The leaders each side began with (rules version 54): an empire without a capital that loses the conflict and one of them loses its treasury. */
+  startLeaders?: { active: LeaderId[]; defender: LeaderId[] }
   round: number
   active: ConflictSide
   defender: ConflictSide
@@ -854,6 +859,10 @@ export interface Conflict {
   evade?: boolean
   /** Pirate State (c98): what it takes for a won conflict at sea — one of the loser's lost ships, or 3 money (COMMIT's `prize`; absent = a ship when it can). */
   prize?: 'ship' | 'money'
+  /** Units the loser of a quick conflict still owes to the winner's reserves, added to the pursuit (Options 6 and 13, rules version 54). */
+  reserveLosses?: number
+  /** Barbarians took a city here and may destroy it (rules version 54). */
+  sack?: boolean
   /** Pursuit losses owed by the retreating side (Option 6). */
   pursuitOwed?: { side: 'active' | 'defender'; losses: number }
   log: ConflictRound[]
@@ -1009,7 +1018,7 @@ export type Step =
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; /** Units built in each area so far. */ placed: Record<AreaId, number>; /** Those of them that were ships at the Great Shipyard, which don’t use up the area’s limit (04.027). */ shipyard?: Record<AreaId, number>; /** What its units would cost without halving, while their total is halved (rules version 52). */ fullCost?: number; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
-  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
+  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; /** What was crossed into each of those areas (rules version 54): both give the defender +2. */ crossedBy?: Record<AreaId, Crossing[]>; censured: boolean }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
@@ -1407,6 +1416,7 @@ export interface StanceEntry {
  * - `buddhism`: disorder one area of `against`, which took land from it;
  * - `penance`: which area a Christian empire disorders for a fertile one lost, when it isn't the capital;
  * - `monument`: keep or destroy the canal or Great Temple in the `area` it took;
+ * - `sack`: a Barbarian empire took an `area` with a city: keep or destroy it (rules version 54, any options);
  * - `climate`: halve its income for the climate, or not;
  * - `censure`: the United Nations. `ask` goes from its owner (`call`) to the others (`vote`, `waiting`, `voted`) to the empire censured (`accept`).
  *   `event`: the card played, waiting for the outcome; absent when units moved into another empire's area.
@@ -1416,6 +1426,7 @@ export type ArtefactChoice =
   | { kind: 'buddhism'; player: PlayerId; empireId: EmpireId; against: EmpireId }
   | { kind: 'penance'; player: PlayerId; empireId: EmpireId }
   | { kind: 'monument'; player: PlayerId; empireId: EmpireId; area: AreaId; artefact: 'greatCanal' | 'greatTemple' }
+  | { kind: 'sack'; player: PlayerId; empireId: EmpireId; area: AreaId }
   | { kind: 'climate'; player: PlayerId; empireId: EmpireId; marker: string }
   | { kind: 'censure'; player: PlayerId; empireId: EmpireId | null; mover: PlayerId; marker: string; ask: 'call' | 'vote' | 'accept'; waiting: PlayerId[]; voted: PlayerId[]; event?: ReactionPlay }
 
@@ -1624,6 +1635,14 @@ export interface GameData {
    */
   printedFaiths?: boolean
   /**
+   * Rules version 54: battles as the living rules and the charts on the map
+   * print them (RULES.md AMBIG-63): elephants are cavalry, nukes and Star Wars
+   * aircraft; a river and a crossing arrow together give +2; a lost capital's
+   * or leader's treasury; Barbarians may destroy a city; nukes, elephants,
+   * retreats, pursuit and quick conflicts in full.
+   */
+  printedCombat?: boolean
+  /**
    * Rules version 60 (RULES.md AMBIG-180): Production and Trade as printed. A
    * gift may use what the trade pays; Elephants are cavalry, Nukes and Star Wars
    * aircraft, in what they cost and who may build them; a trade with an empire
@@ -1693,7 +1712,7 @@ export interface GameData {
   /** Manoeuvre bookkeeping: no more moves once disorder removal starts; who manoeuvred this action (holy war, 06.076); the pass to resume after conflicts. */
   disorderRemovedThisPass: boolean
   manoeuvred: Record<EmpireId, boolean> | null
-  moveMemory: { pass: number; strategistOnly: boolean; specialLeft: number; invaded: AreaId[]; crossed: AreaId[]; startControl: AreaId[] } | null
+  moveMemory: { pass: number; strategistOnly: boolean; specialLeft: number; invaded: AreaId[]; crossed: AreaId[]; crossedBy?: Record<AreaId, Crossing[]>; startControl: AreaId[] } | null
   /** Cards face-down on the table for the moment (conflict cards, a scientist's draw) — not in the deck. */
   table: number[]
   players: Record<PlayerId, PlayerData>

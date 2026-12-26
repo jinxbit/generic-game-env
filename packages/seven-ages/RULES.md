@@ -930,6 +930,48 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Socialist empire that can't pay its units gains 1 money for each it leaves
   unpaid, which may pay for others; and after a kingdom resisted conversion
   the Christians were asked once more about a power they had used.
+- **AMBIG-63 (battles as printed, rules version 54).** The effect tests of
+  combat (`effects/combat/`) compared battles with the living rules and with the
+  charts printed on the map (`GameData.printedCombat`). What changed:
+  - The cost chart lists Elephants under cavalry, and Nukes and Star Wars under
+    aircraft. In battle they now are: −1 in rough land, foot units' front
+    halved against them, pursuit.
+  - Some units over a river and some over a crossing arrow give the defender +2
+    (Terrain Effects Chart, note 6), also when removing disorder. Without option
+    16 the canals are rivers while any empire is in ages 5-7 (note 7).
+  - Any unit that enters land from the sea invades, a ship or an aircraft alone
+    too ("Invade: Enter a Land area directly from an adjacent sea"), not only
+    units landed from ships.
+  - A Nuke that is shot down, or destroyed by its owner, is a lost unit; each
+    Nuke committed costs 7 glory, whichever goes off; a third empire's units in
+    the area are spared ("all units in the area from both sides"). After its
+    owner destroys it, that side commits its other units in the same round.
+  - Both sides losing an Elephant in a tie both retreat, without pursuit, and
+    the area is vacant.
+  - Units retreat only where they could go in a movement: not into an ocean
+    without Rutters (option 16), nor over a crossing arrow the enemy's ships
+    block. Leaders leave with those who can, before the others are lost.
+  - Kingdom units are of the active empire's age for the land too, and pursue.
+  - In a pursuit the forest is fertile land when the empire that retreats is of
+    age 6 or 7. The rules don't say whose age counts; terrain modifiers "are
+    based on the age of the defender", here the one that is chased.
+  - A quick conflict's loser loses the Tactician it committed, and with Pursuit
+    the losses to the reserves and to the pursuers are added up first.
+  - Half a treasury is rounded up at .5 like every half. A capital left
+    empty by a battle costs its empire its money, to nobody's gain, whether both
+    armies were destroyed or both had to retreat (a tie that kills an Elephant on
+    each side): its empire "loses its capital in a conflict" either way, as it
+    does when it retreats and the enemy takes it. An empire without a capital that loses a battle and a leader in it
+    loses its treasury, half to the winner. A leader left in the area without
+    units is lost, and counts as that leader.
+  - A Barbarian empire is asked whether it destroys a city it takes; it keeps
+    it, reduced, unless it says so.
+  - Marines (option 14): a ship can't be committed without the land units aboard.
+
+  Not changed: with two other empires in the area the one that holds it is
+  fought first (the rules only say in any order by area); a forced retreat picks
+  the first area open to each unit (AMBIG-6); and Elephants have one strength
+  (the data gap in `data/units.ts`).
 - **AMBIG-180 (Production and Trade as printed, rules version 60).** Their effect
   tests (`effects/production/`) and a comparison of every land area with the
   printed map found these differences (`GameData.printedProduction`, and

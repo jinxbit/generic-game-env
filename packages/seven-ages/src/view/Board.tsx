@@ -36,10 +36,11 @@ import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, siteRowWidth, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
-import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
+import { MAP_EDGES, MAP_LINKS, MAP_SHAPES, MAP_WIDTH } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
-import { landMarks, LandMarkSign } from './landMarks.tsx'
+import { turnedFrom, terrainNow } from './landNow.ts'
+import { landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
@@ -57,6 +58,29 @@ export const TERRAIN_FILL: Record<string, string> = {
 
 /** An area's type as one colour, for a mark outside the map: its terrain's, or the sea's or ocean's blue. */
 export const areaTypeColour = (a: { kind: string; terrain?: string | null }) => (a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1')
+
+/** Land that no longer counts as its printed terrain (./landNow.ts): what it counts as, with stripes of what is printed, so forest turned fertile still shows it was forest (Lior, 26 Dec 2026). */
+const turnedId = (from: string, to: string) => `turned-${from}-${to}`
+
+/** The stripes for every area of `game` that has turned, as SVG patterns to go in the map's <defs>; `step` = line spacing in map units. */
+export function TurnedTerrain({ map, game, step }: { map: MapProps['map']; game: GameData | undefined; step: number }) {
+  const pairs = new Set(map.areas.flatMap((a) => (turnedFrom(game, a) ? [`${a.terrain}|${terrainNow(game, a)}`] : [])))
+  return [...pairs].map((p) => {
+    const [from, to] = p.split('|')
+    return (
+      <pattern key={p} id={turnedId(from, to)} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width={step} height={step} fill={TERRAIN_FILL[to]} />
+        <line x1={step / 2} y1={0} x2={step / 2} y2={step} stroke={TERRAIN_FILL[from]} strokeWidth={step * 0.36} />
+      </pattern>
+    )
+  })
+}
+
+/** A land area's terrain as an SVG fill: its colour, or the stripes of land that has turned (needs TurnedTerrain in the same drawing). */
+export function terrainPaint(game: GameData | undefined, a: MapArea): string {
+  const from = turnedFrom(game, a)
+  return from ? `url(#${turnedId(from, terrainNow(game, a))})` : TERRAIN_FILL[a.terrain ?? 'fertile']
+}
 
 /** Mix two #rrggbb colours: `t` = 0 gives `a`, 1 gives `b`. */
 export function mixColour(a: string, b: string, t: number): string {
@@ -122,6 +146,9 @@ export function besideLeg(a: { x: number; y: number }, b: { x: number; y: number
   const side = Math.abs(ux) > Math.abs(uy) ? -Math.sign(ux) : -Math.sign(uy)
   return { x: (a.x + b.x) / 2 - (uy / len) * by * side, y: (a.y + b.y) / 2 + (ux / len) * by * side }
 }
+
+/** How wide a map is drawn: its outlines' width where it has them. */
+const widthOf = (map: MapData) => MAP_WIDTH[map.id] ?? map.width ?? 1000
 
 /** The small arrowhead at the end of a planned move's line, sized by the line's width. */
 export function MoveHead({ id, colour }: { id: string; colour: string }) {
@@ -277,7 +304,7 @@ function ScrollableMap(props: MapProps) {
   const anim = useRef<number | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
   const swallowClick = useRef(false)
-  const W = props.map.width ?? 1000
+  const W = widthOf(props.map)
   const H = props.map.height ?? 600
   /** The zoom at which the whole map is in view. */
   const fitZoom = () => {
@@ -529,7 +556,7 @@ function ScrollableMap(props: MapProps) {
     const { focus, map } = latest.current
     const areas = (focus ?? []).map((id) => map.areas.find((a) => a.id === id)).filter((a) => a !== undefined)
     if (!el || areas.length === 0) return
-    const w = map.width ?? 1000
+    const w = widthOf(map)
     const h = map.height ?? 600
     const xs = areas.map((a) => a.x)
     const ys = areas.map((a) => a.y)
@@ -672,7 +699,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   const place = (a: MapArea) => {
     const st = game?.areas[a.id]
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = hasSiteRow(st, a, layers)
+    const hasSite = hasSiteRow(game, a, layers)
     const isSel = selected === a.id
     const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
     const busy = hasSite || stacks.length > 0
@@ -691,7 +718,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
     const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
     const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
-    const bx = spot?.x ?? a.x
+    // Never past the map's edge, where it would be cut off.
+    const bx = Math.max(blockW / 2 + 1, Math.min(widthOf(map) - blockW / 2 - 1, spot?.x ?? a.x))
     const blockTop = spot?.top ?? a.y - blockH / 2
     const nameY = blockTop + nameH * 0.8
     const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
@@ -721,7 +749,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${map.width ?? 1000} ${map.height ?? 600}`}
+      viewBox={`0 0 ${widthOf(map)} ${map.height ?? 600}`}
       className="block h-auto w-full rounded-lg bg-sky-950"
       role="img"
       aria-label={`Map: ${map.name}`}
@@ -739,6 +767,9 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
         if (target) onArrowDrop?.(index, target)
       }}
     >
+      <defs>
+        <TurnedTerrain map={map} game={game} step={4} />
+      </defs>
       {seaHolders.length > 0 && (
         <defs>
           {seaHolders.map((k) => {
@@ -755,8 +786,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
             <g key={`shape-${a.id}`}>
             <path
               d={shapes[a.id]}
-              fill={a.kind === 'land' ? ((political && !inRealm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
-              stroke={destination === a.id ? DESTINATION_COLOUR : selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
+              fill={a.kind === 'land' ? (political && !inRealm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL[terrainNow(game, a)] : terrainPaint(game, a) : heldSea(a)}
+              stroke={destination === a.id ? DESTINATION_COLOUR : selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[terrainNow(game, a)] : '#0f172a'}
               strokeWidth={destination === a.id || selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
               opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : inRealm(a.id) ? 0.95 : 0.7}
@@ -891,11 +922,11 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
             </text>
           )
         }
-        const fill = areaTypeColour(a)
+        const fill = a.kind === 'land' ? terrainPaint(game, a) : areaTypeColour(a)
         const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
         return (
           <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.25 : undefined}>
-            <title>{`${a.name} (${a.grid}) — ${a.kind === 'land' ? a.terrain : a.kind}${a.resources?.length ? `, ${a.resources.join(', ')}` : ''}${a.religiousSite ? `, holy site of ${a.religiousSite}` : ''}${holder ? `\nheld by the ${holder.name}` : ''}${units.length ? `\n${units.length} unit(s)` : ''}`}</title>
+            <title>{`${a.name} (${a.grid}) — ${a.kind === 'land' ? `${a.terrain}${turnedFrom(game, a) ? `, now ${terrainNow(game, a)}` : ''}` : a.kind}${a.resources?.length ? `, ${a.resources.join(', ')}` : ''}${a.religiousSite ? `, holy site of ${a.religiousSite}` : ''}${holder ? `\nheld by the ${holder.name}` : ''}${units.length ? `\n${units.length} unit(s)` : ''}`}</title>
             {shapes ? (
               // On an outlined map the area itself is the shape: the marker is just a small, quiet disc for the city value.
               st && st.city > 0 ? <circle cx={a.x} cy={a.y} r={10 * k} fill="#0f172a" fillOpacity={0.45} stroke={holder ? unitColour(holder.counterSet) : '#e2e8f0'} strokeOpacity={0.7} strokeWidth={1.2 * k} /> : null
@@ -916,8 +947,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
               </g>
             )}
             {!!st?.artefacts.length && <text x={a.x - r - 4 * k} y={a.y + r + 2 * k} fontSize={10 * k} fill="#a7f3d0">◆{st.artefacts.length}</text>}
-            {landMarks(a, st, layers).map((mark, i) => (
-              <LandMarkSign key={mark} mark={mark} cx={a.x + r + (2 + i * 13) * k} cy={a.y + r - 2 * k} size={12 * k} />
+            {landMarks(game, a, layers).map((mark, i) => (
+              <LandMarkSign key={mark} mark={mark} cx={a.x + r + (2 + i * 13) * k} cy={a.y + r - 2 * k} size={12 * k} asleep={markAsleep(game, a, mark)} />
             ))}
             {leaders.length > 0 && <text x={a.x - 4 * k} y={a.y - r - 3 * k} fontSize={10 * k} fill="#fbbf24">{'♛'.repeat(Math.min(3, leaders.length))}</text>}
             {units.slice(0, 8).map((u, i) => (

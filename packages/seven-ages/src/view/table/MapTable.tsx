@@ -514,7 +514,7 @@ const MODES: { id: MapMode; label: string }[] = [
 const LAYERS: { key: keyof Layers; label: string; title?: string }[] = [
   { key: 'units', label: 'Units' },
   { key: 'cities', label: 'Cities' },
-  { key: 'sites', label: 'Sites', title: 'Forts and disorder' },
+  { key: 'sites', label: 'Sites', title: 'Forts, disorder, and forests that are something else to their holder' },
   { key: 'artefacts', label: 'Artefacts & temples' },
   { key: 'resources', label: 'Grain & oil', title: 'Areas with grain or oil' },
   { key: 'holySites', label: 'Holy sites', title: 'The religions’ holy sites' },

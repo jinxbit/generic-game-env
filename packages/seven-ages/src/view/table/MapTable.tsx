@@ -49,7 +49,7 @@ import { useDisorderAsk } from './useDisorderAsk.ts'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip, touchPlacementNow } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
-import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
+import { cityText, optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
 import { mapArrows, useMovePlan } from '../useMovePlan.ts'
 import { useLatest, useStable } from '../useStable.ts'
@@ -272,7 +272,7 @@ function stepMarks(t: Table, focus: number | null) {
   /** Where you can build: one outline round them all, so the empire isn't cut up by it (Lior, 15 Dec 2026). */
   const buildable = new Set<AreaId>()
   const dimmed: AreaId[] = []
-  const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
+  const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger'; fertile?: boolean }> = {}
   if (t.moving) {
     // Destination first (../useMovePlan.ts): any area can be pressed, so none is outlined until one is; then the areas whose units can get there.
     if (t.moving.source === 'christianity') for (const a of t.moving.highlight) highlight.add(a)
@@ -338,11 +338,11 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: leader.kind === 'artefact' ? `+ ${leader.name}` : `♛ ${leader.name}`, tone: 'ok' }
     }
   }
-  // Urbanise in Civilise: only the areas the rules would take, each with what it would become (one click adds it).
+  // Urbanise in Civilise: only the areas the rules would take, each with what it would become (one click adds it) and the field sign where it can be one of two.
   if (!leader && t.civilising) {
     for (const [a, opts] of urbaniseOptions(t)) {
       highlight.add(a)
-      badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
+      badges[a] = { text: opts.length === 1 ? (opts[0].kind === 'pair' ? cityText(opts[0].before, opts[0].after) : optionText(opts[0], t)) : `${opts.length} options`, tone: 'ok', fertile: opts.some((o) => o.oneOfTwo) }
     }
   }
   // An event's area question open in the Orders (./EventPicker.tsx): it is the question now, so only its areas are outlined.

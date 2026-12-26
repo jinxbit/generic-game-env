@@ -6,12 +6,13 @@
 // the engine builds. An outcome that a leader or an empire's special changes
 // (a Builder's city one age early or its fort, Capitalism's double step, a
 // capital one level higher, terrain counted as fertile) carries a tag saying
-// why.
+// why. Areas that can be one of two cities in the same Urbanise (08.042: two
+// fertile areas, or one of any other) are marked as such (Lior, 26 Dec 2026).
 
 import { cardById } from '../../data/cards/index.ts'
 import { maxCityValue, nextCityValue } from '../../data/progress.ts'
 import { effectiveTerrain } from '../../data/terrain.ts'
-import { builderFor, disorderCost } from '../../engine/civilise.ts'
+import { builderFor, disorderCost, fertileToUrbanise } from '../../engine/civilise.ts'
 import { ageOfEmpire, goldenBuilder, hasEffect, isBarbarian, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
 import { contextFor } from '../../rules.ts'
 import type { AreaId, CivilisePart, Leader } from '../../types.ts'
@@ -34,10 +35,13 @@ export interface UrbaniseOption {
   after: number
   /** The other area of a two-fertile Urbanise. */
   with?: AreaId
+  /** It can be one of two: fertile to the empire, with another such area to build in too (or already planned). */
+  oneOfTwo?: boolean
   tags: OptionTag[]
 }
 
-const cityText = (before: number, after: number) => (before ? `City ${before} → ${after}` : `New city ${after}`)
+/** The outcome in an area alone: on the map, where naming a pair's other area would run over the neighbours. */
+export const cityText = (before: number, after: number) => (before ? `City ${before} → ${after}` : `New city ${after}`)
 
 export function optionText(o: UrbaniseOption, t: Table): string {
   if (o.kind === 'fort') return 'Fort'
@@ -111,7 +115,7 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
       if (ok) {
         const bt = t.g.areas[a]?.city ?? 0
         const at = ok.game.areas[a].city
-        push(a, { area: a, part: pair, kind: 'pair', before: bt, after: at, with: planned.areas[0], tags: [...cityTags(a, bt, at), ...fertileTag(a), ...fertileTag(planned.areas[0])] })
+        push(a, { area: a, part: pair, kind: 'pair', before: bt, after: at, with: planned.areas[0], oneOfTwo: true, tags: [...cityTags(a, bt, at), ...fertileTag(a), ...fertileTag(planned.areas[0])] })
       }
     }
     for (const what of ['city', 'fort'] as const) {
@@ -126,6 +130,13 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
       }
     }
   }
+  // One fertile area alone is no pair, so it is only marked beside another.
+  const fertile = [...out.values()].flat().filter((o) => o.kind === 'city' && o.part.type === 'URBANISE' && fertileToUrbanise(ctx, e, o.area))
+  if (fertile.length > 1)
+    for (const o of fertile) {
+      o.oneOfTwo = true
+      o.tags.push(...fertileTag(o.area).filter((x) => !o.tags.some((y) => y.title === x.title)))
+    }
   return out
 }
 

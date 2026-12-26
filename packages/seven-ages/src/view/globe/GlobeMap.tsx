@@ -23,6 +23,7 @@ import { KINGDOM_FILL, MOVE_EDGE, realmInk, REALM_FONT, unitColour, type MapProp
 import { stackChips } from '../grid/GridMap.tsx'
 import { REST } from '../grid/whenStill.ts'
 import { keyBlocked } from '../keyHints.tsx'
+import { FertileIcon } from '../landMarks.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, SiteRow, siteRowWidth, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
 import { NEUTRAL_NAME, realmGroups } from '../realmLabels.ts'
 import { touchPlacementNow } from '../tooltip.tsx'
@@ -119,7 +120,10 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
     node: (
       <div data-area={area.id} className="flex flex-col items-center" style={{ opacity: p.fade?.includes(area.id) ? 0.35 : undefined }}>
         {badge && (
-          <span className={`mb-0.5 rounded-full border px-2 text-[17px] font-extrabold whitespace-nowrap ${badge.tone === 'off' ? 'border-white/30 bg-gray-700 text-gray-400' : badge.tone === 'danger' ? 'border-white/80 bg-red-700 text-white' : badge.tone === 'info' ? 'border-white/80 bg-sky-900 text-white' : 'border-white/80 bg-pink-800 text-white'}`}>{badge.text}</span>
+          <span className={`mb-0.5 rounded-full border px-2 text-[17px] font-extrabold whitespace-nowrap ${badge.tone === 'off' ? 'border-white/30 bg-gray-700 text-gray-400' : badge.tone === 'danger' ? 'border-white/80 bg-red-700 text-white' : badge.tone === 'info' ? 'border-white/80 bg-sky-900 text-white' : 'border-white/80 bg-pink-800 text-white'}`}>
+            {badge.fertile && <FertileIcon />}
+            {badge.text}
+          </span>
         )}
         {!nameless && (
           <span data-name className={`leading-none whitespace-nowrap ${land ? 'font-semibold text-slate-50' : 'text-sky-100 italic'}`} style={{ fontSize: 'var(--name)', textShadow: '0 0 3px #0b1220, 0 0 2px #0b1220, 0 1px 1px #0b1220' }}>

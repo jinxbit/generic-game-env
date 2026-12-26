@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -19,7 +19,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
-import { areasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
+import { areasOf, landAreasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
 import { startAge } from '../src/engine/start.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { christianityTargets } from '../src/engine/powers.ts'
@@ -29,6 +29,7 @@ import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { COLOURS as COUNTER_COLOURS, SHADES } from '../src/data/units.ts'
 import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
+import { firstLevelOf } from '../src/data/progress.ts'
 import { buildOptions } from '../src/view/buildOptions.ts'
 import { GameView } from '../src/view/GameView.tsx'
 import { reachers } from '../src/view/movePlanner.ts'
@@ -125,6 +126,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'discard-autocracy': civilisingNear,
   'blocked-artefact': civilisingNear,
   'hidden-treasure': civilisingNear,
+  urbanise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   realms: busy,
   stacks: busy,
@@ -326,6 +328,15 @@ if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.s
   const e = state.game.empires[state.game.step.empireId]
   e.level = 30
   Object.values(state.game.units).filter((u) => u.empireId === e.id).forEach((u, i) => (u.type = i % 2 ? 'spear' : 'cannon'))
+}
+// Urbanise scene: an age 5 empire with no cities or disorder, two of its areas fertile and the rest not.
+if (scene === 'urbanise' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
+  const e = state.game.empires[state.game.step.empireId]
+  e.level = firstLevelOf(5)
+  landAreasOf(contextFor(state, null), e.id).forEach((a, i) => {
+    state.game.map.areas.find((x) => x.id === a)!.terrain = i < 2 ? 'fertile' : 'mountain'
+    Object.assign(state.game.areas[a], { city: 0, disordered: false })
+  })
 }
 // Blocked artefact scene: Paved roads in hand, and every other empire (the civilising one too) in a Dark age without a Scientist, so it is greyed with a reason.
 if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {

@@ -40,7 +40,7 @@ import { MAP_EDGES, MAP_LINKS, MAP_SHAPES, MAP_WIDTH } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { turnedFrom, terrainNow } from './landNow.ts'
-import { landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
+import { FertileSign, landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
@@ -236,7 +236,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
    */
   contents?: boolean
   /** A small label on an area: "2 left", "$4", a movement cost. */
-  badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }>
+  badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger'; /** The green field sign before the words: Urbanise can build in two of these areas. */ fertile?: boolean }>
   /** The pointer entered (an area) or left (null) an area. */
   onHover?: (area: AreaId | null) => void
   /** Fill the container's height (the map table). */
@@ -965,13 +965,14 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
           {Object.entries(badges).map(([id, b]) => {
             const a = pos.get(id)
             if (!a) return null
-            const w = Math.max(14, b.text.length * 4.6 + 6) * (shapes ? 1 : 1.6)
             const h = 9 * (shapes ? 1 : 1.6)
+            const w = Math.max(14, b.text.length * 4.6 + 6) * (shapes ? 1 : 1.6) + (b.fertile ? h * 0.6 : 0)
             const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
             return (
               <g key={id} transform={`translate(${a.x} ${a.y - 14 * (shapes ? 1 : 1.6)})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.6} />
-                <text y={h * 0.28} textAnchor="middle" fontSize={6.2 * (shapes ? 1 : 1.6)} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                {b.fertile && <FertileSign cx={-w / 2 + h * 0.65} cy={0} size={h * 0.8} />}
+                <text x={b.fertile ? h * 0.4 : 0} y={h * 0.28} textAnchor="middle" fontSize={6.2 * (shapes ? 1 : 1.6)} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
                 </text>
               </g>

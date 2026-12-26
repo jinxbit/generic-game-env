@@ -1,4 +1,5 @@
 import { resolveHistory, undoTargets } from './historyFold.ts'
+import { applyLoggedAction } from './applyAction.ts'
 import { definitionFor } from './registry.ts'
 import { replayActions, type ReplayOptions } from './replay.ts'
 import type { LoggedAction } from './actions.ts'
@@ -99,7 +100,20 @@ export function isUndoLockedByReveal(genesis: GameState, state: GameState, undon
     if (!result.ok) return false
     after = result.state
   }
-  return resolveHistory(after.actionHistory).effective.some((entry) =>
-    viewers.some((viewer) => !game.isActionSecret(entry, state, viewer) && game.isActionSecret(entry, after, viewer)),
-  )
+  // Several moves are judged at every point they are taken back through: a secret and the move that
+  // revealed it may both be among them, and then only the point between the two still shows it as secret.
+  const kept = resolveHistory(after.actionHistory).effective
+  const all = [...kept, ...targets]
+  const seen = all.map((entry) => viewers.filter((viewer) => !game.isActionSecret(entry, state, viewer)))
+  let at = after
+  for (let count = kept.length; count < all.length; count++) {
+    if (count > kept.length) {
+      const result = applyLoggedAction(at, all[count - 1])
+      // It was in effect a moment ago; if it can't be followed, better refused than let through.
+      if (!result.ok) return true
+      at = result.state
+    }
+    for (let i = 0; i < count; i++) if (seen[i].some((viewer) => game.isActionSecret(all[i], at, viewer))) return true
+  }
+  return false
 }

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { COLOUR_HEX } from '../data/units.ts'
 import type { GameData } from '../types.ts'
+import { stripesOf } from '../view/counterStripes.tsx'
 import { contrast, empireButton, ownerButton } from '../view/empireButton.ts'
 
 const sets = Object.keys(COLOUR_HEX).filter((c) => c !== 'kingdom').flatMap((c) => ['light', 'striped', 'dark'].map((shade) => [`${c}-${shade}`, COLOUR_HEX[c as keyof typeof COLOUR_HEX][shade as 'light']]))
@@ -14,8 +15,8 @@ describe('empire buttons', () => {
     expect(empireButton(set).style).toEqual({ borderLeft: `10px solid ${hex}` })
   })
 
-  it.each(sets.filter(([set]) => set.endsWith('-striped')))('%s is a band in stripes of its light and dark colour', (set) => {
-    const { light, dark } = COLOUR_HEX[set.split('-')[0]]
+  it.each(sets.filter(([set]) => set.endsWith('-striped')))('%s is a band in its light and dark stripes', (set) => {
+    const { light, dark } = stripesOf(COLOUR_HEX[set.split('-')[0]].striped)!
     const { backgroundImage, backgroundSize } = empireButton(set).style
     expect(backgroundImage).toContain(light)
     expect(backgroundImage).toContain(dark)

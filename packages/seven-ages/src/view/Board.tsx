@@ -45,6 +45,7 @@ import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
 import { offMiddle, whenStill } from './grid/whenStill.ts'
+import { mixColour } from './mixColour.ts'
 import { Painted, paintOf, StripePaint, stripesOf } from './counterStripes.tsx'
 
 export const TERRAIN_FILL: Record<string, string> = {
@@ -81,12 +82,6 @@ export function TurnedTerrain({ map, game, step }: { map: MapProps['map']; game:
 export function terrainPaint(game: GameData | undefined, a: MapArea): string {
   const from = turnedFrom(game, a)
   return from ? `url(#${turnedId(from, terrainNow(game, a))})` : TERRAIN_FILL[a.terrain ?? 'fertile']
-}
-
-/** Mix two #rrggbb colours: `t` = 0 gives `a`, 1 gives `b`. */
-export function mixColour(a: string, b: string, t: number): string {
-  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
-  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t).toString(16).padStart(2, '0')).join('')}`
 }
 
 /** Neutral land on the political map: its terrain colour greyed and darkened, so the empires stand out (Lior, 17 Dec 2026). */
@@ -1069,7 +1064,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
     <g pointerEvents="none">
       <defs>
         <NeutralHatch step={3} />
-        {[...realms.keys()].map((h) => <StripePaint key={h} id={`realm-stripes-${h}`} colour={colour(h)} step={REALM_STRIPE} />)}
+        {[...realms.keys()].map((h) => <StripePaint key={h} id={`realm-stripes-${h}`} colour={colour(h)} step={REALM_STRIPE} faint />)}
       </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
@@ -1175,7 +1170,7 @@ export function RealmName({ label, colour }: { label: RealmLabel; colour: string
       fontFamily={REALM_FONT}
       textLength={length}
       lengthAdjust="spacing"
-      {...realmInk(striped?.light ?? colour)}
+      {...realmInk(striped?.faint ?? colour)}
       strokeOpacity={striped ? 0.95 : 0.7}
       strokeWidth={size * (striped ? 0.16 : 0.035)}
       paintOrder="stroke"

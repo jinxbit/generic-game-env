@@ -845,7 +845,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
     <g>
       <defs>
         <TurnedTerrain map={map} game={game} step={3} />
-        {(political || contents) && Object.values(game?.empires ?? {}).map((e) => <StripePaint key={e.id} id={`grid-stripes-${e.id}`} colour={unitColour(e.counterSet)} step={political ? REALM_STRIPE : 5} strong={!political} />)}
+        {(political || contents) && Object.values(game?.empires ?? {}).map((e) => <StripePaint key={e.id} id={`grid-stripes-${e.id}`} colour={unitColour(e.counterSet)} step={political ? REALM_STRIPE : 5} strong={!political} faint={political} />)}
       </defs>
       {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a solid line where two meet. */}
       {political && game && (

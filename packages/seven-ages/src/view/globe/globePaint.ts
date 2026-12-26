@@ -3,11 +3,12 @@
 // every map mode looks alike on both. Drawn by ./globeGl.ts.
 
 import type { AreaId, GameData } from '../../types.ts'
-import { frontierColour, HELD_SEA_LINE, KINGDOM_FILL, KINGDOM_HATCH, mixColour, MOVE_COLOUR, MOVE_EDGE, MUTED_TERRAIN_FILL, RIVER_COLOUR, RIVER_EDGE, DESTINATION_COLOUR, DESTINATION_EDGE, unitColour, areaTypeColour, SHADE, TERRAIN_FILL, type MapProps } from '../Board.tsx'
+import { frontierColour, HELD_SEA_LINE, KINGDOM_FILL, KINGDOM_HATCH, MOVE_COLOUR, MOVE_EDGE, MUTED_TERRAIN_FILL, RIVER_COLOUR, RIVER_EDGE, DESTINATION_COLOUR, DESTINATION_EDGE, unitColour, areaTypeColour, SHADE, TERRAIN_FILL, type MapProps } from '../Board.tsx'
 import { terrainNow, turnedFrom } from '../landNow.ts'
 import { homelandsOf } from '../MapPieces.tsx'
 import type { Fill, LineStyle, Segment } from './globeGl.ts'
 import { dot, greatCircle, ICE, narrowest, pointOf, type Edge, type GlobeMesh, type Vec } from './globeMesh.ts'
+import { mixColour } from '../mixColour.ts'
 import { stripesOf } from '../counterStripes.tsx'
 
 const ICE_FILL = '#dbe7f1'
@@ -40,7 +41,7 @@ export function fillsOf(m: GlobeMesh, p: MapProps): Fill[] {
     else if (realm && realm !== 'kingdom') {
       const colour = unitColour(game!.empires[realm].counterSet)
       const s = stripesOf(colour)
-      fill = land ? { colour: s?.under ?? colour, stripes: s?.light, broad: Boolean(s) } : { colour: fill.colour, stripes: colour }
+      fill = land ? { colour: s?.under ?? colour, stripes: s?.faint, broad: Boolean(s) } : { colour: fill.colour, stripes: colour }
     } else if (land && (byHolder(p) || (p.muted && !p.tint?.[id]))) fill = { colour: MUTED_TERRAIN_FILL[terrainNow(game, a)] }
     const over = (colour: string, t: number) => (fill = { ...fill, colour: mixColour(fill.colour, colour, t), stripes: fill.stripes && mixColour(fill.stripes, colour, t) })
     if (p.tint?.[id]) over(p.tint[id], p.muted ? 0.8 : 0.55)

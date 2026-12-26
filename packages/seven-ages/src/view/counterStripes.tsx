@@ -15,19 +15,30 @@
 
 import { useId, type ReactNode } from 'react'
 import { COLOUR_HEX, COLOURS } from '../data/units.ts'
+import { mixColour } from './mixColour.ts'
 
 export interface Stripes {
+  /** The light stripes of anything small. */
   light: string
-  /** The dark set's colour: the clearest stripes, where nothing is written on them. */
+  /** The light stripes of a whole realm, barely lighter than the rest of it: a large area needs less to read as striped. */
+  faint: string
+  /** The dark stripes where nothing is written on them. */
   dark: string
-  /** Less dark, for stripes that carry an icon or text in dark ink. */
+  /** Less dark, for dark stripes that carry an icon or text in dark ink. */
   under: string
 }
 
 /** Each colour's `under`: dark ink reads on it (counterStripes.test.ts), and it stands off from the light set's colour. */
 const UNDER: Record<(typeof COLOURS)[number], string> = { red: '#f43f5e', orange: '#ea580c', brown: '#b07a3a', blue: '#3b82f6', green: '#16a34a', grey: '#8b929e', purple: '#a855f7' }
 
-const STRIPES = new Map<string, Stripes>(COLOURS.map((c) => [COLOUR_HEX[c].striped, { light: COLOUR_HEX[c].light, dark: COLOUR_HEX[c].dark, under: UNDER[c] }]))
+// Both stripes are drawn in from the light and dark sets' own colours towards each other: side by side in full they shouted (Lior, 26 Dec 2026: "a little bit more subtle").
+const STRIPES = new Map<string, Stripes>(
+  COLOURS.map((c) => {
+    const { light, striped, dark } = COLOUR_HEX[c]
+    const under = UNDER[c]
+    return [striped, { light: mixColour(light, under, 0.4), faint: mixColour(light, under, 0.6), dark: mixColour(dark, under, 0.75), under }]
+  }),
+)
 
 /** The stripes a striped counter set's colour stands for; null for any other colour. */
 export const stripesOf = (colour: string): Stripes | null => STRIPES.get(colour) ?? null
@@ -52,15 +63,17 @@ export interface StripeLook {
   step: number
   /** The clearest stripes, where nothing is written on them. */
   strong?: boolean
+  /** The quietest, for a whole realm. */
+  faint?: boolean
   /** Standing up: for a graph stretched to its box, where slanted ones would smear and level ones look like more bands of it. */
   upright?: boolean
 }
 
 /** An SVG paint for a striped set: `step` across a light and a dark stripe, in the drawing's units, so neighbouring shapes run on into each other. Refer to it by `id`; nothing for a flat colour. */
-export function StripePaint({ id, colour, step, strong = false, upright = false }: StripeLook & { id: string }) {
+export function StripePaint({ id, colour, step, strong = false, faint = false, upright = false }: StripeLook & { id: string }) {
   const s = stripesOf(colour)
   if (!s) return null
-  const [a, b] = [strong ? s.dark : s.under, s.light]
+  const [a, b] = [strong ? s.dark : s.under, faint ? s.faint : s.light]
   const by = step * Math.SQRT1_2
   return (
     <linearGradient id={id} gradientUnits="userSpaceOnUse" {...(upright ? { x1: 0, y1: 0, x2: step, y2: 0 } : { x1: 0, y1: by, x2: by, y2: 0 })} spreadMethod="repeat">

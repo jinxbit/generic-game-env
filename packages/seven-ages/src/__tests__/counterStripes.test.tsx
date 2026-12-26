@@ -17,7 +17,7 @@ describe('striped counter sets', () => {
     expect(swatch(light)).toBe(light)
     const s = stripesOf(striped)!
     expect(swatch(striped)).toContain('repeating-linear-gradient')
-    for (const on of [s.light, s.under]) expect(contrast(on, ink(striped))).toBeGreaterThanOrEqual(4.4)
+    for (const on of [s.light, s.faint, s.under]) expect(contrast(on, ink(striped))).toBeGreaterThanOrEqual(4.4)
   })
 
   it('leaves neutral kingdoms plain', () => expect(stripesOf(COLOUR_HEX.kingdom.striped)).toBeNull())

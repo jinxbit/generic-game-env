@@ -1074,6 +1074,17 @@ function FlipFlow({ t }: { t: Table }) {
   )
 }
 
+/** Sends the conversion planned (ConvertPlanner); disabled until its unit and area are picked. */
+function ConvertButton({ t }: { t: Table }) {
+  const mv = t.moving?.source === 'christianity' ? t.moving.plan[0] : undefined
+  const to = mv?.path[mv.path.length - 1]
+  return (
+    <button type="button" className={primary} disabled={t.submitting || !mv || !to} onClick={() => mv && to && (t.act(convertAction(mv.unitIds[0], to)), t.setConverting(false))}>
+      Convert{to ? ` ${t.areaName(to)}` : ''}
+    </button>
+  )
+}
+
 /**
  * Christianity's conversion move, planned like a Manoeuvre (useMovePlan with
  * source 'christianity'): where from, which unit, which neutral area — only
@@ -1094,11 +1105,7 @@ function ConvertPlanner({ t }: { t: Table }) {
       empty="No move planned yet."
       onClear={p.clear}
       error={p.error}
-      actions={
-        <button type="button" className={primary} disabled={t.submitting || !mv || !to} onClick={() => mv && to && (t.act(convertAction(mv.unitIds[0], to)), t.setConverting(false))}>
-          Convert{to ? ` ${t.areaName(to)}` : ''}
-        </button>
-      }
+      actions={<ConvertButton t={t} />}
     >
       {p.narration.length > 0 && (
         <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
@@ -1140,10 +1147,14 @@ const POWER_LABEL: Record<string, string> = {
  * area (lit on the map too), a unit to send in, a player to look at, how many
  * cards Satellites buy. A power with one choice to make is one click; the
  * conversion (area, then unit) and Satellites (player, then cards) are a
- * small plan with one button to send.
+ * small plan with one button to send. While the conversion is planned, Convert
+ * is the main button and going on without it a smaller one (Lior, 26 Dec
+ * 2026); on a phone, where the plan dock is a tab of its own, Convert stands
+ * here too.
  */
 function PreActionFlow({ t }: { t: Table }) {
   const s = t.g.step
+  const phone = useContext(PhoneOrders)
   const [plan, setPlan] = useState<{ power: string | null; area: AreaId | null; target: PlayerId | null; cards: number; stacks: { area: AreaId; empireId: EmpireId }[] }>({ power: null, area: null, target: null, cards: 1, stacks: [] })
   if (s.kind !== 'preAction') return null
   const m = t.g.markers.find((x) => x.id === s.marker)
@@ -1152,6 +1163,7 @@ function PreActionFlow({ t }: { t: Table }) {
   const christian = e && (powers.includes('christianityConvert') || powers.includes('christianityDisorder')) ? christianityTargets(t.ctx, e) : null
   const disordered = e ? areasOf(t.ctx, e.id).filter((a) => t.g.areas[a].disordered) : []
   const others = t.state.players.filter((p) => p.id !== t.me)
+  const converting = plan.power === 'christianityConvert'
   const pick = (power: string) => {
     const next = plan.power === power ? null : power
     setPlan({ power: next, area: null, target: null, cards: 1, stacks: [] })
@@ -1168,7 +1180,7 @@ function PreActionFlow({ t }: { t: Table }) {
       <Question>Use a power first?</Question>
       <div className="flex flex-wrap gap-1.5">{powers.map((p) => <span key={p}>{head(p, POWER_LABEL[p] ?? p)}</span>)}</div>
       <div className="mt-2 flex flex-wrap gap-1">
-        {plan.power === 'christianityConvert' && <ConvertPlanner t={t} />}
+        {converting && <ConvertPlanner t={t} />}
         {plan.power === 'christianityDisorder' &&
           christian?.disorder.map((a) => (
             <Opt key={a} t={t} kind="chip" area={a} action={{ type: 'PRE_ACTION', power: 'christianityDisorder', area: a }}>
@@ -1228,8 +1240,9 @@ function PreActionFlow({ t }: { t: Table }) {
           </div>
         )}
       </div>
-      <div className="mt-3">
-        <Act t={t} kind="primary" action={{ type: 'PRE_ACTION', power: 'none' }}>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {converting && phone && <ConvertButton t={t} />}
+        <Act t={t} kind={converting ? 'secondary' : 'primary'} action={{ type: 'PRE_ACTION', power: 'none' }}>
           Go on to {ACTION_LABEL[s.action]}
         </Act>
       </div>

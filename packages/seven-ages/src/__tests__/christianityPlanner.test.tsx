@@ -109,6 +109,36 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     expect(rejection(s, a)).toBeNull()
   }, 60000)
 
+  it('on a phone, Convert is the main button in the Orders tab, and going on without it a smaller one', () => {
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    try {
+      const s = convertMoment()
+      const { me } = legal(s)
+      const sent: GameAction[] = []
+      render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+      if (!screen.queryByRole('button', { name: 'Christianity: convert' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      const goOn = () => screen.getByRole('button', { name: /^Go on to / })
+      /** The Convert button beside "Go on to …" (the Plan tab has its own). */
+      const beside = () => within(goOn().parentElement!).queryByRole('button', { name: /^Convert/ }) as HTMLButtonElement | null
+      expect(beside()).toBeNull()
+      expect(goOn().className).toContain('bg-amber-600')
+      fireEvent.click(screen.getByRole('button', { name: 'Christianity: convert' }))
+      expect(beside()!.disabled).toBe(true)
+      expect(beside()!.className).toContain('bg-amber-600')
+      expect(goOn().className).not.toContain('bg-amber-600')
+      fireEvent.click(within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0])
+      if (!screen.queryByRole('group', { name: 'Send them to' })) fireEvent.click(within(screen.getByRole('group', { name: /^Units in / })).getAllByRole('button', { name: /:/ })[0])
+      fireEvent.click(within(screen.getByRole('group', { name: 'Send them to' })).getAllByRole('button')[0])
+      fireEvent.click(beside()!)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({ type: 'PRE_ACTION', power: 'christianityConvert', playerId: me })
+      expect(rejection(s, sent[0])).toBeNull()
+    } finally {
+      window.innerWidth = wide
+    }
+  }, 60000)
+
   it('accepts every move it offers when several of the empire’s areas border the same neutral one', () => {
     const s = structuredClone(convertMoment())
     const { me, byUnit } = legal(s)

@@ -110,6 +110,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       discardSpentArtefacts(ctx)
     },
   },
+  { version: 48, note: 'An empire that takes Confucian land and swaps a religion for Confucianism has the unrest of giving that religion up, unless its player plays that religion’s artefact card.', takeOn: ({ g }) => void (g.swapUnrest = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

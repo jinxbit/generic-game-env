@@ -846,7 +846,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Danube, drawn as one line, are one.
   - *Confucianism.* The conqueror adopts it at once, whatever its Range or
     disorder, or has the area disordered; one with no room for another
-    religion gives one up, without unrest. One that can't have it (its age,
+    religion gives one up, with the unrest of discarding it unless its player
+    plays that religion's artefact card (Lior, from rules version 48; before,
+    without unrest). One that can't have it (its age,
     Confucian already) has the area disordered.
   - *Buddhism.* Each Buddhist empire that lost land in a Manoeuvre may disorder
     one area of the empire that took it, when the action ends.

@@ -1464,12 +1464,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * left over from an earlier Manoeuvre (`GameData.noStartInvasion`, AMBIG-54).
  * Version 46 gives every option 16 artefact the effects the living rules of
  * 13 May 2026 print (`GameData.printedArtefacts`, RULES.md AMBIG-55).
+ * Version 48 makes swapping a religion for Confucianism on conquering
+ * Confucian land a discard like any other, with its unrest
+ * (`GameData.swapUnrest`, AMBIG-55).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V45`), so a game replays exactly as it was played.
+ * `V6`-`V47`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 46,
+  rulesVersion: 48,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1535,6 +1538,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 44) game.christianityUnrest = true
     if (lobby.rulesVersion >= 45) game.noStartInvasion = true
     if (lobby.rulesVersion >= 46) game.printedArtefacts = true
+    if (lobby.rulesVersion >= 48) game.swapUnrest = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1724,3 +1728,9 @@ export const gameDefinitionV44: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 45 — many option 16 artefacts lacked some of their printed effects (RULES.md AMBIG-55). Kept registered so games started under it still replay. */
 export const gameDefinitionV45: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 45 }
+
+/** Rules version 46 — before the corrected borders of version 47. Kept registered so games started under it still replay. */
+export const gameDefinitionV46: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 46 }
+
+/** Rules version 47 — an empire that took Confucian land could swap a religion for Confucianism without unrest. Kept registered so games started under it still replay. */
+export const gameDefinitionV47: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 47 }

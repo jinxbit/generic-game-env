@@ -368,9 +368,15 @@ export function religionRoom(ctx: Ctx, e: Empire): boolean {
   return religionsOf(e).length < religionCap(ctx, e)
 }
 
-/** An empire that took a Confucian area adopts Confucianism at once (06.068, rules version 46), in place of `instead` if it has no room for one more. */
-export function adoptConfucianism(ctx: Ctx, e: Empire, instead: string | null): void {
-  if (instead) {
+/**
+ * An empire that took a Confucian area adopts Confucianism at once (06.068,
+ * rules version 46), in place of `instead` if it has no room for one more.
+ * From rules version 48 giving that up is a discard like any other, with
+ * unrest unless its artefact card (`cardId`) is played.
+ */
+export function adoptConfucianism(ctx: Ctx, e: Empire, instead: string | null, cardId?: number): void {
+  if (instead && ctx.g.swapUnrest) abandonFaith(ctx, e, instead, cardId)
+  else if (instead) {
     dropFaith(ctx, e, instead)
     chronicle(ctx, { kind: 'abandon', text: `The ${e.name} give up ${ARTEFACT_BY_ID[instead].name}.`, empires: [e.id], data: { artefact: instead, withCard: false } })
   }
@@ -813,30 +819,37 @@ export function placeHolyWar(ctx: Ctx, player: PlayerId, area: AreaId): void {
 // ---------------------------------------------------------------- discard religion / government
 
 export function discardFaith(ctx: Ctx, player: PlayerId, artefact: string, cardId: number | undefined): void {
-  const g = ctx.g
   const { step, e } = enter(ctx, player, 'discard')
   const def = ARTEFACT_BY_ID[artefact]
   if (!def || (def.kind !== 'religion' && def.kind !== 'government') || !e.cardArtefacts.includes(artefact)) fail('Discard one of the empire’s religions or its government.')
   once(step, 'discard', 'Only one religion or government may be discarded each Civilise (08.035).')
+  abandonFaith(ctx, e, artefact, cardId)
+}
+
+/** The areas of an empire that giving up a religion or government without its artefact card disorders. */
+export function unrestAreas(ctx: Ctx, e: Empire, artefact: string): AreaId[] {
+  const g = ctx.g
+  const { religion } = ARTEFACT_BY_ID[artefact]
+  // 08.036: each area with that religion's temple and no Religious leader.
+  if (ctx.opts.deusVult && religion) return areasOf(ctx, e.id).filter((a) => g.areas[a].temple?.religion === religion && !hasLeaderIn(ctx, e.id, 'religious', a))
+  // 08.035: every land area with a city but no leader, or a leader but no city.
+  return landAreasOf(ctx, e.id).filter((a) => g.areas[a].city > 0 !== leadersIn(ctx, a, e.id).length > 0)
+}
+
+/** An empire gives up a religion or government: peacefully with its artefact card, else with unrest (08.035-08.036). */
+function abandonFaith(ctx: Ctx, e: Empire, artefact: string, cardId: number | undefined): void {
+  const g = ctx.g
+  const def = ARTEFACT_BY_ID[artefact]
   dropFaith(ctx, e, artefact)
   if (cardId !== undefined) {
     if (cardById(cardId).artefact !== artefact) fail(`That card isn’t ${def.name}.`)
-    takeFromHand(ctx, player, cardId)
+    takeFromHand(ctx, e.owner, cardId)
     g.discard.push(cardId)
-  } else if (ctx.opts.deusVult && def.religion) {
-    // 08.036: disorder each area with that religion's temple and no Religious leader; stop counting for its glory.
-    for (const a of areasOf(ctx, e.id)) {
-      const t = g.areas[a].temple
-      if (t && t.religion === def.religion && !hasLeaderIn(ctx, e.id, 'religious', a)) disorder(ctx, a, `${def.name} renounced`)
-    }
-    e.renouncedReligions.push(def.religion)
   } else {
-    // 08.035: disorder every land area with a city but no leader, or a leader but no city.
-    for (const a of landAreasOf(ctx, e.id)) {
-      const city = g.areas[a].city > 0
-      const leader = leadersIn(ctx, a, e.id).length > 0
-      if (city !== leader) disorder(ctx, a, `${def.name} abandoned`)
-    }
+    const renounced = ctx.opts.deusVult && def.religion
+    for (const a of unrestAreas(ctx, e, artefact)) disorder(ctx, a, `${def.name} ${renounced ? 'renounced' : 'abandoned'}`)
+    // It stops counting for that religion's glory.
+    if (renounced) e.renouncedReligions.push(renounced)
   }
   if (def.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
   chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : ', and unrest follows'}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })

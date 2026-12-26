@@ -1601,6 +1601,12 @@ export interface GameData {
    */
   printedArtefacts?: boolean
   /**
+   * Rules version 48: a conqueror that gives up a religion for Confucianism has
+   * the unrest of discarding it, unless it plays that religion's artefact card
+   * (RULES.md AMBIG-55). Before, the swap was free.
+   */
+  swapUnrest?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

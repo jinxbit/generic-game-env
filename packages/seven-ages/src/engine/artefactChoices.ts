@@ -14,7 +14,7 @@ import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { AreaId, ArtefactChoice, Empire, EmpireId, PlayerId, ReactionPlay } from '../types.ts'
-import { adoptConfucianism, religionRoom } from './civilise.ts'
+import { adoptConfucianism, religionRoom, unrestAreas } from './civilise.ts'
 import { setCoast } from './coasts.ts'
 import { areaName, chronicle, fail, list, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { resumeCensuredEvent } from './events.ts'
@@ -47,7 +47,7 @@ export function choiceOptions(ctx: Ctx, c: ArtefactChoice): ChoiceOption[] {
   switch (c.kind) {
     case 'confucianism': {
       if (controller(ctx, c.area) !== e!.id) return []
-      const adopt = confucianWays(ctx, e!).map((w) => ({ id: w ?? 'adopt', label: w ? `Adopt it instead of ${ARTEFACT_BY_ID[w].name}` : 'Adopt Confucianism' }))
+      const adopt = confucianWays(ctx, e!).flatMap((w) => (w ? swapOptions(ctx, e!, w) : [{ id: 'adopt', label: 'Adopt Confucianism' }]))
       return [...adopt, { id: 'no', label: `Don’t: ${areaName(ctx, c.area)} is disordered` }]
     }
     case 'buddhism': {
@@ -109,7 +109,10 @@ function carryOut(ctx: Ctx, c: ArtefactChoice, pick: string): void {
   switch (c.kind) {
     case 'confucianism':
       if (pick === 'no') disorder(ctx, c.area, 'Confucian unrest')
-      else adoptConfucianism(ctx, e, pick === 'adopt' ? null : pick)
+      else {
+        const [instead, card] = pick.split(':')
+        adoptConfucianism(ctx, e, pick === 'adopt' ? null : instead, card ? Number(card) : undefined)
+      }
       return
     case 'buddhism':
       if (pick === 'none') say(ctx, `The Buddhists of the ${e.name} leave the ${g.empires[c.against]?.name ?? 'conquerors'} in peace.`)
@@ -190,6 +193,19 @@ function confucianWays(ctx: Ctx, e: Empire): (string | null)[] {
   const def = ARTEFACT_BY_ID.confucianism
   if (religionsOf(e).includes('confucianism') || (def.ages && !def.ages.includes(ageOfEmpire(e))) || (ctx.opts.deusVult && e.renouncedReligions.includes('confucianism'))) return []
   return religionRoom(ctx, e) ? [null] : religionsOf(e).map((r) => RELIGION_ARTEFACT[r])
+}
+
+/** Taking up Confucianism in place of a religion: with the unrest of giving that up, or without if its player plays that religion's artefact card (`<religion>:<card>`; both from rules version 48). */
+function swapOptions(ctx: Ctx, e: Empire, religion: string): ChoiceOption[] {
+  const label = `Adopt it instead of ${ARTEFACT_BY_ID[religion].name}`
+  if (!ctx.g.swapUnrest) return [{ id: religion, label }]
+  const areas = unrestAreas(ctx, e, religion)
+  const cards = ctx.g.players[e.owner].hand.filter((c) => cardById(c).artefact === religion)
+  return [
+    { id: religion, label: `${label}: ${areas.length ? `unrest in ${list(areas.map((a) => areaName(ctx, a)))}` : 'no area to disorder'}` },
+    // With nothing to disorder the card still keeps the religion's glory under Deus Vult!.
+    ...(areas.length || ctx.opts.deusVult ? cards.map((c) => ({ id: `${religion}:${c}`, label: `${label}, playing ${cardById(c).event.name}: no unrest` })) : []),
+  ]
 }
 
 /** 06.068: an empire that takes a Confucian area adopts Confucianism at once or has the area disordered; the same if it is Confucian already. */

@@ -932,7 +932,7 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 - **AMBIG-100 (empire specials and leaders as printed, rules version 56).**
   Their effect tests (`effects/specials/`, `effects/leaders/`) found these
   rules missing or different (`GameData.printedSpecials`):
-  - The capital of c57 and c107 may be one city level above what the age
+  - The capital of Teotihuacán (c57) and the Babylonians (c107) may be one city level above what the age
     allows (5 in age 2), not only what a Builder allows.
   - The Galleys of the Vikings, Polynesians and Tongans enter oceans by their
     own special, without Rutters.

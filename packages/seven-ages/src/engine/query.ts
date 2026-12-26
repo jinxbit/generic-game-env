@@ -747,9 +747,11 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
   let delta = amount
   if (delta < 0) delta = -Math.min(p.glory, -delta)
   if (ctx.g.gloryBank !== null && delta > 0) {
+    // "If a player earns glory and there is none remaining available, the game ends"; before rules version 57 it did as the last marker was taken.
+    const short = ctx.g.printedGlory ? delta > ctx.g.gloryBank : delta >= ctx.g.gloryBank
     delta = Math.min(delta, ctx.g.gloryBank)
     ctx.g.gloryBank -= delta
-    if (ctx.g.gloryBank <= 0 && !ctx.g.ended) ctx.g.ended = { reason: 'The glory markers ran out (Option 11).' }
+    if (short && !ctx.g.ended) ctx.g.ended = { reason: 'The glory markers ran out (Option 11).' }
   } else if (ctx.g.gloryBank !== null && delta < 0) {
     ctx.g.gloryBank -= delta
   }

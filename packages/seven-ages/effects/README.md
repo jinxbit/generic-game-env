@@ -10,6 +10,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
 | Empire specials | [specials/EFFECTS.md](specials/EFFECTS.md) | `specials/*.cases.ts` |
 | Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
+| Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
 
 ## The rule
 
@@ -111,3 +112,11 @@ What we learned from combat:
 - **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
 - **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
 - **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.
+
+What we learned from glory and the Harvest:
+
+- **Plain cards score too.** Most cards have a homeland icon, and an empire put straight on the map has no homeland, so its player loses 1 at every Harvest. Check one category (`harvested`, `glory/parts.ts`: `paid`) rather than the player's total, or use cards that earn nothing (Assyrians 7, Goths 19).
+- **A category always has somebody first.** Blue and Green compete with what a case doesn't mention: one land area, a capital of 1, 20 money.
+- **A ship at sea without an area of its own beside it** may be lost before the Harvest. Put it next to a coast its empire holds.
+- **More than four empires** go in `others`, each with its colour, card and owner.
+- **A category's name** in a check is the one the Harvest report uses: `all areas in world`, `temples of pantheism`.

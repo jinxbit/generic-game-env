@@ -1490,12 +1490,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * AMBIG-80).
  * Version 56 makes the empire specials and the leaders do what is printed where
  * they still differed (`GameData.printedSpecials`, AMBIG-100).
+ * Version 57 counts Harvest glory as the rulebook prints it
+ * (`GameData.printedGlory`, AMBIG-120).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V55`), so a game replays exactly as it was played.
+ * `V6`-`V56`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 56,
+  rulesVersion: 57,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1567,6 +1569,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 54) game.printedCombat = true
     if (lobby.rulesVersion >= 55) game.printedEvents = true
     if (lobby.rulesVersion >= 56) game.printedSpecials = true
+    if (lobby.rulesVersion >= 57) game.printedGlory = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1786,3 +1789,6 @@ export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 55 — some empire specials and leaders still differed from what is printed. Kept registered so games started under it still replay. */
 export const gameDefinitionV55: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 55 }
+
+/** Rules version 56 — Harvest glory left out seas for a religion and holy sites without a religion icon, and glory cards left out bought glory. Kept registered so games started under it still replay. */
+export const gameDefinitionV56: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 56 }

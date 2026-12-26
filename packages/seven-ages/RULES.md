@@ -1043,6 +1043,32 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Lincoln (c50) is an Administrator and a Strategist, Whitlam (c78) a
     Builder, Zelensky (c91) an Administrator and a Tactician (Lior, 2026-12-26).
     The module has no counter for them, so they had no type before.
+- **AMBIG-120 (glory and the Harvest as printed, rules version 57).** Their
+  effect tests (`effects/glory/`) found these differences from the rulebook
+  (`GameData.printedGlory`):
+  - *Religion* counts land, sea and ocean areas (p.13), not land only.
+  - *Holy sites* pay every religious empire, also one whose card has no
+    religion icon, without option 12 too (the rulebook's Christian Rome with
+    Palestine).
+  - *Elephants* are cavalry, as the cost chart on the map lists them, and count
+    for that category. They counted as Land units already.
+  - *Ties between a player's own empires* are the player's choice (11.005). The
+    game chooses for them: the empire whose card pays most for the category goes
+    first, which never brings less glory.
+  - *Bought glory* is included when glory cards act (p.13): Glorious Glory!, La
+    Gloire pour moi!, Glory? and Glory? Humbug! work on it; Ride to Glory, which
+    doubles categories, doesn't. Glory? halves each player's total once, rounded.
+  - *The secret victory* ends the game when more glory is earned than there are
+    markers left, not when the last one is taken.
+  - *Disorder:* "Disordered areas provide no income or glory" (glossary) is
+    about the area, its city, artefacts, holy site and temple. Units there count
+    for ships, cavalry and land units, and leaders there raise artefacts and
+    religion and break ties (Lior 2026-12-26), as before. A Religious leader in a
+    disordered city adds 1 but no longer the city's value, as that city doesn't
+    count.
+
+  Kept as they were: a disordered homeland counts for every category, and
+  Hinduism's 1 glory doesn't look at bought glory.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

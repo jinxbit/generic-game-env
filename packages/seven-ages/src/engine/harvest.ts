@@ -4,7 +4,7 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion, Resource } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Leader, PlayerId, Religion, Resource, UnitClass } from '../types.ts'
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
@@ -15,6 +15,11 @@ export function gloryAreas(ctx: Ctx, e: Empire, held: AreaId[] = areasOf(ctx, e.
   const g = ctx.g
   const diana = hasEffect(ctx, e.id, 'templeOfDiana') ? Object.entries(g.areas).find(([, a]) => a.artefacts.some((m) => m.id === 'templeOfDiana' && m.empireId === e.id))?.[0] : undefined
   return held.filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
+}
+
+/** What a Religious leader adds to a religion (11.014): 1 and the value of its city, but from rules version 57 not of a city in disorder, which counts for nothing. */
+function religiousLeaderValue(ctx: Ctx, l: Leader, areas: AreaId[]): number {
+  return 1 + (ctx.g.printedGlory && !areas.includes(l.area) ? 0 : ctx.g.areas[l.area].city)
 }
 
 export function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
@@ -71,20 +76,28 @@ function artistsOf(ctx: Ctx, e: Empire): string[] {
   return golden ? [...names, 'Golden Age'] : names
 }
 
+/** Areas the religion category counts without option 12 (11.014): "land, sea and ocean"; before rules version 57 land only. */
+function religionAreas(ctx: Ctx, e: Empire, areas: AreaId[]): AreaId[] {
+  return areas.filter((a) => countsAsArea(ctx, e, a) && (ctx.g.printedGlory || isLand(ix(ctx), a)))
+}
+
 /** An empire's value in a glory category, compared with every other empire (11.002-11.016). null = can't compete. */
 export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number | null {
   const g = ctx.g
   const m = ix(ctx)
   const areas = gloryAreas(ctx, e)
+  const units = (...classes: UnitClass[]) => unitsOf(ctx, e.id).filter((u) => classes.includes(unitType(u.type).cls)).length
   switch (cat.kind) {
     case 'cities':
       return areas.reduce((n, a) => n + g.areas[a].city, 0)
     case 'ships':
-      return unitsOf(ctx, e.id).filter((u) => unitType(u.type).cls === 'ship').length
+      return units('ship')
     case 'cavalry':
-      return unitsOf(ctx, e.id).filter((u) => unitType(u.type).cls === 'cavalry').length
+      // The cost chart on the map lists Elephants under cavalry; they count from rules version 57.
+      return g.printedGlory ? units('cavalry', 'elephant') : units('cavalry')
     case 'landUnits':
-      return unitsOf(ctx, e.id).filter((u) => !['ship', 'aircraft', 'nuke', 'starwars'].includes(unitType(u.type).cls)).length
+      // Infantry, cavalry (Elephants among them) and missile units (glossary, "Land units").
+      return units('infantry', 'cavalry', 'missile', 'elephant')
     case 'artefacts': {
       // 11.009: green − red; double blue with a Scientist / other green with an Artist there; before
       // rules version 39 also +1 per Artist, which now raises the category instead (gloryCategoriesOf).
@@ -131,8 +144,8 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
       if (!r || !religionsOf(e).includes(r) || e.renouncedReligions.includes(r)) return null
       if (ctx.opts.deusVult) return religiousValue(ctx, e, r)
       // Core (11.014): eligible areas, +1 per Religious leader (+ its city's value).
-      let v = areas.filter((a) => countsAsArea(ctx, e, a) && isLand(m, a)).length
-      for (const l of workingLeaders(ctx, e.id, 'religious')) v += 1 + g.areas[l.area].city
+      let v = religionAreas(ctx, e, areas).length
+      for (const l of workingLeaders(ctx, e.id, 'religious')) v += religiousLeaderValue(ctx, l, areas)
       return v
     }
     default:
@@ -207,8 +220,11 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
       const r = cat.religion ?? religionsOf(e)[0]
       if (!r) return []
       if (ctx.opts.deusVult) return templeParts(ctx, e, r)
-      const out: ValuePart[] = landSea(areas.filter((a) => countsAsArea(ctx, e, a) && isLand(m, a))).map((p) => ({ ...p, what: `${p.what} areas` }))
-      for (const l of workingLeaders(ctx, e.id, 'religious')) out.push({ what: `Religious ${l.name}${g.areas[l.area].city ? ` + city ${g.areas[l.area].city}` : ''}`, n: 1 + g.areas[l.area].city })
+      const out: ValuePart[] = landSea(religionAreas(ctx, e, areas)).map((p) => ({ ...p, what: `${p.what} areas` }))
+      for (const l of workingLeaders(ctx, e.id, 'religious')) {
+        const n = religiousLeaderValue(ctx, l, areas)
+        out.push({ what: `Religious ${l.name}${n > 1 ? ` + city ${n - 1}` : ''}`, n })
+      }
       return [...out, ...disordered]
     }
     default:
@@ -236,12 +252,30 @@ function tieOrder(ctx: Ctx): (a: Empire, b: Empire) => number {
   return (a, b) => leaderTypeCount(ctx, b.id, 'philosopher') - leaderTypeCount(ctx, a.id, 'philosopher') || order.indexOf(a.owner) - order.indexOf(b.owner)
 }
 
-/** Rank of `e` (0 = most) among the competitors with a value > 0, or null if it scores nothing. */
+/** Rank of `e` (0 = most) among the competitors with a value > 0, or null if it scores nothing. Level empires of one player rank in the order of `values` (ownOrder). */
 function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | null {
   const mine = values.get(e.id)
   if (mine === undefined || mine <= 0) return null
-  const sorted = Object.values(ctx.g.empires).filter((x) => (values.get(x.id) ?? 0) > 0).sort((a, b) => values.get(b.id)! - values.get(a.id)! || tieOrder(ctx)(a, b))
+  const sorted = [...values.keys()].map((id) => ctx.g.empires[id]).filter((x) => values.get(x.id)! > 0).sort((a, b) => values.get(b.id)! - values.get(a.id)! || tieOrder(ctx)(a, b))
   return sorted.findIndex((x) => x.id === e.id)
+}
+
+/**
+ * "If two of your own empires tie for a particular category (after taking
+ * Philosophers into account), you choose which is higher" (11.005). From rules
+ * version 57 the choice is made for the player: the empire whose card pays the
+ * most for the category goes first, which never brings less glory (RULES.md
+ * AMBIG-120). Before, whichever empire was older went first.
+ */
+function ownOrder(ctx: Ctx, what: string, values: Map<EmpireId, number>): Map<EmpireId, number> {
+  const g = ctx.g
+  const level = [...values].map(([id, v]) => `${g.empires[id].owner} ${v}`)
+  if (!g.printedGlory || new Set(level).size === level.length) return values
+  const pays = new Map([...values.keys()].map((id) => {
+    const x = g.empires[id]
+    return [id, gloryCategoriesOf(ctx, x).find((c) => harvestWhat(x, c) === what)?.n ?? 0]
+  }))
+  return new Map([...values].sort(([a], [b]) => pays.get(b)! - pays.get(a)!))
 }
 
 /**
@@ -422,13 +456,14 @@ function scoreCategory(ctx: Ctx, e: Empire, cat: GloryCategory, contest?: Contes
   // Religion names the empire's own (dominant) one when the card doesn't.
   const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
   const scored = r ? { ...cat, religion: r } : cat
-  const values = new Map<EmpireId, number>()
+  let values = new Map<EmpireId, number>()
   for (const x of Object.values(g.empires)) {
     // Only empires sharing the religion compete (11.014).
     if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
     const v = categoryValue(ctx, x, scored)
     if (v !== null) values.set(x.id, v)
   }
+  values = ownOrder(ctx, label(scored), values)
   const rank = rankOf(ctx, e, values)
   // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
   const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
@@ -608,12 +643,12 @@ function isSiteOf(ctx: Ctx, a: AreaId, r: Religion): boolean {
 
 /**
  * Whether one of the faithful scores the religion's sites at all: option 16
- * counts the dominant religion only, and without option 12 it takes a religion
- * icon on the card (11.014).
+ * counts the dominant religion only. "Each religious empire" does (11.014, p.13);
+ * before rules version 57 it took a religion icon on the card without option 12.
  */
 function sitesCountFor(ctx: Ctx, e: Empire, r: Religion): boolean {
   if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) return false
-  return ctx.opts.deusVult || gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion')
+  return ctx.g.printedGlory || ctx.opts.deusVult || gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion')
 }
 
 /** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). */
@@ -663,7 +698,13 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
     }
   }
   // Glory cards played this turn (rules version 12, engine/cardEventsReact.ts).
+  // They work on all an empire gets, the glory it bought included ("Event cards
+  // and glory", p.13), from rules version 57: it joins the sums here and leaves
+  // them at the end, as it reaches the player on its own (harvestScoring).
   const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+  const bought = gm && g.printedGlory ? Object.entries(g.boughtBy ?? {}).filter(([id]) => g.empires[id]) : []
+  for (const [id, n] of bought) perEmpire.set(id, (perEmpire.get(id) ?? 0) + n)
+  const halvePlayers = Boolean(gm?.halve && g.printedGlory)
   if (gm) {
     for (const e of Object.values(g.empires)) {
       const n = perEmpire.get(e.id) ?? 0
@@ -671,14 +712,29 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
       let why = 'Glory? Humbug!'
       if (!gm.humbug) {
         const gloire = Boolean(gm.gloire?.includes(e.id))
-        let f = gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1
-        if (gm.ride) f *= 2
-        v = n * f
-        if (gm.halve) v = Math.sign(v) * halve(Math.abs(v))
-        why = [gloire ? 'La Gloire pour moi!' : gm.glorious ? 'Glorious Glory!' : '', gm.ride ? 'Ride to Glory' : '', gm.halve ? 'Glory?' : ''].filter(Boolean).join(', ')
+        const f = gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1
+        // Ride to Glory doubles the categories, not what was bought.
+        const paid = bought.find(([id]) => id === e.id)?.[1] ?? 0
+        v = ((n - paid) * (gm.ride ? 2 : 1) + paid) * f
+        if (gm.halve && !halvePlayers) v = halved(v)
+        why = [gloire ? 'La Gloire pour moi!' : gm.glorious ? 'Glorious Glory!' : '', gm.ride ? 'Ride to Glory' : '', gm.halve && !halvePlayers ? 'Glory?' : ''].filter(Boolean).join(', ')
       }
       if (v !== n) {
         lines.push({ empireId: e.id, what: why, glory: v - n })
+        perEmpire.set(e.id, v)
+      }
+    }
+  }
+  if (halvePlayers && !gm!.humbug) {
+    // Glory? (c105) halves each player's glory, rounded once ("a total of 5 … rounded to 3"), shared out over the empires so that they add up to it.
+    for (const p of Object.keys(g.players)) {
+      let sum = 0
+      for (const e of Object.values(g.empires).filter((x) => x.owner === p)) {
+        const n = perEmpire.get(e.id) ?? 0
+        const v = halved(sum + n) - halved(sum)
+        sum += n
+        if (v === n) continue
+        lines.push({ empireId: e.id, what: 'Glory?', glory: v - n })
         perEmpire.set(e.id, v)
       }
     }
@@ -720,8 +776,11 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
       }
     }
   }
+  for (const [id, n] of bought) perEmpire.set(id, perEmpire.get(id)! - n)
   return { lines, perEmpire }
 }
+
+const halved = (n: number) => Math.sign(n) * halve(Math.abs(n))
 
 /** An empire's place by glory income among the empires on the map: 1 = most, equal income shares the place. */
 export interface GloryPlace {
@@ -750,7 +809,7 @@ export function harvestScoring(ctx: Ctx): void {
       const x = g.empires[id]
       const rank = rankOf(ctx, x, values)
       const parts = valueParts(ctx, x, cat)
-      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, id, 'philosopher'), seat: order.indexOf(x.owner) }
+      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, x.id, 'philosopher'), seat: order.indexOf(x.owner) }
     })
     competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
     contests.push({ what, competitors })

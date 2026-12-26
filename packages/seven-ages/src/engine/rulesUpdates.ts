@@ -128,6 +128,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       for (const l of Object.values(g.leaders)) if (l.named && TYPED_LATER.includes(l.name)) l.types = namedLeaderTypes(l.name)
     },
   },
+  { version: 57, note: 'Harvest glory follows the rulebook: sea and ocean areas count for a religion, every empire with a religion scores its holy sites, Elephants count as cavalry, and glory that was bought is doubled, halved or lost with the rest when a glory card is played.', takeOn: ({ g }) => void (g.printedGlory = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

@@ -35,6 +35,9 @@ const SEATS: Seat[] = ['red', 'blue', 'green', 'orange']
  */
 const PLAIN_CARDS: Record<Seat, number> = { red: 136, blue: 141, green: 91, orange: 142 }
 
+/** Names and counters of the empires beyond the four seats (WorldSpec.others). */
+const EXTRA_COLOURS = { brown: 'brown-dark', grey: 'grey-dark', purple: 'purple-dark', pink: 'red-light', yellow: 'orange-light', sky: 'blue-light', lime: 'green-light' }
+
 /** One empire of a position. Its first area is its capital. */
 export interface EmpireSpec {
   areas: string[]
@@ -74,6 +77,8 @@ export interface WorldSpec {
   blue: EmpireSpec
   green?: EmpireSpec
   orange?: EmpireSpec
+  /** Still more empires, by the colour they are called (EXTRA_COLOURS); each names its `card` and `owner`. */
+  others?: Partial<Record<keyof typeof EXTRA_COLOURS, EmpireSpec & Required<Pick<EmpireSpec, 'card' | 'owner'>>>>
   /**
    * The action markers on the table, face down, in any order: the turn is
    * played from the first action any of them has, and ends after the last.
@@ -121,11 +126,11 @@ export function cardId(what: string | number): number {
   return card.id
 }
 
-function found(g: GameData, seat: Seat, spec: EmpireSpec): void {
+function found(g: GameData, seat: Seat | keyof typeof EXTRA_COLOURS, spec: EmpireSpec): void {
   const level = spec.level ?? levelIn(spec.age ?? 3)
   const [capital] = spec.areas
   const e: Empire = {
-    id: seat, cardId: 1000 + (spec.card ?? PLAIN_CARDS[seat]), owner: `p${SEATS.indexOf(spec.owner ?? seat) + 1}`, counterSet: `${seat}-dark`,
+    id: seat, cardId: 1000 + (spec.card ?? PLAIN_CARDS[seat as Seat]), owner: `p${SEATS.indexOf(spec.owner ?? (seat as Seat)) + 1}`, counterSet: EXTRA_COLOURS[seat as keyof typeof EXTRA_COLOURS] ?? `${seat}-dark`,
     name: seat[0].toUpperCase() + seat.slice(1), level, money: spec.money ?? 20,
     capital: spec.capital === false ? null : capital, homeland: spec.homeland ?? null, elites: spec.elites ?? 0, cardArtefacts: [...(spec.has ?? [])], plusGo: 0, plusGoUsedTurn: 0,
     noCavalry: false, noShips: false, usedWildTurn: 0, tradedTurn: 0, startedTurn: 0, startAge: spec.startAge ?? ageOf(level), lostAreaTurn: 0,
@@ -187,6 +192,7 @@ export function world(spec: WorldSpec): GameState {
       const e = spec[seat] ?? (seat === 'green' ? { areas: ['honshu'], age: (spec.red ?? spec.blue).age, level: (spec.red ?? spec.blue).level } : undefined)
       if (e) found(g, seat, e)
     }
+    for (const [colour, e] of Object.entries(spec.others ?? {})) found(g, colour as keyof typeof EXTRA_COLOURS, e)
     g.turn = 3
     g.firstPlayer = 'p1'
     g.openPrompts = []
@@ -374,10 +380,10 @@ export const traded = (s: GameState) => s.game.chronicle.some((x) => x.kind === 
 export const tradeValue = (seat: Seat, n: number) => check(`${Name(seat)}’s trade comes to ${n}`, (s) => (s.game.chronicle.findLast((x) => x.kind === 'trade')?.data?.values as Record<string, number> | undefined)?.[seat], n)
 
 /** Glory an empire took at the last Harvest for something, by the words the Harvest report uses; 0 when nothing. */
-export const harvested = (seat: Seat, what: string, want: number) =>
+export const harvested = (seat: string, what: string, want: number) =>
   check(`At Harvest ${Name(seat)} takes ${want || 'no'} glory for ${what}`, (s) => {
     const lines = (s.game.chronicle.findLast((x) => x.kind === 'harvest')?.data?.lines ?? []) as { empireId: string; what: string; glory: number }[]
-    return lines.filter((l) => l.empireId === idOf(s.game, seat) && l.what === what).reduce((n, l) => n + l.glory, 0)
+    return lines.filter((l) => l.empireId === idOf(s.game, seat as Seat) && l.what === what).reduce((n, l) => n + l.glory, 0)
   }, want)
 
 // ------------------------------------------------------------ running it

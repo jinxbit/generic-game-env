@@ -1667,6 +1667,14 @@ export interface GameData {
    */
   printedSpecials?: boolean
   /**
+   * Rules version 57 (RULES.md AMBIG-120): Harvest glory as printed. Sea and
+   * ocean areas count for religion, every religious empire scores its holy
+   * sites, Elephants are cavalry, the glory cards work on bought glory and
+   * Glory? on each player's total, and the best paid of a player's own level
+   * empires goes first.
+   */
+  printedGlory?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.
@@ -1716,6 +1724,8 @@ export interface GameData {
   cadenceBonus: Record<PlayerId, EmpireId> | null
   /** Glory bought this Harvest, per player (added to the total before events, 11.017). */
   boughtGlory: Record<PlayerId, number> | null
+  /** The same by the empire that paid, from rules version 57: the glory cards work on each empire's whole glory (engine/harvest.ts). */
+  boughtBy?: Record<EmpireId, number>
   /** Empires whose passing level 49 has been paid its 7 glory. */
   endGloryPaid: EmpireId[] | null
   /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */

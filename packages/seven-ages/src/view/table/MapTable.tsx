@@ -70,6 +70,7 @@ import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { actingOwnEmpire, AheadNoteInput, EmpireNotes, hasEmpireNote, useAheadNotes } from './AheadNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
+import { ReferencePanel } from './Reference.tsx'
 import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
@@ -706,6 +707,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <EventsPanel t={t} />
       case 'religions':
         return <ReligionsPanel t={t} />
+      case 'reference':
+        return <ReferencePanel t={t} />
       case 'area':
         return <AreaPanel t={t} shown={history.past ?? t} />
       case 'past':
@@ -751,6 +754,15 @@ function ReligionsIcon() {
   return (
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2 6 8 2l6 4ZM4 6v6M8 6v6M12 6v6M2 13.5h12" />
+    </svg>
+  )
+}
+
+/** An open book, drawn in the text colour: the Reference panel's icon on the folded dock's strip. */
+function ReferenceIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 4C6.5 2.8 4.3 2.5 1.8 2.8v9.7c2.5-.3 4.7 0 6.2 1.2 1.5-1.2 3.7-1.5 6.2-1.2V2.8C11.7 2.5 9.5 2.8 8 4ZM8 4v9.7" />
     </svg>
   )
 }
@@ -1054,7 +1066,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -1269,6 +1281,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
+    // Governments, religions and artefacts to look up (Lior, 26 Dec 2026).
+    { id: 'reference', label: 'Reference', render: () => <ReferencePanel t={t} /> },
     { id: 'past', label: 'Empire history', render: () => render('past') },
     !choosing && harvestTab,
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },

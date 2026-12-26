@@ -62,7 +62,8 @@ function followersOf(ctx: Ctx, r: Religion): Follower[] {
     .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.score - a.score || a.e.name.localeCompare(b.e.name))
 }
 
-function Disc({ religion }: { religion: Religion }) {
+/** A religion's sign on its colour; the Reference (./Reference.tsx) shows it too. */
+export function Disc({ religion }: { religion: Religion }) {
   return (
     <svg viewBox="0 0 10 10" className="h-5 w-5 shrink-0" aria-hidden>
       <circle cx={5} cy={5} r={4.6} fill={RELIGION_COLOUR[religion]} stroke="#0b0f17" strokeWidth={0.5} />

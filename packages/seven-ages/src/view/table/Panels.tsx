@@ -7,11 +7,14 @@
 //    resized from their corner;
 //  - PopoutWindow: panels popped out into a second browser window — a React
 //    portal into it, so they run on the same game state as everything else.
+// Resting the mouse on a panel's title or tab shows it over the whole screen
+// (./PanelPreview.tsx).
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { headOf, PANEL_TITLE, panelsIn, saveSizes, savedSizes, type Dock, type PanelId, type TableLayoutApi } from './layout.ts'
+import { usePanelPeek } from './PanelPreview.tsx'
 
 export type RenderPanel = (id: PanelId) => ReactNode
 
@@ -39,12 +42,13 @@ export function PanelMoves({ id, api }: { id: PanelId; api: TableLayoutApi }) {
 /** A set of panels as tabs, the row wrapping so every tab shows; `badges` put a number on a tab (unread chat). */
 export function Tabs({ dock, ids, api, render, badges }: { dock: Dock; ids: PanelId[]; api: TableLayoutApi; render: RenderPanel; badges?: Partial<Record<PanelId, number>> }) {
   const active = ids.includes(api.layout.tab[dock] as PanelId) ? (api.layout.tab[dock] as PanelId) : ids[0]
+  const peek = usePanelPeek()
   if (!active) return null
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-neutral-800 px-1" role="tablist">
         {ids.map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={id === active} onClick={() => api.showTab(dock, id)} className={`relative rounded-t px-2 py-1 text-xs ${id === active ? 'bg-neutral-800 text-amber-200' : 'text-neutral-400 hover:text-neutral-200'}`}>
+          <button key={id} type="button" role="tab" aria-selected={id === active} onClick={() => api.showTab(dock, id)} {...(dock === 'popout' ? {} : peek(id))} className={`relative rounded-t px-2 py-1 text-xs ${id === active ? 'bg-neutral-800 text-amber-200' : 'text-neutral-400 hover:text-neutral-200'}`}>
             {PANEL_TITLE[id]}
             {badges?.[id] ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{badges[id]}</span> : null}
           </button>
@@ -65,11 +69,12 @@ export function DockContent({ dock, api, render, badges, gameType }: { dock: Doc
   const ids = panelsIn(api.layout, dock)
   const head = headOf(api.layout, dock)
   const rest = ids.filter((id) => id !== head)
+  const peek = usePanelPeek()
   if (!head) return <Tabs dock={dock} ids={rest} api={api} render={render} badges={badges} />
   const top = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center border-b border-neutral-800 px-2 py-1">
-        <span className="text-xs font-semibold tracking-wide text-amber-200 uppercase">{PANEL_TITLE[head]}</span>
+        <span {...peek(head)} className="text-xs font-semibold tracking-wide text-amber-200 uppercase">{PANEL_TITLE[head]}</span>
         <PanelMoves id={head} api={api} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">{render(head)}</div>
@@ -103,6 +108,7 @@ export function FloatingPanels({ api, render }: { api: TableLayoutApi; render: R
 }
 
 function FloatingPanel({ id, index, api, render }: { id: PanelId; index: number; api: TableLayoutApi; render: RenderPanel }) {
+  const peek = usePanelPeek()
   const rect = api.layout.float[id] ?? { x: 60 + index * 30, y: 70 + index * 30, w: 360, h: 320 }
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -131,7 +137,7 @@ function FloatingPanel({ id, index, api, render }: { id: PanelId; index: number;
       onPointerUp={() => box.current && (box.current.offsetWidth !== rect.w || box.current.offsetHeight !== rect.h) && api.setFloat(id, { ...rect, w: box.current.offsetWidth, h: box.current.offsetHeight })}
     >
       <div className="flex shrink-0 cursor-move items-center border-b border-neutral-800 px-2 py-1 select-none" onPointerDown={down} onPointerMove={moveTo} onPointerUp={up}>
-        <span className="text-xs font-semibold text-amber-200">{PANEL_TITLE[id]}</span>
+        <span {...peek(id)} className="text-xs font-semibold text-amber-200">{PANEL_TITLE[id]}</span>
         <PanelMoves id={id} api={api} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">{render(id)}</div>

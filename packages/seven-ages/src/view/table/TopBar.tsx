@@ -22,7 +22,7 @@ import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { keyHintsOn, setKeyHintsOn, useKeyHintsSetting } from '../keyHints.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
-import { actingEmpire } from './EmpiresPanel.tsx'
+import { actingEmpire, activePlayer } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
 import { HarvestPopover, lastTurnGain } from './HarvestReport.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -63,15 +63,6 @@ function tableHotkeys(t: Table, treasury?: () => void): Hotkey[] {
     { key: 'Shift', keyLabel: 'Shift', label: 'Hold to keep tooltips closed', scope: 'Tooltips' },
     { key: '?', keyLabel: '?', label: 'Hold to show this list', scope: 'Help' },
   ]
-}
-
-/** The player to show as active: the one whose step it is, unless the game waits for others (a card window); of several, you first. */
-export function activePlayer(t: Table): string | null {
-  const waiting = t.state.pendingPlayerIds
-  const s = t.g.step
-  if ('player' in s && typeof s.player === 'string' && waiting.includes(s.player)) return s.player
-  if (t.me && waiting.includes(t.me)) return t.me
-  return waiting[0] ?? null
 }
 
 /** Keeps the active player's chip in the middle of the sideways-scrolling bar: at once on opening, gliding when the player changes. */

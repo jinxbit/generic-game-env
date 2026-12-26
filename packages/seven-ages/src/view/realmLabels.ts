@@ -37,7 +37,8 @@
 // The same placing names other groupings too: the Religion map writes each
 // faith's name across each connected group of land it colours (`Grouping`;
 // Lior, 20 Dec 2026: "show the religion text on the map, like the empire
-// name"). There the label's `empireId` is the group's key, the faith.
+// name"), and the Zones map each continent's or region's (table/zones.tsx).
+// There the label's `empireId` is the group's key, the faith or the zone.
 
 import { borderBetween, indexMap, isLand } from '../engine/map.ts'
 import type { AreaId, EmpireId, GameData, MapData } from '../types.ts'

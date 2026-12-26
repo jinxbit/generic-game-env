@@ -11,8 +11,8 @@
 // The docks are resizable and collapsible (react-resizable-panels) and every
 // panel can move — to a dock, floating over the map, or popped out into a
 // second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
-// Political, Range, Religion, Contents, and History: the map as it was,
-// ./WorldHistory.tsx) and layers colour it for the question at hand, on
+// Political, Range, Religion, Zones (continents and regions, ./zones.tsx),
+// Contents, and History: the map as it was, ./WorldHistory.tsx) and layers colour it for the question at hand, on
 // whichever view of it is picked (outlined, grid, or the globe,
 // ../globe/GlobeMap.tsx);
 // the step being played adds its own marks: pink outlines where you can act,
@@ -83,6 +83,7 @@ import { TradeTable } from './TradeTable.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
 import { withVacantCleared } from '../vacantAreas.ts'
+import { ZoneKey, zoneTint } from './zones.tsx'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -505,6 +506,7 @@ const MODES: { id: MapMode; label: string }[] = [
   { id: 'political', label: 'Political' },
   { id: 'range', label: 'Range' },
   { id: 'religion', label: 'Religion' },
+  { id: 'zones', label: 'Zones' },
   // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
   { id: 'contents', label: 'Contents' },
   // The political map at any past moment, with a timeline (./WorldHistory.tsx).
@@ -836,6 +838,8 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const arrows = useStable(t.mode === 'history' ? undefined : t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
+  // The map's zones never change in a game, so they are not worked out again with each move.
+  const zones = useMemo(() => (t.mode === 'zones' ? zoneTint(t.g.map) : null), [t.mode, t.g.map.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const tintNames = useMemo(() => modeTintNames(t), [t.mode, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -927,9 +931,9 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           layers={layers}
           openStacks={api.layout.openStacks}
           political={t.mode === 'political' || t.mode === 'history'}
-          tint={tint}
-          muted={t.mode === 'religion'}
-          tintNames={tintNames}
+          tint={zones?.tint ?? tint}
+          muted={t.mode === 'religion' || t.mode === 'zones'}
+          tintNames={zones?.names ?? tintNames}
           shade={shade}
           highlight={highlight}
           mergeHighlight={mergeHighlight}
@@ -952,6 +956,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
           {t.mode === 'religion' && <ReligionKey t={t} compact={compact} />}
+          {t.mode === 'zones' && <ZoneKey t={t} compact={compact} />}
           {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
         </div>

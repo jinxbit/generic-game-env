@@ -687,6 +687,26 @@ describe('map table', () => {
     localStorage.clear()
   }, 30000)
 
+  it('colours land by continent and region on the Zones map, names each, and lists them in a key that shows one on the map', () => {
+    const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    try {
+      render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+      fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Zones' }))
+      const key = screen.getByRole('group', { name: 'Continents and regions' })
+      for (const r of s.game.map.regions) {
+        const lands = s.game.map.areas.filter((a) => a.kind === 'land' && a.regions.includes(r.id)).length
+        expect(within(key).getByRole('button', { name: `${r.name} ${lands}` })).toBeInTheDocument()
+      }
+      expect(screen.getAllByText('CHINA').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('AFRICA').length).toBeGreaterThan(0)
+      fireEvent.click(within(key).getByRole('button', { name: /^India/ }))
+      fireEvent.click(within(key).getByRole('button', { name: 'Continents and regions' }))
+      expect(key).not.toHaveTextContent('Europe')
+    } finally {
+      localStorage.clear()
+    }
+  })
+
   it('lists every religion in the Religions tab: its followers, temples and holy sites, then those not on the board', () => {
     let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'], deusVult: true } })
     for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)

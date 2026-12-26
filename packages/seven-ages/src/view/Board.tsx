@@ -221,7 +221,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   political?: boolean
   /** Areas washed in a colour (the religion map mode). */
   tint?: Record<AreaId, string>
-  /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion map). */
+  /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion and zones maps). */
   muted?: boolean
   /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths). */
   tintNames?: Record<AreaId, string>
@@ -1044,7 +1044,7 @@ function RealmNames({ map, game, shapes }: { map: MapData; game: GameData; shape
   )
 }
 
-/** Names across groups of tinted land (`tintNames`: the religion map's faiths), placed like the realms' names and lettered in the group's colour. */
+/** Names across groups of tinted land (`tintNames`: the religion map's faiths, the zones map's regions), placed like the realms' names and lettered in the group's colour. */
 function TintNames({ map, game, shapes, tint, names }: { map: MapData; game: GameData; shapes: Record<string, string>; tint: Record<AreaId, string>; names: Record<AreaId, string> }) {
   const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id]), shapes, { keyOf: (id) => names[id] ?? null, nameOf: (k) => k }), [map, game, shapes, names])
   return (

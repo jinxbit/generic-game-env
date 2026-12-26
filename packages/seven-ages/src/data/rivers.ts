@@ -9,8 +9,12 @@
 // Also the land border each canal runs along, which counts as a river when its
 // Great Canal is built.
 //
-// The lower Don (Don Basin–Caucasus) is a river only from rules version 47
-// (LATE_RIVERS, ../engine/map.ts); on older maps the pair is passed over.
+// The lower Don (Don Basin–Caucasus) is a river only from rules version 47, the
+// upper Ural and Mekong from version 49 (LATE_RIVERS, ../engine/map.ts); on
+// older maps those pairs are passed over.
+//
+// An area that a river only touches with its end, like West Siberia (Ural) and
+// Yunnan (Mekong), is not beside it (Lior 2026-12-26, RULES.md AMBIG-57).
 
 import type { AreaId } from '../types.ts'
 
@@ -23,7 +27,7 @@ export const RIVERS: Record<string, [AreaId, AreaId][]> = {
   congo: [['cameroon', 'congo'], ['chad', 'congo'], ['congo', 'gabon'], ['congo', 'sanga'], ['gabon', 'angola'], ['gabon', 'sanga'], ['sudan', 'congo']],
   volga: [['caucasus', 'volga'], ['mordovia', 'bashkir'], ['mordovia', 'gorky'], ['mordovia', 'volga'], ['muscovy', 'gorky']],
   don: [['mordovia', 'donBasin'], ['donBasin', 'caucasus']],
-  mekong: [['champa', 'cambodia'], ['champa', 'siam'], ['tongKing', 'siam']],
+  mekong: [['champa', 'cambodia'], ['champa', 'siam'], ['tongKing', 'siam'], ['tongKing', 'burma']],
   eider: [['denmark', 'schleswig']],
   amazon: [['ecuador', 'theAmazon'], ['guiana', 'granChaco'], ['guiana', 'graoPara'], ['guiana', 'theAmazon'], ['theAmazon', 'granChaco'], ['venezuela', 'theAmazon']],
   nile: [['egypt', 'cyrenaica'], ['egypt', 'sudan'], ['sudan', 'ethiopia'], ['sudan', 'nubia']],
@@ -37,7 +41,7 @@ export const RIVERS: Record<string, [AreaId, AreaId][]> = {
   stLawrence: [['newEngland', 'quebec']],
   amuDarya: [['oxiana', 'parthia']],
   syrDarya: [['oxiana', 'turkestan'], ['transOxiana', 'oxiana'], ['turkestan', 'bihar']],
-  ural: [['volga', 'kalmyk']],
+  ural: [['volga', 'kalmyk'], ['bashkir', 'kalmyk'], ['bashkir', 'transOxiana']],
 }
 
 /** The two land areas each canal runs between on the CE map. */

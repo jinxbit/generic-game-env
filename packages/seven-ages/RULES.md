@@ -873,6 +873,21 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   it moves to these rules) the Don Basin–Caucasus border is a river
   (`LATE_RIVERS`), of the same river as Mordovia–Don Basin for Irrigation, and
   Mordovia borders the Caucasus by land, with no river (`LATE_BORDERS`).
+- **AMBIG-57 (the Ural and the Mekong, rules version 49).** Compared with the
+  printed map (Lior 2026-12-26), two more rivers stopped short in the
+  digitising. The Ural runs from the Caspian Sea beside Kalmyk and Trans-Oxiana
+  up to West Siberia, along the purple edge of Europe, so Bashkir–Kalmyk and
+  Bashkir–Trans-Oxiana are river borders too. The Mekong runs on between Tong
+  King and Burma up to Yunnan. An area that a river only touches with its end
+  (West Siberia, Yunnan, Peru at the Amazon …) is not a River area: Irrigation
+  neither goes on it nor waters it (Lior). Every other border's river was
+  compared with the print and agrees. A running game gets the new rivers when it
+  moves to these rules (`LATE_RIVERS`).
+- **AMBIG-58 (Cis-Alpine and Illyria, rules version 50).** On the printed map a
+  short red line at the head of the Adriatic parts Cis-Alpine from Illyria, so
+  the Alps don't reach the sea there. The digitising missed that border; from
+  version 50 the two are neighbours by land (`LATE_BORDERS`; Lior 2026-12-26), in
+  a running game when it moves to these rules.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

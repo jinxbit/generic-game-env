@@ -15,7 +15,7 @@ import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leader
 import { contextFor } from '../../rules.ts'
 import { religiousValue } from '../../engine/harvest.ts'
 import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
+import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion, Unit } from '../../types.ts'
 import { LEADER_CUP } from '../../data/leaders.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { placeAt, placingAreas } from './leaderPlacing.ts'
@@ -581,26 +581,51 @@ function ReformPicker({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
-/** Modernise: per kind of unit, how many and into what; a downgrade in red (Lior, 24 Dec 2026). */
+/** One kind of unit of an empire, and what it may turn into. */
+interface ModerniseRow {
+  type: string
+  of: Unit[]
+  into: (typeof UNIT_TYPES)[number][]
+}
+
+/**
+ * Modernise: per kind of unit, how many and into what. Downgrades are seldom
+ * wanted, so they wait in a folded section of their own under the rest (Lior,
+ * 26 Dec 2026), still in red (24 Dec 2026).
+ */
 function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
   const g = t.civilising!.preview.game
-  const [count, setCount] = useState<Record<string, number>>({})
   const planned = new Set(t.civilising!.parts.flatMap((p) => (p.type === 'MODERNISE' ? p.unitIds : [])))
   const units = Object.values(g.units).filter((u) => u.empireId === e.id && !planned.has(u.id))
   const types = [...new Set(units.map((u) => u.type))]
-  // Only the kinds of unit with something legal to become (tried with all of them).
-  const rows = types
-    .map((type) => {
-      const of = units.filter((u) => u.type === type)
-      const from = UNIT_TYPE[type]
-      const into = UNIT_TYPES.filter((x) => x.line === from?.line && x.id !== type && !t.civilising!.check({ type: 'MODERNISE', unitIds: of.map((u) => u.id), toType: x.id }))
-      return { type, of, from, into }
-    })
-    .filter((r) => r.into.length)
-  if (!rows.length) return null
+  // Only what is legal to become (tried with all the units of the kind).
+  const rows: ModerniseRow[] = types.map((type) => {
+    const of = units.filter((u) => u.type === type)
+    const into = UNIT_TYPES.filter((x) => x.line === UNIT_TYPE[type]?.line && x.id !== type && !t.civilising!.check({ type: 'MODERNISE', unitIds: of.map((u) => u.id), toType: x.id }))
+    return { type, of, into }
+  })
+  const pick = (down: boolean) => rows.map((r) => ({ ...r, into: r.into.filter((x) => isDowngrade(r.type, x.id) === down) })).filter((r) => r.into.length)
+  const newer = pick(false)
+  const older = pick(true)
+  if (!newer.length && !older.length) return null
   return (
     <div className="flex w-full flex-col gap-1">
-      {rows.map(({ type, of, from, into }) => {
+      {newer.length > 0 && <ModerniseRows t={t} rows={newer} />}
+      {older.length > 0 && (
+        <details className="w-full">
+          <summary className="cursor-pointer py-1 text-[11px] text-neutral-400 hover:text-neutral-200">Downgrades ({older.length})</summary>
+          <ModerniseRows t={t} rows={older} down />
+        </details>
+      )}
+    </div>
+  )
+}
+
+function ModerniseRows({ t, rows, down = false }: { t: Table; rows: ModerniseRow[]; down?: boolean }) {
+  const [count, setCount] = useState<Record<string, number>>({})
+  return (
+    <div className="flex w-full flex-col gap-1">
+      {rows.map(({ type, of, into }) => {
         const n = Math.min(count[type] ?? of.length, of.length)
         return (
           <div key={type} className="flex flex-wrap items-center gap-1 text-xs">
@@ -608,14 +633,14 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
               −
             </button>
             <span className="w-24">
-              {n} of {of.length} {from?.name}
+              {n} of {of.length} {UNIT_TYPE[type]?.name}
             </span>
             <button type="button" className={btn} disabled={n >= of.length} onClick={() => setCount({ ...count, [type]: n + 1 })} aria-label="One more">
               +
             </button>
             <span className="text-neutral-500">→</span>
             {into.map((x) => (
-              <Add key={x.id} t={t} down={isDowngrade(type, x.id)} part={{ type: 'MODERNISE', unitIds: of.slice(0, n).map((u) => u.id), toType: x.id }}>
+              <Add key={x.id} t={t} down={down} part={{ type: 'MODERNISE', unitIds: of.slice(0, n).map((u) => u.id), toType: x.id }}>
                 {x.name}
               </Add>
             ))}

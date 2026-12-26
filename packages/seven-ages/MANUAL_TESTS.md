@@ -514,7 +514,8 @@ Chinese for the endgame.
   discard, modernise, disorder, urbanise, temples, homeland) whatever order
   you clicked; only legal options are offered, refused ones faded with the
   reason. The map previews the result. One `CIVILISE` log entry. A
-  modernise that is a downgrade (Cannon → Archer) is a red button (UX harness
+  modernise that is a downgrade (Cannon → Archer) is a red button in the
+  folded *Downgrades* section, closed at first (UX harness
   `?scene=modernise`).
 
 ### H2 (E) Artefact prerequisites and limits

@@ -1,6 +1,7 @@
 // Turning units back to the older side of their counter (a cannon to an
 // archer) is a downgrade, and shows in red among the modernise options (Lior,
 // 24 Dec 2026): in the Civilise planner and in the preview on the marker face.
+// The planner keeps them in a folded section of their own (26 Dec 2026).
 import { cleanup, render, screen } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -47,13 +48,18 @@ describe('Civilise: downgrades among the modernise options', () => {
     expect(isDowngrade('archer', 'cannon')).toBe(false)
   })
 
-  it('shows only the downgrade in red in the planner', () => {
+  it('shows only the downgrade in red in the planner, in a folded section', () => {
     const { s, player } = civilising()
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={player} submitting={false} onAction={() => {}} platform={platform} />)
-    const down = screen.getAllByRole('button', { name: 'Archer' })[0]
+    const down = screen.getAllByRole('button', { name: 'Archer', hidden: true })[0]
     expect(down.className).toContain('text-red-300')
     expect(down.title).toMatch(/downgrade/i)
-    expect(screen.getAllByRole('button', { name: 'Rifle' })[0].className).not.toContain('red')
+    const fold = down.closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Downgrades (1)')
+    const up = screen.getAllByRole('button', { name: 'Rifle' })[0]
+    expect(up.className).not.toContain('red')
+    expect(up.closest('details')).toBeNull()
   }, 60000)
 
   it('marks it in the preview', () => {

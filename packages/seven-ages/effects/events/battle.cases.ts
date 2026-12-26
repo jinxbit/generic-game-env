@@ -62,9 +62,9 @@ const v = (front: number, support: number) => ({ front, support })
 /** A card for one kind of unit: in the first round and still in the second. `foes` fall one a round. */
 function better(o: { id: string; no: number; card: string; title: string; type: string; plain: [number, number]; with: [number, number]; other: string; otherIs: [number, number] }): EffectCase {
   return battle({
-    id: `E${o.no}-1a`,
+    id: `C${o.no}-1a`,
     title: `${o.card}: ${o.title}`,
-    covers: [`E${o.no}-1`, `E${o.no}-2`],
+    covers: [`C${o.no}-1`, `C${o.no}-2`],
     army: [[o.type, 1], [o.other, 1]],
     foe: [['spear', 1]],
     hand: [o.card],
@@ -113,9 +113,9 @@ export const cases: EffectCase[] = [
   better({ id: 'bands', no: 106, card: 'Trained Bands', title: 'the infantry stronger', type: 'spear', plain: [2, 2], with: [3, 3], other: 'knight', otherIs: [6, 4] }),
   better({ id: 'backbone', no: 111, card: 'Backbone', title: 'every front stronger', type: 'archer', plain: [0, 4], with: [1, 4], other: 'spear', otherIs: [3, 2] }),
   battle({
-    id: 'E88-1a',
+    id: 'C88-1a',
     title: 'Crossing the T: ships in port stronger',
-    covers: ['E88-1', 'E88-2'],
+    covers: ['C88-1', 'C88-2'],
     army: swords(1),
     foe: [['galley', 1], ['spear', 1]],
     theirs: ['Crossing the T'],
@@ -126,9 +126,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E31-3a',
+    id: 'C31-3a',
     title: 'Cataphracts: to the end of the battle',
-    covers: ['E31-3'],
+    covers: ['C31-3'],
     army: [['knight', 2]],
     foe: spears(2),
     hand: ['Cataphracts'],
@@ -142,9 +142,9 @@ export const cases: EffectCase[] = [
   }),
 
   battle({
-    id: 'E31-4a',
+    id: 'C31-4a',
     title: 'Cataphracts: elephants as well',
-    covers: ['E31-4'],
+    covers: ['C31-4'],
     army: [['elephant', 1]],
     foe: spears(1),
     hand: ['Cataphracts'],
@@ -157,9 +157,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Outflank
   battle({
-    id: 'E64-1a',
+    id: 'C64-1a',
     title: 'Outflank: units around the flank',
-    covers: ['E64-1', 'E64-2'],
+    covers: ['C64-1', 'C64-2'],
     army: spears(4),
     foe: swords(2),
     hand: ['Outflank'],
@@ -172,9 +172,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E64-3a',
+    id: 'C64-3a',
     title: 'Outflank: a Tactician and a Strategist show the way',
-    covers: ['E64-3'],
+    covers: ['C64-3'],
     army: spears(5),
     foe: swords(2),
     hand: ['Outflank'],
@@ -189,9 +189,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E64-3b',
+    id: 'C64-3b',
     title: 'Outflank: with a Tactician alone, 1 more',
-    covers: ['E64-3'],
+    covers: ['C64-3'],
     army: spears(5),
     foe: swords(2),
     hand: ['Outflank'],
@@ -208,9 +208,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Kamikaze
   battle({
-    id: 'E150-1a',
+    id: 'C150-1a',
     title: 'Kamikaze: twice as strong, and lost',
-    covers: ['E150-1', 'E150-2', 'E150-3'],
+    covers: ['C150-1', 'C150-2', 'C150-3'],
     army: swords(3),
     foe: swords(2),
     hand: ['Kamikaze'],
@@ -225,9 +225,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Sun of Austerlitz, Deserter, I Spy!
   battle({
-    id: 'E67-1a',
+    id: 'C67-1a',
     title: 'Sun of Austerlitz: Red says who fights',
-    covers: ['E67-1', 'E67-2'],
+    covers: ['C67-1', 'C67-2'],
     army: swords(3),
     foe: [['sword', 2], ['spear', 2]],
     hand: ['Sun of Austerlitz'],
@@ -241,9 +241,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E69-1a',
+    id: 'C69-1a',
     title: 'Deserter: Blue’s plan is betrayed',
-    covers: ['E69-1'],
+    covers: ['C69-1'],
     army: swords(3),
     foe: [['sword', 1], ['spear', 2]],
     hand: ['Deserter'],
@@ -256,9 +256,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E81-1a',
+    id: 'C81-1a',
     title: 'I Spy!: the enemy’s card before one commits',
-    covers: ['E81-1'],
+    covers: ['C81-1'],
     army: swords(3),
     foe: swords(2),
     hand: ['I Spy!'],
@@ -270,9 +270,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Reinforcements
   battle({
-    id: 'E90-1a',
+    id: 'C90-1a',
     title: 'Reinforcements: from next door, from the second round on',
-    covers: ['E90-1', 'E90-2', 'E90-3'],
+    covers: ['C90-1', 'C90-2', 'C90-3'],
     army: swords(2),
     foe: spears(2),
     hand: ['Reinforcements'],
@@ -290,9 +290,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Treason!, Reserves Forward!
   battle({
-    id: 'E118-1a',
+    id: 'C118-1a',
     title: 'Treason!: the beaten change sides',
-    covers: ['E118-1', 'E118-2'],
+    covers: ['C118-1', 'C118-2'],
     army: swords(5),
     foe: [['archer', 1], ['spear', 4]],
     hand: ['Treason!'],
@@ -306,9 +306,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E20-1a',
+    id: 'C20-1a',
     title: 'Reserves Forward!: the fallen rise again',
-    covers: ['E20-1', 'E20-2'],
+    covers: ['C20-1', 'C20-2'],
     army: swords(2),
     foe: spears(3),
     theirs: ['Reserves Forward!'],
@@ -320,9 +320,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E20-1b',
+    id: 'C20-1b',
     title: 'Reserves Forward!: even when they were the last',
-    covers: ['E20-1'],
+    covers: ['C20-1'],
     army: swords(2),
     foe: spears(1),
     theirs: ['Reserves Forward!'],
@@ -333,9 +333,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E20-1c',
+    id: 'C20-1c',
     title: 'Reserves Forward!: or not, and the battle is over',
-    covers: ['E20-1'],
+    covers: ['C20-1'],
     army: swords(2),
     foe: spears(1),
     theirs: ['Reserves Forward!'],
@@ -347,9 +347,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Second Wind, Sauve Qui Peut!, Rout
   battle({
-    id: 'E114-1a',
+    id: 'C114-1a',
     title: 'Second Wind: fresh again',
-    covers: ['E114-1', 'E114-2'],
+    covers: ['C114-1', 'C114-2'],
     army: swords(2),
     foe: spears(3),
     hand: ['Second Wind'],
@@ -361,9 +361,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E163-1a',
+    id: 'C163-1a',
     title: 'Sauve Qui Peut!: away without a loss',
-    covers: ['E163-1'],
+    covers: ['C163-1'],
     army: [['knight', 4]],
     foe: spears(3),
     theirs: ['Sauve Qui Peut!'],
@@ -375,9 +375,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E163-2a',
+    id: 'C163-2a',
     title: 'Without it the pursuit catches some',
-    covers: ['E163-2'],
+    covers: ['C163-2'],
     army: [['knight', 4]],
     foe: spears(4),
     world: { options: { pursuit: true } },
@@ -388,9 +388,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   ...([
-    ['a', 'as many as the card and the leaders say', ['E48-1', 'E48-3'], 2, { red: 1, blue: 0 }, 5, 3],
-    ['b', 'fewer with leaders of its own', ['E48-1'], 2, { red: 0, blue: 1 }, 5, 1],
-    ['c', 'at least one', ['E48-2'], 0, { red: 0, blue: 1 }, 3, 1],
+    ['a', 'as many as the card and the leaders say', ['C48-1', 'C48-3'], 2, { red: 1, blue: 0 }, 5, 3],
+    ['b', 'fewer with leaders of its own', ['C48-1'], 2, { red: 0, blue: 1 }, 5, 1],
+    ['c', 'at least one', ['C48-2'], 0, { red: 0, blue: 1 }, 3, 1],
   ] as [string, string, string[], number, { red: number; blue: number }, number, number][]).map(([x, title, covers, card, leaders, foe, lost]) =>
     battle({
       id: `${covers[0]}${x}`,
@@ -412,9 +412,9 @@ export const cases: EffectCase[] = [
       ],
     })),
   battle({
-    id: 'E48-4a',
+    id: 'C48-4a',
     title: 'Rout: nobody gets away, and the general neither',
-    covers: ['E48-4'],
+    covers: ['C48-4'],
     army: swords(3),
     foe: spears(3),
     hand: ['Rout'],
@@ -431,27 +431,27 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Treachery, Scorched Earth
   battle({
-    id: 'E62-1a',
+    id: 'C62-1a',
     title: 'Treachery: the gates are opened',
-    covers: ['E62-1'],
+    covers: ['C62-1'],
     army: swords(1),
     foe: spears(4),
     hand: ['Treachery'],
     script: [play('Red has bought a way in: Red wins, and Blue’s 4 Spears retreat to Normandy.', event('red', 'Treachery', 'gascony', 'active'), over, holds('red', 'gascony'), unitsIn('blue', 'normandy', 5))],
   }),
   battle({
-    id: 'E62-1b',
+    id: 'C62-1b',
     title: 'Treachery: or the attacker betrayed',
-    covers: ['E62-1'],
+    covers: ['C62-1'],
     army: swords(4),
     foe: spears(1),
     theirs: ['Treachery'],
     script: [play('Blue has bought Red’s captains: Blue wins, and Red’s 4 Swords go back to Gaul.', event('blue', 'Treachery', 'gascony', 'defender'), over, holds('blue', 'gascony'), unitsIn('red', 'gaul', 5))],
   }),
   battle({
-    id: 'E62-2a',
+    id: 'C62-2a',
     title: 'Treachery: nowhere to go',
-    covers: ['E62-2'],
+    covers: ['C62-2'],
     army: swords(1),
     foe: spears(4),
     hand: ['Treachery'],
@@ -459,9 +459,9 @@ export const cases: EffectCase[] = [
     script: [play('Blue has no area next to Gascony: its 4 Spears are lost.', event('red', 'Treachery', 'gascony', 'active'), over, holds('red', 'gascony'), armyIs('blue', 'gascony', {}, 'No Spear is left in Gascony'), check('Blue has only its Spear in Greece', (s) => Object.values(s.game.units).filter((u) => u.empireId === 'blue').length, 1))],
   }),
   battle({
-    id: 'E160-1a',
+    id: 'C160-1a',
     title: 'Scorched Earth: nothing left to win',
-    covers: ['E160-1', 'E160-2', 'E160-3'],
+    covers: ['C160-1', 'C160-2', 'C160-3'],
     army: swords(4),
     foe: spears(4),
     theirs: ['Scorched Earth'],
@@ -471,9 +471,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   battle({
-    id: 'E160-4a',
+    id: 'C160-4a',
     title: 'Scorched Earth: only with a way out',
-    covers: ['E160-4'],
+    covers: ['C160-4'],
     army: swords(4),
     foe: spears(4),
     theirs: ['Scorched Earth'],
@@ -481,9 +481,9 @@ export const cases: EffectCase[] = [
     script: [refuse('Blue has nowhere to retreat to.', event('blue', 'Scorched Earth', 'blue'), /./)],
   }),
   battle({
-    id: 'E160-4b',
+    id: 'C160-4b',
     title: 'Scorched Earth: not for the attacker',
-    covers: ['E160-1'],
+    covers: ['C160-1'],
     army: swords(4),
     foe: spears(4),
     hand: ['Scorched Earth'],
@@ -492,9 +492,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Totaler Krieg
   ...([
-    ['E60-1a', 'E60-1', 1, 'a round won by 1 is a tie', 'Red wins by 1: that is a tie, and both lose what they committed.', 'both', 2, 2],
-    ['E60-2a', 'E60-2', 2, 'a round won by 2 costs a unit', 'Red wins by 2, and loses its Spear all the same.', 'defender', 2, 2],
-    ['E60-3a', 'E60-3', 3, 'a round won by 3 is won', 'Red wins by 3, as always.', 'defender', 3, 2],
+    ['C60-1a', 'C60-1', 1, 'a round won by 1 is a tie', 'Red wins by 1: that is a tie, and both lose what they committed.', 'both', 2, 2],
+    ['C60-2a', 'C60-2', 2, 'a round won by 2 costs a unit', 'Red wins by 2, and loses its Spear all the same.', 'defender', 2, 2],
+    ['C60-3a', 'C60-3', 3, 'a round won by 3 is won', 'Red wins by 3, as always.', 'defender', 3, 2],
   ] as [string, string, number, string, string, 'both' | 'defender', number, number][]).map(([id, covers, elites, title, say, loser, mine, theirs]) =>
     battle({
       id,
@@ -513,21 +513,21 @@ export const cases: EffectCase[] = [
     })),
 
   // ------------------------------------------------------------ the area: Amphibious Training, Sappers, Stout Walls, Wrong Hill!, Secret Valley
-  assault({ id: 'E52-1a', title: 'A river crossed counts for the defender', covers: ['E52-1'], ...river, say: '', checks: [modifier('The river counts 1 for Blue', 'defender', 'river or crossing', 1), modifier('and the forest 1', 'defender', 'terrain (forest)', 1)] }),
-  assault({ id: 'E52-1b', title: 'Amphibious Training: the river doesn’t', covers: ['E52-1', 'E52-2'], ...river, card: 'Amphibious Training', say: 'Red is done. The river is no hindrance, the forest is.', checks: [modifier('The river counts nothing for Blue', 'defender', 'river or crossing', 0), modifier('the forest 1', 'defender', 'terrain (forest)', 1)] }),
-  assault({ id: 'E52-1c', title: 'An invasion counts for the defender', covers: ['E52-1'], ...invasion, say: '', checks: [modifier('The invasion counts 2 for Blue', 'defender', 'invasion', 2), modifier('and the forest 1', 'defender', 'terrain (forest)', 1)] }),
-  assault({ id: 'E52-1d', title: 'Amphibious Training: the invasion doesn’t', covers: ['E52-1', 'E52-2'], ...invasion, card: 'Amphibious Training', say: 'Red is done. Its landing goes like clockwork.', checks: [modifier('The invasion counts nothing for Blue', 'defender', 'invasion', 0), modifier('the forest 1', 'defender', 'terrain (forest)', 1)] }),
-  assault({ id: 'E52-1e', title: 'A crossing arrow counts for the defender', covers: ['E52-1'], ...strait, say: '', checks: [modifier('The crossing counts 1 for Blue', 'defender', 'river or crossing', 1)] }),
-  assault({ id: 'E52-1f', title: 'Amphibious Training: the crossing doesn’t', covers: ['E52-1'], ...strait, card: 'Amphibious Training', say: 'Red is done. The strait is no hindrance.', checks: [modifier('The crossing counts nothing for Blue', 'defender', 'river or crossing', 0)] }),
-  assault({ id: 'E55-1a', title: 'A city and a fort count for the defender', covers: ['E55-1', 'E55-2'], ...walls, say: '', checks: [modifier('The city counts 3 for Blue', 'defender', 'city', 3), modifier('the fort 2', 'defender', 'fort', 2)] }),
-  assault({ id: 'E55-1b', title: 'Sappers: they don’t', covers: ['E55-1', 'E55-2'], ...walls, card: 'Sappers', say: 'Red is done. The walls are undermined.', checks: [modifier('The city counts nothing for Blue', 'defender', 'city', 0), modifier('nor does the fort', 'defender', 'fort', 0), totals(1, 5, 5)] }),
-  assault({ id: 'E115-1a', title: 'Stout Walls: they count double', covers: ['E115-1'], ...walls, by: 'blue', card: 'Stout Walls', say: 'Blue is done. Its walls hold.', checks: [modifier('The city of 3 counts 6 for Blue', 'defender', 'city ×2 (Stout Walls)', 6), modifier('the fort 4', 'defender', 'fort ×2 (Stout Walls)', 4)] }),
-  assault({ id: 'E56-1a', title: 'Wrong Hill!: the hill they hold', covers: ['E56-1'], ...hill, by: 'blue', card: 'Wrong Hill!', say: 'Blue is done. Red has attacked the wrong hill.', checks: [modifier('The mountains count 6 for Blue instead of 3', 'defender', 'terrain (mountain) ×2 (Wrong Hill!)', 6)] }),
-  assault({ id: 'E128-1a', title: 'Secret Valley: past the mountains', covers: ['E128-1'], ...hill, card: 'Secret Valley', on: 'red', say: 'Red is done. It has found a way round the mountains.', checks: [modifier('The mountains count nothing for Blue', 'defender', 'terrain (mountain)', 0)] }),
+  assault({ id: 'C52-1a', title: 'A river crossed counts for the defender', covers: ['C52-1'], ...river, say: '', checks: [modifier('The river counts 1 for Blue', 'defender', 'river or crossing', 1), modifier('and the forest 1', 'defender', 'terrain (forest)', 1)] }),
+  assault({ id: 'C52-1b', title: 'Amphibious Training: the river doesn’t', covers: ['C52-1', 'C52-2'], ...river, card: 'Amphibious Training', say: 'Red is done. The river is no hindrance, the forest is.', checks: [modifier('The river counts nothing for Blue', 'defender', 'river or crossing', 0), modifier('the forest 1', 'defender', 'terrain (forest)', 1)] }),
+  assault({ id: 'C52-1c', title: 'An invasion counts for the defender', covers: ['C52-1'], ...invasion, say: '', checks: [modifier('The invasion counts 2 for Blue', 'defender', 'invasion', 2), modifier('and the forest 1', 'defender', 'terrain (forest)', 1)] }),
+  assault({ id: 'C52-1d', title: 'Amphibious Training: the invasion doesn’t', covers: ['C52-1', 'C52-2'], ...invasion, card: 'Amphibious Training', say: 'Red is done. Its landing goes like clockwork.', checks: [modifier('The invasion counts nothing for Blue', 'defender', 'invasion', 0), modifier('the forest 1', 'defender', 'terrain (forest)', 1)] }),
+  assault({ id: 'C52-1e', title: 'A crossing arrow counts for the defender', covers: ['C52-1'], ...strait, say: '', checks: [modifier('The crossing counts 1 for Blue', 'defender', 'river or crossing', 1)] }),
+  assault({ id: 'C52-1f', title: 'Amphibious Training: the crossing doesn’t', covers: ['C52-1'], ...strait, card: 'Amphibious Training', say: 'Red is done. The strait is no hindrance.', checks: [modifier('The crossing counts nothing for Blue', 'defender', 'river or crossing', 0)] }),
+  assault({ id: 'C55-1a', title: 'A city and a fort count for the defender', covers: ['C55-1', 'C55-2'], ...walls, say: '', checks: [modifier('The city counts 3 for Blue', 'defender', 'city', 3), modifier('the fort 2', 'defender', 'fort', 2)] }),
+  assault({ id: 'C55-1b', title: 'Sappers: they don’t', covers: ['C55-1', 'C55-2'], ...walls, card: 'Sappers', say: 'Red is done. The walls are undermined.', checks: [modifier('The city counts nothing for Blue', 'defender', 'city', 0), modifier('nor does the fort', 'defender', 'fort', 0), totals(1, 5, 5)] }),
+  assault({ id: 'C115-1a', title: 'Stout Walls: they count double', covers: ['C115-1'], ...walls, by: 'blue', card: 'Stout Walls', say: 'Blue is done. Its walls hold.', checks: [modifier('The city of 3 counts 6 for Blue', 'defender', 'city ×2 (Stout Walls)', 6), modifier('the fort 4', 'defender', 'fort ×2 (Stout Walls)', 4)] }),
+  assault({ id: 'C56-1a', title: 'Wrong Hill!: the hill they hold', covers: ['C56-1'], ...hill, by: 'blue', card: 'Wrong Hill!', say: 'Blue is done. Red has attacked the wrong hill.', checks: [modifier('The mountains count 6 for Blue instead of 3', 'defender', 'terrain (mountain) ×2 (Wrong Hill!)', 6)] }),
+  assault({ id: 'C128-1a', title: 'Secret Valley: past the mountains', covers: ['C128-1'], ...hill, card: 'Secret Valley', on: 'red', say: 'Red is done. It has found a way round the mountains.', checks: [modifier('The mountains count nothing for Blue', 'defender', 'terrain (mountain)', 0)] }),
   {
-    id: 'E128-2a',
+    id: 'C128-2a',
     title: 'Secret Valley: for the whole Manoeuvre, and only for the empire moving',
-    covers: ['E128-2', 'E128-3'],
+    covers: ['C128-2', 'C128-3'],
     start: () => world({ deck: [3], markers: [['red', 'manoeuvre'], ['green', 'civilise']], red: { areas: ['cisalpine'], units: { cisalpine: [['sword', 5]] } }, blue: { areas: ['burgundy', 'alps', 'gaul'] }, hands: { red: ['Secret Valley'] } }),
     script: [
       play('Red manoeuvres.', flip('red', 'manoeuvre')),

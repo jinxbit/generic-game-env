@@ -127,16 +127,16 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Bad Augury
   table({
-    id: 'E15-1a',
+    id: 'C15-1a',
     title: 'Bad Augury: it has no effect',
-    covers: ['E15-1', 'EQ-6'],
+    covers: ['C15-1', 'EQ-6'],
     hands: { red: ['Fire'], blue: [15] },
     script: [fire(mayAnswer('blue')), play('Blue answers with Bad Augury.', react('blue', 15), nothing, discarded('Fire'), discarded(15))],
   }),
   table({
-    id: 'E15-2a',
+    id: 'C15-2a',
     title: 'Bad Augury against Bad Augury',
-    covers: ['E15-2', 'EQ-7'],
+    covers: ['C15-2', 'EQ-7'],
     hands: { red: ['Fire', 35], blue: [15] },
     script: [
       fire(mayAnswer('blue')),
@@ -145,9 +145,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   table({
-    id: 'E113-3a',
+    id: 'C113-3a',
     title: 'God will protect: cancels Bad Augury',
-    covers: ['E113-3'],
+    covers: ['C113-3'],
     hands: { red: ['Fire', 'God will protect'], blue: [15] },
     script: [
       fire(mayAnswer('blue')),
@@ -158,9 +158,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Strange Omen
   table({
-    id: 'E84-1a',
+    id: 'C84-1a',
     title: 'Strange Omen: no artefact',
-    covers: ['E84-1', 'E84-2'],
+    covers: ['C84-1', 'C84-2'],
     hands: { red: ['summerPalace'], blue: ['Strange Omen'] },
     script: [
       play('Red plays the Summer Palace in Greece, on Blue: Blue would have the glory, and may answer.', playArtefact('red', 'summerPalace', 'blue', 'greece'), mayAnswer('blue')),
@@ -170,9 +170,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Blowback
   table({
-    id: 'E28-1a',
+    id: 'C28-1a',
     title: 'Blowback: turned on Red',
-    covers: ['E28-1', 'E28-2', 'E28-3'],
+    covers: ['C28-1', 'C28-2', 'C28-3'],
     hands: { red: ['Fire'], blue: ['Blowback'] },
     script: [
       fire(mayAnswer('blue')),
@@ -181,9 +181,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   table({
-    id: 'E28-4a',
+    id: 'C28-4a',
     title: 'Blowback: nowhere else to turn it',
-    covers: ['E28-4'],
+    covers: ['C28-4'],
     world: { red: { areas: ['rome'] }, green: { areas: ['egypt'] } },
     hands: { red: ['Fire'], blue: ['Blowback'] },
     script: [
@@ -197,9 +197,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Intervention
   table({
-    id: 'E138-1a',
+    id: 'C138-1a',
     title: 'Intervention: a card from the hand',
-    covers: ['E138-1', 'E138-3'],
+    covers: ['C138-1', 'C138-3'],
     world: { deck: [7], blue: { areas: ['greece'], units: { greece: [['spear', 8]] } } },
     hands: { red: ['Volcano'], blue: ['Intervention', 'Flood'] },
     script: [
@@ -208,9 +208,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   table({
-    id: 'E138-2a',
+    id: 'C138-2a',
     title: 'Intervention: the card itself',
-    covers: ['E138-2', 'E138-3'],
+    covers: ['C138-2', 'C138-3'],
     world: { deck: [7], blue: { areas: ['greece'], units: { greece: [['spear', 8]] } } },
     hands: { red: ['Volcano'], blue: ['Intervention'] },
     script: [
@@ -219,9 +219,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   table({
-    id: 'E138-4a',
+    id: 'C138-4a',
     title: 'Intervention: no card, nothing to replace',
-    covers: ['E138-4'],
+    covers: ['C138-4'],
     world: { blue: { areas: ['greece'], onMap: { greece: ['greatWall'] } } },
     hands: { red: ['Chaos'], blue: ['Intervention'] },
     script: [play('Red plays Chaos on Greece. No card is picked for that, and Blue isn’t asked.', event('red', 'Chaos', 'greece'), mayAnswer(), hasNot('blue', 'greatWall'), inHand('blue', 'Intervention'))],

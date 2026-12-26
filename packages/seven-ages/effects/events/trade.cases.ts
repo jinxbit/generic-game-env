@@ -34,9 +34,9 @@ const keeps = by('red', (s) => ({ type: 'TRADE_CARD', prompt: s.game.step.kind =
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Sweet Deal
   trading({
-    id: 'E119-1a',
+    id: 'C119-1a',
     title: 'Sweet Deal: one more trade number',
-    covers: ['E119-1'],
+    covers: ['C119-1'],
     mine: 'Inflation',
     theirs: 'Shortcut',
     red: ['Sweet Deal'],
@@ -49,9 +49,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E119-2a',
+    id: 'C119-2a',
     title: 'Sweet Deal: a partner one area further',
-    covers: ['E119-2'],
+    covers: ['C119-2'],
     world: { blue: { areas: ['nubia'] } },
     mine: 'Inflation',
     theirs: 'Shortcut',
@@ -66,9 +66,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Crack Trader
   trading({
-    id: 'E98-1a',
+    id: 'C98-1a',
     title: 'Crack Trader: twice the progress',
-    covers: ['E98-1', 'E98-3'],
+    covers: ['C98-1', 'C98-3'],
     mine: 'Volcano',
     theirs: 'Shortcut',
     red: ['Crack Trader'],
@@ -83,9 +83,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E98-1b',
+    id: 'C98-1b',
     title: 'Crack Trader: for the other side too',
-    covers: ['E98-1'],
+    covers: ['C98-1'],
     mine: 'Shortcut',
     theirs: 'Volcano',
     red: ['Crack Trader'],
@@ -99,9 +99,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E98-2a',
+    id: 'C98-2a',
     title: 'Crack Trader: 3 more at most',
-    covers: ['E98-2'],
+    covers: ['C98-2'],
     world: { red: { ...red, level: 24, has: ['printing'] }, blue: { ...blue, level: 26 } },
     mine: 'Glorious Glory!',
     theirs: 'Flood',
@@ -116,9 +116,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E98-4a',
+    id: 'C98-4a',
     title: 'Crack Trader: nothing for a tie',
-    covers: ['E98-4'],
+    covers: ['C98-4'],
     mine: 'Volcano',
     theirs: 'Barracks Revolt',
     red: ['Crack Trader'],
@@ -134,9 +134,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Joint Venture
   trading({
-    id: 'E85-1a',
+    id: 'C85-1a',
     title: 'Joint Venture: both go a level further',
-    covers: ['E85-1'],
+    covers: ['C85-1'],
     mine: 'Volcano',
     theirs: 'Shortcut',
     red: ['Joint Venture'],
@@ -149,9 +149,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E85-2a',
+    id: 'C85-2a',
     title: 'Joint Venture: nothing on top of 3 levels',
-    covers: ['E85-2'],
+    covers: ['C85-2'],
     world: { blue: { ...blue, level: 20 } },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -167,9 +167,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Grifter
   trading({
-    id: 'E36-1a',
+    id: 'C36-1a',
     title: 'Grifter: another card, once both are shown',
-    covers: ['E36-1'],
+    covers: ['C36-1'],
     mine: 'Flood',
     theirs: 'Inflation',
     red: ['Grifter', 'Glorious Glory!'],
@@ -183,9 +183,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E36-2a',
+    id: 'C36-2a',
     title: 'Grifter: or the same card after all',
-    covers: ['E36-2'],
+    covers: ['C36-2'],
     mine: 'Volcano',
     theirs: 'Inflation',
     red: ['Grifter', 'Glorious Glory!'],
@@ -201,9 +201,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Multilateralism
   trading({
-    id: 'E125-1a',
+    id: 'C125-1a',
     title: 'Multilateralism: a card drawn, and traded instead',
-    covers: ['E125-1', 'E125-2'],
+    covers: ['C125-1', 'C125-2'],
     world: { deck: [7] },
     mine: 'Fire',
     theirs: 'Inflation',
@@ -219,9 +219,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E125-3a',
+    id: 'C125-3a',
     title: 'Multilateralism: no glory without winning',
-    covers: ['E125-3'],
+    covers: ['C125-3'],
     world: { deck: [0] },
     mine: 'Fire',
     theirs: 'Inflation',
@@ -239,9 +239,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Rare Commodity
   trading({
-    id: 'E42-1a',
+    id: 'C42-1a',
     title: 'Rare Commodity: the cards stay where they are',
-    covers: ['E42-1', 'E42-2'],
+    covers: ['C42-1', 'C42-2'],
     mine: 'Glorious Glory!',
     theirs: 'Inflation',
     red: ['Rare Commodity'],
@@ -255,9 +255,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E42-1b',
+    id: 'C42-1b',
     title: 'Rare Commodity: or they are swapped',
-    covers: ['E42-1'],
+    covers: ['C42-1'],
     mine: 'Glorious Glory!',
     theirs: 'Inflation',
     red: ['Rare Commodity'],
@@ -270,9 +270,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E42-1c',
+    id: 'C42-1c',
     title: 'Without Rare Commodity nobody decides that',
-    covers: ['E42-1'],
+    covers: ['C42-1'],
     mine: 'Glorious Glory!',
     theirs: 'Inflation',
     script: [turns, withBlue(), ...both(['Glorious Glory!', 7], ['Inflation', 3]), refuse('Red would like to keep its 7. It can’t.', by('red', { type: 'TRADE_SETTLE', gift: 0, noSwap: true }), /Rare Commodity/)],
@@ -280,9 +280,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Gazumped!
   trading({
-    id: 'E132-1a',
+    id: 'C132-1a',
     title: 'Gazumped!: a card counts double',
-    covers: ['E132-1'],
+    covers: ['C132-1'],
     mine: 'Volcano',
     theirs: 'Glorious Glory!',
     red: ['Gazumped!'],
@@ -297,9 +297,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Blind Alley
   trading({
-    id: 'E17-1a',
+    id: 'C17-1a',
     title: 'Blind Alley: the winner goes back a level',
-    covers: ['E17-1'],
+    covers: ['C17-1'],
     world: { deck: [3] },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -313,9 +313,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E17-2a',
+    id: 'C17-2a',
     title: 'Blind Alley: leaders who know the way',
-    covers: ['E17-2'],
+    covers: ['C17-2'],
     world: { deck: [3], red: { ...red, leaders: { rome: ['artist', 'philosopher', 'explorer'] } } },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -329,9 +329,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E17-3a',
+    id: 'C17-3a',
     title: 'Blind Alley: the winner goes back twice',
-    covers: ['E17-3'],
+    covers: ['C17-3'],
     world: { deck: [5], red: { ...red, leaders: { rome: ['artist'] } } },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -345,9 +345,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E17-3b',
+    id: 'C17-3b',
     title: 'Blind Alley: or its partner goes back',
-    covers: ['E17-3'],
+    covers: ['C17-3'],
     world: { deck: [5], red: { ...red, leaders: { rome: ['artist'] } }, green: { areas: ['egypt'] }, hands: { green: ['Blind Alley'] } },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -361,9 +361,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E17-3c',
+    id: 'C17-3c',
     title: 'Blind Alley: only one level below 4 more',
-    covers: ['E17-3'],
+    covers: ['C17-3'],
     world: { deck: [4], red: { ...red, leaders: { rome: ['artist'] } } },
     mine: 'Volcano',
     theirs: 'Shortcut',
@@ -377,9 +377,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E17-4a',
+    id: 'C17-4a',
     title: 'Blind Alley: nothing for the loser',
-    covers: ['E17-4'],
+    covers: ['C17-4'],
     world: { deck: [5] },
     mine: 'Shortcut',
     theirs: 'Inflation',
@@ -395,9 +395,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Cyberthief
   trading({
-    id: 'E10-1a',
+    id: 'C10-1a',
     title: 'Cyberthief: the card is stolen back',
-    covers: ['E10-1'],
+    covers: ['C10-1'],
     mine: 'Fire',
     theirs: 'Glorious Glory!',
     blue: ['Cyberthief'],
@@ -410,18 +410,18 @@ export const cases: EffectCase[] = [
     ],
   }),
   trading({
-    id: 'E10-2a',
+    id: 'C10-2a',
     title: 'Cyberthief: not on one’s own empire',
-    covers: ['E10-2'],
+    covers: ['C10-2'],
     mine: 'Fire',
     theirs: 'Volcano',
     red: ['Cyberthief'],
     script: [turns, refuse('Red can’t rob itself.', event('red', 'Cyberthief', 'red'), /another player/)],
   }),
   trading({
-    id: 'E10-2b',
+    id: 'C10-2b',
     title: 'Cyberthief: on the partner in one’s own trade',
-    covers: ['E10-1', 'E10-2'],
+    covers: ['C10-1', 'C10-2'],
     mine: 'Glorious Glory!',
     theirs: 'Fire',
     red: ['Cyberthief'],

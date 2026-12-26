@@ -14,9 +14,9 @@ const newLevel = (n: number) => check(`The new empire is at level ${n}`, (s) => 
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ New Administrator
   inDestiny({
-    id: 'E86-1a',
+    id: 'C86-1a',
     title: 'New Administrator: three cards more',
-    covers: ['E86-1', 'E86-2'],
+    covers: ['C86-1', 'C86-2'],
     world: { red, blue },
     hand: ['New Administrator', 'Fire', 'Flood'],
     script: [
@@ -28,9 +28,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Gods' Favourite
   inDestiny({
-    id: 'E108-1a',
+    id: 'C108-1a',
     title: 'Gods’ Favourite: cards first, as if civilising',
-    covers: ['E108-1', 'E108-2', 'E108-3', 'E108-4'],
+    covers: ['C108-1', 'C108-2', 'C108-3', 'C108-4'],
     world: { red, blue },
     hand: ['Gods’ Favourite', 'Copper Mine', 'summerPalace'],
     script: [
@@ -46,9 +46,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Kismet!
   inDestiny({
-    id: 'E7-1a',
+    id: 'C7-1a',
     title: 'Kismet!: one card at a time',
-    covers: ['E7-1', 'E7-2', 'E7-3'],
+    covers: ['C7-1', 'C7-2', 'C7-3'],
     world: { red, blue },
     hand: ['Kismet!', 'Fire', 'Flood', 'Drought'],
     script: [
@@ -61,9 +61,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   inDestiny({
-    id: 'E7-3a',
+    id: 'C7-3a',
     title: 'Kismet!: a full hand ends it',
-    covers: ['E7-3'],
+    covers: ['C7-3'],
     world: { red, blue },
     hand: ['Kismet!', 'Fire', 'Flood', 'Drought', 'Volcano', 'Hurricane'],
     script: [
@@ -75,9 +75,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Corrupt Administration
   {
-    id: 'E72-1a',
+    id: 'C72-1a',
     title: 'Corrupt Administration: three cards fewer',
-    covers: ['E72-1'],
+    covers: ['C72-1'],
     start: () => world({ red, blue, markers: [['red', 'destiny'], ['green', 'civilise']], hands: { red: ['Fire'], blue: ['Corrupt Administration'] } }),
     script: [
       play('Red turns to Destiny. Blue may play a card first.', flip('red', 'destiny'), mayPlay('blue')),
@@ -87,9 +87,9 @@ export const cases: EffectCase[] = [
     ],
   },
   {
-    id: 'E72-2a',
+    id: 'C72-2a',
     title: 'Corrupt Administration: none at the least',
-    covers: ['E72-2'],
+    covers: ['C72-2'],
     start: () => world({ red, blue, markers: [['red', 'destiny'], ['green', 'civilise']], hands: { red: ['Fire', 'Flood', 'Drought', 'Volcano'], blue: ['Corrupt Administration'] } }),
     script: [
       play('Red turns to Destiny.', flip('red', 'destiny')),
@@ -99,9 +99,9 @@ export const cases: EffectCase[] = [
     ],
   },
   {
-    id: 'E72-3a',
+    id: 'C72-3a',
     title: 'Corrupt Administration: not under Just rule',
-    covers: ['E72-3'],
+    covers: ['C72-3'],
     start: () => world({ red: { ...red, has: ['justRule'], leaders: { rome: ['artist'] } }, blue, markers: [['red', 'destiny'], ['green', 'civilise']], hands: { blue: ['Corrupt Administration'] } }),
     script: [
       play('Red turns to Destiny.', flip('red', 'destiny')),
@@ -109,9 +109,9 @@ export const cases: EffectCase[] = [
     ],
   },
   inDestiny({
-    id: 'E72-4a',
+    id: 'C72-4a',
     title: 'Corrupt Administration: not on one’s own Destiny',
-    covers: ['E72-4'],
+    covers: ['C72-4'],
     world: { red, blue },
     hand: ['Corrupt Administration'],
     script: [refuse('Red holds the card, and its own Destiny has begun.', event('red', 'Corrupt Administration', 'p1'), /./)],
@@ -119,9 +119,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ setting up a new empire
   starting({
-    id: 'E95-1a',
+    id: 'C95-1a',
     title: 'Brilliant Birth: two levels ahead',
-    covers: ['E95-1'],
+    covers: ['C95-1'],
     world: { red, blue: { ...blue, level: 20 } },
     hand: ['Brilliant Birth', 82],
     script: [
@@ -130,9 +130,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E153-1a',
+    id: 'C153-1a',
     title: 'Prodigy: as far as the most advanced',
-    covers: ['E153-1'],
+    covers: ['C153-1'],
     world: { red, blue: { ...blue, level: 20 } },
     hand: ['Prodigy', 83],
     script: [
@@ -141,9 +141,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E153-2a',
+    id: 'C153-2a',
     title: 'Prodigy: nobody to catch up with',
-    covers: ['E153-2'],
+    covers: ['C153-2'],
     world: { red, blue },
     hand: ['Prodigy', 43],
     script: [
@@ -152,9 +152,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E24-1a',
+    id: 'C24-1a',
     title: 'Time Ripple: an empire one age early',
-    covers: ['E24-1'],
+    covers: ['C24-1'],
     world: { red, blue },
     hand: ['Time Ripple', 81],
     script: [
@@ -164,9 +164,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E24-2a',
+    id: 'C24-2a',
     title: 'Time Ripple: an empire one age late, not two',
-    covers: ['E24-2', 'E24-3'],
+    covers: ['C24-2', 'C24-3'],
     world: { red, blue },
     hand: ['Time Ripple', 63, 51],
     script: [
@@ -177,9 +177,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E23-1a',
+    id: 'C23-1a',
     title: 'Near Enough: next door will do',
-    covers: ['E23-1', 'E23-2', 'E23-3'],
+    covers: ['C23-1', 'C23-2', 'C23-3'],
     world: { red, blue },
     hand: ['Near Enough', 82],
     script: [
@@ -191,9 +191,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E3-3a',
+    id: 'C3-3a',
     title: 'Mercenaries in a set-up',
-    covers: ['E3-3'],
+    covers: ['C3-3'],
     world: { red, blue: { areas: ['greece', 'egypt'], level: 22 }, green: { areas: ['honshu'], level: 16 } },
     hand: ['Mercenaries', 83],
     script: [
@@ -204,9 +204,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E61-3a',
+    id: 'C61-3a',
     title: 'Mechanica Miraculum in a set-up',
-    covers: ['E61-3'],
+    covers: ['C61-3'],
     world: { red, blue: { ...blue, level: 21 } },
     hand: ['Mechanica Miraculum', 82],
     script: [
@@ -219,9 +219,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Shooting Star
   starting({
-    id: 'E37-1a',
+    id: 'C37-1a',
     title: 'Shooting Star: an empire that never rises',
-    covers: ['E37-1', 'E37-2', 'E37-4'],
+    covers: ['C37-1', 'C37-2', 'C37-4'],
     world: { red, blue, hands: { blue: ['Shooting Star'] }, deck: [3] },
     later: [['green', 'civilise']],
     hand: [82],
@@ -232,9 +232,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E37-3a',
+    id: 'C37-3a',
     title: 'Shooting Star: a good omen after all',
-    covers: ['E37-3'],
+    covers: ['C37-3'],
     world: { red, blue, hands: { blue: ['Shooting Star'] }, deck: [2] },
     hand: [82],
     script: [
@@ -246,9 +246,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Friendly Natives, Loyal Satrap
   starting({
-    id: 'E141-1a',
+    id: 'C141-1a',
     title: 'Friendly Natives: they join the newcomers',
-    covers: ['E141-1'],
+    covers: ['C141-1'],
     world: { red, blue: { areas: ['greece', 'hausa'], units: { hausa: [['spear', 3]] } } },
     hand: ['Friendly Natives', 82],
     script: [
@@ -258,9 +258,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E141-2a',
+    id: 'C141-2a',
     title: 'Friendly Natives: not where a leader is',
-    covers: ['E141-2'],
+    covers: ['C141-2'],
     world: { red, blue: { areas: ['greece', 'hausa'], units: { hausa: [['spear', 3]] }, leaders: { hausa: ['artist'] } } },
     hand: ['Friendly Natives', 82],
     script: [
@@ -269,9 +269,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E141-3a',
+    id: 'C141-3a',
     title: 'Friendly Natives: not in a capital',
-    covers: ['E141-3'],
+    covers: ['C141-3'],
     world: { red, blue: { areas: ['hausa'], units: { hausa: [['spear', 3]] } } },
     hand: ['Friendly Natives', 82],
     script: [
@@ -280,9 +280,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E140-1a',
+    id: 'C140-1a',
     title: 'Loyal Satrap: nobody changes sides',
-    covers: ['E140-1'],
+    covers: ['C140-1'],
     world: { red: { ...red, age: 2 }, blue: { card: 5, areas: ['greece', 'sicily'], age: 2, units: { sicily: [['spear', 3]] } }, green: { areas: ['honshu'], age: 2 }, hands: { blue: ['Loyal Satrap'] } },
     hand: [56],
     script: [
@@ -292,9 +292,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   starting({
-    id: 'E140-1b',
+    id: 'C140-1b',
     title: 'Without a Loyal Satrap: they go over',
-    covers: ['E140-1'],
+    covers: ['C140-1'],
     world: { red: { ...red, age: 2 }, blue: { card: 5, areas: ['greece', 'sicily'], age: 2, units: { sicily: [['spear', 3]] } }, green: { areas: ['honshu'], age: 2 }, hands: { blue: ['Loyal Satrap'] } },
     hand: [56],
     script: [
@@ -305,9 +305,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Phoenix
   {
-    id: 'E78-1a',
+    id: 'C78-1a',
     title: 'Phoenix: out of the ashes',
-    covers: ['E78-1'],
+    covers: ['C78-1'],
     start: () => world({ red, blue, markers: [['red', 'discard'], ['green', 'discard']], hands: { red: ['Phoenix', 82] } }),
     script: [
       play('Red is to be discarded. Its player may play a card first.', flip('red', 'discard'), mayPlay('red')),
@@ -317,9 +317,9 @@ export const cases: EffectCase[] = [
     ],
   },
   {
-    id: 'E78-2a',
+    id: 'C78-2a',
     title: 'Without a Phoenix: nothing but ashes',
-    covers: ['E78-2'],
+    covers: ['C78-2'],
     start: () => world({ red, blue, markers: [['red', 'discard'], ['green', 'discard']], hands: { red: ['Phoenix', 82] } }),
     script: [
       play('Red is to be discarded.', flip('red', 'discard'), mayPlay('red')),

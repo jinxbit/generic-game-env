@@ -12,9 +12,9 @@ const blue = { areas: ['greece'] }
 
 export const cases: EffectCase[] = [
   producing({
-    id: 'E107-1a',
+    id: 'C107-1a',
     title: 'Brilliant Financier: the income once more',
-    covers: ['E107-1', 'E107-3', 'E107-4'],
+    covers: ['C107-1', 'C107-3', 'C107-4'],
     world: { red: { areas: ['rome', 'sicily'] }, blue },
     hand: [FINANCIER],
     script: [
@@ -23,17 +23,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E107-2a',
+    id: 'C107-2a',
     title: 'Brilliant Financier: under Autocracy',
-    covers: ['E107-2'],
+    covers: ['C107-2'],
     world: { red: { areas: ['rome', 'sicily'], has: ['autocracy'] }, blue },
     hand: [FINANCIER],
     script: [play('Autocracy halved Red’s income of 7 to 4. It gets another 4, not 7.', event('red', FINANCIER, 'red'), gainsMoney('red', 4))],
   }),
   producing({
-    id: 'E107-4a',
+    id: 'C107-4a',
     title: 'Brilliant Financier: too late once building has begun',
-    covers: ['E107-4'],
+    covers: ['C107-4'],
     world: { red: { areas: ['rome', 'sicily'] }, blue },
     hand: [FINANCIER],
     script: [
@@ -43,9 +43,9 @@ export const cases: EffectCase[] = [
   }),
 
   producing({
-    id: 'E58-1a',
+    id: 'C58-1a',
     title: 'Bumper Harvest: what the land itself pays',
-    covers: ['E58-1', 'E58-2', 'E58-3', 'E58-4'],
+    covers: ['C58-1', 'C58-2', 'C58-3', 'C58-4'],
     world: { red: { areas: ['rome', 'dacia'], age: 7, cities: { rome: 5 }, units: { rome: [['rifle', 1]], dacia: [['rifle', 1]], centralMediterranean: [['cruiser', 1]] } }, blue: { ...blue, age: 7 }, green: { areas: ['honshu'], age: 7 } },
     hand: ['Bumper Harvest'],
     script: [play('Rome pays 3 more and Dacia 3. The city of 5 in Rome, the oil in Dacia and the sea pay nothing more.', event('red', 'Bumper Harvest', 'red'), gainsMoney('red', 6))],
@@ -53,9 +53,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Drought
   {
-    id: 'E100-1a',
+    id: 'C100-1a',
     title: 'Drought: a neighbour halves what the land pays',
-    covers: ['E100-1', 'E100-2', 'E100-3'],
+    covers: ['C100-1', 'C100-2', 'C100-3'],
     start: () => world({ red: { areas: ['rome', 'sicily'], cities: { rome: 3 }, units: { rome: [['spear', 1]], sicily: [['spear', 1]], centralMediterranean: [['galley', 1]] } }, blue, markers: [['red', 'production']], hands: { blue: ['Drought'] } }),
     script: [
       play('Red turns to Production. Blue, in Range, may play a card first.', flip('red', 'production'), mayPlay('blue')),
@@ -66,17 +66,17 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Colonial Taxes
   producing({
-    id: 'E122-1a',
+    id: 'C122-1a',
     title: 'Colonial Taxes: twice from abroad',
-    covers: ['E122-1', 'E122-2', 'E122-4'],
+    covers: ['C122-1', 'C122-2', 'C122-4'],
     world: { red: { areas: ['rome', 'sicily', 'carthage', 'numidia'], units: { centralMediterranean: [['galley', 1]] } }, blue },
     hand: ['Colonial Taxes'],
     script: [play('Carthage pays its 3 again and Numidia its 2, both in Africa. Rome, Sicily and the sea pay nothing more. Carthage, which paid the most, is disordered.', event('red', 'Colonial Taxes', 'red'), gainsMoney('red', 5), disordered('carthage'))],
   }),
   producing({
-    id: 'E122-3a',
+    id: 'C122-3a',
     title: 'Colonial Taxes: which land is disordered',
-    covers: ['E122-3'],
+    covers: ['C122-3'],
     world: { red: { areas: ['rome', 'carthage', 'syria', 'numidia'] }, blue },
     hand: ['Colonial Taxes'],
     script: [
@@ -85,9 +85,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E122-5a',
+    id: 'C122-5a',
     title: 'Colonial Taxes: no capital, no colonies',
-    covers: ['E122-5'],
+    covers: ['C122-5'],
     world: { red: { areas: ['rome', 'carthage'] }, blue, edit: (g) => { g.empires.red.capital = null; g.areas.rome.capitalOf = null } },
     hand: ['Colonial Taxes'],
     script: [refuse('Red has lost its capital.', event('red', 'Colonial Taxes', 'red'), /no capital/)],
@@ -95,9 +95,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ the sea
   {
-    id: 'E25-1a',
+    id: 'C25-1a',
     title: 'Something’s Fishy: half from the sea, and its oil',
-    covers: ['E25-1', 'E25-2', 'E25-3'],
+    covers: ['C25-1', 'C25-2', 'C25-3'],
     start: () => world({ red: { areas: ['rome'], age: 7, units: { rome: [['rifle', 1]], northSea: [['cruiser', 1]], bayOfBiscay: [['cruiser', 1]] } }, blue: { ...blue, age: 7 }, green: { areas: ['honshu'], age: 7 }, markers: [['red', 'production']], hands: { blue: [FISHY] } }),
     script: [
       play('Red turns to Production. Blue may play a card first.', flip('red', 'production'), mayPlay('blue')),
@@ -106,9 +106,9 @@ export const cases: EffectCase[] = [
     ],
   },
   producing({
-    id: 'E158-1a',
+    id: 'C158-1a',
     title: 'Fruits de Mer: twice from the sea, and its oil',
-    covers: ['E158-1', 'E158-2'],
+    covers: ['C158-1', 'C158-2'],
     world: { red: { areas: ['rome'], age: 7, units: { rome: [['rifle', 1]], northSea: [['cruiser', 1]], bayOfBiscay: [['cruiser', 1]] } }, blue: { ...blue, age: 7 }, green: { areas: ['honshu'], age: 7 } },
     hand: ['Fruits de Mer'],
     script: [play('The North Sea with its oil pays 7 more and the Bay of Biscay 3. Rome pays nothing more.', event('red', 'Fruits de Mer', 'red'), gainsMoney('red', 10))],
@@ -116,17 +116,17 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Militia
   producing({
-    id: 'E83-1a',
+    id: 'C83-1a',
     title: 'Militia: no upkeep',
-    covers: ['E83-1', 'E83-2'],
+    covers: ['C83-1', 'C83-2'],
     world: { red: { areas: ['rome'], units: { rome: [['spear', 6]] }, elites: 2 }, blue },
     hand: ['Militia'],
     script: [play('Red gets back the 6 it paid for its units, and loses one of its 2 elite markers.', event('red', 'Militia', 'red'), gainsMoney('red', 6), hasElites('red', 1))],
   }),
   producing({
-    id: 'E83-3a',
+    id: 'C83-3a',
     title: 'Militia: units that couldn’t be paid',
-    covers: ['E83-3', 'E83-4'],
+    covers: ['C83-3', 'C83-4'],
     world: { red: { areas: ['rome'], money: 0, units: { rome: [['spear', 9]] } }, blue },
     hand: ['Militia'],
     script: [play('Red has 4 money for 9 units, and would have to send 5 home. With the militia it keeps them all, and its money. It has no elite marker to lose.', event('red', 'Militia', 'red'), unitsIn('red', 'rome', 9), check('Red has 4 money', (s) => s.game.empires.red.money, 4), hasElites('red', 0))],
@@ -134,9 +134,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Patrie en Danger
   producing({
-    id: 'E145-1a',
+    id: 'C145-1a',
     title: 'Patrie en Danger: units at half cost',
-    covers: ['E145-1', 'E145-2', 'E145-3'],
+    covers: ['C145-1', 'C145-2', 'C145-3'],
     world: { red: { areas: ['rome', 'sicily', 'apulia'], elites: 1 }, blue },
     hand: ['Patrie en Danger'],
     script: [
@@ -147,9 +147,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E145-4a',
+    id: 'C145-4a',
     title: 'Patrie en Danger: not in a World war',
-    covers: ['E145-4'],
+    covers: ['C145-4'],
     world: { red: { areas: ['rome'], age: 7 }, blue: { ...blue, age: 7, has: ['worldWar'] }, green: { areas: ['honshu'], age: 7 } },
     hand: ['Patrie en Danger'],
     script: [refuse('Blue has a World war on its card.', event('red', 'Patrie en Danger', 'red'), /World War/i)],
@@ -157,9 +157,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Mass Mobilisation
   producing({
-    id: 'E97-1a',
+    id: 'C97-1a',
     title: 'Mass Mobilisation: as many as you like',
-    covers: ['E97-1', 'E97-2', 'E97-3'],
+    covers: ['C97-1', 'C97-2', 'C97-3'],
     world: { red: { areas: ['rome', 'apulia', 'hungary'] }, blue },
     hand: ['Mass Mobilisation'],
     script: [
@@ -173,9 +173,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Mercenaries
   producing({
-    id: 'E3-1a',
+    id: 'C3-1a',
     title: 'Mercenaries: what a neighbour can build',
-    covers: ['E3-1', 'E3-2'],
+    covers: ['C3-1', 'C3-2'],
     world: { red: { areas: ['rome'], age: 2 }, blue: { ...blue, level: 17 }, green: { areas: ['honshu'], level: 28 } },
     hand: ['Mercenaries'],
     script: [
@@ -187,9 +187,9 @@ export const cases: EffectCase[] = [
   }),
   // ------------------------------------------------------------ Mechanica Miraculum
   producing({
-    id: 'E61-1a',
+    id: 'C61-1a',
     title: 'Mechanica Miraculum: four levels ahead',
-    covers: ['E61-1'],
+    covers: ['C61-1'],
     world: { red: { areas: ['rome'], level: 8 }, blue },
     hand: ['Mechanica Miraculum'],
     script: [
@@ -199,9 +199,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E61-2a',
+    id: 'C61-2a',
     title: 'Mechanica Miraculum: not five',
-    covers: ['E61-2'],
+    covers: ['C61-2'],
     world: { red: { areas: ['rome'], level: 20 }, blue },
     hand: ['Mechanica Miraculum'],
     script: [
@@ -213,9 +213,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Secret Mobilisation
   producing({
-    id: 'E79-1a',
+    id: 'C79-1a',
     title: 'Secret Mobilisation: a reserve for anybody’s Manoeuvre',
-    covers: ['E79-1', 'E79-2', 'E79-4'],
+    covers: ['C79-1', 'C79-2', 'C79-4'],
     world: { red: { areas: ['rome', 'apulia'] }, blue },
     later: [['blue', 'manoeuvre'], ['green', 'civilise']],
     hand: ['Secret Mobilisation'],
@@ -230,9 +230,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E79-3a',
+    id: 'C79-3a',
     title: 'Secret Mobilisation: placed in one’s own movement, and off they go',
-    covers: ['E79-3'],
+    covers: ['C79-3'],
     world: { red: { areas: ['rome'], cities: { rome: 3 } }, blue, edit: (g) => void g.markers.push({ id: 'm9', owner: 'p1', face: 'manoeuvre', empireId: 'red', flipped: false, usedAs: null }) },
     later: [['green', 'civilise']],
     hand: ['Secret Mobilisation'],

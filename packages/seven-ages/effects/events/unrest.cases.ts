@@ -11,9 +11,9 @@ const OFFICER = 'I’m very accident prone Officer'
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Uprising
   civilising({
-    id: 'E45-1a',
+    id: 'C45-1a',
     title: 'Uprising: each side keeps the best card it dares to',
-    covers: ['E45-1', 'E45-2'],
+    covers: ['C45-1', 'C45-2'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia', 'achaea'], cities: { greece: 3, thracia: 1 }, units: { greece: [['spear', 1]], centralMediterranean: [['galley', 1]] } }, deck: [1, 2] },
     hand: [45],
     script: [
@@ -24,9 +24,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E45-1b',
+    id: 'C45-1b',
     title: 'Uprising: the fourth card has to be kept',
-    covers: ['E45-1', 'E45-3'],
+    covers: ['C45-1', 'C45-3'],
     world: { red, blue: { areas: ['greece', 'epirus'], cities: { greece: 3 }, units: { epirus: [['spear', 1]], centralMediterranean: [['galley', 1]] } }, deck: [4] },
     hand: [45],
     script: [
@@ -38,9 +38,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E45-4a',
+    id: 'C45-4a',
     title: 'Uprising: the owner’s card is higher',
-    covers: ['E45-4', 'E45-5', 'E45-6'],
+    covers: ['C45-4', 'C45-5', 'C45-6'],
     world: { red, blue: { areas: ['greece', 'epirus'] }, green: { areas: ['honshu'] }, orange: { areas: ['carthage'], has: ['justRule'] }, deck: [1, 5] },
     hand: [45],
     script: [
@@ -52,9 +52,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E45-2a',
+    id: 'C45-2a',
     title: 'Uprising: twice the difference, on land',
-    covers: ['E45-2'],
+    covers: ['C45-2'],
     world: { red, blue: { areas: ['greece', 'thracia'], cities: { greece: 1 }, units: { thracia: [['spear', 1]], greece: [['spear', 1]], centralMediterranean: [['galley', 1]], easternMediterranean: [['galley', 1]] } }, deck: [1, 2] },
     hand: [45],
     script: [
@@ -64,9 +64,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E65-1a',
+    id: 'C65-1a',
     title: 'Uprising (card 65): 3 cards at most',
-    covers: ['E65-1'],
+    covers: ['C65-1'],
     world: { red, blue: { areas: ['greece', 'epirus'], cities: { greece: 3 } }, deck: [3] },
     hand: [65],
     script: [
@@ -79,9 +79,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ assassinations
   civilising({
-    id: 'E9-1a',
+    id: 'C9-1a',
     title: 'Officer: the assassin’s card is higher',
-    covers: ['E9-1', 'E9-3', 'E9-4'],
+    covers: ['C9-1', 'C9-3', 'C9-4'],
     world: { red, blue: { areas: ['greece'], leaders: { greece: ['tactician', 'artist'] } }, deck: [1, 5] },
     hand: [OFFICER],
     script: [
@@ -92,9 +92,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E9-2a',
+    id: 'C9-2a',
     title: 'Officer: four cards, and a tie saves the leader',
-    covers: ['E9-2', 'E9-5', 'E9-6'],
+    covers: ['C9-2', 'C9-5', 'C9-6'],
     world: { red, blue: { areas: ['greece'], leaders: { greece: ['tactician'] } }, green: { areas: ['honshu'], leaders: { honshu: ['artist'] } }, deck: [3] },
     hand: [OFFICER],
     script: [
@@ -109,9 +109,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E19-1a',
+    id: 'C19-1a',
     title: 'Open window?: 3 cards',
-    covers: ['E19-1'],
+    covers: ['C19-1'],
     world: { red, blue: { areas: ['greece'], leaders: { greece: ['tactician'] } }, deck: [2, 6] },
     hand: ['Open window?'],
     script: [
@@ -123,9 +123,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E116-1a',
+    id: 'C116-1a',
     title: 'What, this knife?: two leaders, one after the other',
-    covers: ['E116-1', 'E116-2'],
+    covers: ['C116-1', 'C116-2'],
     world: { red, blue: { areas: ['greece'], leaders: { greece: ['tactician', 'artist'] } }, deck: [4] },
     hand: ['What, this knife?'],
     script: [

@@ -35,9 +35,9 @@ const onward = play('Red moves no more.', endMovement('red'))
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Shortcut, Forced March, Lost!
   marching({
-    id: 'E75-1a',
+    id: 'C75-1a',
     title: 'Shortcut: mountains like plains',
-    covers: ['E75-1'],
+    covers: ['C75-1'],
     world: { red: { areas: ['alps', 'illyria'], units: { alps: [['spear', 3]] } }, blue: { areas: ['thracia'] } },
     hand: ['Shortcut'],
     script: [
@@ -47,9 +47,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E76-1a',
+    id: 'C76-1a',
     title: 'Forced March: horsemen 2 areas further, foot soldiers 1',
-    covers: ['E76-1', 'E76-2'],
+    covers: ['C76-1', 'C76-2'],
     world: { red: { areas: ['rome', 'cisalpine', 'gaul', 'burgundy', 'lowCountries'], units: { rome: [['spear', 2], ['ltHorse', 1]] } }, blue },
     hand: ['Forced March'],
     script: [
@@ -62,9 +62,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E76-1b',
+    id: 'C76-1b',
     title: 'Forced March: ships 2 areas further too',
-    covers: ['E76-1'],
+    covers: ['C76-1'],
     world: { red: { areas: ['burgundy'], units: { burgundy: [['spear', 1], ['galley', 1]] } }, blue },
     hand: ['Forced March'],
     script: [
@@ -74,9 +74,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E120-1a',
+    id: 'C120-1a',
     title: 'Lost!: every area costs 1 more',
-    covers: ['E120-1'],
+    covers: ['C120-1'],
     world: { ...home, red: { ...home.red, areas: ['rome', 'cisalpine'] }, hands: { blue: ['Lost!'] } },
     script: [
       ...blues('Red’s army is lost.', 'Lost!', 'red'),
@@ -85,18 +85,18 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E120-1b',
+    id: 'C120-1b',
     title: 'Not lost: two areas',
-    covers: ['E120-1'],
+    covers: ['C120-1'],
     world: { ...home, red: { ...home.red, areas: ['rome', 'cisalpine'] } },
     script: [play('Without the card they reach Gaul.', march('red', 'rome', ['cisalpine', 'gaul'], { count: 2 }), unitsIn('red', 'gaul', 2))],
   }),
 
   // ------------------------------------------------------------ Mass Migration
   marching({
-    id: 'E109-1a',
+    id: 'C109-1a',
     title: 'Mass Migration: everybody goes',
-    covers: ['E109-1', 'E109-2'],
+    covers: ['C109-1', 'C109-2'],
     world: { red: { areas: ['rome', 'apulia'], units: { apulia: [['spear', 2]] }, leaders: { apulia: ['artist'] } }, blue },
     hand: ['Mass Migration'],
     script: [
@@ -109,9 +109,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Breakthrough!
   marching({
-    id: 'E40-1a',
+    id: 'C40-1a',
     title: 'Breakthrough!: through the enemy’s lines',
-    covers: ['E40-1', 'E40-3'],
+    covers: ['C40-1', 'C40-3'],
     world: { red: { areas: ['cisalpine'], units: { cisalpine: [['sword', 6]] } }, blue: { areas: ['burgundy', 'gaul'] } },
     hand: ['Breakthrough!'],
     script: [
@@ -125,9 +125,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E40-2a',
+    id: 'C40-2a',
     title: 'Breakthrough!: only the one empire’s lines',
-    covers: ['E40-2'],
+    covers: ['C40-2'],
     world: { red: { areas: ['cisalpine'], units: { cisalpine: [['sword', 6]] } }, blue: { areas: ['burgundy'] }, green: { areas: ['gaul'] } },
     hand: ['Breakthrough!'],
     script: [
@@ -139,9 +139,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Blitzkrieg
   marching({
-    id: 'E70-1a',
+    id: 'C70-1a',
     title: 'Blitzkrieg: every leader a Tactician and a Strategist',
-    covers: ['E70-1', 'E70-2'],
+    covers: ['C70-1', 'C70-2'],
     world: { red: { areas: ['cisalpine'], units: { cisalpine: [['sword', 6]] }, leaders: { cisalpine: ['artist'] } }, blue: { areas: ['burgundy', 'normandy'] } },
     hand: ['Blitzkrieg'],
     script: [
@@ -153,9 +153,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E70-1b',
+    id: 'C70-1b',
     title: 'Without Blitzkrieg an Artist is an Artist',
-    covers: ['E70-1', 'E70-2'],
+    covers: ['C70-1', 'C70-2'],
     world: { red: { areas: ['gaul'], units: { gaul: [['sword', 6]] }, leaders: { gaul: ['artist'] } }, blue: { areas: ['burgundy', 'normandy'] } },
     script: [
       play('5 Swords go to Normandy with their Artist.', march('red', 'gaul', ['normandy'], { count: 5, leaders: true })),
@@ -165,24 +165,24 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Veni! Vidi! Vici!, Guerillas, Conservator
   marching({
-    id: 'E130-1a',
+    id: 'C130-1a',
     title: 'Veni! Vidi! Vici!: the city spared, the area in order',
-    covers: ['E130-1', 'E130-2'],
+    covers: ['C130-1', 'C130-2'],
     world: conquest,
     hand: ['Veni! Vidi! Vici!'],
     script: [play('Red comes, sees and conquers.', event('red', 'Veni! Vidi! Vici!', 'red')), strike, onward, fight('Both sides lose units, and Red wins.', holds('red', 'normandy'), cityIs('normandy', 3), disordered(), check('Red lost a unit', (s) => Object.values(s.game.units).filter((u) => u.empireId === 'red').length < 6))],
   }),
   marching({
-    id: 'E130-3a',
+    id: 'C130-3a',
     title: 'Without it: a smaller city, in disorder',
-    covers: ['E130-3'],
+    covers: ['C130-3'],
     world: conquest,
     script: [strike, onward, fight('Both sides lose units, and Red wins.', holds('red', 'normandy'), cityIs('normandy', 1), disordered('normandy'))],
   }),
   marching({
-    id: 'E149-1a',
+    id: 'C149-1a',
     title: 'Guerillas: a unit lost in the area taken',
-    covers: ['E149-1', 'E149-2'],
+    covers: ['C149-1', 'C149-2'],
     world: { ...conquest, blue: { areas: ['burgundy', 'normandy'] }, hands: { blue: ['Guerillas'] } },
     script: [
       ...blues('Blue’s people take to the woods.', 'Guerillas', 'red'),
@@ -192,17 +192,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E46-1a',
+    id: 'C46-1a',
     title: 'Conservator: the fort and the artefacts stay',
-    covers: ['E46-1', 'E46-2'],
+    covers: ['C46-1', 'C46-2'],
     world: { ...conquest, blue: { ...conquest.blue, forts: ['normandy'], onMap: { normandy: ['summerPalace'] } } },
     hand: ['Conservator'],
     script: [play('Red conserves what it finds.', event('red', 'Conservator', 'red')), strike, onward, fight('Red takes Normandy.', holds('red', 'normandy'), fort('normandy', true), has('red', 'summerPalace'), hasNot('blue', 'summerPalace'))],
   }),
   marching({
-    id: 'E46-3a',
+    id: 'C46-3a',
     title: 'Conservator: the Golden Age goes on',
-    covers: ['E46-3'],
+    covers: ['C46-3'],
     world: { ...conquest, hands: { blue: ['Golden Age'] } },
     hand: ['Conservator'],
     script: [
@@ -215,18 +215,18 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E46-4a',
+    id: 'C46-4a',
     title: 'Without it both are lost',
-    covers: ['E46-4'],
+    covers: ['C46-4'],
     world: { ...conquest, blue: { ...conquest.blue, forts: ['normandy'], onMap: { normandy: ['summerPalace'] } } },
     script: [strike, onward, fight('Red takes Normandy.', holds('red', 'normandy'), fort('normandy', false), hasNot('red', 'summerPalace'), hasNot('blue', 'summerPalace'))],
   }),
 
   // ------------------------------------------------------------ God will protect
   marching({
-    id: 'E113-1a',
+    id: 'C113-1a',
     title: 'God will protect: no war among believers',
-    covers: ['E113-1', 'E113-2'],
+    covers: ['C113-1', 'C113-2'],
     world: { red: { areas: ['gaul'], units: { gaul: [['sword', 6]] }, has: ['pantheism'] }, blue: { areas: ['burgundy', 'normandy'], has: ['pantheism'] }, green: { areas: ['cisalpine'] }, hands: { blue: ['God will protect'] } },
     script: [
       ...blues('Blue trusts in the god it shares with Red.', 'God will protect', 'red'),
@@ -237,9 +237,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Ships in the Night
   marching({
-    id: 'E165-1a',
+    id: 'C165-1a',
     title: 'Ships in the Night: past the enemy fleet, into his land',
-    covers: ['E165-1', 'E165-2'],
+    covers: ['C165-1', 'C165-2'],
     world: { red: { areas: ['rome'], units: { rome: [['spear', 2], ['galley', 1]] } }, blue: { areas: ['greece', 'carthage', 'westernMediterranean'], units: { westernMediterranean: [['galley', 2]] } } },
     hand: ['Ships in the Night'],
     script: [
@@ -251,9 +251,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Stolen March
   marching({
-    id: 'E129-1a',
+    id: 'C129-1a',
     title: 'Stolen March: into the enemy’s camp before he moves',
-    covers: ['E129-1', 'E129-2', 'E129-3'],
+    covers: ['C129-1', 'C129-2', 'C129-3'],
     world: { ...conquest, blue: { areas: ['burgundy', 'normandy'], units: { normandy: [['spear', 3]] } }, hands: { blue: ['Stolen March'] } },
     script: [
       ...blues('2 of Blue’s 3 Spears in Normandy march into Red’s Gaul.', 'Stolen March', 'normandy', 'gaul').map((s, i) => (i ? s : { ...s, checks: [unitsIn('blue', 'gaul', 2), unitsIn('blue', 'normandy', 1)] })),
@@ -263,9 +263,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E129-1b',
+    id: 'C129-1b',
     title: 'Stolen March: or into an area of one’s own',
-    covers: ['E129-1'],
+    covers: ['C129-1'],
     world: { ...conquest, blue: { areas: ['burgundy', 'normandy'], units: { normandy: [['spear', 3]] } }, hands: { blue: ['Stolen March'] } },
     script: [
       play('2 of Blue’s 3 Spears in Normandy fall back to Burgundy.', event('blue', 'Stolen March', 'normandy', 'burgundy'), unitsIn('blue', 'burgundy', 3), unitsIn('blue', 'normandy', 1)),
@@ -274,9 +274,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   marching({
-    id: 'E129-4a',
+    id: 'C129-4a',
     title: 'Stolen March: not with the last unit',
-    covers: ['E129-4', 'E129-1'],
+    covers: ['C129-4', 'C129-1'],
     world: { ...conquest, blue: { areas: ['burgundy', 'normandy'], units: { burgundy: [['spear', 2]] } }, hands: { blue: ['Stolen March'] } },
     script: [
       refuse('Blue has only one Spear in Normandy.', event('blue', 'Stolen March', 'normandy', 'gaul'), /last/),
@@ -286,9 +286,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ La Belle Alliance
   marching({
-    id: 'E77-1a',
+    id: 'C77-1a',
     title: 'La Belle Alliance: friends pass through',
-    covers: ['E77-1', 'E77-2', 'E77-3'],
+    covers: ['C77-1', 'C77-2', 'C77-3'],
     world: { red: { areas: ['gaul'], units: { gaul: [['spear', 4]] } }, blue: { areas: ['burgundy'], units: { burgundy: [['spear', 2]] } }, green: { areas: ['honshu'] }, markers: [['red', 'manoeuvre'], ['blue', 'manoeuvre'], ['green', 'civilise']] },
     hand: ['La Belle Alliance'],
     script: [

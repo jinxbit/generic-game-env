@@ -6,17 +6,17 @@ import { civilising, event, mayAnswer, moneyIs, player, producing, react, used }
 /** Gold, Silver and Copper: a sum at any of the player's own moments, twice as much in Civilise. */
 const mine = (no: number, name: string, sum: number, more: string[] = []): EffectCase[] => [
   producing({
-    id: `E${no}-1a`,
+    id: `C${no}-1a`,
     title: `${name}: ${sum} money in Production`,
-    covers: [`E${no}-1`],
+    covers: [`C${no}-1`],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] } },
     hand: [name],
     script: [play(`Red plays ${name} on itself.`, event('red', name, 'red'), gainsMoney('red', sum))],
   }),
   civilising({
-    id: `E${no}-2a`,
+    id: `C${no}-2a`,
     title: `${name}: ${sum * 2} money in Civilise`,
-    covers: [`E${no}-2`, ...more],
+    covers: [`C${no}-2`, ...more],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] } },
     hand: [name],
     script: [play(`Red plays ${name} ${more.length ? 'on Blue' : 'on itself'}, for twice its ${sum}.`, event('red', name, more.length ? 'blue' : 'red'), gainsMoney(more.length ? 'blue' : 'red', sum * 2))],
@@ -26,22 +26,22 @@ const mine = (no: number, name: string, sum: number, more: string[] = []): Effec
 const mountains = { areas: ['rome', 'apulia', 'alps'] }
 
 export const cases: EffectCase[] = [
-  ...mine(93, 'Gold Mine', 15, ['E93-3']),
+  ...mine(93, 'Gold Mine', 15, ['C93-3']),
   ...mine(57, 'Silver Mine', 10),
   ...mine(94, 'Copper Mine', 5),
 
   producing({
-    id: 'E147-1a',
+    id: 'C147-1a',
     title: 'Efficient Mines: 4 more from each mountain area',
-    covers: ['E147-1', 'E147-2'],
+    covers: ['C147-1', 'C147-2'],
     world: { red: { areas: ['rome', 'apulia', 'alps', 'aragon'], disordered: ['aragon'] }, blue: { areas: ['greece'] } },
     hand: ['Efficient Mines'],
     script: [play('Red plays Efficient Mines. Apulia and the Alps are mountains: 4 each. Aragon is one too, but in disorder; Rome isn’t one.', event('red', 'Efficient Mines', 'red'), gainsMoney('red', 8))],
   }),
   producing({
-    id: 'E147-3a',
+    id: 'C147-3a',
     title: 'Efficient Mines: before anything is built',
-    covers: ['E147-3'],
+    covers: ['C147-3'],
     world: { red: mountains, blue: { areas: ['greece'] } },
     hand: ['Efficient Mines'],
     script: [
@@ -50,9 +50,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E147-4a',
+    id: 'C147-4a',
     title: 'Efficient Mines: only on the empire producing, and only with mountains',
-    covers: ['E147-4', 'E147-5'],
+    covers: ['C147-4', 'C147-5'],
     world: { red: { areas: ['rome', 'apulia'], disordered: ['apulia'] }, blue: { areas: ['greece'] } },
     hand: ['Efficient Mines'],
     script: [
@@ -61,9 +61,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   producing({
-    id: 'E147-6a',
+    id: 'C147-6a',
     title: 'Efficient Mines: a mine pays double in Production',
-    covers: ['E147-6', 'E147-8'],
+    covers: ['C147-6', 'C147-8'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] } },
     hand: ['Silver Mine', 'Efficient Mines'],
     script: [
@@ -72,9 +72,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E147-7a',
+    id: 'C147-7a',
     title: 'Efficient Mines: a Gold Mine worth 45 in Civilise',
-    covers: ['E147-7'],
+    covers: ['C147-7'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] }, hands: { blue: ['Efficient Mines'] } },
     hand: ['Gold Mine'],
     script: [
@@ -83,26 +83,26 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E147-9a',
+    id: 'C147-9a',
     title: 'Efficient Mines: not on another event',
-    covers: ['E147-9'],
+    covers: ['C147-9'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'], money: 12 }, hands: { blue: ['Efficient Mines'] } },
     hand: ['Top Stocks!'],
     script: [play('Red plays Top Stocks! on Blue. Efficient Mines has no part in it, and Blue isn’t asked.', event('red', 'Top Stocks!', 'blue'), mayAnswer(), gainsMoney('blue', 12))],
   }),
 
   producing({
-    id: 'E14-1a',
+    id: 'C14-1a',
     title: 'Merchant Fleet: 3 money for each ship at sea',
-    covers: ['E14-1', 'E14-3'],
+    covers: ['C14-1', 'C14-3'],
     world: { red: { areas: ['rome'], units: { rome: [['spear', 1], ['galley', 1]], centralMediterranean: [['galley', 2]], westernMediterranean: [['galley', 1]] } }, blue: { areas: ['greece'] } },
     hand: ['Merchant Fleet'],
     script: [play('Red has 3 Galleys at sea; the one in Rome doesn’t count.', event('red', 'Merchant Fleet', 'red'), gainsMoney('red', 9))],
   }),
   civilising({
-    id: 'E14-2a',
+    id: 'C14-2a',
     title: 'Merchant Fleet: 5 for each in Civilise',
-    covers: ['E14-2', 'E14-3', 'E14-4'],
+    covers: ['C14-2', 'C14-3', 'C14-4'],
     world: { red: { areas: ['rome'], age: 7, units: { rome: [['rifle', 1]], centralMediterranean: [['cruiser', 2], ['fighter', 1]] } }, blue: { areas: ['greece'], age: 7, units: { greece: [['cruiser', 1]] } } },
     hand: ['Merchant Fleet'],
     script: [
@@ -111,33 +111,33 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E21-1a',
+    id: 'C21-1a',
     title: 'Inflation: everyone’s money is halved',
-    covers: ['E21-1', 'E21-2'],
+    covers: ['C21-1', 'C21-2'],
     world: { red: { areas: ['rome'], money: 30 }, blue: { areas: ['greece'], money: 21 }, green: { areas: ['egypt'], money: 1 } },
     hand: ['Inflation'],
     script: [play('Red’s 30 becomes 15, Blue’s 21 becomes 11 and Green keeps its 1.', event('red', 'Inflation'), moneyIs('red', 15), moneyIs('blue', 11), moneyIs('green', 1))],
   }),
   civilising({
-    id: 'E144-1a',
+    id: 'C144-1a',
     title: 'Top Stocks!: saved money doubled',
-    covers: ['E144-1', 'E144-2'],
+    covers: ['C144-1', 'C144-2'],
     world: { red: { areas: ['rome'], money: 30 }, blue: { areas: ['greece'], money: 13 } },
     hand: ['Top Stocks!'],
     script: [play('Red plays Top Stocks! on Blue: 13 becomes 26.', event('red', 'Top Stocks!', 'blue'), moneyIs('blue', 26), gainsMoney('red', 0))],
   }),
   civilising({
-    id: 'E89-1a',
+    id: 'C89-1a',
     title: 'Rubes Ahoy!: 5 money for each artefact worth a visit',
-    covers: ['E89-1', 'E89-2', 'E89-3'],
+    covers: ['C89-1', 'C89-2', 'C89-3'],
     world: { red: { areas: ['rome', 'apulia', 'sicily'], has: ['hinduism', 'democracy', 'revolution'], onMap: { rome: ['colossus'], apulia: ['renaissance'], sicily: ['greatPyramid'] }, disordered: ['sicily'] }, blue: { areas: ['greece'] } },
     hand: ['Rubes Ahoy!'],
     script: [play('The Colossus and Renaissance: 5 each. The Great Pyramid stands in disorder, and nobody travels for Hinduism, Democracy or a Revolution.', event('red', 'Rubes Ahoy!', 'red'), gainsMoney('red', 10))],
   }),
   ...[
-    { id: 'E74-1a', covers: ['E74-1', 'E74-2', 'E74-3'], title: 'Currency Crisis: half of another empire’s money', take: 11, say: 'Red takes 11 of Blue’s 21: half, rounded up. Blue is left with 11.' },
-    { id: 'E74-2a', covers: ['E74-2', 'E74-3'], title: 'Currency Crisis: less than half', take: 4, say: 'Red takes only 4 of Blue’s 21. Blue is left with 4.' },
-    { id: 'E74-5a', covers: ['E74-5'], title: 'Currency Crisis: taking nothing leaves nothing', take: 0, say: 'Red takes nothing, and Blue is left with nothing.' },
+    { id: 'C74-1a', covers: ['C74-1', 'C74-2', 'C74-3'], title: 'Currency Crisis: half of another empire’s money', take: 11, say: 'Red takes 11 of Blue’s 21: half, rounded up. Blue is left with 11.' },
+    { id: 'C74-2a', covers: ['C74-2', 'C74-3'], title: 'Currency Crisis: less than half', take: 4, say: 'Red takes only 4 of Blue’s 21. Blue is left with 4.' },
+    { id: 'C74-5a', covers: ['C74-5'], title: 'Currency Crisis: taking nothing leaves nothing', take: 0, say: 'Red takes nothing, and Blue is left with nothing.' },
   ].map((o) =>
     civilising({
       id: o.id,
@@ -149,9 +149,9 @@ export const cases: EffectCase[] = [
     }),
   ),
   civilising({
-    id: 'E74-4a',
+    id: 'C74-4a',
     title: 'Currency Crisis: not more than half, and only on your own empire',
-    covers: ['E74-4', 'E74-6'],
+    covers: ['C74-4', 'C74-6'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'], money: 21 } },
     hand: ['Currency Crisis'],
     script: [
@@ -161,41 +161,41 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E34-1a',
+    id: 'C34-1a',
     title: 'Glorious Pity: half the way to the next player',
-    covers: ['E34-1', 'E34-2'],
+    covers: ['C34-1', 'C34-2'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] }, glory: { red: 20, blue: 31, green: 60 } },
     hand: ['Glorious Pity'],
     script: [play('Red has 20 glory and Blue, next ahead, 31: half of 11 is 6. Green’s 60 don’t matter.', event('red', 'Glorious Pity', player('red')), gainsGlory('red', 6))],
   }),
   civilising({
-    id: 'E34-3a',
+    id: 'C34-3a',
     title: 'Glorious Pity: 1 for the leader',
-    covers: ['E34-3'],
+    covers: ['C34-3'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece'] }, glory: { red: 20, blue: 31, green: 15 } },
     hand: ['Glorious Pity'],
     script: [play('Red plays it on Blue’s player, who has the most.', event('red', 'Glorious Pity', player('blue')), gainsGlory('blue', 1), gainsGlory('red', 0))],
   }),
   civilising({
-    id: 'E96-1a',
+    id: 'C96-1a',
     title: 'The sun never sets: Africa, China, India and the rest of Asia',
-    covers: ['E96-1', 'E96-3'],
+    covers: ['C96-1', 'C96-3'],
     world: { red: { areas: ['egypt', 'shantung', 'deccan', 'syria'] }, blue: { areas: ['greece'] } },
     hand: ['The sun never sets'],
     script: [play('Egypt is in Africa, Shantung in China, the Deccan in India and Syria elsewhere in Asia: 4, the example on the card.', event('red', 'The sun never sets', 'red'), gainsGlory('red', 4))],
   }),
   civilising({
-    id: 'E96-2a',
+    id: 'C96-2a',
     title: 'The sun never sets: a region counts once, a sea never',
-    covers: ['E96-2', 'E96-4'],
+    covers: ['C96-2', 'C96-4'],
     world: { red: { areas: ['egypt', 'carthage', 'sahara'], units: { egypt: [['spear', 1]], carthage: [['spear', 1]], sahara: [['spear', 1]], bayOfBengal: [['galley', 1]] } }, blue: { areas: ['greece'] } },
     hand: ['The sun never sets'],
     script: [play('Three areas in Africa count once. The Bay of Bengal touches India, but it is a sea.', event('red', 'The sun never sets', 'red'), gainsGlory('red', 1))],
   }),
   ...[
-    { id: 'E151-1a', covers: ['E151-1'], title: 'Alms for the Poor: 2 to everyone with less', glory: [30, 20, 10], gains: [-4, 0, 4], say: 'Red gives 2 to Blue and 2 to Green; Blue gives 2 to Green.' },
-    { id: 'E151-2a', covers: ['E151-2'], title: 'Alms for the Poor: nothing between equals', glory: [20, 20, 10], gains: [-2, -2, 4], say: 'Red and Blue have the same and give each other nothing. Both give 2 to Green.' },
-    { id: 'E151-3a', covers: ['E151-3'], title: 'Alms for the Poor: nobody gives more than they have', glory: [3, 1, 0], gains: [-3, 0, 3], say: 'Red has only 3: 2 for Green, the poorest, and 1 for Blue. Blue’s 1 goes to Green.' },
+    { id: 'C151-1a', covers: ['C151-1'], title: 'Alms for the Poor: 2 to everyone with less', glory: [30, 20, 10], gains: [-4, 0, 4], say: 'Red gives 2 to Blue and 2 to Green; Blue gives 2 to Green.' },
+    { id: 'C151-2a', covers: ['C151-2'], title: 'Alms for the Poor: nothing between equals', glory: [20, 20, 10], gains: [-2, -2, 4], say: 'Red and Blue have the same and give each other nothing. Both give 2 to Green.' },
+    { id: 'C151-3a', covers: ['C151-3'], title: 'Alms for the Poor: nobody gives more than they have', glory: [3, 1, 0], gains: [-3, 0, 3], say: 'Red has only 3: 2 for Green, the poorest, and 1 for Blue. Blue’s 1 goes to Green.' },
   ].map((o) =>
     civilising({
       id: o.id,

@@ -9,9 +9,9 @@ const red = { areas: ['rome'] }
 
 export const cases: EffectCase[] = [
   civilising({
-    id: 'E26-1a',
+    id: 'C26-1a',
     title: 'Equine Fever: cavalry in one area',
-    covers: ['E26-1', 'E26-3', 'EV-5'],
+    covers: ['C26-1', 'C26-3', 'EV-5'],
     world: { red, blue: { areas: ['greece', 'thracia'], units: { greece: [['chariot', 3], ['spear', 2]], thracia: [['chariot', 1]] }, leaders: { thracia: ['artist'] } }, deck: [3] },
     hand: ['Equine Fever & Tank Traps'],
     script: [
@@ -19,9 +19,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E26-2a',
+    id: 'C26-2a',
     title: 'Equine Fever: one at least, and only where there is cavalry',
-    covers: ['E26-2', 'E26-4'],
+    covers: ['C26-2', 'C26-4'],
     world: { red, blue: { areas: ['greece', 'thracia'], units: { greece: [['chariot', 3]], thracia: [['spear', 3]] } }, deck: [0] },
     hand: ['Equine Fever & Tank Traps'],
     script: [
@@ -31,17 +31,17 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E80-1a',
+    id: 'C80-1a',
     title: 'Volcano: units of every kind',
-    covers: ['E80-1', 'E80-4'],
+    covers: ['C80-1', 'C80-4'],
     world: { red, blue: { areas: ['greece', 'epirus'], units: { greece: [['spear', 3], ['chariot', 1], ['archer', 1]], epirus: [['spear', 2]] }, leaders: { epirus: ['artist'] } }, deck: [5] },
     hand: ['Volcano'],
     script: [play('Red picks a 5, less Blue’s 1 leader: 4 of the 5 units in Greece are lost. Epirus next to it is spared.', event('red', 'Volcano', 'greece'), armyIs('blue', 'greece', { spear: 1 }, 'One Spear is left in Greece'), unitsIn('blue', 'epirus', 2))],
   }),
   civilising({
-    id: 'E80-2a',
+    id: 'C80-2a',
     title: 'Volcano: one at least, and only in the mountains of an empire',
-    covers: ['E80-2', 'E80-3'],
+    covers: ['C80-2', 'C80-3'],
     world: { red, blue: { areas: ['greece', 'thracia'], units: { greece: [['spear', 3]], thracia: [['spear', 3]] }, leaders: { greece: ['artist', 'scientist', 'tactician'] } }, deck: [2] },
     hand: ['Volcano'],
     script: [
@@ -52,9 +52,9 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E101-1a',
+    id: 'C101-1a',
     title: 'Tsunami: at sea, aircraft first',
-    covers: ['E101-1', 'E101-3', 'E101-4'],
+    covers: ['C101-1', 'C101-3', 'C101-4'],
     world: { red: { ...red, age: 7 }, blue: { areas: ['greece'], age: 7, units: { greece: [['rifle', 3]], centralMediterranean: [['cruiser', 2], ['fighter', 2]] }, leaders: { greece: ['artist'] } }, deck: [4] },
     hand: ['Tsunami'],
     script: [
@@ -63,18 +63,18 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E101-2a',
+    id: 'C101-2a',
     title: 'Tsunami: one unit at least',
-    covers: ['E101-2'],
+    covers: ['C101-2'],
     world: { red, blue: { areas: ['greece'], units: { greece: [['spear', 1]], centralMediterranean: [['galley', 3]] } }, deck: [0] },
     hand: ['Tsunami'],
     script: [play('Red picks a 0. One Galley is lost all the same.', event('red', 'Tsunami', 'centralMediterranean'), unitsIn('blue', 'centralMediterranean', 2))],
   }),
 
   civilising({
-    id: 'E8-1a',
+    id: 'C8-1a',
     title: 'Earthquake: the mountains around, of any empire',
-    covers: ['E8-1', 'E8-2', 'E8-3', 'E8-4', 'E8-5'],
+    covers: ['C8-1', 'C8-2', 'C8-3', 'C8-4', 'C8-5'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia'], cities: { greece: 3, epirus: 1 } }, green: { areas: ['achaea'] }, deck: [5] },
     hand: ['Earthquake'],
     script: [
@@ -82,17 +82,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E8-2a',
+    id: 'C8-2a',
     title: 'Earthquake: no farther than the card reaches',
-    covers: ['E8-2'],
+    covers: ['C8-2'],
     world: { red, blue: { areas: ['greece', 'epirus', 'achaea'], leaders: { epirus: ['artist'] } }, deck: [2] },
     hand: ['Earthquake'],
     script: [play('Red picks a 2, less Blue’s 1 leader: Greece alone is struck.', event('red', 'Earthquake', 'greece'), disordered('greece'))],
   }),
   civilising({
-    id: 'E8-6a',
+    id: 'C8-6a',
     title: 'Earthquake: a total of 0 does nothing',
-    covers: ['E8-6', 'E8-7'],
+    covers: ['C8-6', 'C8-7'],
     world: { red, blue: { areas: ['greece', 'thracia'], cities: { greece: 3 }, leaders: { greece: ['artist', 'scientist'] } }, deck: [2] },
     hand: ['Earthquake'],
     script: [
@@ -103,17 +103,17 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E110-1a',
+    id: 'C110-1a',
     title: 'Fire: from forest to forest',
-    covers: ['E110-1'],
+    covers: ['C110-1'],
     world: { red, blue: { areas: ['austria', 'dacia', 'germany', 'poland'], leaders: { austria: ['artist'] } }, deck: [3] },
     hand: ['Fire'],
     script: [play('Red picks a 3, less Blue’s 1 leader: Austria and one forest next to it, Dacia.', event('red', 'Fire', 'austria'), disordered('austria', 'dacia'))],
   }),
   civilising({
-    id: 'E110-3a',
+    id: 'C110-3a',
     title: 'Fire: only forest and jungle burn',
-    covers: ['E110-3', 'E110-4'],
+    covers: ['C110-3', 'C110-4'],
     world: { red, blue: { areas: ['austria', 'dacia', 'alps', 'hungary'] }, deck: [6] },
     hand: ['Fire'],
     script: [
@@ -123,26 +123,26 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E110-2a',
+    id: 'C110-2a',
     title: 'Fire: the area itself at least',
-    covers: ['E110-2'],
+    covers: ['C110-2'],
     world: { red, blue: { areas: ['austria', 'dacia'], leaders: { dacia: ['artist', 'scientist'] } }, deck: [1] },
     hand: ['Fire'],
     script: [play('A 1 less 2 leaders: Austria burns all the same, and nothing else.', event('red', 'Fire', 'austria'), disordered('austria'))],
   }),
 
   civilising({
-    id: 'E63-1a',
+    id: 'C63-1a',
     title: 'Flood: down the Nile',
-    covers: ['E63-1', 'E63-4'],
+    covers: ['C63-1', 'C63-4'],
     world: { red, blue: { areas: ['sudan', 'egypt', 'nubia', 'ethiopia'], leaders: { nubia: ['artist'] } }, deck: [4] },
     hand: ['Flood'],
     script: [play('Sudan lies on the Nile and the Congo; Red has the Nile flood. A 4 less 1 leader: Sudan, Egypt and Ethiopia. Cyrenaica, which nobody holds, is passed over.', event('red', 'Flood', 'sudan', '1'), disordered('sudan', 'egypt', 'ethiopia'))],
   }),
   civilising({
-    id: 'E63-2a',
+    id: 'C63-2a',
     title: 'Flood: the area itself at least, and only by a river',
-    covers: ['E63-2', 'E63-5'],
+    covers: ['C63-2', 'C63-5'],
     world: { red, blue: { areas: ['egypt', 'nubia', 'carthage'] }, deck: [0] },
     hand: ['Flood'],
     script: [
@@ -151,34 +151,34 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E63-3a',
+    id: 'C63-3a',
     title: 'Flood: never up the river',
-    covers: ['E63-3'],
+    covers: ['C63-3'],
     world: { red, blue: { areas: ['egypt', 'nubia', 'sudan'] }, deck: [7] },
     hand: ['Flood'],
     script: [play('A 7 at the mouth of the Nile: Egypt, and Nubia across from it on the Red Sea. Sudan lies up the river, and stays dry.', event('red', 'Flood', 'egypt'), disordered('egypt', 'nubia'))],
   }),
   civilising({
-    id: 'E63-1b',
+    id: 'C63-1b',
     title: 'Flood: along one river, not over to the next',
-    covers: ['E63-1'],
+    covers: ['C63-1'],
     world: { red, blue: { areas: ['mordovia', 'donBasin', 'volga', 'gorky'] }, deck: [7] },
     hand: ['Flood'],
     script: [play('Mordovia lies between the Volga and the Don. Red has the Don flood: Mordovia and the Don Basin. The Volga keeps to its bed.', event('red', 'Flood', 'mordovia', '1'), disordered('mordovia', 'donBasin'))],
   }),
 
   civilising({
-    id: 'E66-1a',
+    id: 'C66-1a',
     title: 'Hurricane: a unit in the sea and in each area around it',
-    covers: ['E66-1', 'E66-4'],
+    covers: ['C66-1', 'C66-4'],
     world: { red: { areas: ['gaul'] }, blue: { areas: ['greece', 'epirus'], units: { greece: [['spear', 2]], epirus: [['spear', 2]], centralMediterranean: [['galley', 2]] }, leaders: { greece: ['artist'] } }, green: { areas: ['carthage'], units: { carthage: [['spear', 2]] } }, deck: [4] },
     hand: ['Hurricane'],
     script: [play('A 4 less Blue’s 1 leader: 3 areas. A Galley in the Central Mediterranean, a unit in Carthage and one in Epirus; Greece is out of its reach.', event('red', 'Hurricane', 'centralMediterranean'), unitsIn('blue', 'centralMediterranean', 1), unitsIn('green', 'carthage', 1), unitsIn('blue', 'epirus', 1), unitsIn('blue', 'greece', 2), disordered('carthage', 'epirus'))],
   }),
   civilising({
-    id: 'E66-2a',
+    id: 'C66-2a',
     title: 'Hurricane: at least the sea itself, an aircraft first',
-    covers: ['E66-2', 'E66-3', 'E66-5'],
+    covers: ['C66-2', 'C66-3', 'C66-5'],
     world: { red: { areas: ['gaul'], age: 7 }, blue: { areas: ['greece'], age: 7, units: { greece: [['rifle', 2]], centralMediterranean: [['cruiser', 1], ['fighter', 1]] } }, deck: [0] },
     hand: ['Hurricane'],
     script: [
@@ -189,25 +189,25 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E59-1a',
+    id: 'C59-1a',
     title: 'Urban Riots: the biggest cities first',
-    covers: ['E59-1', 'E59-3'],
+    covers: ['C59-1', 'C59-3'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia', 'achaea'], age: 4, cities: { greece: 5, epirus: 3, thracia: 3, achaea: 1 }, leaders: { greece: ['artist'] } }, deck: [3] },
     hand: ['Urban Riots'],
     script: [play('A 3 less 1 leader: Greece falls from 5 to 3 and Epirus from 3 to 1, both disordered.', event('red', 'Urban Riots', 'blue'), cityIs('greece', 3), cityIs('epirus', 1), cityIs('thracia', 3), disordered('greece', 'epirus'))],
   }),
   civilising({
-    id: 'E59-2a',
+    id: 'C59-2a',
     title: 'Urban Riots: one at least, none below 3',
-    covers: ['E59-2', 'E59-3'],
+    covers: ['C59-2', 'C59-3'],
     world: { red, blue: { areas: ['greece', 'epirus', 'achaea'], cities: { greece: 3, epirus: 3, achaea: 1 }, leaders: { epirus: ['artist', 'scientist', 'tactician'] } }, deck: [2] },
     hand: ['Urban Riots'],
     script: [play('A 2 less 3 leaders: one city all the same.', event('red', 'Urban Riots', 'blue'), disordered('epirus'), cityIs('epirus', 1), cityIs('greece', 3), cityIs('achaea', 1))],
   }),
   civilising({
-    id: 'E59-1b',
+    id: 'C59-1b',
     title: 'Urban Riots: a 7 can’t touch a city of 1',
-    covers: ['E59-3', 'E59-4', 'E59-5'],
+    covers: ['C59-3', 'C59-4', 'C59-5'],
     world: { red, blue: { areas: ['greece', 'achaea'], cities: { greece: 3, achaea: 1 } }, green: { areas: ['egypt'] }, orange: { areas: ['carthage'], cities: { carthage: 3 }, has: ['justRule'], leaders: { carthage: ['artist'] } }, deck: [7] },
     hand: ['Urban Riots'],
     script: [
@@ -218,25 +218,25 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E11-1a',
+    id: 'C11-1a',
     title: 'Barracks Revolt: the biggest army without a leader',
-    covers: ['E11-1', 'E11-2', 'E11-3'],
+    covers: ['C11-1', 'C11-2', 'C11-3'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia', 'achaea'], units: { greece: [['spear', 4]], epirus: [['spear', 5]], thracia: [['spear', 3]], achaea: [['spear', 2]] }, leaders: { epirus: ['tactician'] } }, deck: [1] },
     hand: ['Barracks Revolt'],
     script: [play('It starts in Greece with 4 units; the 5 in Epirus have a leader. A 1 plus that leader is 2: Thracia’s 3 join, Achaea’s 2 don’t.', event('red', 'Barracks Revolt', 'blue'), disordered('greece', 'thracia'))],
   }),
   civilising({
-    id: 'E11-4a',
+    id: 'C11-4a',
     title: 'Barracks Revolt: more than the total, not as many',
-    covers: ['E11-4'],
+    covers: ['C11-4'],
     world: { red, blue: { areas: ['greece', 'thracia', 'achaea'], units: { greece: [['spear', 5]], thracia: [['spear', 3]], achaea: [['spear', 4]] } }, deck: [3] },
     hand: ['Barracks Revolt'],
     script: [play('A 3 and no leaders: Achaea’s 4 join Greece, Thracia’s 3 don’t.', event('red', 'Barracks Revolt', 'blue'), disordered('greece', 'achaea'))],
   }),
   civilising({
-    id: 'E11-5a',
+    id: 'C11-5a',
     title: 'Barracks Revolt: a tie is the player’s choice',
-    covers: ['E11-5'],
+    covers: ['C11-5'],
     world: { red, blue: { areas: ['greece', 'thracia', 'achaea'], units: { greece: [['spear', 3]], thracia: [['spear', 3]], achaea: [['spear', 1]] } }, deck: [6] },
     hand: ['Barracks Revolt'],
     script: [
@@ -246,9 +246,9 @@ export const cases: EffectCase[] = [
   }),
 
   civilising({
-    id: 'E102-1a',
+    id: 'C102-1a',
     title: 'Plague: from area to area, each player in turn',
-    covers: ['E102-2', 'E102-3', 'E102-4', 'E102-5'],
+    covers: ['C102-2', 'C102-3', 'C102-4', 'C102-5'],
     world: { red, blue: { areas: ['greece', 'epirus'], units: { greece: [['spear', 2]], epirus: [['spear', 2]] }, leaders: { greece: ['artist'] } }, green: { areas: ['thracia'], units: { thracia: [['spear', 2]] }, leaders: { thracia: ['artist', 'scientist', 'tactician'] } }, deck: [3] },
     hand: ['Plague'],
     script: [
@@ -259,9 +259,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E102-1b',
+    id: 'C102-1b',
     title: 'Plague: no more than the leaders, no plague',
-    covers: ['E102-1', 'E102-7'],
+    covers: ['C102-1', 'C102-7'],
     world: { red, blue: { areas: ['greece', 'epirus'], units: { greece: [['spear', 2]] }, leaders: { epirus: ['artist', 'scientist'] } }, deck: [2] },
     hand: ['Plague'],
     script: [
@@ -270,18 +270,18 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E102-6a',
+    id: 'C102-6a',
     title: 'Plague: nowhere left to go',
-    covers: ['E102-6'],
+    covers: ['C102-6'],
     world: { red, blue: { areas: ['crete'], units: { crete: [['spear', 2]] } }, deck: [5] },
     hand: ['Plague'],
     script: [play('Crete is struck, and no empire holds anything next to it: nobody is asked where it goes.', event('red', 'Plague', 'crete'), unitsIn('blue', 'crete', 1), disordered('crete'), check('Nobody is asked to go on', (s) => s.game.plague ?? null, null))],
   }),
 
   civilising({
-    id: 'E1-1a',
+    id: 'C1-1a',
     title: 'New Dynasty: an empire in disorder changes hands',
-    covers: ['E1-1', 'E1-3', 'E1-4'],
+    covers: ['C1-1', 'C1-3', 'C1-4'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia', 'achaea', 'syria'], disordered: ['epirus', 'thracia', 'achaea', 'syria'], leaders: { greece: ['artist'] } }, deck: [2] },
     later: [['blue', 'civilise']],
     hand: ['New Dynasty'],
@@ -290,9 +290,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E1-2a',
+    id: 'C1-2a',
     title: 'New Dynasty: as much as the disorder isn’t less',
-    covers: ['E1-2', 'E1-6', 'E1-7'],
+    covers: ['C1-2', 'C1-6', 'C1-7'],
     world: { red, blue: { areas: ['greece', 'epirus', 'thracia', 'achaea'], disordered: ['epirus', 'thracia', 'achaea'], leaders: { greece: ['artist'] } }, green: { areas: ['egypt', 'nubia'], disordered: ['nubia'], leaders: { egypt: ['artist'] }, has: ['justRule'] }, deck: [2] },
     hand: ['New Dynasty'],
     script: [
@@ -302,9 +302,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E1-5a',
+    id: 'C1-5a',
     title: 'New Dynasty: not past your maximum of empires',
-    covers: ['E1-5'],
+    covers: ['C1-5'],
     world: { red, blue: { areas: ['greece', 'epirus'], disordered: ['epirus'] }, options: { maxEmpires: 1 }, deck: [0] },
     hand: ['New Dynasty'],
     script: [refuse('In this room a player may have 1 empire, and Red has it.', event('red', 'New Dynasty', 'blue'), /already have your maximum/)],

@@ -38,16 +38,16 @@ const loose = (seat: Seat, n: number): Check => check(`${Name(seat)}’s player 
 
 const markers: EffectCase[] = [
   newTurn({
-    id: 'E99-1a',
+    id: 'C99-1a',
     title: 'Oy! It’s MY go!: the turn marker',
-    covers: ['E99-1'],
+    covers: ['C99-1'],
     hands: { red: ['Oy! It’s MY go!'] },
     script: [play('It would be Blue’s turn to go first. Red says it isn’t.', event('red', 'Oy! It’s MY go!'), check('Red’s player is First player', (s) => s.game.firstPlayer, 'p1'), discarded('Oy! It’s MY go!'))],
   }),
   newTurn({
-    id: 'E30-1a',
+    id: 'C30-1a',
     title: 'Vibrant Dynasty: one marker more',
-    covers: ['E30-1'],
+    covers: ['C30-1'],
     hands: { red: ['Vibrant Dynasty'] },
     script: [
       play('Red plays it on Blue’s player.', event('red', 'Vibrant Dynasty', 'p2')),
@@ -58,9 +58,9 @@ const markers: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E30-2a',
+    id: 'C30-2a',
     title: 'Vibrant Dynasty: no empire too many',
-    covers: ['E30-2'],
+    covers: ['C30-2'],
     hands: { red: ['Vibrant Dynasty'] },
     world: { options: { maxEmpires: 1 } },
     script: [
@@ -71,9 +71,9 @@ const markers: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E39-1a',
+    id: 'C39-1a',
     title: 'Slept in: all with that marker',
-    covers: ['E39-1', 'E39-3'],
+    covers: ['C39-1', 'C39-3'],
     hands: { red: ['Slept in'] },
     script: [
       ...placing({ red: 'civilise', blue: 'production', green: 'production' }),
@@ -83,9 +83,9 @@ const markers: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E39-2a',
+    id: 'C39-2a',
     title: 'Slept in: every Wild card',
-    covers: ['E39-2'],
+    covers: ['C39-2'],
     hands: { red: ['Slept in'] },
     script: [
       ...placing({ red: 'production', blue: 'wild', green: 'wild' }),
@@ -93,9 +93,9 @@ const markers: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E71-1a',
+    id: 'C71-1a',
     title: 'Time Wrinkle: once more, after everybody',
-    covers: ['E71-1'],
+    covers: ['C71-1'],
     hands: { red: ['Time Wrinkle'] },
     script: [
       ...placing({ red: 'civilise', blue: 'civilise', green: 'production' }),
@@ -114,9 +114,9 @@ const markers: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E131-1a',
+    id: 'C131-1a',
     title: 'Bribed Minister: Blue thinks again',
-    covers: ['E131-1'],
+    covers: ['C131-1'],
     hands: { red: ['Bribed Minister'] },
     script: [
       ...placing({ red: 'civilise', blue: 'destiny', green: 'production' }),
@@ -140,9 +140,9 @@ const toHarvest = (say: string, ...checks: Check[]) => until(say, (s) => s.game.
 
 const pacts: EffectCase[] = [
   newTurn({
-    id: 'E5-1a',
+    id: 'C5-1a',
     title: 'Bless the meek: only from those who do better',
-    covers: ['E5-1', 'E5-2'],
+    covers: ['C5-1', 'C5-2'],
     hands: { red: ['Bless the meek'] },
     world: rich,
     script: [
@@ -152,9 +152,9 @@ const pacts: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E49-1a',
+    id: 'C49-1a',
     title: 'Side Kick: each takes the other’s',
-    covers: ['E49-1'],
+    covers: ['C49-1'],
     hands: { red: ['Side Kick'] },
     world: rich,
     script: [
@@ -164,9 +164,9 @@ const pacts: EffectCase[] = [
     ],
   }),
   newTurn({
-    id: 'E121-1a',
+    id: 'C121-1a',
     title: 'Partner in Crime: half of the other’s as well',
-    covers: ['E121-1', 'E121-2'],
+    covers: ['C121-1', 'C121-2'],
     hands: { red: ['Partner in Crime'] },
     world: rich,
     script: [
@@ -201,9 +201,9 @@ const fighter: EmpireSpec = { areas: ['gaul', 'burgundy'], units: { gaul: [['swo
 
 const ends: EffectCase[] = [
   action({
-    id: 'E13-1a',
+    id: 'C13-1a',
     title: 'Rare Conjunction: the same again, once',
-    covers: ['E13-1', 'E13-2'],
+    covers: ['C13-1', 'C13-2'],
     action: 'production',
     hand: ['Rare Conjunction'],
     script: [
@@ -214,9 +214,9 @@ const ends: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E50-1a',
+    id: 'C50-1a',
     title: 'Vitesse!: another action at once',
-    covers: ['E50-1', 'E50-2'],
+    covers: ['C50-1', 'C50-2'],
     hand: ['Vitesse!'],
     script: [
       play('It is done.', endAction('red'), mayPlay('red')),
@@ -227,9 +227,9 @@ const ends: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E43-1a',
+    id: 'C43-1a',
     title: 'Nine Lives: another card',
-    covers: ['E43-1', 'E43-4'],
+    covers: ['C43-1', 'C43-4'],
     action: 'destiny',
     hand: ['Nine Lives'],
     world: { deck: [3] },
@@ -243,9 +243,9 @@ const ends: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E43-2a',
+    id: 'C43-2a',
     title: 'Nine Lives: Blue throws its card back',
-    covers: ['E43-2'],
+    covers: ['C43-2'],
     action: 'destiny',
     hand: [],
     hands: { blue: ['Nine Lives'] },
@@ -257,9 +257,9 @@ const ends: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E43-3a',
+    id: 'C43-3a',
     title: 'Nine Lives: Red keeps its card',
-    covers: ['E43-3'],
+    covers: ['C43-3'],
     action: 'destiny',
     hand: [],
     hands: { blue: ['Nine Lives'] },
@@ -274,9 +274,9 @@ const ends: EffectCase[] = [
 
 const cures: EffectCase[] = [
   {
-    id: 'E87-1a',
+    id: 'C87-1a',
     title: 'Miracle Cure: the leader lives, where it was',
-    covers: ['E87-1'],
+    covers: ['C87-1'],
     start: () => world({ red: { areas: ['rome'] }, blue: { areas: ['greece', 'epirus'], leaders: { greece: ['tactician'] } }, markers: [['red', 'civilise'], ['green', 'discard']], deck: [2, 6], hands: { red: ['Open window?'], blue: ['Miracle Cure'] } }),
     script: [
       play('Red civilises.', flip('red', 'civilise')),
@@ -290,9 +290,9 @@ const cures: EffectCase[] = [
     ],
   },
   {
-    id: 'E87-2a',
+    id: 'C87-2a',
     title: 'Miracle Cure: with another part of its people',
-    covers: ['E87-2'],
+    covers: ['C87-2'],
     start: () => world({ red: fighter, blue: { areas: ['greece', 'normandy', 'crete'], units: { normandy: [['spear', 1]] }, leaders: { normandy: ['artist'] } }, markers: [['red', 'manoeuvre'], ['green', 'discard']], deck: [3], hands: { blue: ['Miracle Cure'] } }),
     script: [
       play('Red manoeuvres.', flip('red', 'manoeuvre')),
@@ -304,9 +304,9 @@ const cures: EffectCase[] = [
     ],
   },
   action({
-    id: 'E87-3a',
+    id: 'C87-3a',
     title: 'Miracle Cure: nobody to cure',
-    covers: ['E87-3'],
+    covers: ['C87-3'],
     hand: ['Miracle Cure'],
     world: { red: { areas: ['rome'], leaders: { rome: ['artist'] } } },
     script: [refuse('Red’s Artist is alive and well.', event('red', 'Miracle Cure', 'red', 'red-rome-artist-0@rome'), /removed this turn/)],
@@ -317,9 +317,9 @@ const cures: EffectCase[] = [
 
 const anytime: EffectCase[] = [
   action({
-    id: 'E164-1a',
+    id: 'C164-1a',
     title: 'Eavesdropper: an empire overheard',
-    covers: ['E164-1', 'E164-2'],
+    covers: ['C164-1', 'C164-2'],
     hand: ['Eavesdropper'],
     hands: { blue: ['Fire'] },
     script: [
@@ -328,9 +328,9 @@ const anytime: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E161-1a',
+    id: 'C161-1a',
     title: 'Golden Age: four leaders in one',
-    covers: ['E161-1', 'E161-2', 'E161-3'],
+    covers: ['C161-1', 'C161-2', 'C161-3'],
     hand: ['Golden Age', 'Infiltration'],
     world: { red: { areas: ['rome', 'apulia'] }, blue: { areas: ['greece', 'epirus'], disordered: ['epirus'] }, green: { areas: ['honshu'], card: 161 } },
     script: [
@@ -342,9 +342,9 @@ const anytime: EffectCase[] = [
     ],
   }),
   {
-    id: 'E161-4a',
+    id: 'C161-4a',
     title: 'Golden Age: over with the turn',
-    covers: ['E161-4'],
+    covers: ['C161-4'],
     start: () => world({ red: { areas: ['rome'], level: 18 }, blue: { areas: ['greece'] }, markers: [['red', 'civilise']], hands: { red: ['Golden Age'] } }),
     script: [
       play('Red civilises.', flip('red', 'civilise')),
@@ -353,9 +353,9 @@ const anytime: EffectCase[] = [
     ],
   },
   {
-    id: 'E161-5a',
+    id: 'C161-5a',
     title: 'Golden Age: over with the area',
-    covers: ['E161-5'],
+    covers: ['C161-5'],
     start: () => world({ red: fighter, blue: { areas: ['greece', 'normandy'], units: { normandy: [['spear', 1]] } }, markers: [['red', 'manoeuvre'], ['green', 'discard']], deck: [3], hands: { blue: ['Golden Age'] } }),
     script: [
       play('Red manoeuvres.', flip('red', 'manoeuvre'), mayPlay('blue')),
@@ -367,9 +367,9 @@ const anytime: EffectCase[] = [
     ],
   },
   action({
-    id: 'E92-1a',
+    id: 'C92-1a',
     title: 'Vizier: the top of the pile',
-    covers: ['E92-1', 'E92-3'],
+    covers: ['C92-1', 'C92-3'],
     hand: ['Vizier', 'Land Reforms'],
     world: { edit: (g) => { g.discard = [] } },
     script: [
@@ -379,9 +379,9 @@ const anytime: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E92-2a',
+    id: 'C92-2a',
     title: 'Vizier: not a second one at once',
-    covers: ['E92-2'],
+    covers: ['C92-2'],
     hand: [92],
     world: { edit: (g) => { g.discard = [1100, 1143] } },
     script: [
@@ -390,9 +390,9 @@ const anytime: EffectCase[] = [
     ],
   }),
   action({
-    id: 'E104-1a',
+    id: 'C104-1a',
     title: 'Infiltration: Blue’s own card',
-    covers: ['E104-1', 'E104-2', 'E104-3'],
+    covers: ['C104-1', 'C104-2', 'C104-3'],
     hand: ['Infiltration'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece', 'egypt'], units: { egypt: [['spear', 3]] }, card: 63 }, green: { areas: ['honshu'], card: 100 }, deck: [4] },
     script: [
@@ -409,9 +409,9 @@ const progress = (o: Acting): EffectCase => action({ ...o, world: { ...o.world, 
 
 const free: EffectCase[] = [
   progress({
-    id: 'E54-1a',
+    id: 'C54-1a',
     title: 'Rip Van Winkle: a turn asleep',
-    covers: ['E54-1'],
+    covers: ['C54-1'],
     hand: ['Rip Van Winkle'],
     script: [
       play('Red plays it.', event('red', 'Rip Van Winkle')),
@@ -419,9 +419,9 @@ const free: EffectCase[] = [
     ],
   }),
   progress({
-    id: 'E51-1a',
+    id: 'C51-1a',
     title: 'Eureka!: on in a Dark age',
-    covers: ['E51-1', 'E51-3'],
+    covers: ['C51-1', 'C51-3'],
     hand: ['Eureka!'],
     world: { red: { areas: ['rome'], level: 19 }, blue: { areas: ['greece'], level: 19 }, green: { areas: ['honshu'], level: 16 } },
     script: [
@@ -430,9 +430,9 @@ const free: EffectCase[] = [
     ],
   }),
   {
-    id: 'E51-2a',
+    id: 'C51-2a',
     title: 'Eureka!: a Wild card doesn’t matter',
-    covers: ['E51-2'],
+    covers: ['C51-2'],
     start: () => world({ red: { areas: ['rome'] }, blue: { areas: ['greece'] }, markers: [['red', 'wild'], ['blue', 'wild']], hands: { red: ['Eureka!'] }, edit: (g) => { g.step = { kind: 'flip', action: 'civilise', player: 'p1', passed: [] } } }),
     script: [
       play('Red uses its Wild card to civilise.', flip('red', 'civilise')),
@@ -444,9 +444,9 @@ const free: EffectCase[] = [
     ],
   },
   progress({
-    id: 'E139-1a',
+    id: 'C139-1a',
     title: 'Enlightenment: no Dark ages',
-    covers: ['E139-1'],
+    covers: ['C139-1'],
     hand: ['Enlightenment'],
     world: { red: { areas: ['rome'], level: 19 }, blue: { areas: ['greece'], level: 21 }, green: { areas: ['honshu'], level: 16 } },
     script: [
@@ -455,9 +455,9 @@ const free: EffectCase[] = [
     ],
   }),
   progress({
-    id: 'E142-1a',
+    id: 'C142-1a',
     title: 'Fundamentalism: Dark ages for all',
-    covers: ['E142-1'],
+    covers: ['C142-1'],
     hand: ['Fundamentalism'],
     script: [
       play('Nobody is in a Dark age. Red plays it.', event('red', 'Fundamentalism')),
@@ -486,18 +486,18 @@ const harvest = (o: { id: string; title: string; covers: string[]; cards: [name:
   })
 
 const harvests: EffectCase[] = [
-  harvest({ id: 'E12-1a', title: 'Glory? Humbug!: nobody gains or loses', covers: ['E12-1', 'E12-2'], cards: [['Glory? Humbug!']], say: 'Red doesn’t get its 3, and Blue doesn’t lose 1.', checks: [gainsGlory('red', 0), gainsGlory('blue', 0), total('red', 0), total('blue', 0)] }),
-  harvest({ id: 'E29-1a', title: 'Glorious Glory!: double, for better and worse', covers: ['E29-1', 'E29-2'], cards: [['Glorious Glory!']], say: 'Red takes 6, and Blue loses 2.', checks: [gainsGlory('red', 6), gainsGlory('blue', -2)] }),
-  harvest({ id: 'E32-1a', title: 'La Gloire pour moi!: one empire’s doubled', covers: ['E32-1', 'E32-3'], cards: [['La Gloire pour moi!', 'red']], say: 'Red takes 6. Blue loses 1, as it would have.', checks: [gainsGlory('red', 6), gainsGlory('blue', -1)] }),
-  harvest({ id: 'E32-2a', title: 'La Gloire pour moi! and Glorious Glory!', covers: ['E32-2'], cards: [['La Gloire pour moi!', 'red'], ['Glorious Glory!']], say: 'Red takes 3 times its 3: 9. Blue’s loss is doubled.', checks: [gainsGlory('red', 9), gainsGlory('blue', -2)] }),
-  harvest({ id: 'E33-1a', title: 'Glory Plus: one place more', covers: ['E33-1', 'E33-2'], cards: [['Glory Plus']], say: 'Cities pay Red 3 and Blue, second, 1. A homeland is worth 1 still.', checks: [harvested('red', 'cities', 3), harvested('blue', 'cities', 1), harvested('red', 'homeland', 1), harvested('blue', 'homeland', -1)] }),
-  harvest({ id: 'E134-1a', title: 'Glory Wilt: one less, never below 0', covers: ['E134-1', 'E134-2', 'E134-3'], world: { blue: { areas: ['greece'], card: 60, cities: { greece: 4 } } }, cards: [['Glory Wilt']], say: 'With 4 Blue has the most cities here. Its category of 1 pays nothing instead, and Red’s of 2, where it is second, nothing as well. Homelands count as ever.', checks: [harvested('red', 'cities', 0), harvested('blue', 'cities', 0), harvested('red', 'homeland', 1), harvested('blue', 'homeland', -1)] }),
-  harvest({ id: 'E134-1b', title: 'Glory Wilt: 1 instead of 2', covers: ['E134-1'], cards: [['Glory Wilt']], say: 'Red has the most cities: 1 instead of 2.', checks: [harvested('red', 'cities', 1)] }),
-  harvest({ id: 'E105-1a', title: 'Glory?: half of it', covers: ['E105-1'], cards: [['Glory?']], say: 'Half of 3, rounded up, is 2 for Red.', checks: [gainsGlory('red', 2)] }),
+  harvest({ id: 'C12-1a', title: 'Glory? Humbug!: nobody gains or loses', covers: ['C12-1', 'C12-2'], cards: [['Glory? Humbug!']], say: 'Red doesn’t get its 3, and Blue doesn’t lose 1.', checks: [gainsGlory('red', 0), gainsGlory('blue', 0), total('red', 0), total('blue', 0)] }),
+  harvest({ id: 'C29-1a', title: 'Glorious Glory!: double, for better and worse', covers: ['C29-1', 'C29-2'], cards: [['Glorious Glory!']], say: 'Red takes 6, and Blue loses 2.', checks: [gainsGlory('red', 6), gainsGlory('blue', -2)] }),
+  harvest({ id: 'C32-1a', title: 'La Gloire pour moi!: one empire’s doubled', covers: ['C32-1', 'C32-3'], cards: [['La Gloire pour moi!', 'red']], say: 'Red takes 6. Blue loses 1, as it would have.', checks: [gainsGlory('red', 6), gainsGlory('blue', -1)] }),
+  harvest({ id: 'C32-2a', title: 'La Gloire pour moi! and Glorious Glory!', covers: ['C32-2'], cards: [['La Gloire pour moi!', 'red'], ['Glorious Glory!']], say: 'Red takes 3 times its 3: 9. Blue’s loss is doubled.', checks: [gainsGlory('red', 9), gainsGlory('blue', -2)] }),
+  harvest({ id: 'C33-1a', title: 'Glory Plus: one place more', covers: ['C33-1', 'C33-2'], cards: [['Glory Plus']], say: 'Cities pay Red 3 and Blue, second, 1. A homeland is worth 1 still.', checks: [harvested('red', 'cities', 3), harvested('blue', 'cities', 1), harvested('red', 'homeland', 1), harvested('blue', 'homeland', -1)] }),
+  harvest({ id: 'C134-1a', title: 'Glory Wilt: one less, never below 0', covers: ['C134-1', 'C134-2', 'C134-3'], world: { blue: { areas: ['greece'], card: 60, cities: { greece: 4 } } }, cards: [['Glory Wilt']], say: 'With 4 Blue has the most cities here. Its category of 1 pays nothing instead, and Red’s of 2, where it is second, nothing as well. Homelands count as ever.', checks: [harvested('red', 'cities', 0), harvested('blue', 'cities', 0), harvested('red', 'homeland', 1), harvested('blue', 'homeland', -1)] }),
+  harvest({ id: 'C134-1b', title: 'Glory Wilt: 1 instead of 2', covers: ['C134-1'], cards: [['Glory Wilt']], say: 'Red has the most cities: 1 instead of 2.', checks: [harvested('red', 'cities', 1)] }),
+  harvest({ id: 'C105-1a', title: 'Glory?: half of it', covers: ['C105-1'], cards: [['Glory?']], say: 'Half of 3, rounded up, is 2 for Red.', checks: [gainsGlory('red', 2)] }),
   {
-    id: 'E127-1a',
+    id: 'C127-1a',
     title: 'Bargain Glory: at half price',
-    covers: ['E127-1', 'E127-2'],
+    covers: ['C127-1', 'C127-2'],
     start: () => world({ red: { areas: ['rome'], money: 60 }, blue: { areas: ['greece'], money: 60 }, markers: [['red', 'civilise']], hands: { red: ['Bargain Glory'] } }),
     script: [
       play('Red civilises.', flip('red', 'civilise')),
@@ -510,7 +510,7 @@ const harvests: EffectCase[] = [
       play('One costs it 50.', by('blue', { type: 'BUY_GLORY', purchases: { blue: 1 } }), moneyIs('blue', 10)),
     ],
   },
-  harvest({ id: 'E135-1a', title: 'Ride to Glory: every category doubled', covers: ['E135-1'], cards: [['Ride to Glory']], say: 'Red takes 6. Blue loses 2.', checks: [gainsGlory('red', 6), gainsGlory('blue', -2)] }),
+  harvest({ id: 'C135-1a', title: 'Ride to Glory: every category doubled', covers: ['C135-1'], cards: [['Ride to Glory']], say: 'Red takes 6. Blue loses 2.', checks: [gainsGlory('red', 6), gainsGlory('blue', -2)] }),
 ]
 
 // ------------------------------------------------------------ immediate glory
@@ -531,12 +531,12 @@ const immediate = (o: { id: string; title: string; covers: string[]; cards: [nam
   ],
 })
 const instant: EffectCase[] = [
-  immediate({ id: 'E135-2a', title: 'Ride to Glory: immediate glory', covers: ['E135-2'], cards: [['Ride to Glory']], say: 'Just rule brings 2 glory at once instead of 1.', glory: 2 }),
+  immediate({ id: 'C135-2a', title: 'Ride to Glory: immediate glory', covers: ['C135-2'], cards: [['Ride to Glory']], say: 'Just rule brings 2 glory at once instead of 1.', glory: 2 }),
   immediate({
-    id: 'E136-1a', title: 'Glory Now!: twice at once, the Harvest as ever', covers: ['E136-1', 'E136-3'], cards: [['Glory Now!', 'red']], say: 'Just rule brings 2 glory at once instead of 1.', glory: 2,
+    id: 'C136-1a', title: 'Glory Now!: twice at once, the Harvest as ever', covers: ['C136-1', 'C136-3'], cards: [['Glory Now!', 'red']], say: 'Just rule brings 2 glory at once instead of 1.', glory: 2,
     after: [play('At Harvest its card pays 2 for cities and 1 for artefacts, and there is its homeland: 4, not doubled.', endAction('red'), gainsGlory('red', 4))],
   }),
-  immediate({ id: 'E136-2a', title: 'Glory Now! and Ride to Glory', covers: ['E136-2'], cards: [['Glory Now!', 'red'], ['Ride to Glory']], say: 'Just rule brings 3 glory at once.', glory: 3 }),
+  immediate({ id: 'C136-2a', title: 'Glory Now! and Ride to Glory', covers: ['C136-2'], cards: [['Glory Now!', 'red'], ['Ride to Glory']], say: 'Just rule brings 3 glory at once.', glory: 3 }),
 ]
 
 export const cases: EffectCase[] = [...markers, ...pacts, ...ends, ...cures, ...anytime, ...free, ...harvests, ...instant]

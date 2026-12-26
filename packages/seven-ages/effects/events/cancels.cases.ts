@@ -131,9 +131,9 @@ function cancels(no: number, effect: number, card: string, event_: string, passe
   const before = x.before.flatMap((step, i) => [step, ...passes.filter((p) => p.at === i + 1).map((p) => play(`${say(p.seat)}, asked first, plays nothing.`, passWindow(p.seat)))])
   const move: Move = (s) => event(x.by, event_, x.target, x.pick ? x.pick(s) : x.choice)(s)
   return {
-    id: `E${no}-${effect}a`,
+    id: `C${no}-${effect}a`,
     title: `${card}: cancels ${event_}`,
-    covers: [`E${no}-${effect}`],
+    covers: [`C${no}-${effect}`],
     start: () => {
       const hands: NonNullable<WorldSpec['hands']> = { ...x.hands }
       hands[x.by] = [...(hands[x.by] ?? []), event_]

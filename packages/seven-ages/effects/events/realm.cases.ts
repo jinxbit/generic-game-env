@@ -11,9 +11,9 @@ const tribute = (g: GameData) => void (g.tributes = [{ held: 'rome', neutral: 'c
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Chaos
   civilising({
-    id: 'E68-1a',
+    id: 'C68-1a',
     title: 'Chaos: a wonder is lost',
-    covers: ['E68-1', 'E68-2', 'E68-3', 'E68-4'],
+    covers: ['C68-1', 'C68-2', 'C68-3', 'C68-4'],
     world: { red, blue: { areas: ['greece', 'epirus'], onMap: { greece: ['greatWall', 'summerPalace'] } } },
     hand: ['Chaos'],
     script: [
@@ -24,14 +24,14 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Land Reforms
   civilising({
-    id: 'E91-1a',
+    id: 'C91-1a',
     title: 'Land Reforms: all disorder',
-    covers: ['E91-1'],
+    covers: ['C91-1'],
     world: { red: { areas: ['rome', 'sicily', 'apulia'], disordered: ['rome', 'sicily'] }, blue: { areas: ['greece'], disordered: ['greece'] } },
     hand: ['Land Reforms'],
     script: [play('Red calms its own lands: Rome and Sicily. Blue’s Greece stays in disorder.', event('red', 'Land Reforms', 'red', 'disorder'), disordered('greece'))],
   }),
-  ...([['revolution', 'E91-2', 'concentratedOwnership'], ['concentratedOwnership', 'E91-3', 'revolution']] as const).map(([gone, effect, kept]) =>
+  ...([['revolution', 'C91-2', 'concentratedOwnership'], ['concentratedOwnership', 'C91-3', 'revolution']] as const).map(([gone, effect, kept]) =>
     civilising({
       id: `${effect}a`,
       title: `Land Reforms: instead, ${gone === 'revolution' ? 'the Revolution' : 'Concentrated ownership'}`,
@@ -44,9 +44,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Vital Heir
   civilising({
-    id: 'E2-1a',
+    id: 'C2-1a',
     title: 'Vital Heir: every city, even one past the age’s limit',
-    covers: ['E2-1', 'E2-2', 'E2-3'],
+    covers: ['C2-1', 'C2-2', 'C2-3'],
     world: { red: { areas: ['rome', 'sicily', 'apulia', 'cisalpine'], cities: { rome: 3, sicily: 1, cisalpine: 5 } }, blue: { areas: ['greece'] } },
     hand: ['Vital Heir'],
     script: [play('In age 3 Red may build cities up to 3. Rome’s grows to 5 all the same, Sicily’s to 3; the 5 in Cisalpine, already past the limit, doesn’t grow. Apulia still has none.', event('red', 'Vital Heir', 'red'), cityIs('rome', 5), cityIs('sicily', 3), cityIs('cisalpine', 5), cityIs('apulia', 0))],
@@ -54,9 +54,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Heimat
   civilising({
-    id: 'E157-1a',
+    id: 'C157-1a',
     title: 'Heimat: a new homeland that pays',
-    covers: ['E157-1', 'E157-2', 'E157-4'],
+    covers: ['C157-1', 'C157-2', 'C157-4'],
     world: { red: { card: 68, areas: ['rome', 'sicily'] }, blue: { areas: ['greece'] } },
     hand: ['Heimat'],
     script: [
@@ -67,9 +67,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E157-3a',
+    id: 'C157-3a',
     title: 'Heimat: a homeland lost',
-    covers: ['E157-3'],
+    covers: ['C157-3'],
     world: { red: { card: 68, areas: ['rome', 'sicily'], disordered: ['sicily'] }, blue: { areas: ['greece', 'apulia'] }, hands: { blue: ['Anschluss!'] } },
     later: [['blue', 'civilise']],
     hand: ['Heimat'],
@@ -85,9 +85,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Freikorps
   civilising({
-    id: 'E155-1a',
+    id: 'C155-1a',
     title: 'Freikorps: a unit in every quiet city',
-    covers: ['E155-1', 'E155-2', 'E155-3', 'E155-4'],
+    covers: ['C155-1', 'C155-2', 'C155-3', 'C155-4'],
     world: { red: { areas: ['rome', 'sicily', 'apulia', 'cisalpine'], cities: { sicily: 3, cisalpine: 1 }, disordered: ['cisalpine'] }, blue: { areas: ['greece'] } },
     hand: ['Freikorps'],
     script: [
@@ -98,9 +98,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Anschluss!
   civilising({
-    id: 'E112-1a',
+    id: 'C112-1a',
     title: 'Anschluss!: a neighbour in disorder comes over',
-    covers: ['E112-1', 'E112-2', 'E112-3', 'E112-5'],
+    covers: ['C112-1', 'C112-2', 'C112-3', 'C112-5'],
     world: { red, blue: { areas: ['greece', 'cisalpine', 'apulia', 'alps'], units: { cisalpine: [['spear', 2]] }, disordered: ['cisalpine', 'alps'] } },
     hand: ['Anschluss!'],
     script: [
@@ -110,9 +110,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E112-3a',
+    id: 'C112-3a',
     title: 'Anschluss!: not with a leader there, not a capital',
-    covers: ['E112-3', 'E112-4'],
+    covers: ['C112-3', 'C112-4'],
     world: { red: { areas: ['rome'] }, blue: { areas: ['greece', 'cisalpine'], disordered: ['cisalpine'], leaders: { cisalpine: ['artist'] } }, green: { areas: ['apulia'], disordered: ['apulia'] } },
     hand: ['Anschluss!'],
     script: [
@@ -121,9 +121,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E112-6a',
+    id: 'C112-6a',
     title: 'Anschluss!: a neutral kingdom, with option 10',
-    covers: ['E112-6'],
+    covers: ['C112-6'],
     world: { red, blue: { areas: ['greece'] }, options: { neutralKingdoms: true }, edit: kingdom('apulia', 'archer', 2) },
     hand: ['Anschluss!'],
     script: [play('The kingdom in Apulia, quiet as it is, joins Red with its 2 Archers.', event('red', 'Anschluss!', 'red', 'apulia'), holds('red', 'apulia'), unitsIn('red', 'apulia', 2))],
@@ -131,17 +131,17 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Union
   civilising({
-    id: 'E154-1a',
+    id: 'C154-1a',
     title: 'Union: a unit in each empty land next door',
-    covers: ['E154-1', 'E154-2'],
+    covers: ['C154-1', 'C154-2'],
     world: { red: { areas: ['gaul'] }, blue: { areas: ['greece', 'alps'] } },
     hand: ['Union'],
     script: [play('Around Gaul lie Aragon, Cisalpine, Gascony, Burgundy and Normandy, all empty, and the Alps, which Blue holds. Red raises a Sword in each of the five.', event('red', 'Union', 'gaul', 'unit:sword'), ...['aragon', 'cisalpine', 'gascony', 'burgundy', 'normandy'].flatMap((a) => [holds('red', a), unitsIn('red', a, 1)]), holds('blue', 'alps'), unitsIn('red', 'alps', 0), gainsMoney('red', 0))],
   }),
   civilising({
-    id: 'E154-3a',
+    id: 'C154-3a',
     title: 'Union: a kingdom instead, with option 10',
-    covers: ['E154-3'],
+    covers: ['C154-3'],
     world: { red, blue: { areas: ['greece'] }, options: { neutralKingdoms: true }, edit: kingdom('apulia', 'archer', 2) },
     hand: ['Union'],
     script: [play('Red takes over the kingdom in Apulia. Then Cisalpine, empty, gets nothing.', event('red', 'Union', 'rome', 'convert:apulia'), holds('red', 'apulia'), unitsIn('red', 'apulia', 2), unitsIn('red', 'cisalpine', 0))],
@@ -149,9 +149,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ New World
   civilising({
-    id: 'E16-1a',
+    id: 'C16-1a',
     title: 'New World: four lands across the sea',
-    covers: ['E16-1', 'E16-3'],
+    covers: ['C16-1', 'C16-3'],
     world: { red: { areas: ['rome', 'sicily', 'egypt'], units: { rome: [['spear', 1]], egypt: [['spear', 6]] } }, blue: { areas: ['greece'] } },
     hand: ['New World'],
     script: [
@@ -161,9 +161,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E16-2a',
+    id: 'C16-2a',
     title: 'New World: no area is left empty',
-    covers: ['E16-2'],
+    covers: ['C16-2'],
     world: { red: { areas: ['rome', 'egypt'], units: { egypt: [['spear', 3]] } }, blue: { areas: ['greece'] } },
     hand: ['New World'],
     script: [
@@ -172,9 +172,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E16-4a',
+    id: 'C16-4a',
     title: 'New World: a kingdom counts for two, with option 10',
-    covers: ['E16-4'],
+    covers: ['C16-4'],
     world: { red: { areas: ['rome', 'egypt'], units: { egypt: [['spear', 6]] } }, blue: { areas: ['greece'] }, options: { neutralKingdoms: true }, edit: kingdom('nubia', 'archer', 2) },
     hand: ['New World'],
     script: [
@@ -185,9 +185,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Tribute
   civilising({
-    id: 'E27-4a',
+    id: 'C27-4a',
     title: 'Tribute: a marker between a neutral land and one that is held',
-    covers: ['E27-4'],
+    covers: ['C27-4'],
     world: { red, blue: { areas: ['greece', 'apulia'] } },
     hand: ['Tribute'],
     script: [
@@ -197,16 +197,16 @@ export const cases: EffectCase[] = [
     ],
   }),
   {
-    id: 'E27-1a',
+    id: 'C27-1a',
     title: 'Tribute: it pays as if it were held',
-    covers: ['E27-1'],
+    covers: ['C27-1'],
     start: () => world({ red, blue: { areas: ['greece'] }, markers: [['red', 'production']], edit: tribute }),
     script: [play('Red produces: 3 for Rome, 1 for its city and 3 for Cisalpine, less 1 for its Spear.', flip('red', 'production'), gainsMoney('red', 6), unitsIn('red', 'cisalpine', 0))],
   },
   {
-    id: 'E27-2a',
+    id: 'C27-2a',
     title: 'Tribute: broken by whoever takes the land',
-    covers: ['E27-2', 'E27-3'],
+    covers: ['C27-2', 'C27-3'],
     start: () => world({ red, blue: { areas: ['greece', 'gaul'], units: { gaul: [['spear', 2]] } }, markers: [['blue', 'manoeuvre'], ['green', 'civilise']], edit: tribute }),
     script: [
       play('Blue manoeuvres.', flip('blue', 'manoeuvre')),

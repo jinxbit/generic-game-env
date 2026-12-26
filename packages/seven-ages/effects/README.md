@@ -97,6 +97,7 @@ What we learned from the artefacts:
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
 - **A deck of one value beats a seed.** `deck: [3]` in `world` leaves only cards worth 3, so every card picked is known and the case survives a change in what is drawn. Use `lucky` only where two picks have to differ.
 - **A card in somebody's hand asks questions.** Whoever holds a card for a moment is asked at it, and the game waits: play `passWindow(seat)` (`events/parts.ts`) after the card that matters, or leave it out of the hand. A player keeps being asked until they pass.
+- **Ids are unique over all areas**, also over those still on their way: event cards are `C<card>-<n>`, empire specials `E<card>-<n>`.
 - **What cancels what is a table** (`events/cancels.cases.ts`): where, on whom and by whom each event is played, and one line for each card that takes it back. A new cancel clause is a new line.
 
 

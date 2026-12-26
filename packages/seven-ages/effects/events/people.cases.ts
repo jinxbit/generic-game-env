@@ -12,9 +12,9 @@ const keep = (area = 'rome') => by('red', { type: 'KEEP_LEADER', keep: true, are
 export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Defector!
   civilising({
-    id: 'E103-1a',
+    id: 'C103-1a',
     title: 'Defector!: a leader comes over',
-    covers: ['E103-1', 'E103-4'],
+    covers: ['C103-1', 'C103-4'],
     world: { red: { areas: ['rome', 'apulia'] }, blue: { areas: ['epirus', 'greece'], leaders: { greece: ['tactician'] } }, green: { areas: ['honshu'], leaders: { honshu: ['artist'] } }, deck: [2] },
     hand: ['Defector!'],
     script: [
@@ -23,17 +23,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E103-2a',
+    id: 'C103-2a',
     title: 'Defector!: as many as the abilities isn’t enough',
-    covers: ['E103-2'],
+    covers: ['C103-2'],
     world: { red, blue: { areas: ['greece'], leaders: { greece: ['tactician'] } }, deck: [1] },
     hand: ['Defector!'],
     script: [play('Red picks a 1 against 1 ability: the Tactician stays loyal.', event('red', 'Defector!', 'greece'), leadersAre('blue', 'Tactician'), leadersAre('red'))],
   }),
   civilising({
-    id: 'E103-3a',
+    id: 'C103-3a',
     title: 'Defector!: there must be room for another leader',
-    covers: ['E103-3'],
+    covers: ['C103-3'],
     world: { red: { ...red, leaders: { rome: ['artist', 'builder'] } }, blue: { areas: ['greece'], leaders: { greece: ['tactician'] } }, deck: [6] },
     hand: ['Defector!'],
     script: [refuse('Red has 2 leaders already, all its leader number allows.', event('red', 'Defector!', 'greece'), /already have as many leaders/)],
@@ -41,9 +41,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Cabinet Reshuffle
   civilising({
-    id: 'E148-1a',
+    id: 'C148-1a',
     title: 'Cabinet Reshuffle: everybody out, three new ones in',
-    covers: ['E148-1', 'E148-2'],
+    covers: ['C148-1', 'C148-2'],
     world: { red: { ...red, leaders: { rome: ['artist', 'builder'] } }, blue },
     hand: ['Cabinet Reshuffle'],
     script: [
@@ -60,9 +60,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E148-3a',
+    id: 'C148-3a',
     title: 'Without a Cabinet Reshuffle: one out, one in',
-    covers: ['E148-3'],
+    covers: ['C148-3'],
     world: { red: { ...red, leaders: { rome: ['artist', 'builder'] } }, blue },
     hand: ['Cabinet Reshuffle'],
     script: [
@@ -76,9 +76,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Official Enquiry
   civilising({
-    id: 'E4-1a',
+    id: 'C4-1a',
     title: 'Official Enquiry: one leader goes, two may come',
-    covers: ['E4-1'],
+    covers: ['C4-1'],
     world: { red: { ...red, has: ['democracy'], leaders: { rome: ['artist', 'builder'] } }, blue },
     hand: ['Official Enquiry'],
     script: [
@@ -91,9 +91,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E4-2a',
+    id: 'C4-2a',
     title: 'Official Enquiry: nobody to remove, or no government',
-    covers: ['E4-2'],
+    covers: ['C4-2'],
     world: { red: { ...red, has: ['autocracy'] }, blue },
     hand: ['Official Enquiry'],
     script: [
@@ -105,9 +105,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E4-3a',
+    id: 'C4-3a',
     title: 'Official Enquiry: only under a government',
-    covers: ['E4-3'],
+    covers: ['C4-3'],
     world: { red: { ...red, leaders: { rome: ['artist'] } }, blue },
     hand: ['Official Enquiry'],
     script: [refuse('Red has no government.', event('red', 'Official Enquiry', 'red', 'red-rome-artist-0'), /no government/)],
@@ -115,9 +115,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Maestro
   civilising({
-    id: 'E53-1a',
+    id: 'C53-1a',
     title: 'Maestro: the leader you want',
-    covers: ['E53-1'],
+    covers: ['C53-1'],
     world: { red, blue },
     hand: ['Maestro'],
     script: [
@@ -127,9 +127,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E53-2a',
+    id: 'C53-2a',
     title: 'Maestro: a named leader one age early',
-    covers: ['E53-2'],
+    covers: ['C53-2'],
     world: { red: { ...red, card: 43 }, blue },
     hand: ['Maestro'],
     script: [
@@ -139,9 +139,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E53-3a',
+    id: 'C53-3a',
     title: 'Maestro: a named leader one age late',
-    covers: ['E53-3'],
+    covers: ['C53-3'],
     world: { red: { ...red, card: 43, age: 4 }, blue },
     hand: ['Maestro'],
     script: [
@@ -151,17 +151,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E53-2b',
+    id: 'C53-2b',
     title: 'Maestro: not two ages off, and not without room',
-    covers: ['E53-2', 'E53-3'],
+    covers: ['C53-2', 'C53-3'],
     world: { red: { ...red, card: 43, age: 5 }, blue },
     hand: ['Maestro'],
     script: [refuse('Red, the Venetians, is in age 5: Polo belongs to age 3.', event('red', 'Maestro', 'red', 'named:Polo'), /choose/)],
   }),
   civilising({
-    id: 'E53-4a',
+    id: 'C53-4a',
     title: 'Maestro: only if it may promote',
-    covers: ['E53-4'],
+    covers: ['C53-4'],
     world: { red: { ...red, leaders: { rome: ['artist', 'builder'] } }, blue },
     hand: ['Maestro'],
     script: [refuse('Red has its 2 leaders already.', event('red', 'Maestro', 'red', 'cup:st-1'), /choose/)],
@@ -169,9 +169,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Reform the Army
   civilising({
-    id: 'E146-1a',
+    id: 'C146-1a',
     title: 'Reform the Army: five units, no more',
-    covers: ['E146-1', 'E146-2', 'E146-3'],
+    covers: ['C146-1', 'C146-2', 'C146-3'],
     world: { red: { areas: ['rome'], level: 17, units: { rome: [['spear', 6]], centralMediterranean: [['galley', 1]] } }, blue },
     hand: ['Reform the Army'],
     script: [
@@ -185,9 +185,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ The king is dead…
   civilising({
-    id: 'E159-1a',
+    id: 'C159-1a',
     title: 'The king is dead: a quiet change',
-    covers: ['E159-1', 'E159-2', 'E159-5'],
+    covers: ['C159-1', 'C159-2', 'C159-5'],
     world: { red: { areas: ['rome', 'sicily'], cities: { sicily: 1 }, has: ['autocracy', 'hinduism'] }, blue },
     hand: ['The king is dead...', 'democracy'],
     script: [
@@ -196,17 +196,17 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E159-3a',
+    id: 'C159-3a',
     title: 'Without the card: discarding a government brings disorder',
-    covers: ['E159-3'],
+    covers: ['C159-3'],
     world: { red: { areas: ['rome', 'sicily'], cities: { sicily: 1 }, has: ['autocracy'] }, blue },
     hand: ['The king is dead...'],
     script: [play('Red keeps the card in hand and discards Autocracy: Rome and Sicily, with a city and no leader, are disordered.', by('red', { type: 'DISCARD_FAITH', artefact: 'autocracy' }), hasNot('red', 'autocracy'), disordered('rome', 'sicily'))],
   }),
   civilising({
-    id: 'E159-4a',
+    id: 'C159-4a',
     title: 'The king is dead: one more temple up and one more down, with option 12',
-    covers: ['E159-4'],
+    covers: ['C159-4'],
     world: { red: { areas: ['rome', 'sicily', 'apulia', 'cisalpine'], cities: { sicily: 1, apulia: 1, cisalpine: 1 }, has: ['hinduism'], temples: { apulia: 'islam', cisalpine: 'islam' } }, blue, options: { deusVult: true } },
     hand: ['The king is dead...'],
     script: [
@@ -220,9 +220,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Hidden Treasure
   civilising({
-    id: 'E133-1a',
+    id: 'C133-1a',
     title: 'Hidden Treasure: another empire’s artefact',
-    covers: ['E133-1', 'E133-2'],
+    covers: ['C133-1', 'C133-2'],
     world: { red, blue: { ...blue, card: 38 } },
     hand: ['Hidden Treasure'],
     script: [
@@ -231,9 +231,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E133-3a',
+    id: 'C133-3a',
     title: 'Hidden Treasure: every marker in use',
-    covers: ['E133-3'],
+    covers: ['C133-3'],
     world: { red, blue: { ...blue, card: 38 }, green: { areas: ['honshu'], onMap: { honshu: ['summerPalace'] } } },
     hand: ['Hidden Treasure'],
     script: [refuse('The only Summer Palace stands in Green’s Honshu.', event('red', 'Hidden Treasure', 'blue'), /in play/)],
@@ -241,9 +241,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Exotic Artefact
   civilising({
-    id: 'E6-1a',
+    id: 'C6-1a',
     title: 'Exotic Artefact: one age early',
-    covers: ['E6-1'],
+    covers: ['C6-1'],
     world: { red: { ...red, age: 2 }, blue },
     hand: ['Exotic Artefact', 'forbiddenCity'],
     script: [
@@ -253,9 +253,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E6-2a',
+    id: 'C6-2a',
     title: 'Exotic Artefact: one age late, until the age is over',
-    covers: ['E6-2', 'E6-4'],
+    covers: ['C6-2', 'C6-4'],
     world: { red: { ...red, level: 21, leaders: { rome: ['scientist'] } }, blue: { ...blue, level: 28 }, green: { areas: ['honshu'], level: 28 } },
     later: [['blue', 'discard']],
     hand: ['Exotic Artefact', 'oracle'],
@@ -268,9 +268,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E6-3a',
+    id: 'C6-3a',
     title: 'Exotic Artefact: not two ages off, and not for nothing',
-    covers: ['E6-3', 'E6-5'],
+    covers: ['C6-3', 'C6-5'],
     world: { red: { ...red, age: 4 }, blue: { ...blue, age: 4 }, green: { areas: ['honshu'], age: 4 } },
     hand: ['Exotic Artefact', 'greatLibrary', 'oracle'],
     script: [
@@ -280,9 +280,9 @@ export const cases: EffectCase[] = [
     ],
   }),
   civilising({
-    id: 'E6-5a',
+    id: 'C6-5a',
     title: 'Exotic Artefact: nothing in hand for it',
-    covers: ['E6-5'],
+    covers: ['C6-5'],
     world: { red: { ...red, age: 4 }, blue: { ...blue, age: 4 }, green: { areas: ['honshu'], age: 4 } },
     hand: ['Exotic Artefact', 'oracle'],
     script: [refuse('Every empire is in age 4, two ages after the Oracle’s last.', event('red', 'Exotic Artefact'), /no green artefact/)],
@@ -291,9 +291,9 @@ export const cases: EffectCase[] = [
   // ------------------------------------------------------------ Lateral Thought
   ...([[5, 1], [4, 2], [3, 3]] as const).map(([drawn, kept], i) =>
     civilising({
-      id: `E124-${i + 1}a`,
+      id: `C124-${i + 1}a`,
       title: `Lateral Thought: ${drawn} cards, keep ${kept}`,
-      covers: [`E124-${i + 1}`, ...(kept === 1 ? ['E124-4'] : [])],
+      covers: [`C124-${i + 1}`, ...(kept === 1 ? ['C124-4'] : [])],
       world: { red, blue, deck: [1] },
       hand: ['Lateral Thought'],
       script: [
@@ -312,9 +312,9 @@ export const cases: EffectCase[] = [
 
   // ------------------------------------------------------------ Counterspy
   civilising({
-    id: 'E22-1a',
+    id: 'C22-1a',
     title: 'Counterspy: a card taken from a rival',
-    covers: ['E22-1', 'E22-2'],
+    covers: ['C22-1', 'C22-2'],
     world: { red, blue, hands: { blue: ['Fire', 'colossus'] } },
     hand: ['Counterspy'],
     script: [

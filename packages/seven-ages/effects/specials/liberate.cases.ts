@@ -3,12 +3,14 @@
 
 import { ageOf } from '../../src/data/progress.ts'
 import { UNIT_TYPE } from '../../src/engine/query.ts'
-import { check, endMovement, flip, gainsGlory, gainsLevels, hasElites, holds, idOf, march, Name, placeName, play, unitsIn, until, world, type Check, type EffectCase, type EmpireSpec, type ScriptStep, type Seat } from '../kit.ts'
+import { answer, check, endMovement, flip, gainsGlory, gainsLevels, hasElites, holds, idOf, march, Name, placeName, play, unitsIn, until, world, type Check, type EffectCase, type EmpireSpec, type ScriptStep, type Seat } from '../kit.ts'
 import { empire, fightOver, nameOf } from './parts.ts'
 
 type Fighters = [type: string, n: number]
 
 interface Conquest {
+  /** A barbarian empire is asked whether it destroys the city it took first: it keeps it, and then come the other battles with what they bring. */
+  sacks?: { say: string; checks: Check[] }
   id: string
   no: number
   covers: string[]
@@ -46,7 +48,8 @@ function conquers(o: Conquest): EffectCase {
       play(`Red, the ${nameOf(o.no)}, on level ${o.level}, in age ${ageOf(o.level)}, manoeuvres. Blue, on level ${o.blueLevel}, holds ${from('blue')}${theirs('green').length ? `; Green, as far, ${from('green')}` : ''}.`, flip('red', 'manoeuvre')),
       ...o.takes.map((t): ScriptStep => play(`${n} ${UNIT_TYPE[type].name} units go into ${placeName(t.area)}.`, march('red', base, [t.area], { count: n, type }))),
       play('Red has finished moving.', endMovement('red')),
-      until(`${o.takes.length > 1 ? 'The battles are' : 'The battle is'} fought out and Red wins${o.takes.length > 1 ? ' them all' : ''}. ${o.say}`, fightOver, ...o.takes.map((t) => holds('red', t.area)), ...o.checks),
+      until(`${o.sacks || o.takes.length === 1 ? 'The battle is' : 'The battles are'} fought out and Red wins${o.sacks ? ` in ${placeName(o.takes[0].area)}` : o.takes.length > 1 ? ' them all' : ''}. ${o.say}`, fightOver, ...o.takes.slice(0, o.sacks ? 1 : undefined).map((t) => holds('red', t.area)), ...o.checks),
+      ...(o.sacks ? [play('A barbarian empire may destroy a city it takes. Red keeps it.', answer('red', 'keep')), until(o.sacks.say, fightOver, ...o.takes.slice(1).map((t) => holds('red', t.area)), ...o.sacks.checks)] : []),
     ],
   }
 }
@@ -85,7 +88,7 @@ export const cases: EffectCase[] = [
   conquers({ id: 'E41-5a', no: 41, covers: ['E41-5', 'E41-9'], title: 'a city of a more advanced empire', level: 16, blueLevel: 20, takes: [{ area: 'hungary', city: 1 }], say: 'Blue loses 1 level for its city; it is more advanced, so Red gains 1 glory for the land and 1 for the city.', checks: [gainsLevels('blue', -1), gainsGlory('red', 2)] }),
   conquers({ id: 'E41-6a', no: 41, covers: ['E41-6', 'E41-9'], title: 'land without a city of a more advanced empire', level: 16, blueLevel: 20, takes: TWO, say: 'Blue loses no level; Red gains 1 glory for each area.', checks: [gainsLevels('blue', 0), gainsGlory('red', 2)] }),
   conquers({ id: 'E41-9a', no: 41, covers: ['E41-9', 'E41-5'], title: 'no glory from an empire that isn’t more advanced', level: 16, blueLevel: 16, takes: [{ area: 'hungary', city: 1 }], say: 'Blue loses 1 level for its city, but it is no more advanced.', checks: [gainsLevels('blue', -1), gainsGlory('red', 0)] }),
-  conquers({ id: 'E68-6a', no: 68, covers: ['E68-6', 'E68-7', 'E68-10'], title: 'cities bring their value in glory', level: 12, blueLevel: 17, takes: [{ area: 'hungary', city: 3 }, { area: 'poland' }], say: 'Blue loses 1 level for its city and none for Poland; Red gains 3 glory, the value of the city.', checks: [gainsLevels('blue', -1), gainsGlory('red', 3)] }),
+  conquers({ id: 'E68-6a', no: 68, sacks: { say: 'Red wins in Poland too, which has no city: Blue loses no level and Red gains no glory.', checks: [gainsLevels('blue', 0), gainsGlory('red', 0)] }, covers: ['E68-6', 'E68-7', 'E68-10'], title: 'cities bring their value in glory', level: 12, blueLevel: 17, takes: [{ area: 'hungary', city: 3 }, { area: 'poland' }], say: 'Blue loses 1 level for its city; Red gains 3 glory, its value.', checks: [gainsLevels('blue', -1), gainsGlory('red', 3)] }),
   conquers({ id: 'E68-11a', no: 68, covers: ['E68-11', 'E68-6'], title: 'twice the value when the empire falls into a lower age', level: 12, blueLevel: 15, takes: [{ area: 'hungary', city: 3 }], say: 'Blue, on the first level of age 3, loses 1 level and falls into age 2: twice 3 glory.', checks: [gainsLevels('blue', -1), gainsGlory('red', 6)] }),
   conquers({ id: 'E7-3a', no: 7, covers: ['E7-3'], title: '3 glory for the last area of an empire', level: 12, blueLevel: 12, takes: [{ area: 'hungary' }], blue: { areas: ['hungary'], capital: false }, say: 'It was Blue’s last area.', checks: [gainsGlory('red', 3)] }),
   conquers({ id: 'E7-3b', no: 7, covers: ['E7-3'], title: 'no glory for another area', level: 12, blueLevel: 12, takes: [{ area: 'hungary' }], say: 'Blue still has England.', checks: [gainsGlory('red', 0)] }),

@@ -4,6 +4,7 @@
 // the map water. Worked out from the markers each time, so the water stops
 // with the marker.
 
+import { ageOf } from '../data/progress.ts'
 import { CANAL_BANKS, RIVERS } from '../data/rivers.ts'
 import type { AreaId, MapData } from '../types.ts'
 import type { Ctx } from './context.ts'
@@ -49,5 +50,7 @@ export function irrigated(ctx: Ctx, area: AreaId): boolean {
 
 /** The built canal along the border between two land areas, which counts as a river in a conflict (Great Canal). */
 export function canalBetween(ctx: Ctx, a: AreaId, b: AreaId): boolean {
+  // Without option 16 every canal is a river while any empire is in ages 5-7 (Terrain Effects Chart, note 7; rules version 54).
+  if (ctx.g.printedCombat && !ctx.opts.artefactEffects) return a !== b && Object.values(ctx.g.empires).some((e) => ageOf(e.level) >= 5) && Object.values(CANAL_BANKS).some((bank) => bank.includes(a) && bank.includes(b))
   return Object.entries(CANAL_BANKS).some(([canal, bank]) => bank.includes(a) && bank.includes(b) && a !== b && ctx.g.canals.some((c) => c.canal === canal && ctx.g.areas[c.area]?.artefacts.some((mk) => mk.id === 'greatCanal')))
 }

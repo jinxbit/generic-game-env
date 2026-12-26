@@ -1482,11 +1482,13 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 53 gives an empire whose card has two religious glory categories room
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
+ * Version 54 fights battles as the living rules and the map's charts print them
+ * (`GameData.printedCombat`, AMBIG-63).
  * Version 56 makes the empire specials and the leaders do what is printed where
- * they still differed (`GameData.printedSpecials`, AMBIG-100). 54 and 55 were kept
+ * they still differed (`GameData.printedSpecials`, AMBIG-100). 55 was kept
  * for changes made at the same time.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V53`), so a game replays exactly as it was played.
+ * `V6`-`V54`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
@@ -1559,6 +1561,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
+    if (lobby.rulesVersion >= 54) game.printedCombat = true
     if (lobby.rulesVersion >= 56) game.printedSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1768,7 +1771,11 @@ export const gameDefinitionV50: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 51 — a World war and Democracy halved each unit's price, not the total. Kept registered so games started under it still replay. */
 export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 51 }
 
-/** Rules version 53 — some empire specials still differed from their cards. Kept registered so games started under it still replay. */
-export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
 /** Rules version 52 — no card gave room for two religions, and the units a Socialist empire left unpaid didn’t pay for others. Kept registered so games started under it still replay. */
 export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }
+
+/** Rules version 53 — battles differed from the printed rules in a dozen details. Kept registered so games started under it still replay. */
+export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
+
+/** Rules version 54 — some empire specials and leaders still differed from what is printed. Kept registered so games started under it still replay. */
+export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }

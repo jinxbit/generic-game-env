@@ -1467,12 +1467,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 47 makes the Don Basin–Caucasus border a river and joins Mordovia to
  * the Caucasus on the CE map (LATE_RIVERS and LATE_BORDERS, engine/map.ts,
  * RULES.md AMBIG-56).
+ * Version 48 makes swapping a religion for Confucianism on conquering
+ * Confucian land a discard like any other, with its unrest
+ * (`GameData.swapUnrest`, AMBIG-55).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V46`), so a game replays exactly as it was played.
+ * `V6`-`V47`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 47,
+  rulesVersion: 48,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1538,6 +1541,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 44) game.christianityUnrest = true
     if (lobby.rulesVersion >= 45) game.noStartInvasion = true
     if (lobby.rulesVersion >= 46) game.printedArtefacts = true
+    if (lobby.rulesVersion >= 48) game.swapUnrest = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1730,3 +1734,6 @@ export const gameDefinitionV45: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 46 — the CE map had no river between the Don Basin and the Caucasus, and no border between Mordovia and the Caucasus. Kept registered so games started under it still replay. */
 export const gameDefinitionV46: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 46 }
+
+/** Rules version 47 — an empire that took Confucian land could swap a religion for Confucianism without unrest. Kept registered so games started under it still replay. */
+export const gameDefinitionV47: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 47 }

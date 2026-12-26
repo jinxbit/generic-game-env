@@ -5,6 +5,7 @@
 import { createRandom } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { CE_CARDS } from '../data/cards/ce/index.ts'
+import { choiceOptions } from '../engine/artefactChoices.ts'
 import { adopt, artefactProblem, playArtefact } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf, categoryValue } from '../engine/harvest.ts'
@@ -112,6 +113,34 @@ describe('land taken from the faithful', () => {
     const no = answer(s, 'no')
     expect(no.game.empires.e1.cardArtefacts).toEqual([])
     expect(no.game.areas.palestine.disordered).toBe(true)
+  })
+
+  it('has the conqueror that swaps a religion for Confucianism suffer the unrest of giving it up, unless it plays that religion’s card (version 48)', () => {
+    const islam = CE_CARDS.find((c) => c.artefact === 'islam')!.id
+    const other = CE_CARDS.find((c) => c.artefact === 'judaism')!.id
+    const taken = (edit: (g: GameData) => void = () => {}) =>
+      conquer(game('manoeuvre', { ...army, areas: ['egypt', 'cyrenaica'], artefacts: ['islam'] }, { areas: ['palestine', 'honshu'], artefacts: ['confucianism'] }, { areas: ['greece'] }, (g) => {
+        g.areas.cyrenaica.city = 3
+        g.players.p1.hand = [other, islam]
+        edit(g)
+      }), 'palestine')
+    const s = taken()
+    expect(choiceOptions(ctxOf(s), s.game.choices![0]).map((o) => o.id)).toEqual(['islam', `islam:${islam}`, 'no'])
+    expect(choiceOptions(ctxOf(s), s.game.choices![0])[0].label).toBe('Adopt it instead of Islam: unrest in Cyrenaica')
+    const unrest = answer(s, 'islam')
+    expect(unrest.game.empires.e1.cardArtefacts).toEqual(['confucianism'])
+    expect(disordered(unrest.game)).toEqual(['cyrenaica'])
+    expect(unrest.game.players.p1.hand).toEqual([other, islam])
+    const calm = answer(s, `islam:${islam}`)
+    expect(calm.game.empires.e1.cardArtefacts).toEqual(['confucianism'])
+    expect(disordered(calm.game)).toEqual([])
+    expect(calm.game.players.p1.hand).toEqual([other])
+    expect(calm.game.discard).toContain(islam)
+    expect(rejection(s, by('p1', { type: 'ANSWER_ARTEFACT', pick: `islam:${other}` }))).toMatch(/not one of the answers/)
+    // Before version 48 the swap was free.
+    const before = taken((g) => void delete g.swapUnrest)
+    expect(choiceOptions(ctxOf(before), before.game.choices![0]).map((o) => o.id)).toEqual(['islam', 'no'])
+    expect(disordered(answer(before, 'islam').game)).toEqual([])
   })
 
   it('lets Buddhists choose whom to disorder, or nobody, at the end of the Manoeuvre', () => {

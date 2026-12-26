@@ -44,7 +44,14 @@ export function GameLog({ t, platform }: { t: Table; platform: PlatformSlots }) 
 }
 
 function Entries({ t, platform }: { t: Table; platform: PlatformSlots }) {
-  const told = platform.logEvents!
+  const told = platform.logEvents
+  // The whole game is replayed for it, which takes a long one some seconds the first time.
+  if (!told) return <p className="text-xs text-neutral-500">Reading the game… {Math.floor((platform.logReading ?? 0) * 100)}%</p>
+  // Of a log cut short, neither the last entry shown nor the count of moves after it is the game's: nothing to undo from.
+  return <Told t={t} told={told} platform={told.ok ? platform : { ...platform, undoFrom: null }} />
+}
+
+function Told({ t, told, platform }: { t: Table; told: NonNullable<PlatformSlots['logEvents']>; platform: PlatformSlots }) {
   const { events, state } = told
   const entries = useMemo(() => gameLog(events, state), [events, state])
   const [turns, setTurns] = useState(TURNS)
@@ -53,6 +60,7 @@ function Entries({ t, platform }: { t: Table; platform: PlatformSlots }) {
   if (!every.length) return <p className="text-xs text-neutral-500">Nothing has happened yet.</p>
   return (
     <div className="flex flex-col gap-3 text-neutral-200">
+      {!told.ok && <p className="text-xs text-amber-400">The log ends early: a later move can’t be replayed. The game itself is not affected.</p>}
       {every.slice(0, turns).map((turn) => (
         <section key={turn} aria-label={turn < 1 ? 'Set-up' : `Turn ${turn}`}>
           <h3 className="sticky top-0 z-10 bg-neutral-950 pb-1 text-xs font-semibold text-neutral-300">{turn < 1 ? 'Set-up' : `Turn ${turn}`}</h3>

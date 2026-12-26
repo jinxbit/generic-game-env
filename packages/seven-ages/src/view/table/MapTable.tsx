@@ -732,7 +732,7 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
       case 'past':
         return <EmpireHistoryPanel t={t} history={history} pick={past} setPick={setPast} />
       case 'log':
-        return platform?.logEvents ? <GameLog t={t} platform={platform} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        return platform?.logEvents || typeof platform?.logReading === 'number' ? <GameLog t={t} platform={platform} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
         return <CombatTab t={t} />
       case 'chat':

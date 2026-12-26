@@ -5,10 +5,11 @@ import { RulesUpdatePanel } from '../components/RulesUpdatePanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
-import { applyAction, availableRules, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
+import { useGameLog } from '../hooks/useGameLog'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
@@ -651,21 +652,13 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * the log panel marks the reviewed step and what hasn't happened yet at that
    * point, and its lines jump the review to their move.
    */
-  // Keeps its work between moves: rebuilding a long game's log from genesis
-  // after every move froze the page for seconds (createGameLogBuilder).
-  const gameLogBuilder = useMemo(() => (genesis ? createGameLogBuilder(genesis) : null), [genesis])
-  const gameLog = useMemo(() => {
+  const { log: builtLog, reading: logReading } = useGameLog(game?.id ?? null, genesis, viewLog ? null : gameState)
+  const gameLog = useMemo((): BuiltGameLog | null => {
     // A view-log game's entries carry their narration, already worded for
     // this viewer by the server.
-    if (viewLog && gameState) return { events: buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[]), state: gameState }
-    if (!gameLogBuilder || !gameState) return null
-    try {
-      const { events, state } = gameLogBuilder.build(gameState.actionHistory)
-      return { events: redactGameLog(events, gameState, me?.id ?? null), state }
-    } catch {
-      return null
-    }
-  }, [gameLogBuilder, gameState, me?.id, viewLog])
+    if (viewLog && gameState) return { events: buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[]), state: gameState, ok: true }
+    return builtLog && gameState ? { ...builtLog, events: redactGameLog(builtLog.events, gameState, me?.id ?? null) } : null
+  }, [builtLog, gameState, me?.id, viewLog])
   const visibleGameLog = gameLog?.events ?? NO_EVENTS
 
   /** The most recently updated other game that's waiting on one of this user's seats. */
@@ -1475,6 +1468,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       <GameLogPanel
         fill={fill}
         events={visibleGameLog}
+        reading={logReading}
+        stopped={gameLog?.ok === false}
         players={players}
         review={isReviewingHistory && reviewIndex !== null ? { from: reviewStepStart ?? reviewIndex, to: reviewIndex } : undefined}
         onSelectEntry={
@@ -1685,6 +1680,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
       logEvents: gameLog,
+      logReading,
       reviewAt: gameState.actionHistory.length > 0 ? openReviewAfter : null,
       undoFrom: undoFromLog,
       pastStates: loadPastStates,

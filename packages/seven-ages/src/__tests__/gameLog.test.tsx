@@ -94,10 +94,10 @@ describe('the log of the game', () => {
 describe('the Log tab', () => {
   afterEach(cleanup)
 
-  function open() {
+  function open(slots: Partial<PlatformSlots> = {}) {
     const reviewAt = vi.fn()
     const undoFrom = vi.fn()
-    const platform: PlatformSlots = { title: '', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>every move</p>, logEvents: buildGameLogFrom(genesis, played.actionHistory), reviewAt, undoFrom }
+    const platform: PlatformSlots = { title: '', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>every move</p>, logEvents: buildGameLogFrom(genesis, played.actionHistory), reviewAt, undoFrom, ...slots }
     const t = { g: played.game, name: (id: string) => id, empireName: (id: string) => names.get(id) ?? id, showAreas: vi.fn() } as unknown as Table
     render(<GameLog t={t} platform={platform} />)
     return { reviewAt, undoFrom }
@@ -121,5 +121,15 @@ describe('the Log tab', () => {
     expect(screen.getByRole('region', { name: 'Set-up' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'All moves' }))
     expect(screen.getByText('every move')).toBeTruthy()
+  })
+
+  it('offers no undo from a log that was cut short, and says how far it has read a long one', () => {
+    open({ logEvents: { ...buildGameLogFrom(genesis, played.actionHistory), ok: false } })
+    expect(screen.getByText(/The log ends early/)).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Turn 5' })).getAllByRole('listitem')[1].querySelector('button')!)
+    expect(screen.queryByRole('button', { name: /^Undo this/ })).toBeNull()
+    cleanup()
+    open({ logEvents: null, logReading: 0.42 })
+    expect(screen.getByText('Reading the game… 42%')).toBeTruthy()
   })
 })

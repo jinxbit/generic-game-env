@@ -128,10 +128,13 @@ export interface PlatformSlots {
    * The same narration as `log`, for a game that draws a log of its own: every
    * line still tied to its entry (`entryIndex`), taken-back ones included, with
    * what the game attached to it (`data`), and the state the lines lead to:
-   * the live game's, also while history is being reviewed. Null while it
-   * can't be told.
+   * the live game's, also while history is being reviewed. `ok` is false when
+   * a move couldn't be replayed: the log ends there, short of the game. Null
+   * while it can't be told, or is still being read (`logReading`).
    */
-  logEvents?: { events: GameEvent[]; state: GameState } | null
+  logEvents?: { events: GameEvent[]; state: GameState; ok: boolean } | null
+  /** How far a long game's log has been read, 0 to 1, while there is none to show yet. */
+  logReading?: number | null
   /** Open history review at the point right after a log entry. */
   reviewAt?: ((entryIndex: number) => void) | null
   /**

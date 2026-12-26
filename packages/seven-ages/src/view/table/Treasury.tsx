@@ -24,6 +24,7 @@ import { unitColour } from '../Board.tsx'
 import { actingEmpire, homeArea } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import type { Table } from './context.ts'
+import { swatch } from '../counterStripes.tsx'
 
 type Order = 'player' | 'richest'
 
@@ -149,7 +150,7 @@ function Row({ t, e, acting, compact, owner = false }: { t: Table; e: Empire; ac
     <tr className={acting ? 'bg-amber-950/40' : undefined}>
       <td className="w-full py-0.5 pr-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
           <button type="button" data-key-role="none" className="text-left font-semibold whitespace-nowrap text-neutral-100 hover:underline disabled:hover:no-underline" disabled={!home} onClick={() => home && t.goTo(home)} {...empireHover(t, e.id)}>
             {e.name}
           </button>

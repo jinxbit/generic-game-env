@@ -9,6 +9,7 @@
 // makes the inner HTML below safe.
 
 import { memo } from 'react'
+import { Painted, stripesOf } from './counterStripes.tsx'
 
 type Draw = (k: string, i: string) => string
 
@@ -59,6 +60,24 @@ export const SITE_ICONS: Record<string, Draw> = {
   fort: (k) => `<path d="M4 30V8h5v4h4V8h6v4h4V8h5v22z"/><path d="M12.5 30v-7q3.5-4.5 7 0v7z" fill="${k}"/><path d="M9 16h3v4H9zM20 16h3v4h-3z" fill="${k}"/>`,
 }
 
+/** The icon itself. On a striped counter its cut-outs are the light stripes' colour, and so is a rim round it that keeps the stripes from running into the shape. */
+function Drawing({ type, fill, ink }: { type: string; fill: string; ink: string }) {
+  const light = stripesOf(fill)?.light
+  const draw = UNIT_ICONS[type] ?? SITE_ICONS[type]
+  if (!draw) return null
+  return (
+    <>
+      {light && (
+        // Kept inside the counter: some shapes reach its edge.
+        <svg x={-2} y={-2} width={36} height={36} viewBox="-2 -2 36 36">
+          <g fill={light} stroke={light} strokeWidth={4} strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: draw(light, light) }} />
+        </svg>
+      )}
+      <g fill={ink} dangerouslySetInnerHTML={{ __html: draw(light ?? fill, ink) }} />
+    </>
+  )
+}
+
 /**
  * A unit type's icon on a chip in the counter colour, `size` wide and high, its corner at (x, y).
  * With a `count` above 1, how many there are sits on the icon itself as a round
@@ -70,9 +89,15 @@ export const SITE_ICONS: Record<string, Draw> = {
 export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink, count, more }: { type: string; x: number; y: number; size: number; fill: string; ink: string; count?: number; more?: number }) {
   return (
     <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" overflow="visible" data-unit-icon={type}>
-      {more ? [8, 4].map((d) => <rect key={d} x={-3 + d} y={-3 - d} width={38} height={38} rx={5} fill={fill} stroke="#d1d5db" strokeWidth={1.5} />) : null}
-      <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke={more ? '#d1d5db' : '#0b0f17'} strokeWidth={more ? 1.5 : 2} />
-      <g fill={ink} dangerouslySetInnerHTML={{ __html: (UNIT_ICONS[type] ?? SITE_ICONS[type])?.(fill, ink) ?? '' }} />
+      <Painted colour={fill} step={19}>
+        {(paint) => (
+          <>
+            {more ? [8, 4].map((d) => <rect key={d} x={-3 + d} y={-3 - d} width={38} height={38} rx={5} fill={paint} stroke="#d1d5db" strokeWidth={1.5} />) : null}
+            <rect x={-3} y={-3} width={38} height={38} rx={5} fill={paint} stroke={more ? '#d1d5db' : '#0b0f17'} strokeWidth={more ? 1.5 : 2} />
+          </>
+        )}
+      </Painted>
+      <Drawing type={type} fill={fill} ink={ink} />
       {count !== undefined && count > 1 && <CountBadge count={count} />}
       {more ? <CountBadge count={more} plus /> : null}
     </svg>
@@ -106,7 +131,7 @@ function CountBadge({ count, plus = false }: { count: number; plus?: boolean }) 
 export const UnitGlyph = memo(function UnitGlyph({ type, x, y, size, fill, ink }: { type: string; x: number; y: number; size: number; fill: string; ink: string }) {
   return (
     <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" data-unit-icon={type}>
-      <g fill={ink} dangerouslySetInnerHTML={{ __html: UNIT_ICONS[type]?.(fill, ink) ?? '' }} />
+      <Drawing type={type} fill={fill} ink={ink} />
     </svg>
   )
 })

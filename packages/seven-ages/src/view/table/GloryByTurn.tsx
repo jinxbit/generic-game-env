@@ -14,6 +14,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
 import { empireBand } from '../empireButton.ts'
+import { Painted } from '../counterStripes.tsx'
 import { gloryLines, gridStep, type GloryLine } from './GloryGraph.tsx'
 import { glorySecret, type EarnedGlory, type WorldMoment } from './worldHistory.ts'
 
@@ -105,7 +106,9 @@ export function GloryByTurn({ moments, at, compact = false, axis, children }: { 
               {c.turn === turn && <rect x={c.left} width={c.right - c.left} y={0} height={100} fill="#ffffff" fillOpacity={0.08} />}
               {c.pieces.map((p) => (
                 // The edge, in the plot's own colour, keeps neighbours apart.
-                <rect key={p.id} data-earned={p.id} x={c.left} width={c.right - c.left} y={y(Math.max(p.from, p.to))} height={y(Math.min(p.from, p.to)) - y(Math.max(p.from, p.to))} fill={p.colour} stroke="#171717" strokeWidth={2} vectorEffect="non-scaling-stroke" opacity={lit && lit !== p.id ? 0.25 : 1} />
+                <Painted key={p.id} colour={p.colour} step={end / 80} strong upright>
+                  {(paint) => <rect data-earned={p.id} x={c.left} width={c.right - c.left} y={y(Math.max(p.from, p.to))} height={y(Math.min(p.from, p.to)) - y(Math.max(p.from, p.to))} fill={paint} stroke="#171717" strokeWidth={2} vectorEffect="non-scaling-stroke" opacity={lit && lit !== p.id ? 0.25 : 1} />}
+                </Painted>
               ))}
             </g>
           ))}

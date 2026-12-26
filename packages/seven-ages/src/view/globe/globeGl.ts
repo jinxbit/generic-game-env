@@ -7,10 +7,11 @@
 import { rotation, type Camera } from './camera.ts'
 import type { GlobeMesh, Vec } from './globeMesh.ts'
 
-/** An owner's fill, and the colour of the fine stripes over it, if any (an empire's sea, a kingdom's land). */
+/** An owner's fill, and the colour of the fine stripes over it, if any (an empire's sea, a kingdom's land); `broad`: twice as wide and half and half, the land of an empire with striped counters (../counterStripes.tsx). */
 export interface Fill {
   colour: string
   stripes?: string
+  broad?: boolean
 }
 
 export type LineStyle = 'solid' | 'dash' | 'head'
@@ -25,6 +26,9 @@ export interface Segment {
   style: LineStyle
   from: number
 }
+
+/** In the fills' table, the alpha that marks broad stripes (255 = fine ones, 0 = none). */
+const BROAD = 128
 
 const FILL_VS = `#version 300 es
 in vec3 p; in float o;
@@ -41,7 +45,10 @@ void main() {
   vec4 base = texelFetch(colours, ivec2(owner, 0), 0);
   vec4 line = texelFetch(colours, ivec2(owner, 1), 0);
   float s = fract((ground.x + ground.y + ground.z * 1.3) * stripes);
-  vec3 col = mix(base.rgb, line.rgb, line.a * step(s, .3));
+  float on = line.a * step(s, .3);
+  // Broad stripes run by longitude and latitude, to be as wide everywhere; a whole number of them round the globe, so there is no seam.
+  if (line.a > .25 && line.a < .75) on = step(fract(atan(ground.y, ground.x) * round(stripes * 3.14159265) / 6.2831853 + asin(clamp(ground.z, -1., 1.)) * stripes * .5), .5);
+  vec3 col = mix(base.rgb, line.rgb, on);
   vec3 n = normalize(seen);
   float lit = .68 + .4 * max(0., dot(n, normalize(vec3(-.35, .45, .85))));
   float rim = pow(1. - max(n.z, 0.), 3.);
@@ -178,7 +185,7 @@ export function globeRenderer(canvas: HTMLCanvasElement, mesh: GlobeMesh): Globe
       const data = new Uint8Array(n * 8)
       fills.forEach((f, i) => {
         data.set([...rgb(f.colour), 255], 4 * i)
-        if (f.stripes) data.set([...rgb(f.stripes), 255], 4 * (n + i))
+        if (f.stripes) data.set([...rgb(f.stripes), f.broad ? BROAD : 255], 4 * (n + i))
       })
       gl.bindTexture(gl.TEXTURE_2D, table)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, data)

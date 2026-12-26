@@ -77,6 +77,15 @@ import { swatch } from '../counterStripes.tsx'
 /** The empire the step is about (building, moving, trading…), if any. */
 export const actingEmpire = (t: Table): EmpireId | null => stepEmpire(t.g)
 
+/** The player to show as active: the one whose step it is, unless the game waits for others (a card window); of several, you first. */
+export function activePlayer(t: Table): string | null {
+  const waiting = t.state.pendingPlayerIds
+  const s = t.g.step
+  if ('player' in s && typeof s.player === 'string' && waiting.includes(s.player)) return s.player
+  if (t.me && waiting.includes(t.me)) return t.me
+  return waiting[0] ?? null
+}
+
 /**
  * While you place markers, or are asked whether to flip one: the empire whose
  * row is highlighted — the one you clicked, else the top one (markerRows, in
@@ -596,10 +605,16 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
   )
 }
 
-/** Everyone's empires at once, for the panel's preview (./PanelPreview.tsx): each player opened, side by side where there is room. */
+/**
+ * Everyone's empires at once, for the panel's preview (./PanelPreview.tsx): each player
+ * opened, side by side where there is room. The player whose turn it is comes
+ * first (Lior, 26 Dec 2026), then you, then the rest in turn order.
+ */
 export function EmpiresPreview({ t, compact }: { t: Table; compact: boolean }) {
   const acting = actingEmpire(t)
-  const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
+  const active = activePlayer(t)
+  const rank = (p: PlayerId) => (p === active ? 0 : p === t.me ? 1 : 2)
+  const order = [...t.state.turnOrder].sort((a, b) => rank(a) - rank(b))
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] items-start gap-2 text-sm">
       {order.map((p) => (

@@ -38,17 +38,16 @@ afterEach(() => {
   window.innerWidth = wide
 })
 
-const show = (width: number) => {
+const show = (width: number, me = s.players[0].id) => {
   window.innerWidth = width
-  render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+  render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
 }
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const tap = (el: Element) => (fireEvent.pointerDown(el), fireEvent.click(el))
 const preview = (name: string) => screen.queryByRole('dialog', { name: `${name} preview` })
 
 describe('panel preview on a phone', () => {
-  const hold = (name: RegExp) => {
-    const tab = screen.getByRole('tab', { name })
+  const hold = (name: RegExp, tab = screen.getByRole('tab', { name })) => {
     fireEvent.touchStart(tab, { touches: [{ clientX: 30, clientY: 600 }] })
     wait(500)
     return tab
@@ -83,6 +82,28 @@ describe('panel preview on a phone', () => {
     hold(/^Empires/)
     const text = preview('Empires')!.textContent
     for (const e of Object.values(s.game.empires)) expect(text).toContain(e.name)
+  })
+
+  it('puts the player whose turn it is first, whoever is looking', () => {
+    let g = s
+    for (let i = 0; i < 500 && (g.pendingPlayerIds.length !== 1 || g.pendingPlayerIds[0] === g.turnOrder[0]); i++) g = play(g, simplestMove(g, 1), 9000 + i)
+    const active = g.pendingPlayerIds[0]
+    expect(g.pendingPlayerIds.length).toBe(1)
+    expect(active).not.toBe(g.turnOrder[0])
+    const other = g.players.find((p) => p.id !== active)!
+    const was = s
+    s = g
+    try {
+      show(390, other.id)
+      openPanel()
+      hold(/^Empires/, screen.getAllByRole('tab', { name: /^Empires/ }).at(-1))
+      const text = preview('Empires')!.textContent!
+      const at = (id: string) => text.indexOf(g.players.find((p) => p.id === id)!.displayName)
+      expect(at(active)).toBeGreaterThanOrEqual(0)
+      expect(at(active)).toBeLessThan(at(other.id))
+    } finally {
+      s = was
+    }
   })
 
   it('shows an area held on the map, and leaves what is selected and the tab on show alone', () => {

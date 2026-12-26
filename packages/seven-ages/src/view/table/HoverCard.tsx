@@ -8,6 +8,8 @@
 // front-support | movement from ../UnitValues.tsx), so a stack can be read at
 // a glance. The stacks come first, right under the area's name and
 // regions, and how to remove a disorder last (Lior, 25 Dec 2026).
+// Where your movement or set-up leads to a conflict, its preview comes right
+// under the stacks (./PlanConflicts.tsx AreaConflict; Lior, 26 Dec 2026).
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold; the
 // counters under the top one have a cell of their own that says how many
@@ -42,6 +44,7 @@ import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
+import { AreaConflict } from './PlanConflicts.tsx'
 import { Disc } from './Religions.tsx'
 import { treatyOf, unmarkedTreaties, type TreatySide } from './treaties.ts'
 import { Painted, swatch } from '../counterStripes.tsx'
@@ -295,6 +298,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           })}
         </ul>
       )}
+      <AreaConflict t={t} area={area} />
       {turned && g.climateCollapsed && <div className="text-lime-300">Counts as {terrainNow(g, a)} since the climate collapsed</div>}
       {forestViews(g, a).map((v) => (
         <div key={v.terrain} className="leading-snug text-neutral-300">

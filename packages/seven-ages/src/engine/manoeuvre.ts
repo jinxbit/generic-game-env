@@ -10,7 +10,7 @@
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
-import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, Crossing, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { askAboutTemples, buddhistsAnswer, censuredNow, censureMovement, othersArea, rememberDeparture } from './artefactChoices.ts'
 import { CANAL_NAMES, canalOpen, canalOwned, coastOf, coastStep, payCanals, setCoast } from './coasts.ts'
@@ -261,9 +261,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
     if (last && ((c && c !== 'kingdom' && allied(ctx, e.id, c)) || presentIn(ctx, to).some((x) => allied(ctx, e.id, x)))) fail(`La Belle Alliance: you may pass through your ally’s areas but not stop in ${m.area.get(to)!.name}.`)
     // Crossing arrows (06.022).
     if (border.arrow && units.some((u) => cls(u) !== 'aircraft')) {
-      const contested = border.arrow.seas.map((s) => otherUnits(ctx, s, e.id) > 0 && shipsAndAir(ctx, s, e.id) < 2 * otherShipsAndAir(ctx, s, e.id))
-      const blocked = border.arrow.seas.length === 1 ? contested[0] : contested.every(Boolean)
-      if (blocked) fail('Another empire’s ships block that crossing arrow (06.022).')
+      if (arrowBlocked(ctx, e.id, border.arrow.seas)) fail('Another empire’s ships block that crossing arrow (06.022).')
     }
     // Passing through other empires' units (06.017-06.019).
     if (!last) {
@@ -317,6 +315,17 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   // The United Nations' censure, accepted in this action: no more units may end in another empire's area.
   if (censuredNow(ctx, player, step.marker) && othersArea(ctx, e, path[path.length - 1])) fail('You accepted the United Nations’ censure: no more of your units may end in another empire’s area this action.')
   return { used, coasts, canals, riding, through, builder, touchesWater, perShip }
+}
+
+/** Whether other empires' ships hold the sea (or both seas) of a crossing arrow against this empire (06.022). */
+export function arrowBlocked(ctx: Ctx, empireId: EmpireId, seas: AreaId[]): boolean {
+  const contested = seas.map((s) => otherUnits(ctx, s, empireId) > 0 && shipsAndAir(ctx, s, empireId) < 2 * otherShipsAndAir(ctx, s, empireId))
+  return seas.length === 1 ? contested[0] : contested.every(Boolean)
+}
+
+/** The defence units give away by what they crossed into an area: 1, or 2 when some came over a river and some over a crossing arrow (the Terrain Effects Chart's note 6; rules version 54). */
+export function crossingDefence(area: AreaId, moved: { crossed: AreaId[]; crossedBy?: Record<AreaId, Crossing[]> }): number {
+  return moved.crossed.includes(area) ? RIVER_DEFENCE * Math.max(1, moved.crossedBy?.[area]?.length ?? 0) : 0
 }
 
 /** What a canal asks, for a refusal's words. */
@@ -376,9 +385,16 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   }
   // Invading (13.010) and crossing rivers/arrows (06.030, 06.038).
   const lastFrom = path.length > 1 ? path[path.length - 2] : from
-  if (isLand(m, to) && isWater(m, lastFrom) && cargo.length) step.invaded = [...new Set([...step.invaded, to])]
+  // Any unit entering from the sea invades, not only land units off their ships (rules version 54).
+  if (isLand(m, to) && isWater(m, lastFrom) && (cargo.length || g.printedCombat)) step.invaded = [...new Set([...step.invaded, to])]
   const lastBorder = borderBetween(m, lastFrom, to)
-  if (lastBorder && (lastBorder.river || lastBorder.arrow || (g.printedArtefacts && canalBetween(ctx, lastFrom, to))) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
+  if (lastBorder && (lastBorder.river || lastBorder.arrow || ((g.printedArtefacts || g.printedCombat) && canalBetween(ctx, lastFrom, to))) && isLand(m, to)) {
+    step.crossed = [...new Set([...step.crossed, to])]
+    if (g.printedCombat) {
+      const by: Crossing[] = [...(step.crossedBy?.[to] ?? []), ...(lastBorder.arrow ? ['arrow' as const] : []), ...(lastBorder.river || canalBetween(ctx, lastFrom, to) ? ['river' as const] : [])]
+      step.crossedBy = { ...step.crossedBy, [to]: [...new Set(by)] }
+    }
+  }
   finishMove(ctx, e, from, to, units, leaderIds)
   // Hapsburgs (c46): a married empire moving into their lands loses glory.
   if (g.lateSpecials) marriageMove(ctx, e, step.marker, path, heldBefore)
@@ -505,12 +521,12 @@ function otherShipsAndAir(ctx: Ctx, area: AreaId, me: string): number {
 }
 
 /** Units needed to remove disorder without a Populist (06.030). */
-export function unitsToCalm(ctx: Ctx, e: Empire, area: AreaId, invaded: AreaId[], crossed: AreaId[]): number {
+export function unitsToCalm(ctx: Ctx, e: Empire, area: AreaId, invaded: AreaId[], crossed: AreaId[], crossedBy?: Record<AreaId, Crossing[]>): number {
   const m = ix(ctx)
   const def = m.area.get(area)!
   const st = ctx.g.areas[area]
   let n = 2 + (def.terrain ? terrainRow(def.terrain, ageOfEmpire(e), ctx.g.climateCollapsed).defence : 0)
-  if (crossed.includes(area)) n += RIVER_DEFENCE
+  n += crossingDefence(area, { crossed, crossedBy })
   if (invaded.includes(area)) n += 2
   const siege = unitsIn(ctx, area, e.id).some((u) => UNIT_TYPE[u.type].siege)
   if (!siege) n += st.city
@@ -548,7 +564,7 @@ export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId, unitId?
   const populist = hasLeaderIn(ctx, e.id, 'populist', area)
   if (!populist) {
     const have = unitsIn(ctx, area, e.id).length + (countsAsFort(ctx, e, area) ? 1 : 0)
-    const need = unitsToCalm(ctx, e, area, step.invaded, step.crossed)
+    const need = unitsToCalm(ctx, e, area, step.invaded, step.crossed, step.crossedBy)
     if (have < need) fail(`You need ${need} units there (a fort counts 1); you have ${have}.`)
   }
   const choice = policingUnits(ctx, e, area)
@@ -580,7 +596,7 @@ export function endMovement(ctx: Ctx, player: PlayerId): void {
   if (askAboutTemples(ctx, step.marker, e)) return
   delete g.leftFrom
   const contested = areasWithConflict(ctx, e)
-  g.moveMemory = { pass: step.pass, strategistOnly: step.strategistOnly, specialLeft: step.specialLeft, invaded: step.invaded, crossed: step.crossed, startControl: step.startControl }
+  g.moveMemory = { pass: step.pass, strategistOnly: step.strategistOnly, specialLeft: step.specialLeft, invaded: step.invaded, crossed: step.crossed, ...(step.crossedBy ? { crossedBy: step.crossedBy } : {}), startControl: step.startControl }
   if (contested.length) return startConflicts(ctx, step.marker, player, e, contested, 'move')
   afterConflicts(ctx, step.marker, player, e.id)
 }

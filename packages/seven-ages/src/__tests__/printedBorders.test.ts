@@ -8,7 +8,7 @@ import { seatPlayers } from '@game-platform/sdk/testing'
 import { describe, expect, it } from 'vitest'
 import { borderBetween, indexMap } from '../engine/map.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
-import { contextFor, gameDefinition, gameDefinitionV50, gameDefinitionV51, gameDefinitionV52, type GameState } from '../rules.ts'
+import { contextFor, gameDefinition, gameDefinitionV50, gameDefinitionV51, gameDefinitionV52, gameDefinitionV53, gameDefinitionV54, type GameState } from '../rules.ts'
 import { testRandom } from '../testing.ts'
 import type { MapData } from '../types.ts'
 
@@ -16,6 +16,8 @@ registerGame(gameDefinition)
 registerGame(gameDefinitionV50)
 registerGame(gameDefinitionV51)
 registerGame(gameDefinitionV52)
+registerGame(gameDefinitionV53)
+registerGame(gameDefinitionV54)
 
 const start = (rulesVersion: number) =>
   createNewGame({ gameId: 'g', gameType: gameDefinition.id, rulesVersion, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] }, players: seatPlayers(3), setupRandom: testRandom(1) }) as GameState

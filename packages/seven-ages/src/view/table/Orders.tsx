@@ -521,6 +521,8 @@ function artefactAsks(t: Table, c: ArtefactChoice): { question: string; sub?: st
       return { question: `Which area of ${who} falls into disorder?`, sub: 'They are Christian and lost a fertile area; their capital is not there to take it.' }
     case 'monument':
       return { question: `Keep ${ARTEFACT_BY_ID[c.artefact].name} in ${t.areaName(c.area)}?`, sub: `It belongs to ${who} now.` }
+    case 'sack':
+      return { question: `Destroy the city in ${t.areaName(c.area)}?`, sub: `${who[0].toUpperCase()}${who.slice(1)} are Barbarians. A city they keep pays and defends, but they can’t improve it without a Builder.` }
     case 'temple':
       return { question: `Destroy the temple in ${t.areaName(c.area)}?`, sub: `${who.replace(/^t/, 'T')} just took the area. Its temple halves the income there.` }
     case 'climate':

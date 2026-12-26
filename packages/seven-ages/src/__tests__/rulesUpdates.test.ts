@@ -36,8 +36,8 @@ describe('newer rules for a running game', () => {
   const change = (s: GameState) => play(s, { type: 'CHANGE_RULES', playerId: null, rulesVersion: NEWEST } as never, 5)
 
   it('has a note for every version it can move to', () => {
-    // 54 to 58 are set aside for changes made at the same time as 59.
-    for (let v = UPDATES_FROM + 1; v <= NEWEST; v++) if (v < 54 || v > 58) expect(RULES_NOTES[v], `version ${v}`).toBeTruthy()
+    // 55 to 58 are set aside for changes made at the same time as 59.
+    for (let v = UPDATES_FROM + 1; v <= NEWEST; v++) if (v < 55 || v > 58) expect(RULES_NOTES[v], `version ${v}`).toBeTruthy()
   })
 
   it('counts at once, in the middle of a turn, and is then what a new room plays by', () => {

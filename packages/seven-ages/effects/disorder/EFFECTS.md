@@ -6,7 +6,7 @@ The effects are written from the rulebook (7 Ages CE living rules, 13 May 2026: 
 
 Much of what brings, avoids or ends disorder belongs to one card, artefact, religion or battle, and is listed and tested there:
 
-- **A battle** in which both sides lost units, and conflict disorder during one: the list of combat.
+- **A battle** in which both sides lost units, and conflict disorder during one: combat ([../combat/EFFECTS.md](../combat/EFFECTS.md)).
 - **Artefacts** ([../artefacts/EFFECTS.md](../artefacts/EFFECTS.md)): the Revolution brings it; the Great Pyramid and the Summer Palace end it; Just rule ends it and may avoid it; the Great Wall helps to remove it; the Temple of Diana pays all the same; the Oracle, the Forum and Universal suffrage look at it.
 - **Religions and governments** ([../faiths/EFFECTS.md](../faiths/EFFECTS.md)): gaining Christianity or Socialism, discarding a religion or government, Christian neighbours, Buddhist revenge and land taken from Confucians bring it; Pantheism and Confucianism may avoid it; Buddhists and Socialist Populists end it before an action. An empire with disorder can’t adopt.
 - **Event cards** (Fire, Flood, Plague, Uprising and others) and what the cards of single **empires** do: their own lists.
@@ -91,8 +91,10 @@ Which units may be left unpaid is with Production.
 | DMA-6 | For an empire in age 6 or 7 a forest is fertile: 2. | DMA-6a |
 | DMA-7 | As many more as the value of the city. | DMA-7a |
 | DMA-8 | The city doesn’t count with a Catapult, Cannon, Artillery, Battleship or Bomber there. | DMA-8a, DMA-8b, DMA-8c, DMA-8d, DMA-8e |
-| DMA-9 | 1 more if any unit came across a river or a crossing arrow in this action. | DMA-9a, DMA-9b |
-| DMA-10 | 2 more if any unit landed from the sea in this action. | DMA-10a |
+| DMA-9 | 1 more if any unit came across a river or a crossing arrow in this movement. | DMA-9a, DMA-9b |
+| DMA-28 | 2 more if some came across a river and some across an arrow (Terrain Effects Chart, note 6, AMBIG-63). | DMA-28a |
+| DMA-10 | 2 more if any unit landed from the sea in this movement. | DMA-10a |
+| DMA-29 | Also if it was a ship alone (AMBIG-63). | DMA-29a |
 | DMA-11 | A fort counts as one unit. | DMA-8a, DMA-11a |
 | DMA-12 | Units that came in this action count. | DMA-1a, DMA-2a, DMA-2b, DMA-3a, DMA-3b, DMA-4a, DMA-5a, DMA-6a, DMA-7a |
 | DMA-13 | One of the units there is lost for each area put in order. | DMA-1a, DMA-2a, DMA-2b, DMA-3a, DMA-3b, DMA-4a, DMA-5a, DMA-6a, DMA-7a, DMA-19a |

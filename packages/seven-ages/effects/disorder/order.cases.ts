@@ -108,6 +108,33 @@ export const cases: EffectCase[] = [
     ],
   },
   {
+    id: 'DMA-28a',
+    title: 'Order with units that came over a river and an arrow',
+    covers: ['DMA-28'],
+    start: () => begins({ red: red({ areas: ['thracia', 'dacia', 'asiaMinor'], disordered: ['thracia'], units: { thracia: [['spear', 1]], dacia: [['spear', 3]], asiaMinor: [['sword', 2]] } }) }),
+    script: [
+      manoeuvre('Thracia, fertile land, is in disorder.'),
+      play('A unit comes from Dacia, over the river.', march('red', 'dacia', ['thracia'], { count: 1 })),
+      play('Another comes from Asia Minor, over the crossing arrow.', march('red', 'asiaMinor', ['thracia'], { count: 1 }), unitsIn('red', 'thracia', 3)),
+      refuse('For the river alone 3 would be enough. With the arrow it takes 4.', restore('red', 'thracia'), /You need 4 units there .*you have 3/),
+      play('A second one comes from Dacia.', march('red', 'dacia', ['thracia'], { count: 1 })),
+      play('4 are enough.', restore('red', 'thracia'), disordered(), unitsIn('red', 'thracia', 3)),
+    ],
+  },
+  {
+    id: 'DMA-29a',
+    title: 'Order with a ship that landed alone',
+    covers: ['DMA-29'],
+    start: () => begins({ red: red({ areas: ['rome', 'sicily'], age: 7, disordered: ['sicily'], units: { rome: [['rifle', 1]], sicily: [['rifle', 2]], centralMediterranean: [['cruiser', 2]] } }) }),
+    script: [
+      manoeuvre('Sicily, fertile land, is in disorder. Two Cruisers are at sea next to it.'),
+      play('One of them goes there: 3 units.', march('red', 'centralMediterranean', ['sicily'], { type: 'cruiser', count: 1 }), unitsIn('red', 'sicily', 3)),
+      refuse('It came from the sea, so now it takes 4.', restore('red', 'sicily'), /You need 4 units there .*you have 3/),
+      play('The other one goes there too.', march('red', 'centralMediterranean', ['sicily'], { type: 'cruiser', count: 1 })),
+      play('4 are enough.', restore('red', 'sicily'), disordered(), unitsIn('red', 'sicily', 3)),
+    ],
+  },
+  {
     id: 'DMA-11a',
     title: 'Order with a fort',
     covers: ['DMA-11', 'DMA-16'],

@@ -18,6 +18,7 @@ import { GloryGraph } from '../view/table/GloryGraph.tsx'
 import type { Table } from '../view/table/context.ts'
 import { useWorldHistory } from '../view/table/WorldHistory.tsx'
 import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from '../view/table/worldHistory.ts'
+import { MAP_WIDTH } from '../view/mapShapes.ts'
 
 if (!('ResizeObserver' in globalThis)) {
   ;(globalThis as Record<string, unknown>).ResizeObserver = class {
@@ -294,7 +295,7 @@ describe('the History map', { timeout: 30000 }, () => {
     const { container } = render(<MapSvg map={map} fill reach={reach} />)
     const el = container.querySelector<HTMLElement>('.overflow-auto')!
     // jsdom lays nothing out: a view of a tenth of the map, at its top left corner.
-    const [w, h] = [map.width!, map.height!]
+    const [w, h] = [MAP_WIDTH[map.id], map.height!]
     Object.defineProperties(el, { clientWidth: { value: w / 10 }, clientHeight: { value: h / 10 }, scrollWidth: { value: w }, scrollHeight: { value: h } })
     const rect = (width: number, height: number) => () => ({ left: 0, top: 0, right: width, bottom: height, width, height }) as DOMRect
     el.getBoundingClientRect = rect(w / 10, h / 10)

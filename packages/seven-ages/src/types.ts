@@ -447,7 +447,7 @@ export interface StartPick {
   startsWith?: string
 }
 
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat' | 'tradeBegun'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat' | 'tradeBegun' | 'lastStand'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {

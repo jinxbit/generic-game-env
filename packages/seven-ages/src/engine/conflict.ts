@@ -274,8 +274,8 @@ export function treachery(ctx: Ctx, winnerKey: 'active' | 'defender'): void {
   endConflict(ctx)
 }
 
-/** Open a card window for the two sides' players (rules version 12, hotseat): before a round, or (version 15) as a side retreats. */
-function conflictWindow(ctx: Ctx, c: Conflict, moment: 'conflict' | 'retreat'): boolean {
+/** Open a card window for the two sides' players (rules version 12, hotseat): before a round, (version 15) as a side retreats, or (version 55) as a side has lost its last units. */
+function conflictWindow(ctx: Ctx, c: Conflict, moment: 'conflict' | 'retreat' | 'lastStand'): boolean {
   const players = playerOrder(ctx).filter((p) => p === c.active.player || (c.defender.empireId !== 'kingdom' && p === c.defender.player))
   const step = ctx.g.step as { marker?: string }
   return openWindow(ctx, moment, ctx.g.markers.find((m) => m.id === step.marker) ?? null, ctx.g.empires[c.active.empireId as string] ?? null, players)
@@ -1319,9 +1319,25 @@ function resolveRound(ctx: Ctx): void {
   if (elephantLost && unitsIn(ctx, c.area, elephantLost.empireId).length) {
     return retreatAndEnd(ctx, c, elephantLost, elephantLost === a ? d : a, {})
   }
-  if (!unitsIn(ctx, c.area, a.empireId).length || !unitsIn(ctx, c.area, d.empireId).length) return endConflict(ctx)
+  // Reserves Forward! (c20) may bring back a side's last units before the conflict is over (rules version 55, RULES.md AMBIG-80).
+  if (g.printedEvents && oneSideGone(ctx, c) && conflictWindow(ctx, c, 'lastStand')) return
+  nextRound(ctx, c)
+}
+
+function oneSideGone(ctx: Ctx, c: Conflict): boolean {
+  return !unitsIn(ctx, c.area, c.active.empireId).length || !unitsIn(ctx, c.area, c.defender.empireId).length
+}
+
+/** The window as a side has lost its last units has closed: the conflict ends, or goes on with what Reserves Forward! brought back. */
+export function resumeLastStand(ctx: Ctx): void {
+  nextRound(ctx, current(ctx))
+}
+
+/** After a round's losses: the conflict is over when a side has nobody left, else another round starts. */
+function nextRound(ctx: Ctx, c: Conflict): void {
+  if (oneSideGone(ctx, c)) return endConflict(ctx)
   // 06.044: everything committed → conflict disorder and start over.
-  for (const side of [a, d]) {
+  for (const side of [c.active, c.defender]) {
     if (uncommitted(ctx, c, side).length === 0) {
       side.conflictDisorder += 1
       side.setAside = []

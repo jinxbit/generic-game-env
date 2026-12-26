@@ -1073,8 +1073,8 @@ In the game (`c165`): “Play on an empire during manoeuvre. Its ships (and thei
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| E165-1 | The empire's ships pass through sea areas where other empires have units, without leaving any behind. |  |
-| E165-2 | Without it they stop at the first. |  |
+| E165-1 | The empire's ships pass through seas other empires hold, without leaving any behind, even to end in an area of theirs. |  |
+| E165-2 | Without it a fleet not half as strong stops them, when they end in its empire's area (06.018). |  |
 
 ### Stolen March (card 129)
 

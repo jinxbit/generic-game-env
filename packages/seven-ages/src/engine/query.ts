@@ -653,7 +653,10 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 /** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
-  return [e, ...empiresInRange(ctx, e, Object.values(ctx.g.empires).filter((x) => x.id !== e.id))]
+  const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
+  // A new empire has no area to count from until its first unit is built: from rules version 55 it counts from its start areas (RULES.md AMBIG-80).
+  if (ctx.g.printedEvents && !areasOf(ctx, e.id).length) return [e, ...others.filter((x) => startsOf(e).some((a) => distance(ctx, e, a, new Set(areasOf(ctx, x.id)), rangeOf(ctx, e)) !== Infinity))]
+  return [e, ...empiresInRange(ctx, e, others)]
 }
 
 /**

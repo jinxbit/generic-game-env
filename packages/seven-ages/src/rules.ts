@@ -38,7 +38,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, foundReligion, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { cloneGame, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, resumeConflict, resumeLastStand, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
 import { leaveGame } from './engine/leave.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
@@ -654,7 +654,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
 
 /** PASS_WINDOW: once everyone asked has passed, what the window interrupted carries on. */
 function passOn(ctx: Ctx, p: PlayerId): void {
-  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
+  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : w.moment === 'lastStand' ? resumeLastStand(c) : resumeWindow(c, w)))
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */

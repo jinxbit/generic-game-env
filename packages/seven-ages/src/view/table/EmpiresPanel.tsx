@@ -380,8 +380,8 @@ function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
   )
 }
 
-/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). `folded`: a compact card starts with "More" closed, your own empire's too. */
-export function EmpireCard({ t, e, was, acting, compact = false, folded = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean; folded?: boolean }) {
+/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). `folded`: a compact card starts with "More" closed, your own empire's too. `still`: only looked at, so without what is folded and the buttons that unfold it. */
+export function EmpireCard({ t, e, was, acting, compact = false, folded = false, still = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean; folded?: boolean; still?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026), unless `folded`; the others folded.
   const [more, setMore] = useState(() => !folded && Boolean(t.me) && e.owner === t.me)
   // Religions and government, as the plan leaves them: kept, taken up, discarded.
@@ -417,9 +417,11 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false 
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
-          <button type="button" className="ml-auto text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
-            {more ? '▾ Less' : '▸ More'}
-          </button>
+          {!still && (
+            <button type="button" className="ml-auto text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
+              {more ? '▾ Less' : '▸ More'}
+            </button>
+          )}
         </div>
         {more && (
           <div className="text-[10px]">
@@ -447,7 +449,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false 
         <button type="button" {...empireHover(t, e.id)} className="min-w-0 truncate text-left text-sm font-bold text-neutral-100 hover:text-amber-200 disabled:hover:text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)}>
           {e.name}
         </button>
-        {home && (
+        {home && !still && (
           <button type="button" className="shrink-0 text-xs text-neutral-500 hover:text-amber-200" onClick={() => t.goTo(home)} aria-label={`Go to ${e.name}’s capital`} title={`Go to ${t.areaName(home)}`}>
             ⌖
           </button>
@@ -504,16 +506,20 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false 
       <LeaderLine t={t} e={e} />
       <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
-      <AreaList t={t} e={e} />
-      <IncomeSpending t={t} e={e} />
-      <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+      {!still && (
+        <>
+          <AreaList t={t} e={e} />
+          <IncomeSpending t={t} e={e} />
+          <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+        </>
+      )}
     </div>
   )
 }
 
-function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Table; p: PlayerId; acting: EmpireId | null; pinned?: EmpireId | null; compact?: boolean }) {
+function PlayerBlock({ t, p, acting, pinned = null, compact = false, still = false }: { t: Table; p: PlayerId; acting: EmpireId | null; pinned?: EmpireId | null; compact?: boolean; /** Open and only looked at (EmpiresPreview). */ still?: boolean }) {
   const own = p === t.me
-  const [open, setOpen] = useState(own)
+  const [open, setOpen] = useState(own || still)
   const pd = t.g.players[p]
   const empires = Object.values(t.g.empires).filter((e) => e.owner === p)
   const seat = t.players.find((x) => x.id === p)
@@ -530,7 +536,7 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Tabl
         <span className={`ml-auto shrink-0 text-neutral-400 ${compact ? 'text-[10px]' : 'text-xs'}`}>
           {pd?.glory < 0 ? '?' : pd?.glory} glory · {pd?.hand.length ?? 0} cards · {empires.length} emp.
         </span>
-        <span className="text-xs text-neutral-500">{open ? '▾' : '▸'}</span>
+        {!still && <span className="text-xs text-neutral-500">{open ? '▾' : '▸'}</span>}
       </button>
       {!open && isActing && <div className="px-2 pb-1 text-[11px] text-amber-300">acting: {t.empireName(acting!)}</div>}
       {open && (
@@ -542,7 +548,7 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Tabl
                 {e.name} · pinned at the top
               </p>
             ) : (
-              <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} compact={compact} />
+              <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} compact={compact} folded={still} still={still} />
             ),
           )}
           {empires.length === 0 && <p className="text-xs text-neutral-500">No empire in play.</p>}
@@ -582,6 +588,19 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
         </div>
       ))}
       {t.g.fallen.length > 0 && <p className="text-xs text-neutral-500">Fallen: {t.g.fallen.map((e) => e.name).join(', ')}</p>}
+    </div>
+  )
+}
+
+/** Everyone's empires at once, for the panel's preview (./PanelPreview.tsx): each player opened, side by side where there is room. */
+export function EmpiresPreview({ t, compact }: { t: Table; compact: boolean }) {
+  const acting = actingEmpire(t)
+  const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] items-start gap-2 text-sm">
+      {order.map((p) => (
+        <PlayerBlock key={p} t={t} p={p} acting={acting} compact={compact} still />
+      ))}
     </div>
   )
 }

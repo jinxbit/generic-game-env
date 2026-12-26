@@ -87,6 +87,8 @@ export function setTouchPlacement(p: TouchPlacement | null) {
   touch = p
   for (const l of touchListeners) l()
 }
+/** The long press showing a popup now, if any: tells its hover from a mouse's. */
+export const touchPlacementNow = () => touch
 function subscribeTouch(l: () => void): () => void {
   touchListeners.add(l)
   return () => touchListeners.delete(l)

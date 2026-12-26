@@ -1464,6 +1464,9 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * left over from an earlier Manoeuvre (`GameData.noStartInvasion`, AMBIG-54).
  * Version 46 gives every option 16 artefact the effects the living rules of
  * 13 May 2026 print (`GameData.printedArtefacts`, RULES.md AMBIG-55).
+ * Version 47 makes the Don Basin–Caucasus border a river and joins Mordovia to
+ * the Caucasus on the CE map (LATE_RIVERS and LATE_BORDERS, engine/map.ts,
+ * RULES.md AMBIG-56).
  * Version 48 makes swapping a religion for Confucianism on conquering
  * Confucian land a discard like any other, with its unrest
  * (`GameData.swapUnrest`, AMBIG-55).
@@ -1729,7 +1732,7 @@ export const gameDefinitionV44: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 45 — many option 16 artefacts lacked some of their printed effects (RULES.md AMBIG-55). Kept registered so games started under it still replay. */
 export const gameDefinitionV45: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 45 }
 
-/** Rules version 46 — before the corrected borders of version 47. Kept registered so games started under it still replay. */
+/** Rules version 46 — the CE map had no river between the Don Basin and the Caucasus, and no border between Mordovia and the Caucasus. Kept registered so games started under it still replay. */
 export const gameDefinitionV46: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 46 }
 
 /** Rules version 47 — an empire that took Confucian land could swap a religion for Confucianism without unrest. Kept registered so games started under it still replay. */

@@ -12,7 +12,7 @@ import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, Crossing, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
-import { buddhistsAnswer, censuredNow, censureMovement, othersArea, rememberDeparture } from './artefactChoices.ts'
+import { askAboutTemples, buddhistsAnswer, censuredNow, censureMovement, othersArea, rememberDeparture } from './artefactChoices.ts'
 import { CANAL_NAMES, canalOpen, canalOwned, coastOf, coastStep, payCanals, setCoast } from './coasts.ts'
 import { checkLeaders, checkPassed, flies, ledBy, loadShips, passThrough, rememberMove, tooFar, unmoved } from './passage.ts'
 import { canalBetween } from './rivers.ts'
@@ -586,10 +586,18 @@ export function unitsToCalm(ctx: Ctx, e: Empire, area: AreaId, invaded: AreaId[]
   return n
 }
 
-/** The unit that policing an area costs (06.031): the weakest there; none with a Populist or a fort. */
-export function policingUnit(ctx: Ctx, e: Empire, area: AreaId): Unit | null {
-  if (hasLeaderIn(ctx, e.id, 'populist', area) || countsAsFort(ctx, e, area)) return null
-  return unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)[0] ?? null
+/**
+ * The units one of which policing an area costs (06.031), the weakest first;
+ * none with a Populist or a fort. From rules version 59 the last unit that
+ * isn't an aircraft stays: a Manoeuvre may not leave land to aircraft alone
+ * (06.021, RULES.md AMBIG-160).
+ */
+export function policingUnits(ctx: Ctx, e: Empire, area: AreaId): Unit[] {
+  if (hasLeaderIn(ctx, e.id, 'populist', area) || countsAsFort(ctx, e, area)) return []
+  const units = unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)
+  if (!ctx.g.printedDisorder || mayVacate(ctx, e)) return units
+  const holding = units.filter((u) => !flies(u))
+  return holding.length === 1 && units.length > 1 ? units.filter((u) => u !== holding[0]) : units
 }
 
 /** A fort counts as a unit when removing disorder (06.030); the Great Wall is one, from rules version 46. */
@@ -597,7 +605,8 @@ export function countsAsFort(ctx: Ctx, e: Empire, area: AreaId): boolean {
   return ctx.g.printedArtefacts ? fortifiedFor(ctx, area, e.id) : ctx.g.areas[area].fort
 }
 
-export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
+/** REMOVE_DISORDER. `unitId`: the unit the policing costs, when its player picks one. */
+export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId, unitId?: UnitId): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move' || step.player !== player) fail('You are not manoeuvring.')
@@ -611,9 +620,11 @@ export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
     const need = unitsToCalm(ctx, e, area, step.invaded, step.crossed, step.crossedBy)
     if (have < need) fail(`You need ${need} units there (a fort counts 1); you have ${have}.`)
   }
+  const choice = policingUnits(ctx, e, area)
+  if (unitId !== undefined && choice.length && !choice.some((u) => u.id === unitId)) fail('Choose one of the units there to lose to the policing; land can’t be left to aircraft alone (06.031).')
   st.disordered = false
   g.disorderRemovedThisPass = true
-  const lost = policingUnit(ctx, e, area)
+  const lost = choice.find((u) => u.id === unitId) ?? choice[0] ?? null
   const policed = lost?.type ?? null
   if (lost) removeUnit(ctx, lost.id)
   chronicle(ctx, {
@@ -634,6 +645,8 @@ export function endMovement(ctx: Ctx, player: PlayerId): void {
   const e = g.empires[step.empireId]
   // The United Nations may censure units that end in another empire's area, before any battle (rules version 46).
   if (censureMovement(ctx, step.marker, e)) return
+  // The temples of vacant land it took: it may destroy them (rules version 59).
+  if (askAboutTemples(ctx, step.marker, e)) return
   delete g.leftFrom
   const contested = areasWithConflict(ctx, e)
   g.moveMemory = { pass: step.pass, strategistOnly: step.strategistOnly, specialLeft: step.specialLeft, invaded: step.invaded, crossed: step.crossed, ...(step.crossedBy ? { crossedBy: step.crossedBy } : {}), startControl: step.startControl }

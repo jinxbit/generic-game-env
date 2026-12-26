@@ -1103,6 +1103,25 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   Not changed: a Galley with no coast of its own beside it is lost at the end of
   the action, not on the way (Lior, 26 Dec 2026), though it may sail through.
+- **AMBIG-160 (disorder as printed, rules version 59).** The effect tests of
+  disorder (`effects/disorder/`) found two things to change
+  (`GameData.printedDisorder`). Removing disorder in a Manoeuvre costs a unit
+  (06.031), and that could be the last one on the ground, leaving land to
+  aircraft alone, which a Manoeuvre may not do (06.021): now an aircraft goes
+  instead. And with Deus Vult! an empire that takes an area with a temple may
+  destroy it (06.065), in a battle or vacant (choice kind `temple`): the area
+  falls into disorder, and so do its areas next to it with a temple of that
+  religion. In every version the player may pick the unit that is lost
+  (`REMOVE_DISORDER.unitId`); without a pick it is the weakest. What stays as
+  it was:
+  - The extra movement of a Strategist counts as a new Manoeuvre for disorder
+    too (Lior 2026-12-26, as in AMBIG-26): land taken in the first movement can
+    be put in order in it, and what landed or crossed before no longer counts.
+    The second movement of a World war is treated the same way.
+  - The price in Civilise (08.039) is what the area itself pays: its land,
+    grain, oil, city and temple, with the Industrial Revolution. An Autocracy's
+    halving, a Populist and what a card's special pays "during Production"
+    don't change it.
 - **AMBIG-180 (Production and Trade as printed, rules version 60).** Their effect
   tests (`effects/production/`) and a comparison of every land area with the
   printed map found these differences (`GameData.printedProduction`, and

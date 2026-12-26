@@ -138,6 +138,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       settleCoasts(ctx)
     },
   },
+  { version: 59, note: 'Removing disorder in a Manoeuvre never leaves an area to aircraft alone. With Deus Vult!, an empire that takes an area with a temple may destroy it, which disorders the area.', takeOn: ({ g }) => void (g.printedDisorder = true) },
   {
     version: 60,
     note: 'Production and trade follow the rulebook: five areas have the terrain printed on the map (the Low Countries, Cyprus and the Kurile Is forest, Cambodia fertile, Mindanao mountain); a gift in a trade may use the money the trade has just paid; Elephants count as cavalry and Nukes and Star Wars as aircraft in what they cost and who may build them; progressing in a trade with an empire that controls an elephant area brings an Elephant; Elephants stay gone once any empire has entered age 7; a Populist at sea doubles that sea’s income; and a capital lost as a neutral kingdom is no longer a capital.',

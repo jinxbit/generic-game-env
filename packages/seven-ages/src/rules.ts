@@ -549,7 +549,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'MOVES':
       return movesPlan(ctx, p, a.moves, a.events ?? [])
     case 'REMOVE_DISORDER':
-      return removeDisorder(ctx, p, a.area)
+      return removeDisorder(ctx, p, a.area, a.unitId)
     case 'END_MOVEMENT':
       return endMovement(ctx, p)
     case 'RESOLVE_CONFLICT':
@@ -1494,11 +1494,13 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.printedGlory`, AMBIG-120).
  * Version 58 moves units as the living rules and the printed map have it
  * (`GameData.printedMovement`, AMBIG-140).
+ * Version 59 removes and causes disorder as the rulebook prints it
+ * (`GameData.printedDisorder`, AMBIG-160).
  * Version 60 makes Production and Trade follow the rulebook where they still
  * differed (`GameData.printedProduction` and LATE_TERRAIN, engine/map.ts,
- * AMBIG-180). Version 59 is set aside for disorder.
+ * AMBIG-180).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V58`), so a game replays exactly as it was played.
+ * `V6`-`V59`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
@@ -1576,6 +1578,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 56) game.printedSpecials = true
     if (lobby.rulesVersion >= 57) game.printedGlory = true
     if (lobby.rulesVersion >= 58) game.printedMovement = true
+    if (lobby.rulesVersion >= 59) game.printedDisorder = true
     if (lobby.rulesVersion >= 60) game.printedProduction = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1803,5 +1806,8 @@ export const gameDefinitionV56: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 57 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
 export const gameDefinitionV57: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 57 }
 
-/** Rules version 58 — a gift couldn’t use what the trade paid, Elephants, Nukes and Star Wars were priced apart from cavalry and aircraft, and five areas had the wrong terrain. Kept registered so games started under it still replay. */
+/** Rules version 58 — removing disorder could leave land to aircraft alone, and nobody could destroy a temple in land they took. Kept registered so games started under it still replay. */
 export const gameDefinitionV58: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 58 }
+
+/** Rules version 59 — a gift couldn’t use what the trade paid, Elephants, Nukes and Star Wars were priced apart from cavalry and aircraft, and five areas had the wrong terrain. Kept registered so games started under it still replay. */
+export const gameDefinitionV59: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 59 }

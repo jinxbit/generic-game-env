@@ -185,7 +185,8 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
     const { effective } = resolveHistory(prefix)
     const rawIndex = new Map(prefix.map((entry, i) => [entry, i]))
     let k = effective.length - 1
-    while (k >= 0 && !kept.has(rawIndex.get(effective[k])!)) k--
+    // Never from a SET_ADMIN_MODE entry: it stays in effect when the moves before it are undone, so its state may still hold them.
+    while (k >= 0 && (effective[k].action.type === 'SET_ADMIN_MODE' || !kept.has(rawIndex.get(effective[k])!))) k--
     let state = k >= 0 ? kept.get(rawIndex.get(effective[k])!)!.state : genesis
     for (const entry of effective.slice(k + 1)) {
       const result = applyLoggedAction(state, entry)

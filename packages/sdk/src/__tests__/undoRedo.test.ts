@@ -167,3 +167,13 @@ describe('the log of a game with a move that can no longer be replayed', () => {
     expect(buildGameLogFrom(genesis, [...first.actionHistory, refused, undone, redone]).ok).toBe(false)
   })
 })
+
+it('tells an undo across an admin mode switch from the state without the undone move', () => {
+  const genesis = newGame({ players: 3 })
+  const switched = act(pick(pick(genesis, 'p1', 3), 'p2', 4), { type: 'SET_ADMIN_MODE', playerId: 'p1', enabled: true })
+  const undone = undo(genesis, switched)
+  const log = buildGameLogFrom(genesis, undone.actionHistory)
+  expect(log.ok).toBe(true)
+  expect(gameplay(asGame(log.state))).toEqual(gameplay(undone))
+  expect(asGame(log.state).game.picks.p2).toBeNull()
+})

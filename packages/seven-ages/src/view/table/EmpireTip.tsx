@@ -6,7 +6,7 @@
 //
 // The card: who owns the empire, level, age and treasury (and a Dark age, ../DarkAge.tsx), its areas, cities
 // and leaders, religion and government, whether it is Barbarian and what it
-// can't build (../Limits.tsx), its artefacts, those from the Progress
+// can't build (../Limits.tsx), whether its units cost half (./HalfPrice.tsx), its artefacts, those from the Progress
 // track included (./ArtefactLine.tsx), its ambitions (what it scores glory
 // for at Harvest, ../Ambitions.tsx), its action token, and its trade value
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
@@ -39,6 +39,7 @@ import { tradePerks } from '../tradePerks.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
+import { HalfPriceLine } from './HalfPrice.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { PlayerTipBody } from './PlayerTip.tsx'
 import { ProductionLines } from './ProductionTip.tsx'
@@ -110,6 +111,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
         {cards.length ? ` · ${cards.join(' · ')}` : ''}
       </div>
       <LimitsLine limits={empireLimits(ctx, e)} />
+      <HalfPriceLine t={t} e={e} />
       <ArtefactLine t={t} e={e} />
       {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">

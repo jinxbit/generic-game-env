@@ -4,7 +4,7 @@
 // biggest number) with its income under it (income, upkeep and what the next
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
-// (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
+// (../Limits.tsx), whether its units cost half and why (./HalfPrice.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
 // before them its place among the empires on the map by glory income, what a Harvest now would pay;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
@@ -70,6 +70,7 @@ import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { stepEmpire } from '../landNow.ts'
 import { ArtefactLine } from './ArtefactLine.tsx'
+import { HalfPriceLine } from './HalfPrice.tsx'
 import type { Table } from './context.ts'
 import { swatch } from '../counterStripes.tsx'
 
@@ -416,6 +417,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
         <div className="mt-0.5 text-[10px] leading-tight">
           <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
+        <HalfPriceLine t={t} e={e} className="mt-0.5 text-[10px] leading-tight" />
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
           {!still && (
@@ -477,6 +479,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
         </div>
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
+      <HalfPriceLine t={t} e={e} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
         <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>

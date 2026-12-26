@@ -971,6 +971,45 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   fought first (the rules only say in any order by area); a forced retreat picks
   the first area open to each unit (AMBIG-6); and Elephants have one strength
   (the data gap in `data/units.ts`).
+- **AMBIG-200 (empires start as printed, rules version 61).** The effect tests
+  of starting and ending empires (`effects/starting/`) compared every card's
+  start and the general rules with the game (`GameData.printedStarts`). What
+  changed:
+  - A set-up number a card gives for an age is used in that age: the Egyptians'
+    +1 in age 1, the Ottomans' −3 in age 6, the Australians' by the game's age.
+  - "−2 or Goths": the player may start level with that empire instead, whether
+    that is better or worse (rulebook example: the Byzantines).
+  - Start areas joined by "or" are a choice of one of them (Lior, 26 Dec 2026).
+    "And/or" and "and" (the Celts) stay all of them.
+  - Areas of another empire a card names: the French and Germans start in
+    Burgundy or Black Forest, or instead in all the Franks' areas in and next to
+    Normandy or Germany; the Byzantines also in every coastal area by the Eastern
+    Mediterranean the Hellenes, Macedonians and Romans hold; the Soviet Union
+    also in all Russian areas in disorder; the Abbasid and Ostrogoths also in one
+    adjacent area, which they must take if there is one and do without if not.
+  - The Byzantines take half the money of each of the three empires, .5 rounded
+    up; the Soviet Union all the Russians'.
+  - Alaric isn't the Goths' while the Visigoths are on the map. Orpheus,
+    Spartacus and Theodoric may lead their empires at the start.
+  - Units that come over keep their types. One whose type the new counter set has
+    no counter left for isn't replaced ("if available"): it stays its empire's
+    and is fought like any other.
+  - After battles in its start areas an empire may still pay for forts, once its
+    capital stands. Without a battle it builds them with its units.
+  - The set-up's costs are added up before a World war halves them, and Elephants
+    are limited by its leaders over the whole set-up.
+  - A discarded or fallen empire's card goes to the discard pile, so it can come
+    back when the deck is shuffled again. A Successor State that takes over its
+    card keeps it out.
+  - Cadenced progress (option 9): without a Scientist, two levels don't pass
+    through a Dark age. An empire with two levels coming always takes both; the
+    choice to take only one isn't in the game yet.
+  - The card being started can't be played as an event on that same start (the
+    English carry Shooting Star).
+
+  In every rules version, as nothing about a game's course changes: the cadence
+  markers are shown only to the First player until the End of turn, and the Free
+  State's first leader no longer stops the game when the draw didn't match.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

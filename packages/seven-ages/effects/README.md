@@ -7,6 +7,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
 | Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
+| Starting and ending empires | [starting/EFFECTS.md](starting/EFFECTS.md) | `starting/*.cases.ts` |
 
 ## The rule
 
@@ -103,3 +104,10 @@ What we learned from combat:
 - **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
 - **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
 - **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.
+
+What we learned from starting and ending empires:
+
+- **A family of 165 cards needs a table, not 165 cases by hand.** `starting/cards.ts` is typed from the printed cards, never from the game's own data, and `starting/cards.cases.ts` turns each line into its cases. What a card has of its own is in `starting/unusual.cases.ts`.
+- **An empire started during a case** has no id you know beforehand. Leave `red` out of the `world` and use the seat all the same: `empireOf` finds the empire its player started.
+- **The most advanced empire sets the age**, so its level is part of every position. `TOP` in `starting/parts.ts` has one for each age that keeps most set-up numbers off level 1.
+- **A case over two turns** places the markers again with `placeMarkers`, one move for each player.

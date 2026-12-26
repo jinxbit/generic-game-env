@@ -50,7 +50,7 @@ import {
   isBarbarian,
   ix,
   leadersIn,
-  leadersOf,
+  eventLeaders,
   blitzkrieg,
   loseLeader,
   drawCheck,
@@ -513,7 +513,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   // Rout (c48, rules version 12): after any pursuit, pick a card + the winner's leaders − the loser's (on the map), min 1: that many retreating units are lost.
   if (pursue && conflictCard(c, 'rout', side) && side.empireId !== 'kingdom') {
     const pick = drawCheck(ctx)
-    const n = Math.max(1, pick + (other.empireId === 'kingdom' ? 0 : leadersOf(ctx, other.empireId).length) - leadersOf(ctx, side.empireId).length)
+    const n = Math.max(1, pick + (other.empireId === 'kingdom' ? 0 : eventLeaders(ctx, other.empireId)) - eventLeaders(ctx, side.empireId))
     const pool = [...units].sort((x, y) => statsOf(x).front - statsOf(y).front).slice(0, n)
     for (const u of pool) loseUnit(ctx, side, u.id)
     battleCardDid(c, 'rout', sideKey(c, side), pool.length ? `They lost ${unitWords(ctx, pool.map((u) => u.type), true)} as they fled.` : 'No units were left to lose.')

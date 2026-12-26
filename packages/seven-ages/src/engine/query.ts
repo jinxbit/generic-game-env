@@ -336,6 +336,11 @@ export function leaderWeight(ctx: Ctx, empireId: EmpireId): number {
   return leadersOf(ctx, empireId).reduce((n, l) => n + (l.types.includes('administrator') ? 2 : 1), 0)
 }
 
+/** An empire's leaders as an event card counts them: an Administrator is two of them (Leader Types; rules version 53, RULES.md AMBIG-62). */
+export function eventLeaders(ctx: Ctx, empireId: EmpireId): number {
+  return ctx.g.printedEvents ? leaderWeight(ctx, empireId) : leadersOf(ctx, empireId).length
+}
+
 // ---------------------------------------------------------------- artefacts (option 16)
 
 /** The artefact markers an empire holds (card + its map areas), whatever option 16 says. */

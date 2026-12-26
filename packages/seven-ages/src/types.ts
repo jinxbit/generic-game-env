@@ -461,8 +461,10 @@ export interface ReactionPlay {
   marker: string | null
   /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
   artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
-  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks. */
-  kind?: 'cancel' | 'blowback' | 'intervention'
+  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks, Efficient Mines (c147, rules version 53) raises a mine. */
+  kind?: 'cancel' | 'blowback' | 'intervention' | 'efficientMines'
+  /** A mine that Efficient Mines raises: double its value, or three times in Civilise (rules version 53). */
+  richer?: true
 }
 
 export interface EventSide {
@@ -1613,6 +1615,20 @@ export interface GameData {
    */
   halvedTotals?: boolean
   /**
+   * Rules version 53 (RULES.md AMBIG-62): an event that counts leaders counts
+   * an Administrator as two, a city in a Builder's area is never reduced by an
+   * event, Efficient Mines may be played on a mine being played, Bumper
+   * Harvest and Colonial Taxes leave the sea's income out, and the player picks
+   * where Barracks Revolt starts and Colonial Taxes disorder when areas tie,
+   * the Harvest cards change what was bought too, Glory? by the player's sum,
+   * and a Flood keeps to one river.
+   * Before, every leader counted as one, those cities fell too, Efficient Mines
+   * only raised a Production, the sea paid as well, and the first area by id
+   * was taken, and bought glory was left alone and Glory? halved each empire's,
+   * and a Flood could pass on to another river.
+   */
+  printedEvents?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.
@@ -1662,6 +1678,8 @@ export interface GameData {
   cadenceBonus: Record<PlayerId, EmpireId> | null
   /** Glory bought this Harvest, per player (added to the total before events, 11.017). */
   boughtGlory: Record<PlayerId, number> | null
+  /** The same by the empire that paid, for the cards that change an empire's glory (rules version 53). */
+  boughtBy?: Record<EmpireId, number>
   /** Empires whose passing level 49 has been paid its 7 glory. */
   endGloryPaid: EmpireId[] | null
   /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */

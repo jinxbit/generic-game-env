@@ -769,6 +769,7 @@ export function buyGlory(ctx: Ctx, player: PlayerId, purchases: Record<EmpireId,
     if (n > 0) {
       addMoney(e, -cost)
       g.boughtGlory = { ...(g.boughtGlory ?? {}), [player]: ((g.boughtGlory ?? {})[player] ?? 0) + n }
+      if (g.printedEvents) g.boughtBy = { ...g.boughtBy, [id]: (g.boughtBy?.[id] ?? 0) + n }
       chronicle(ctx, { kind: 'gloryBought', text: `The ${e.name} buy glory with their treasure (${n}).`, players: [player], empires: [e.id], data: { glory: n, cost } })
       say(ctx, `${e.name} buy ${n} glory for ${cost}.`)
     }
@@ -784,6 +785,7 @@ export function buyGlory(ctx: Ctx, player: PlayerId, purchases: Record<EmpireId,
 function scoreAndContinue(ctx: Ctx): void {
   harvestScoring(ctx)
   ctx.g.boughtGlory = null
+  delete ctx.g.boughtBy
   if (ctx.opts.hocking) {
     const first = nextHocker(ctx, null)
     if (first) {

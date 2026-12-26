@@ -1479,12 +1479,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * RULES.md AMBIG-59).
  * Version 52 halves the total cost of a Production's units, not each unit's
  * (`GameData.halvedTotals`, AMBIG-61).
+ * Version 53 lets events count leaders and spare cities as the Leader Types
+ * say, and Efficient Mines raise a mine being played (`GameData.printedEvents`,
+ * AMBIG-62).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V51`), so a game replays exactly as it was played.
+ * `V6`-`V52`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 52,
+  rulesVersion: 53,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1552,6 +1555,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 46) game.printedArtefacts = true
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
+    if (lobby.rulesVersion >= 53) game.printedEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1759,3 +1763,6 @@ export const gameDefinitionV50: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 51 — a World war and Democracy halved each unit's price, not the total. Kept registered so games started under it still replay. */
 export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 51 }
+
+/** Rules version 52 — events counted an Administrator as one leader and reduced a Builder's cities. Kept registered so games started under it still replay. */
+export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }

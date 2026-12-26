@@ -353,7 +353,7 @@ function ReactionFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
-        {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -371,7 +371,7 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-/** Blowback (c28) and Intervention (c138), rules version 13: change the event rather than cancel it. */
+/** Blowback (c28) and Intervention (c138), rules version 13, and Efficient Mines (c147) on a mine, version 53: change the event rather than cancel it. */
 function ChangeEvent({ t }: { t: Table }) {
   const base = t.g.reaction!.plays[0]
   const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []
@@ -387,8 +387,14 @@ function ChangeEvent({ t }: { t: Table }) {
   }, [t.state, t.me, blowback, base.target, t.g])
   if (!cards.length) return null
   const label = (x: string) => (t.g.empires[x] ? t.empireName(x) : t.g.players[x] ? t.name(x) : t.areaName(x))
+  const mines = cards.find((id) => modifierOf(id) === 'efficientMines')
   return (
     <div className="mt-3 space-y-2">
+      {mines != null && (
+        <Act t={t} kind="chip" action={{ type: 'REACT', cardId: mines }}>
+          <span {...cardHover(t, mines)}>Efficient Mines: {base.moment === 'civilise' ? 'three times the mine’s value' : 'double the mine’s value'}</span>
+        </Act>
+      )}
       {blowback != null && (
         <div>
           <p className="mb-1 text-xs text-neutral-400">

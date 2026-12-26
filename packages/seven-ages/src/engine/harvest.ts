@@ -663,17 +663,29 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
   }
   // Glory cards played this turn (rules version 12, engine/cardEventsReact.ts).
   const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+  // Rules version 53: "these modifications occur after glory points (including purchased glory) are added up", so what
+  // an empire bought is in its sum while the cards change it, and taken out again at the end: the player has it already.
+  const bought = g.printedEvents ? (g.boughtBy ?? {}) : {}
   if (gm) {
+    for (const [id, n] of Object.entries(bought)) perEmpire.set(id, (perEmpire.get(id) ?? 0) + n)
+    // "Halve all players' glory": each player's sum is halved and rounded once, shared out over its empires in turn.
+    const sum: Record<PlayerId, number> = {}
+    const halved = (x: number) => Math.sign(x) * halve(Math.abs(x))
     for (const e of Object.values(g.empires)) {
       const n = perEmpire.get(e.id) ?? 0
       let v = 0
       let why = 'Glory? Humbug!'
       if (!gm.humbug) {
         const gloire = Boolean(gm.gloire?.includes(e.id))
-        let f = gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1
-        if (gm.ride) f *= 2
-        v = n * f
-        if (gm.halve) v = Math.sign(v) * halve(Math.abs(v))
+        // Ride to Glory doubles the categories, so not what was bought.
+        const paid = bought[e.id] ?? 0
+        v = ((n - paid) * (gm.ride ? 2 : 1) + paid) * (gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1)
+        if (gm.halve && !g.printedEvents) v = halved(v)
+        else if (gm.halve) {
+          const before = sum[e.owner] ?? 0
+          sum[e.owner] = before + v
+          v = halved(before + v) - halved(before)
+        }
         why = [gloire ? 'La Gloire pour moi!' : gm.glorious ? 'Glorious Glory!' : '', gm.ride ? 'Ride to Glory' : '', gm.halve ? 'Glory?' : ''].filter(Boolean).join(', ')
       }
       if (v !== n) {
@@ -718,6 +730,7 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
         perEmpire.set(best.id, (perEmpire.get(best.id) ?? 0) + 1)
       }
     }
+    for (const [id, n] of Object.entries(bought)) perEmpire.set(id, (perEmpire.get(id) ?? 0) - n)
   }
   return { lines, perEmpire }
 }

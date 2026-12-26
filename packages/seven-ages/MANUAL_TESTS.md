@@ -456,7 +456,9 @@ Chinese for the endgame.
   Front line must be exactly half the committed units rounded up (06.036).
   Losses fall on weakest units first; survivors are set aside until everything
   is committed (06.042). Each round appears in the Combat tab. *Minimise* (Esc)
-  shows the map; Orders brings the board back.
+  shows the map; Orders brings the board back. A card asked for (*Play a card?*,
+  *Answer it?*) is played or passed on the board too; it is in the Orders only
+  while the board is minimised.
 
 ### G2 (E) Front line rules
 - **Steps:** commit 3 units, put 1 in the front; then 3 in the front; then

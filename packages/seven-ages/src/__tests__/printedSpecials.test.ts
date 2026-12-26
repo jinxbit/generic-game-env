@@ -14,7 +14,7 @@ import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { contextFor } from '../rules.ts'
 import { arrange } from '../testing.ts'
 
-for (const id of ['LGE-16a', 'LGE-16c', 'LGE-16e', 'N15-2a', 'LEX-4a', 'LRE-6a', 'E37-1a', 'E57-1a', 'E57-2a', 'E30-3a', 'E12-4a', 'E12-4b', 'E15-4b', 'E99-2a']) {
+for (const id of ['LGE-16a', 'LGE-16c', 'LGE-16e', 'N15-2a', 'N50-2a', 'N78-1a', 'N91-1a', 'LEX-4a', 'LRE-6a', 'E37-1a', 'E57-1a', 'E57-2a', 'E30-3a', 'E12-4a', 'E12-4b', 'E15-4b', 'E99-2a']) {
   const found = [...leaders, ...named, ...types, ...converts, ...land, ...unique].find((c) => c.id === id)!
   const older = () => arrange(found.start(), (g) => void delete g.printedSpecials)
 

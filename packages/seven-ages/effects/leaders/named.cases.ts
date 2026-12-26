@@ -1,6 +1,6 @@
 // Each card's named leaders, promoted in the age the card gives. What the types
 // they have do is in ./types.cases.ts. Which types a leader has comes from
-// their counter, as this table has it: the cards don't say.
+// their counter, as this table has it: the cards don't say. Lincoln's, Whitlam's and Zelensky's come from Lior.
 
 import type { LeaderType } from '../../src/types.ts'
 import { check, cityIs, flip, play, refuse, type EffectCase } from '../kit.ts'
@@ -50,7 +50,7 @@ const NAMED: [card: number, leaders: [name: string, age: number | 'any', types: 
   [47, [['Suleiman', 4, 'Ad Bu St']]],
   [48, [['Akbar', 4, 'Ad Bu']]],
   [49, [['Rembrandt', 4, 'Ar']]],
-  [50, [['Jefferson', 5, 'Ph Po'], ['Lincoln', 6, ''], ['Edison', 6, 'Sc'], ['Roosevelt', 7, 'Ad Po']]],
+  [50, [['Jefferson', 5, 'Ph Po'], ['Lincoln', 6, 'Ad St'], ['Edison', 6, 'Sc'], ['Roosevelt', 7, 'Ad Po']]],
   [51, [['Shaka', 6, 'Ta']]],
   [53, [['Gaiseric', 3, 'Ta']]],
   [54, [['Justinian', 3, 'Ad Bu']]],
@@ -60,13 +60,13 @@ const NAMED: [card: number, leaders: [name: string, age: number | 'any', types: 
   [74, [['the Bruce', 4, 'Ta']]],
   [75, [['Sitting Bull', 6, 'Ta']]],
   [77, [['Rama V', 6, 'Ad']]],
-  [78, [['Whitlam', 7, '']]],
+  [78, [['Whitlam', 7, 'Bu']]],
   [80, [['Mahdi', 6, 'Po Re']]],
   [84, [['Ho', 7, 'Po']]],
   [86, [['Nader Shah', 5, 'St Ta']]],
   [87, [['Joyce', 7, 'Ar']]],
   [89, [['Il Papa', 'any', 'Re']]],
-  [91, [['Zelensky', 7, '']]],
+  [91, [['Zelensky', 7, 'Ad Ta']]],
   [92, [['Hannibal', 2, 'St Ta']]],
   [93, [['Omar K', 3, 'Ar Sc'], ['Rumi', 3, 'Ar Ph']]],
   [97, [['Zena', 1, 'Ph Ta']]],
@@ -109,7 +109,7 @@ const NAMED: [card: number, leaders: [name: string, age: number | 'any', types: 
 ]
 
 const words = (types: string) => types.split(' ').filter(Boolean).map((t) => TYPES[t])
-const list = (types: LeaderType[]) => (types.length ? types.map((t) => `${/^[ae]/.test(t) ? 'an' : 'a'} ${t === 'religious' ? 'Religious leader' : t[0].toUpperCase() + t.slice(1)}`).join(types.length > 2 ? ', ' : ' and ') : 'a leader without a type')
+const list = (types: LeaderType[]) => types.map((t) => `${/^[ae]/.test(t) ? 'an' : 'a'} ${t === 'religious' ? 'Religious leader' : t[0].toUpperCase() + t.slice(1)}`).join(types.length > 2 ? ', ' : ' and ')
 
 export const cases: EffectCase[] = [
   ...NAMED.flatMap(([no, leaders]) =>

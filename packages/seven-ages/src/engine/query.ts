@@ -6,6 +6,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
+import { TYPED_LATER } from '../data/leaders.ts'
 import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
@@ -308,6 +309,11 @@ export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType):
   const golden = goldenAgeArea(ctx, empireId)
   if (golden && GOLDEN_AGE_TYPES.includes(type)) areas.add(golden)
   return areas.size
+}
+
+/** The types a named leader takes the stage with: those of `TYPED_LATER` were not known before rules version 56 (RULES.md AMBIG-100). */
+export function typesOfNamed(ctx: Ctx, l: { name: string; types: LeaderType[] }): LeaderType[] {
+  return TYPED_LATER.includes(l.name) && !ctx.g.printedSpecials ? [] : l.types
 }
 
 /**

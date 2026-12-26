@@ -71,6 +71,7 @@ import {
   unitsIn,
   unitsOf,
   unitType,
+  typesOfNamed,
 } from './query.ts'
 import { finishGame, finishMarker } from './turn.ts'
 
@@ -628,9 +629,9 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   step.used.push('promote')
   if (specialsOf(ctx, e).repromote === name) claimSpecialOnce(e, repromoteKey(e, name))
   const id = newId(ctx, 'l')
-  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
+  g.leaders[id] = { id, counter: name, name, types: typesOfNamed(ctx, named), named: true, empireId: e.id, area: at }
   if (!g.namedUsed.includes(name)) g.namedUsed.push(name)
-  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: typesOfNamed(ctx, named), named: true } })
 }
 
 /** Il Papa, the Dalai Lama (c89, c148; rules version 10): promoted at most once per age of the empire. */
@@ -660,7 +661,7 @@ export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | nu
  */
 export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
   const age = ageOfEmpire(e)
-  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: l.types }))
+  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: typesOfNamed(ctx, l) }))
   return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
 }
 
@@ -730,9 +731,9 @@ function keepNamed(ctx: Ctx, step: CiviliseStep, e: Empire, name: string, keep: 
   step.drawnLeader = null
   step.used.push('promote')
   const id = newId(ctx, 'l')
-  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
+  g.leaders[id] = { id, counter: name, name, types: typesOfNamed(ctx, named), named: true, empireId: e.id, area: at }
   g.namedUsed.push(name)
-  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}, out of their time.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true, maestro: true } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}, out of their time.`, empires: [e.id], areas: [at], data: { leader: name, types: typesOfNamed(ctx, named), named: true, maestro: true } })
 }
 
 // ---------------------------------------------------------------- adopt / holy war

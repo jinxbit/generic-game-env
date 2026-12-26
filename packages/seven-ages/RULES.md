@@ -1040,6 +1040,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - The second temple of a Civilise goes where the empire has a Religious
     leader, whichever temple is built first. The engine let any two be built,
     or refused the second in the leader's own area.
+  - Lincoln (c50) is an Administrator and a Strategist, Whitlam (c78) a
+    Builder, Zelensky (c91) an Administrator and a Tactician (Lior, 2026-12-26).
+    The module has no counter for them, so they had no type before.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

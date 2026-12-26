@@ -20,7 +20,7 @@ import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
 import { inRegion, isLand, isOcean, isWater } from './map.ts'
-import { drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
+import { drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn, typesOfNamed } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -519,9 +519,9 @@ export function setupLeader(ctx: Ctx, player: PlayerId, name: string, area: Area
   if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game.`)
   if (!startsOf(e).includes(area)) fail('Set the leader up in a start area.')
   const id = newId(ctx, 'l')
-  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area }
+  g.leaders[id] = { id, counter: name, name, types: typesOfNamed(ctx, named), named: true, empireId: e.id, area }
   g.namedUsed.push(name)
-  chronicle(ctx, { kind: 'leaderRises', text: `${name} leads the ${e.name}.`, empires: [e.id], areas: [area], data: { leader: name, types: named.types } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} leads the ${e.name}.`, empires: [e.id], areas: [area], data: { leader: name, types: typesOfNamed(ctx, named) } })
 }
 
 /**

@@ -525,7 +525,7 @@ In the game (`card-50`): “2 (Jefferson~5, Lincoln~6, Edison~6, Roosevelt~7)”
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | N50-1 | In age 5 it may promote Jefferson, a Philosopher and a Populist. | N50-1a |
-| N50-2 | In age 6 it may promote Lincoln, of no type: no counter of this leader is known. | N50-2a |
+| N50-2 | In age 6 it may promote Lincoln, an Administrator and a Strategist (Lior’s ruling: no counter of this leader is known). | N50-2a |
 | N50-3 | In age 6 it may promote Edison, a Scientist. | N50-3a |
 | N50-4 | In age 7 it may promote Roosevelt, an Administrator and a Populist. | N50-4a |
 
@@ -607,7 +607,7 @@ In the game (`card-78`): “1 (Whitlam~7)”
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| N78-1 | In age 7 it may promote Whitlam, of no type: no counter of this leader is known. | N78-1a |
+| N78-1 | In age 7 it may promote Whitlam, a Builder (Lior’s ruling: no counter of this leader is known). | N78-1a |
 
 ## Sudanese
 
@@ -655,7 +655,7 @@ In the game (`card-91`): “2 (Zelensky~7)”
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| N91-1 | In age 7 it may promote Zelensky, of no type: no counter of this leader is known. | N91-1a |
+| N91-1 | In age 7 it may promote Zelensky, an Administrator and a Tactician (Lior’s ruling: no counter of this leader is known). | N91-1a |
 
 ## Carthaginians
 

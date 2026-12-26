@@ -48,7 +48,7 @@ import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { sentMoves } from '../sentMoves.ts'
 import { PhoneOrders, PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
-import { convertAction } from '../christianityPlan.ts'
+import { convertAction, convertMoves } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
@@ -1128,10 +1128,15 @@ function ConvertButton({ t }: { t: Table }) {
  * Christianity's conversion move, planned like a Manoeuvre (useMovePlan with
  * source 'christianity'): where from, which unit, which neutral area — only
  * what the power allows (engine/powers.ts christianityTargets), on the map
- * or with these buttons — then one Submit.
+ * or with these buttons — then one Submit. The heading is always the next
+ * thing to do. The areas it can start from are only outlined on the map, not
+ * listed here too (Lior, 26 Dec 2026), so choosing the power brings them all
+ * into view (PreActionFlow). Once planned, the move stands here on a phone,
+ * whose plan dock is a tab of its own.
  */
 function ConvertPlanner({ t }: { t: Table }) {
   const p = t.moving
+  const phone = useContext(PhoneOrders)
   if (!p || p.source !== 'christianity') return null
   const mv = p.plan[0]
   const to = mv?.path[mv.path.length - 1]
@@ -1159,12 +1164,35 @@ function ConvertPlanner({ t }: { t: Table }) {
   return (
     <div className="w-full">
       <PlanFlow dock={dock}>
-        <Question inner sub={!p.origin ? 'Pick where it goes from.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the area it converts.'}>Christianity: move one unit into a neutral area</Question>
-        <MoveStarts t={t} p={p} />
-        {p.origin && <MoveSteps t={t} p={p} />}
-        {p.origin && (
-          <button type="button" className={secondary} onClick={p.cancel}>
-            ← Back to areas
+        {p.origin ? (
+          <Question inner>{p.units.length ? 'Which area does it convert?' : `Which unit goes from ${t.areaName(p.origin)}?`}</Question>
+        ) : unit && to ? (
+          <Question inner sub={phone ? undefined : 'The move is planned: send it with Convert below.'}>Ready to convert {t.areaName(to)}</Question>
+        ) : p.starts.length ? (
+          <Question inner sub="It moves into a neutral area next to it and converts it.">Pick an outlined area on the map to send a unit from</Question>
+        ) : (
+          <Question inner>No unit can convert an area now</Question>
+        )}
+        {p.origin && <ConvertSteps t={t} p={p} />}
+        {!p.origin && unit && to && phone && (
+          <div className="mb-2 text-xs text-neutral-300">
+            <div className="flex items-center gap-2 text-sm" role="group" aria-label="The conversion planned">
+              <UnitFace type={unit.type} set={unit.set} />
+              <span>
+                {t.areaName(unit.area)} → <strong>{t.areaName(to)}</strong>
+              </span>
+            </div>
+            {/* The first line says the move again; the rest what may stop it. */}
+            {p.narration.slice(1).map((x, i) => (
+              <p key={i} className="mt-1">
+                {x}
+              </p>
+            ))}
+          </div>
+        )}
+        {(p.origin || mv) && (
+          <button type="button" className={secondary} onClick={p.clear}>
+            {p.origin ? '← Pick another area' : 'Change the move'}
           </button>
         )}
       </PlanFlow>
@@ -1208,6 +1236,9 @@ function PreActionFlow({ t }: { t: Table }) {
     setPlan({ power: next, area: null, target: null, cards: 1, stacks: [] })
     // The conversion move is planned with the Manoeuvre planner (map and buttons alike).
     t.setConverting(next === 'christianityConvert')
+    // Where it can start from is only on the map, so all of it comes into view.
+    const moves = next === 'christianityConvert' ? convertMoves(t.state, t.me) : null
+    if (moves?.byUnit.size) t.centre([...new Set([...moves.byUnit.keys()].map((id) => t.g.units[id].area))])
   }
   const head = (power: string, label: string) => (
     <button type="button" className={chip(plan.power === power)} onClick={() => pick(power)}>
@@ -2498,23 +2529,6 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
   )
 }
 
-/** Every area movement can still start from, with the plan so far, left-most first, then top-most (./areaOrder.ts); a click opens its units as the map's ring menu does. */
-function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
-  const starts = byMapPosition(t.g.map, p.starts.map((x) => ({ ...x, id: x.area })))
-  return (
-    <div className="mb-2" role="group" aria-label="Movement can start from">
-      <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {starts.map(({ area, count }) => (
-          <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
-            {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /**
  * Remove disorder (06.029): every disordered area the empire held when the
  * Manoeuvre began, by name, with a "Remove disorder" button under it (Lior, 26
@@ -2583,77 +2597,39 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
 }
 
 /**
- * Units first, then where, for Christianity's conversion (a Manoeuvre goes
- * destination first: ./MoveTo.tsx). The picked area's units (grouped by kind,
- * a click for one more of a kind), then where the picked unit can go,
- * `p.targets`, nearest first, a ⚔ where another empire stands.
+ * The unit, then where, for Christianity's conversion (a Manoeuvre goes
+ * destination first: ./MoveTo.tsx). The picked area's units, one button per
+ * kind and only one picked, since the power sends one; then the neutral areas
+ * beside it, the empty ones last, a ⚔ where a kingdom may resist.
  */
-function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
-  const { units, leaders } = pickable(t.g, p)
-  const groups = pickGroups(units)
-  const g = p.preview
-  const mover = p.empireId
-  const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
-  // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
-  const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
-  // Conflicts first, the empire's own areas last, in map order in each (left-most, then top-most), then the nearest (../destinationOrder.ts).
-  const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
-  const targets = orderDestinations([...info.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => info.get(a)!.steps - info.get(b)!.steps }).map((a) => info.get(a)!)
+function ConvertSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const groups = pickGroups(pickable(t.g, p).units)
+  const resists = (area: AreaId) => Object.values(p.preview.units).some((u) => u.area === area && !u.aboard && u.empireId !== p.empireId)
+  const targets = orderDestinations([...p.targets.keys()], { ctx: t.ctx, preview: p.preview, empireId: p.empireId, name: t.areaName })
   return (
     <div className="mb-2 flex flex-col gap-2">
       <div role="group" aria-label={`Units in ${t.areaName(p.origin!)}`}>
-        <div className="mb-1 flex items-center gap-2 text-[11px] text-neutral-400">
-          Units in {t.areaName(p.origin!)}
-          <button type="button" className="text-sky-300 hover:underline" onClick={() => p.setUnits(units.map((u) => u.id))}>
-            all
-          </button>
-          {p.units.length > 0 && (
-            <button type="button" className="text-sky-300 hover:underline" onClick={p.pickNone}>
-              none
-            </button>
-          )}
-        </div>
+        <div className="mb-1 text-[11px] text-neutral-400">From {t.areaName(p.origin!)}</div>
         <div className="flex flex-wrap gap-1.5">
           {groups.map(({ unit, same }) => {
-            const picked = same.filter((u) => p.units.includes(u.id))
-            const free = same.filter((u) => !p.units.includes(u.id))
-            const name = UNIT_TYPE[unit.type]?.name ?? unit.type
+            const on = same.some((u) => p.units.includes(u.id))
             const kind = { type: unit.type, set: unit.set, left: unit.move }
             return (
-              <button
-                key={unit.id}
-                type="button"
-                className={chip(picked.length > 0)}
-                aria-pressed={picked.length > 0}
-                aria-label={`${name}: ${picked.length} of ${same.length} chosen${unit.planned ? ', redirect' : ''}`}
-                onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
-                title={`${unitChoiceTitle(kind)}. ${free.length ? 'Click for one more' : 'All chosen: click for none'}`}
-              >
-                <UnitChoice {...kind} going={picked.length} of={same.length} />
-                {unit.planned && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
+              <button key={unit.id} type="button" className={chip(on)} aria-pressed={on} aria-label={`${UNIT_TYPE[unit.type]?.name ?? unit.type}: ${same.length} there`} onClick={() => p.setUnits(on ? [] : [same[0].id])} title={unitChoiceTitle(kind)}>
+                <UnitChoice {...kind} going={0} of={same.length} />
               </button>
             )
           })}
-          {leaders.map((l) => {
-            const on = p.leaders.includes(l.id)
-            return (
-              <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => p.setLeaders(on ? p.leaders.filter((id) => id !== l.id) : [...p.leaders, l.id])} title={`${l.types.join(', ')} — ${on ? 'leave behind' : 'take along'}`}>
-                ♛ {l.name} <LeaderTags types={l.types} full />
-              </button>
-            )
-          })}
-          {!groups.length && <span className="text-xs text-neutral-500">Nothing here can move.</span>}
         </div>
       </div>
       {p.units.length > 0 && (
-        <div role="group" aria-label="Send them to">
-          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : 'Christianity sends one unit: pick just one.'}</div>
+        <div role="group" aria-label="Send it to">
+          <div className="mb-1 text-[11px] text-neutral-400">Convert</div>
           <div className="flex flex-wrap gap-1.5">
-            {targets.map(({ area, steps, conflict, how }) => (
-              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''}${how ? `, ${how}` : ''})`}>
-                {conflict && <span className="mr-0.5 text-rose-300">⚔</span>}
-                {t.areaName(area)} <span className="text-[10px] text-neutral-400">{steps}</span>
-                {how && <span className="ml-1 text-[10px] text-sky-300">{how}</span>}
+            {targets.map((area) => (
+              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${resists(area) ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)}${resists(area) ? ' (its kingdom may resist)' : ''}`}>
+                {resists(area) && <span className="mr-0.5 text-rose-300">⚔</span>}
+                {t.areaName(area)}
               </button>
             ))}
           </div>

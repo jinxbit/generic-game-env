@@ -44,6 +44,8 @@ import { gameDefinition, type GameState } from '../../rules.ts'
 import { MAX_BELIEF, STANCES, STANCE_LABEL, stancesOf, stanceTargets } from '../../stances.ts'
 import { stanceReach } from '../../stanceReach.ts'
 import { unitColour } from '../Board.tsx'
+import { swatch } from '../counterStripes.tsx'
+import { empireBand } from '../empireButton.ts'
 
 /** `stance` null: never rated. 'none' is a choice (no relationship), not the lack of one (Lior, 13 Dec 2026). */
 type Draft = { stance: Stance | null; belief: string }
@@ -309,11 +311,11 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
                 role="option"
                 aria-selected={on}
                 className={`rounded-md border-l-4 py-1.5 pr-2 pl-2 ${on ? 'bg-amber-950/50 ring-1 ring-amber-600' : 'bg-neutral-800/60'}`}
-                style={{ borderLeftColor: unitColour(counterSet(t)) }}
+                style={empireBand(unitColour(counterSet(t)), 4)}
                 onClick={() => setAt(i)}
               >
                 <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/50" style={{ background: unitColour(counterSet(t)) }} />
+                  <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/50" style={{ background: swatch(unitColour(counterSet(t))) }} />
                   <span className="min-w-0 truncate text-[13px] font-semibold text-neutral-100">{empireName(t)}</span>
                   {isMine(t) && <span className="shrink-0 rounded bg-neutral-700 px-1 text-[10px] text-neutral-300">yours</span>}
                   {why && <span className="shrink-0 rounded bg-amber-900/60 px-1 text-[10px] text-amber-300">{why}</span>}

@@ -14,6 +14,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { empireBand } from '../empireButton.ts'
+import { stripesOf, swatch } from '../counterStripes.tsx'
 import { glorySecret, type WorldMoment } from './worldHistory.ts'
 
 export interface GloryLine {
@@ -102,7 +103,9 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
           {drawn.map((l) => (
             <g key={l.id} data-glory-line={l.id} opacity={lit && lit !== l.id ? 0.25 : 1} fill="none" strokeLinejoin="round" strokeLinecap="round">
               <path d={path(l)} stroke="#e5e5e5" strokeOpacity={0.55} strokeWidth={lit === l.id ? 5 : 3} vectorEffect="non-scaling-stroke" />
-              <path d={path(l)} stroke={l.colour} strokeWidth={lit === l.id ? 3 : 2} vectorEffect="non-scaling-stroke" />
+              <path d={path(l)} stroke={stripesOf(l.colour)?.dark ?? l.colour} strokeWidth={lit === l.id ? 3 : 2} vectorEffect="non-scaling-stroke" />
+              {/* A striped set's line: dashes of its light colour along the dark. */}
+              {stripesOf(l.colour) && <path d={path(l)} stroke={stripesOf(l.colour)!.light} strokeWidth={lit === l.id ? 3 : 2} strokeDasharray="5 5" strokeLinecap="butt" vectorEffect="non-scaling-stroke" />}
             </g>
           ))}
         </svg>
@@ -117,7 +120,7 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
             <span
               key={l.id}
               className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-200"
-              style={{ left: `${(l.to / end) * 100}%`, top: `${y(value(l.id, l.to))}%`, background: l.colour, opacity: lit && lit !== l.id ? 0.25 : 1 }}
+              style={{ left: `${(l.to / end) * 100}%`, top: `${y(value(l.id, l.to))}%`, background: swatch(l.colour), opacity: lit && lit !== l.id ? 0.25 : 1 }}
             />
           ))}
         {children}

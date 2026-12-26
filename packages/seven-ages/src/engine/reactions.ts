@@ -33,8 +33,9 @@ import { cardById } from '../data/cards/index.ts'
 import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../types.ts'
 
 /** The moments other players are asked at (./windows.ts). */
-export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
+export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun', 'lastStand']
 import { recordBattleReactions } from './battleCards.ts'
+import { empiresNear } from './query.ts'
 import { chronicle, cloneGame, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
 /** An event name as the cancel clauses write it: lower case, letters only, without the "(C)" timing notes. */
@@ -77,23 +78,27 @@ export function cancelsPlay(cardId: number, play: ReactionPlay): boolean {
 }
 
 /** The parts of the game the reaction checks read (a plan's preview passes its own). */
-type LooseGame = { reactions?: boolean; cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean; deepReactions?: boolean; players: Ctx['g']['players'] }
+type LooseGame = { reactions?: boolean; cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean; deepReactions?: boolean; printedEvents?: boolean; players: Ctx['g']['players'] }
 
 const BLOWBACK = eventKey('Blowback')
 const INTERVENTION = eventKey('Intervention')
+const EFFICIENT_MINES = eventKey('Efficient Mines')
+const MINES = ['Gold Mine', 'Silver Mine', 'Copper Mine'].map(eventKey)
 
 /**
  * The cards that answer the event at the bottom of the window by changing it
  * rather than cancelling it (rules version 12, RULES.md AMBIG-22): Blowback
  * (c28, "play any time an event card is played: you control its play") and
  * Intervention (c138, "play whenever an event requires a pick from the
- * deck: substitute a card"). Only the event itself, not an artefact or a
+ * deck: substitute a card"). From rules version 55 also Efficient Mines
+ * (c147, "anytime a Gold, Silver or Copper mine is played to double its
+ * value"), RULES.md AMBIG-80. Only the event itself, not an artefact or a
  * cancel, can be answered this way.
  */
-export function modifierOf(cardId: number): 'blowback' | 'intervention' | null {
+export function modifierOf(cardId: number): 'blowback' | 'intervention' | 'efficientMines' | null {
   if (cardId < CE_ID_BASE) return null
   const k = eventKey(cardById(cardId).event.name)
-  return k === BLOWBACK ? 'blowback' : k === INTERVENTION ? 'intervention' : null
+  return k === BLOWBACK ? 'blowback' : k === INTERVENTION ? 'intervention' : k === EFFICIENT_MINES ? 'efficientMines' : null
 }
 
 /** Whether `cardId` may change the play `base` (the event at the bottom of the window). Intervention only an event that picks from the deck. */
@@ -102,6 +107,7 @@ export function modifiesPlay(g: LooseGame, cardId: number, base: ReactionPlay): 
   const m = modifierOf(cardId)
   if (m === 'blowback') return true
   if (m === 'intervention') return Boolean(ceEventEffect(g, base.cardId)?.random)
+  if (m === 'efficientMines') return Boolean(g.printedEvents) && MINES.includes(eventKey(cardById(base.cardId).event.name))
   return false
 }
 
@@ -135,13 +141,13 @@ export function reactionParts(cardId: number): ReactionPart[] {
 /** In words, when a card's 'effect' part is asked: the window moments its event is played at. */
 export function effectText(cardId: number): string {
   const m = modifierOf(cardId)
-  if (m) return m === 'blowback' ? 'an event being played' : 'an event that picks a card from the deck'
+  if (m) return { blowback: 'an event being played', intervention: 'an event that picks a card from the deck', efficientMines: 'a Gold, Silver or Copper Mine being played' }[m]
   const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE] ?? CE_EVENT_FAMILY_V13[cardId - CE_ID_BASE]
   const at = (family ? CE_EVENT_EFFECTS_V12[family]?.at ?? [] : []).filter((m) => WINDOW_MOMENTS.includes(m as WindowMoment))
   return at.map((m) => MOMENT_WORDS[m as WindowMoment]).join(', ')
 }
 
-const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'a round of conflict', turnStart: 'the start of a turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', startPicked: 'an empire chosen to start', startChosen: 'an empire chosen to start', actionEnd: 'the end of an action', discard: 'an empire being discarded', retreat: 'a side retreating from a conflict', tradeBegun: 'a trade, once the partner is chosen' }
+const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'a round of conflict', turnStart: 'the start of a turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', startPicked: 'an empire chosen to start', startChosen: 'an empire chosen to start', actionEnd: 'the end of an action', discard: 'an empire being discarded', retreat: 'a side retreating from a conflict', tradeBegun: 'a trade, once the partner is chosen', lastStand: 'a side losing its last units' }
 
 /** In words, what a card's cancel part cancels. */
 export function cancelText(cardId: number): string {
@@ -173,9 +179,27 @@ export function askReaction(ctx: Ctx, player: PlayerId, cardId: number, part: Re
   // A question already being asked stays asked: "Let it happen" answers it.
 }
 
-/** The players an event play involves: who played it, the acting empire's owner, and the owner of its target (an empire, an area's holder, or a player). */
+/** The moments that belong to the whole table rather than to one empire's action. */
+const TABLE_MOMENTS: string[] = ['turnStart', 'markersPlaced', 'freeProgress', 'harvest']
+const RIDE_TO_GLORY = eventKey('Ride to Glory')
+
+/** Whether an event is played on the whole table (rules version 55, RULES.md AMBIG-80): on nobody in particular at a moment of everybody's (Enlightenment, Glory? Humbug!), on a kind of marker (Slept in, Time Wrinkle), or Ride to Glory, whenever it is played. */
+function onEverybody(ctx: Ctx, play: ReactionPlay): boolean {
+  if (!ctx.g.printedEvents || play.artefact) return false
+  if (eventKey(cardById(play.cardId).event.name) === RIDE_TO_GLORY) return true
+  return TABLE_MOMENTS.includes(play.moment ?? '') && (!play.target || ctx.g.markers.some((m) => m.id === play.choice))
+}
+
+/**
+ * The players an event play involves: who played it, the acting empire's
+ * owner, and the owner of its target (an empire, an area's holder, or a
+ * player). From rules version 55 also the owner of a second empire it is
+ * played on (Side Kick, Partner in Crime), and everybody for an event on the
+ * whole table, which nobody could answer before.
+ */
 export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
   const g = ctx.g
+  if (onEverybody(ctx, play)) return playerOrder(ctx)
   const out = new Set<PlayerId>([play.player])
   if (play.acting) {
     const owner = g.empires[play.acting]?.owner
@@ -191,20 +215,48 @@ export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
     else if (g.areas[t]?.heldBy && g.empires[g.areas[t].heldBy!]?.owner) out.add(g.empires[g.areas[t].heldBy!].owner!)
     else if (g.players[t]) out.add(t)
   }
+  const second = g.printedEvents && play.choice ? g.empires[play.choice]?.owner : null
+  if (second) out.add(second)
   return playerOrder(ctx).filter((p) => out.has(p))
 }
 
-/** Who is asked about the top play: the involved players, but not the one who made it, holding a card that cancels it. */
-function askFor(ctx: Ctx, involved: PlayerId[], plays: ReactionPlay[]): PlayerId[] {
-  const top = plays[plays.length - 1]
-  return involved.filter((p) => p !== top.player && (cancellers(ctx, p, top, true).length > 0 || (plays.length === 1 && modifiers(ctx, p, top, true).length > 0)))
+/** Whether a card's cancel clause names this event (Bad Augury names none). */
+function namesPlay(cardId: number, play: ReactionPlay): boolean {
+  return !play.artefact && cancelClause(cardById(cardId).event.text).includes(eventKey(cardById(play.cardId).event.name))
 }
 
-/** Whether any other player holds a card that could cancel this card's event: a plan sends an event like that rather than planning past it (hotseat, where every hand is on the table anyway). */
+/** Whether this player may answer the top play with this card, as far as who they are goes: a neighbour who isn't involved only with a card that names it. The view offers no other. */
+export function mayAnswerWith(r: NonNullable<Ctx['g']['reaction']>, player: PlayerId, cardId: number): boolean {
+  return r.involved.includes(player) || namesPlay(cardId, r.plays[r.plays.length - 1])
+}
+
+/**
+ * Whether a player who isn't involved may still cancel this play (rules
+ * version 55, RULES.md AMBIG-80): an owner of an empire within Range of the
+ * acting one, with a card that names the event (Earthquake on a Gold Mine,
+ * Lost! on a Forced March). Bad Augury stays with the players involved.
+ */
+function neighbourCancels(ctx: Ctx, player: PlayerId, play: ReactionPlay): boolean {
+  const g = ctx.g
+  const acting = play.acting ? g.empires[play.acting] : null
+  if (!g.printedEvents || play.artefact || !acting || player === play.player) return false
+  if (!cancellers(ctx, player, play, true).some((id) => namesPlay(id, play))) return false
+  return empiresNear(ctx, acting, Object.values(g.empires).filter((e) => e.owner === player)).length > 0
+}
+
+/** Who is asked about the top play: the involved players, but not the one who made it, holding a card that cancels it (or changes the event). Efficient Mines goes with a player's own mine too. */
+function askFor(ctx: Ctx, involved: PlayerId[], plays: ReactionPlay[]): PlayerId[] {
+  const top = plays[plays.length - 1]
+  const raises = (p: PlayerId) => plays.length === 1 && modifiers(ctx, p, top, true).some((id) => modifierOf(id) === 'efficientMines')
+  const may = playerOrder(ctx).filter((p) => involved.includes(p) || neighbourCancels(ctx, p, top))
+  return may.filter((p) => raises(p) || (p !== top.player && (cancellers(ctx, p, top, true).length > 0 || (plays.length === 1 && modifiers(ctx, p, top, true).length > 0))))
+}
+
+/** Whether any other player holds a card that could cancel or change this card's event, or the player Efficient Mines for their own mine: a plan sends an event like that rather than planning past it (hotseat, where every hand is on the table anyway). */
 export function reactionPossible(g: LooseGame, player: PlayerId, cardId: number, artefact = false): boolean {
   if (!g.reactions || cardId < CE_ID_BASE) return false
   const play = { cardId, ...(artefact ? { artefact: { empireId: '' } } : {}) } as ReactionPlay
-  return Object.values(g.players).some((p) => p.id !== player && p.hand.some((id) => id != null && (cancelsPlay(id, play) || modifiesPlay(g, id, play))))
+  return Object.values(g.players).some((p) => p.hand.some((id) => id != null && (p.id !== player ? cancelsPlay(id, play) || modifiesPlay(g, id, play) : modifierOf(id) === 'efficientMines' && modifiesPlay(g, id, play))))
 }
 
 const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: readonly T[]) => items[0], shuffle: <T>(items: readonly T[]) => [...items] }
@@ -242,7 +294,8 @@ export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => 
 /**
  * REACT: the asked player cancels the top play with a card from their hand,
  * changes the event at the bottom (Blowback with a new `target`/`choice`,
- * Intervention with the card to substitute as `choice`), or passes (no card).
+ * Intervention with the card to substitute as `choice`, Efficient Mines as it
+ * is), or passes (no card).
  */
 export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, run: ReactionRun, target?: string, choice?: string): void {
   const g = ctx.g
@@ -256,6 +309,7 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
   } else {
     const hand = g.players[player].hand
     if (!hand.includes(cardId)) fail('That card is not in your hand.')
+    if (!mayAnswerWith(r, player, cardId)) fail(`${cardById(cardId).event.name} is for the players involved: from here only a card that names ${playName(top)} cancels it.`)
     const modify = !cancelsPlay(cardId, top) && r.plays.length === 1 && modifiesPlay(g, cardId, top) ? modifierOf(cardId) : null
     if (!modify && !cancelsPlay(cardId, top)) fail(`${cardById(cardId).event.name} can’t ${r.plays.length === 1 && modifierOf(cardId) ? 'answer' : 'cancel'} ${playName(top)}.`)
     let play: ReactionPlay
@@ -269,7 +323,8 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
       const sub = choice ? Number(choice) : cardId
       if (sub !== cardId && (!hand.includes(sub) || !Number.isFinite(sub))) fail('Intervention: substitute a card from your hand, or this one.')
       play = { player, cardId, choice: String(sub), moment: top.moment, acting: top.acting, marker: top.marker, kind: 'intervention' }
-    } else play = { player, cardId, target: undefined, moment: top.moment, acting: top.acting, marker: top.marker, ...(g.moreReactions ? { kind: 'cancel' as const } : {}) }
+    } else if (modify === 'efficientMines') play = { player, cardId, moment: top.moment, acting: top.acting, marker: top.marker, kind: 'efficientMines' }
+    else play = { player, cardId, target: undefined, moment: top.moment, acting: top.acting, marker: top.marker, ...(g.moreReactions ? { kind: 'cancel' as const } : {}) }
     hand.splice(hand.indexOf(cardId), 1)
     g.discard.push(cardId)
     const aim = play.target ? (g.empires[play.target]?.name ?? (g.players[play.target] ? playerName(ctx, play.target) : play.target)) : null
@@ -280,11 +335,15 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
           ? `${playerName(ctx, player)} played Blowback to take over ${playName(top)}${aim ? ` and turn it on ${aim}` : ''}.`
           : modify === 'intervention'
             ? `${playerName(ctx, player)} played Intervention to put ${Number(play.choice) === cardId ? 'it' : 'a card of their own'} in place of the card ${playName(top)} picks.`
-            : `${playerName(ctx, player)} played ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
+            : modify === 'efficientMines'
+              ? `${playerName(ctx, player)} played Efficient Mines to make ${playName(top)} richer.`
+              : `${playerName(ctx, player)} played ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
       players: [player],
       data: { cardId, event: cardById(cardId).event.name, ...(play.target ? { newTarget: play.target } : {}), ...(modify ? { changes: top.cardId } : { cancels: top.cardId }), implemented: true },
     })
     r.plays.push(play)
+    // A neighbour who answered is part of it from now on, and may defend their card.
+    if (!r.involved.includes(player)) r.involved = [...r.involved, player]
     r.asked = askFor(ctx, r.involved, r.plays)
   }
   if (r.asked.length) return
@@ -302,7 +361,7 @@ function tryPlay(ctx: Ctx, run: ReactionRun, play: ReactionPlay): void {
 
 /**
  * Everyone asked has passed: from the top, each standing cancel stops the
- * play below it (a Blowback or Intervention changes the event rather than
+ * play below it (a Blowback, Intervention or Efficient Mines changes the event rather than
  * stopping it); the event runs if it still stands, changed by the answers
  * to it that stand.
  */
@@ -325,6 +384,7 @@ function resolve(ctx: Ctx, run: ReactionRun): void {
       if (p.choice) base.choice = p.choice
       else delete base.choice
     }
+    if (p.kind === 'efficientMines') base = { ...base, richer: true }
     if (p.kind === 'intervention') g.intervention = { cardId: Number(p.choice), player: p.player }
   }
   recordBattleReactions(ctx, plays, stands, base)

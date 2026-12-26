@@ -22,6 +22,7 @@ import type { EmpireId, GameAction, PlayerId } from '../../types.ts'
 import type { GameState } from '../../rules.ts'
 import { unitColour } from '../Board.tsx'
 import type { Table } from './context.ts'
+import { swatch } from '../counterStripes.tsx'
 
 const MAX = 20000
 
@@ -193,7 +194,7 @@ export function EmpireNotes({ t, close }: { t: Table; close: () => void }) {
       <div className="flex flex-wrap gap-1 pr-9" role="group" aria-label="Empire notes">
         {mine.map((e) => (
           <button key={e.id} type="button" aria-pressed={e.id === shown.id} onClick={() => setPicked(e.id)} className={`flex items-center gap-1.5 rounded border px-2 py-1.5 ${e.id === shown.id ? 'border-amber-400 bg-amber-950/60 text-amber-100' : 'border-neutral-700 text-neutral-300'}`}>
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} />
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: swatch(unitColour(e.counterSet)) }} />
             {e.name}
           </button>
         ))}

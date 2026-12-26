@@ -25,6 +25,7 @@ import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, BuildPlanPart, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
+import { COLOURS as COUNTER_COLOURS, SHADES } from '../src/data/units.ts'
 import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { buildOptions } from '../src/view/buildOptions.ts'
@@ -269,7 +270,7 @@ if (scene === 'arrows' && state.game.step.kind === 'move') {
   savePlan(planKey(state, player, empireId, `move:${pass}`), planStamp(state), { events: [], moves: plan })
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
-if (scene === 'realms') {
+if (scene === 'realms' || scene === 'stripes') {
   const g = state.game
   const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
   Object.values(g.empires).forEach((e, i) => {
@@ -289,6 +290,15 @@ if (scene === 'realms') {
     if (i % 3 !== 2) e.cardArtefacts.push(faith.id)
   })
   for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
+}
+// Stripes scene: the realms again, in the three shades of the same colours, to tell a striped set from its light and dark ones; `from` = the first of the 21 sets used.
+if (scene === 'stripes') {
+  const sets = COUNTER_COLOURS.flatMap((c) => SHADES.map((shade) => `${c}-${shade}`))
+  const from = Number(params.get('from') ?? 0)
+  Object.values(state.game.empires).forEach((e, i) => {
+    e.counterSet = sets[(from + i) % sets.length]
+    for (const u of Object.values(state.game.units)) if (u.empireId === e.id) u.set = e.counterSet
+  })
 }
 // Modernise scene: a civilising empire advanced enough to have cannons and spears, so its units can go both ways (a downgrade shows in red).
 if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.step.empireId) {

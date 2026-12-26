@@ -20,7 +20,7 @@ import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
-import { CANAL_NAMES, canalOwned } from '../../engine/coasts.ts'
+import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
@@ -63,12 +63,12 @@ import { eventSummary } from '../eventSummaries.ts'
 import { playableEventCards, type EventPlay } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
-import { empireButton } from '../empireButton.ts'
+import { empireBand, empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
 import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
+import { cancelsPlay, mayAnswerWith, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
@@ -76,6 +76,7 @@ import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { askedParts, rightClick, toggleOfferedMute } from './muteReaction.ts'
+import { swatch } from '../counterStripes.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -149,7 +150,7 @@ export function Orders({ t }: { t: Table }) {
   if (s.kind === 'civilise' && s.lateral && s.player === t.me) return <LateralKeep t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
   const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
-  const canals = Boolean(t.me && t.myTurn && t.g.printedArtefacts && Object.keys(CANAL_NAMES).some((c) => canalOwned(t.ctx, c)?.owner.owner === t.me))
+  const canals = Boolean(t.me && t.myTurn && ((t.g.printedArtefacts && Object.keys(CANAL_NAMES).some((c) => canalOwned(t.ctx, c)?.owner.owner === t.me)) || canalsBeside(t).length))
   const spied = Boolean(t.myTurn && t.g.peeks.some((p) => p.player === t.me && p.turn === t.g.turn))
   if (!targets.length && !victims.length && !canals && !spied) return <OrdersBody t={t} />
   return (
@@ -344,16 +345,16 @@ function ReactionFlow({ t }: { t: Table }) {
   const summary = eventSummary(cardById(top.cardId))
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
-  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
+  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top) && mayAnswerWith(r, t.me!, id)) : []
   // Right-click a card to stop being asked about it (./muteReaction.ts); muting the last one offered lets it happen.
   const off = (id: number, part: 'cancel' | 'effect') => muted(t.g, t.me!, id, part)
-  const changers = r.plays.length === 1 && t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && !off(id, 'effect')) : []
+  const changers = r.plays.length === 1 && t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && mayAnswerWith(r, t.me!, id) && !off(id, 'effect')) : []
   const menu = (id: number) =>
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
-        {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -371,11 +372,11 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-/** Blowback (c28) and Intervention (c138), rules version 13: change the event rather than cancel it. */
+/** Blowback (c28) and Intervention (c138), rules version 13, and Efficient Mines (c147) on a mine, version 55: change the event rather than cancel it. */
 function ChangeEvent({ t }: { t: Table }) {
   const base = t.g.reaction!.plays[0]
   const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []
-  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base))
+  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && mayAnswerWith(t.g.reaction!, t.me!, id))
   const blowback = cards.find((id) => modifierOf(id) === 'blowback')
   // Blowback: the targets of the same kind the rules would take instead.
   const targets = useMemo(() => {
@@ -387,8 +388,14 @@ function ChangeEvent({ t }: { t: Table }) {
   }, [t.state, t.me, blowback, base.target, t.g])
   if (!cards.length) return null
   const label = (x: string) => (t.g.empires[x] ? t.empireName(x) : t.g.players[x] ? t.name(x) : t.areaName(x))
+  const mines = cards.find((id) => modifierOf(id) === 'efficientMines')
   return (
     <div className="mt-3 space-y-2">
+      {mines != null && (
+        <Act t={t} kind="chip" action={{ type: 'REACT', cardId: mines }}>
+          <span {...cardHover(t, mines)}>Efficient Mines: {base.moment === 'civilise' ? 'three times the mine’s value' : 'double the mine’s value'}</span>
+        </Act>
+      )}
       {blowback != null && (
         <div>
           <p className="mb-1 text-xs text-neutral-400">
@@ -421,8 +428,8 @@ function ChangeEvent({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', startPicked: 'start', startChosen: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre', tradeBegun: 'trade' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', startPicked: 'Start empire', startChosen: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat', tradeBegun: 'Trade' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', startPicked: 'start', startChosen: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre', tradeBegun: 'trade', lastStand: 'manoeuvre' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', startPicked: 'Start empire', startChosen: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat', tradeBegun: 'Trade', lastStand: 'Conflict' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -450,7 +457,7 @@ function WindowFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question>
-        {traded ? `${who} trade with ${traded.partner === 'deck' ? 'distant lands' : t.empireName(traded.partner)}, before any card is put up.` : picked ? `${t.name(picked.player)} ${picked.player === t.me ? 'raise' : 'raises'} the ${cardById(picked.cardId).empire.name} in ${(picked.starts ?? cardById(picked.cardId).empire.starts).map(t.areaName).join(', ')}.` : w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
+        {traded ? `${who} trade with ${traded.partner === 'deck' ? 'distant lands' : t.empireName(traded.partner)}, before any card is put up.` : picked ? `${t.name(picked.player)} ${picked.player === t.me ? 'raise' : 'raises'} the ${cardById(picked.cardId).empire.name} in ${(picked.starts ?? cardById(picked.cardId).empire.starts).map(t.areaName).join(', ')}.` : w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.moment === 'lastStand' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `The last units of a side have fallen in ${t.areaName(t.g.step.conflict.area)}.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
@@ -552,15 +559,40 @@ function ArtefactQuestion({ t, choice }: { t: Table; choice: ArtefactChoice }) {
 
 const TOLLS = [0, 1, 2, 3, 5, 10]
 
+/** Without option 16: the canals your empires hold land beside, once an empire can sail them (rules version 58). */
+function canalsBeside(t: Table) {
+  if (!Object.values(t.g.empires).some((e) => ageOfEmpire(e) >= 5)) return []
+  return Object.keys(CANAL_NAMES).flatMap((canal) => {
+    const mine = canalNeighbours(t.ctx, canal).filter((e) => e.owner === t.me)
+    return mine.length ? [{ canal, empires: mine.map((e) => e.name), closed: canalDeniers(t.ctx, canal).some((e) => e.owner === t.me) }] : []
+  })
+}
+
 /** Your Great Canals (rules version 46): what other players' ships pay to use each, changed at any time. */
 function CanalRow({ t }: { t: Table }) {
   const mine = Object.keys(CANAL_NAMES).flatMap((canal) => {
     const c = canalOwned(t.ctx, canal)
     return c && c.owner.owner === t.me ? [{ canal, ...c }] : []
   })
-  if (!mine.length || t.state.status !== 'active') return null
+  const beside = canalsBeside(t)
+  if ((!mine.length && !beside.length) || t.state.status !== 'active') return null
   return (
     <>
+      {beside.map(({ canal, empires, closed }) => (
+        <details key={canal} className="rounded border border-neutral-800 px-1.5 py-1">
+          <summary className="cursor-pointer text-xs text-neutral-300">
+            {CANAL_NAMES[canal]} canal, beside the {empires.join(' and the ')}: {closed ? 'closed to others' : 'open to others'}
+          </summary>
+          <p className="mt-1 text-xs text-neutral-500">While you hold land beside it you may close it to other players’ ships. Your own empires always pass.</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {[false, true].map((shut) => (
+              <Act key={String(shut)} t={t} kind="chip" className={shut === closed ? 'border-amber-400 bg-amber-900/60' : undefined} action={{ type: 'SET_CANAL', canal, price: shut ? null : 0 }}>
+                {shut ? 'Closed' : 'Open'}
+              </Act>
+            ))}
+          </div>
+        </details>
+      ))}
       {mine.map(({ canal, owner, price, area }) => (
         <details key={canal} className="rounded border border-neutral-800 px-1.5 py-1">
           <summary className="cursor-pointer text-xs text-neutral-300" {...areaHover(t, area)}>
@@ -835,7 +867,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const markerRow = (e: (typeof mine)[number]) =>
     row(
       e.id,
-      <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
+      <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: swatch(unitColour(e.counterSet)) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
       faces[e.id] ?? null,
       (f) => {
         setFaces({ ...faces, [e.id]: f })
@@ -994,7 +1026,7 @@ function FlipFlow({ t }: { t: Table }) {
         {ms.map((m) => (
           <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
           <div onClick={(ev) => !(ev.target as HTMLElement).closest('button') && pick(m.empireId)} aria-current={m.empireId && m.empireId === lit ? 'true' : undefined} className={`flex items-center gap-2 rounded border p-1.5 ${phone ? 'flex-wrap' : ''} ${m.empireId && m.empireId === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : m.empireId ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
-            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? swatch(unitColour(t.g.empires[m.empireId].counterSet)) : '#666' }} />
             <span className={`text-sm ${phone ? 'min-w-0 flex-1' : ''}`}>
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
               <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
@@ -1252,7 +1284,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
       <div className="mt-1 flex flex-wrap gap-1">
         {sets.map((cs) => (
           <button key={cs} type="button" className={chip(cs === counterSet)} onClick={() => t.setStartColour(cs)}>
-            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(cs) }} />
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: swatch(unitColour(cs)) }} />
             {cs.replace('-', ' ')}
           </button>
         ))}
@@ -2013,7 +2045,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
           <span className="text-right leading-tight">Level</span>
         </div>
         {e && (
-          <div role="group" aria-label={`${e.name} in this trade`} {...empireHover(t, e.id)} className={`${TRADE_ROW} rounded border border-transparent bg-neutral-900 px-2 py-1 text-xs text-neutral-200`} style={{ borderLeft: `10px solid ${unitColour(e.counterSet)}` }}>
+          <div role="group" aria-label={`${e.name} in this trade`} {...empireHover(t, e.id)} className={`${TRADE_ROW} rounded border border-transparent bg-neutral-900 px-2 py-1 text-xs text-neutral-200`} style={empireBand(unitColour(e.counterSet))}>
             <span className="min-w-0">
               <span className="font-semibold">{e.name}</span> <span className="text-neutral-400">(trading)</span>
             </span>

@@ -904,6 +904,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fuji) and Shikoku & Kyushu.
   - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
     run behind the crossing arrows of Srivijaya.
+- **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
+  version).** Any number of ships may be built in the Shipyard's area, but they
+  still used up that area's limit for other units, so a unit could be built
+  before the ships and not after them. They no longer do (`placedToLimit`). No
+  version bump: it only allows builds that were refused.
+- **AMBIG-61 (half the total cost, rules version 52).** World war and a
+  Democracy that lost an area halve "the total cost" of a Production's units,
+  and Modifiers say that the total is halved and rounded, not each value. The
+  engine halved and rounded each unit's price, so two Fighters cost 8 instead
+  of 7. From version 52 one more unit costs what it adds to the halved total
+  (`GameData.halvedTotals`, `fullCost` on the build step).
   - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
     the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
   - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
@@ -972,6 +983,126 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   fought first (the rules only say in any order by area); a forced retreat picks
   the first area open to each unit (AMBIG-6); and Elephants have one strength
   (the data gap in `data/units.ts`).
+- **AMBIG-80 (event cards as printed, rules version 55).** Their effect tests
+  (`effects/events/`) found these differences from the cards and the rulebook
+  (`GameData.printedEvents`):
+  - *Who may answer an event.* A card that names it (Earthquake: "Cancel a
+    Gold, Silver or Copper mine") may also be played by an owner of an empire
+    within Range of the acting one, even if the event is played on somebody
+    else; before, a player's card on their own empire could be cancelled by
+    nobody. Bad Augury stays with the players involved (AMBIG-21). Lior,
+    2026-12-26. An event on the whole table (one with no target at the start
+    of a turn, in Free progress or at Harvest; Slept in and Time Wrinkle,
+    played on a kind of marker; Ride to Glory) involves every player. Side Kick
+    and Partner in Crime involve the owner of the second empire too.
+  - *Leaders.* An event that counts an empire's leaders counts an Administrator
+    as two (Leader Types); Defector!, which moves one leader, doesn't. A city
+    in a Builder's area is never reduced by an event.
+  - *Efficient Mines* may be played on a Gold, Silver or Copper Mine as it is
+    played, by anybody involved and by its own player: outside Civilise the
+    mine pays double; in Civilise, where it is doubled already, three times.
+  - *Bumper Harvest* and *Colonial Taxes* are about land: income from sea areas
+    isn't doubled, nor taken.
+  - *Where areas tie* for Barracks Revolt or Colonial Taxes the player the card
+    leaves the pick to chooses.
+  - *Flood* follows one river; where the area lies on two, its player chooses.
+  - *Uprising* disorders land areas only.
+  - *What, this knife?* is against two leaders: the second try isn't on the one
+    that got away.
+  - *Mercenaries* on an empire being started count its Range from its start
+    areas, as it has no area of its own yet.
+  - *Reserves Forward!* may be played when a side has just lost its last
+    committed units: they are put back in time to go on.
+  - *Cataphracts* raises elephants too: the cost chart lists them as cavalry.
+  - *Golden Age* is a Builder in Civilise too. Its marker goes for good when the
+    empire loses the area, unless Conservator keeps it for the liberator.
+- **AMBIG-100 (empire specials and leaders as printed, rules version 56).**
+  Their effect tests (`effects/specials/`, `effects/leaders/`) found these
+  rules missing or different (`GameData.printedSpecials`):
+  - The capital of Teotihuacán (c57) and the Babylonians (c107) may be one city
+    level above what the age allows (5 in age 2), not only what a Builder allows.
+  - The Galleys of the Vikings, Polynesians and Tongans enter oceans by their
+    own special, without Rutters.
+  - The card of the empire being started is out of the hand, so it isn't
+    offered as an event.
+  - Where an empire has several free Manoeuvres after set-up, a Strategist
+    moves again after each, and units that landed may move in the next.
+  - The Romans' elite marker (c12) also comes for land liberated in the free
+    Manoeuvre and in the Strategist's second move.
+  - The Free State draws again after a "no leader", up to its Leader number.
+    In every version its draw could stop the game with an error, which is fixed.
+  - Two leaders of one type in one area bring what one brings: glory for
+    placing an artefact, an Artist's raised category, a Religious leader's
+    doubled area, a Builder's work. Administrators still count for the Trade
+    number and the Elephants each on their own.
+  - Alexander (c15) may build his city in an area next to his.
+  - An Explorer's extra movement point is for units he is with for the whole
+    pass.
+  - The second temple of a Civilise goes where the empire has a Religious
+    leader, whichever temple is built first. The engine let any two be built,
+    or refused the second in the leader's own area.
+  - Lincoln (c50) is an Administrator and a Strategist, Whitlam (c78) a
+    Builder, Zelensky (c91) an Administrator and a Tactician (Lior, 2026-12-26).
+    The module has no counter for them, so they had no type before.
+- **AMBIG-120 (glory and the Harvest as printed, rules version 57).** Their
+  effect tests (`effects/glory/`) found these differences from the rulebook
+  (`GameData.printedGlory`):
+  - *Religion* counts land, sea and ocean areas (p.13), not land only.
+  - *Holy sites* pay every religious empire, also one whose card has no
+    religion icon, without option 12 too (the rulebook's Christian Rome with
+    Palestine).
+  - *Elephants* are cavalry, as the cost chart on the map lists them, and count
+    for that category. They counted as Land units already.
+  - *Ties between a player's own empires* are the player's choice (11.005). The
+    game chooses for them: the empire whose card pays most for the category goes
+    first, which never brings less glory.
+  - *Bought glory* is included when glory cards act (p.13): Glorious Glory!, La
+    Gloire pour moi!, Glory? and Glory? Humbug! work on it; Ride to Glory, which
+    doubles categories, doesn't. Glory? halves each player's total once, rounded.
+  - *The secret victory* ends the game when more glory is earned than there are
+    markers left, not when the last one is taken.
+  - *Disorder:* "Disordered areas provide no income or glory" (glossary) is
+    about the area, its city, artefacts, holy site and temple. Units there count
+    for ships, cavalry and land units, and leaders there raise artefacts and
+    religion and break ties (Lior 2026-12-26), as before. A Religious leader in a
+    disordered city adds 1 but no longer the city's value, as that city doesn't
+    count.
+
+  Kept as they were: a disordered homeland counts for every category, and
+  Hinduism's 1 glory doesn't look at bought glory.
+- **AMBIG-140 (movement as printed, rules version 58).** The effect tests of
+  movement (`effects/movement/`) compared movement with the living rules, the
+  cost chart and the printed map (`GameData.printedMovement`). What changed:
+  - Ships and what they carry (06.010): both start the action in the same area
+    and go together, so a unit that walked to the harbour, or a ship that has
+    already sailed, is too late. A unit at sea goes ashore only with its ship. A
+    ship also carries an aircraft, which counts as its load, when the aircraft
+    couldn't fly there by itself. Land units and Nukes left at sea without their
+    ship or a base are lost, Elephants too.
+  - A leader goes with one unit for its whole move (06.008). It can't change
+    to another halfway, and an Explorer's or a Strategist's extra movement is only
+    for the units it was with from the start.
+  - Passing other empires (06.017-06.019): on land the units that *stay* must be
+    twice as many as those of *each* empire there, and units that stopped there
+    first are no exception. At sea ships and aircraft count, for a Fighter only
+    aircraft. An empire that slips past a stronger fleet may end the action in no
+    area of its owner's, with any unit.
+  - Nukes and Star Wars pass everybody and every crossing arrow. Nukes and
+    Fighters need no Rutters. Star Wars keep treaties and other bans on entering
+    an area, and reduce a vacant city.
+  - Aircraft hold no area, so an area with only aircraft may be left empty.
+  - Ships don't cross land between two seas no canal joins (AMBIG-51 did this
+    for Suez and Panama only): Finland, Karelia, Lapland, Quebec, the Caucasus
+    and Georgia.
+  - Without option 16 whoever holds land beside a canal may close it to other
+    players' ships. It is open until they say so (`SET_CANAL`).
+  - Four crossing arrows had no sea in the data and could never be used:
+    Denmark-Sweden crosses the Baltic Sea, Formosa-Fukien the East and South
+    China Seas, Labrador-Newfoundland Baffin Bay (read off the printed map).
+    New England-Ontario crosses a lake, so no ship ever blocks it.
+
+  Not changed: a Galley with no coast of its own beside it is lost at the end of
+  the action, not on the way (Lior, 26 Dec 2026), though it may sail through.
 - **AMBIG-180 (Production and Trade as printed, rules version 60).** Their effect
   tests (`effects/production/`) and a comparison of every land area with the
   printed map found these differences (`GameData.printedProduction`, and

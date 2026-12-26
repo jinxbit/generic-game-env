@@ -28,6 +28,7 @@ import { areaHover } from './areaHover.ts'
 import { homeArea } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { defaultMode, type Table } from './context.ts'
+import { swatch } from '../counterStripes.tsx'
 
 const RELIGIONS = Object.keys(RELIGION_COLOUR) as Religion[]
 
@@ -145,7 +146,7 @@ function FollowerRow({ t, f, religion }: { t: Table; f: Follower; religion: Reli
     <tr>
       <td className="w-full py-0.5 pr-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(f.e.counterSet) }} />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(f.e.counterSet)) }} />
           <button type="button" data-key-role="none" className="text-left font-semibold whitespace-nowrap text-neutral-100 hover:underline disabled:hover:no-underline" disabled={!home} onClick={() => home && t.goTo(home)} {...empireHover(t, f.e.id)}>
             {f.e.name}
           </button>
@@ -202,7 +203,7 @@ export function ReligionStandings({ t, religion, empire }: { t: Table; religion:
                 <td className="w-8 py-0.5 text-neutral-500">{f.rank ? ordinal(f.rank) : '—'}</td>
                 <td className="py-0.5">
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(f.e.counterSet) }} />
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(f.e.counterSet)) }} />
                     {f.e.name}
                   </span>
                 </td>

@@ -28,6 +28,7 @@ import { ink } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
+import { swatch } from '../counterStripes.tsx'
 
 /** "8 to 18", or one figure when both ends are the same. */
 const span = (low: string | number, high: string | number) => (low === high ? String(low) : `${low} to ${high}`)
@@ -89,7 +90,7 @@ function Side({ t, side, role }: { t: Table; side: ConflictPreviewSide; role: st
   return (
     <div className="min-w-0 text-[11px] text-neutral-300" role="group" aria-label={`${role}: ${t.empireName(side.who)}`}>
       <div className="flex items-center gap-1">
-        <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: set ? unitColour(set) : undefined }} />
+        <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: set ? swatch(unitColour(set)) : undefined }} />
         <strong className="truncate text-neutral-100">{t.empireName(side.who)}</strong>
       </div>
       <div className="text-[10px] text-neutral-500">{role}</div>

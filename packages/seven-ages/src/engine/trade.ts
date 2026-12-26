@@ -20,7 +20,7 @@ import {
   drawCheck,
   elephantsOver,
   hasElephantArea,
-  leadersOf,
+  eventLeaders,
   addMoney,
   areasOf,
   arrived,
@@ -544,8 +544,8 @@ function completeTrade(ctx: Ctx): void {
     const how = actionEffectArg(ctx, w, 'blindAlley')
     if (how) {
       const pick = drawCheck(ctx)
-      const mineL = leadersOf(ctx, w.id).length
-      const both = mineL + (partner ? leadersOf(ctx, (w.id === e.id ? partner : e).id).length : 0)
+      const mineL = eventLeaders(ctx, w.id)
+      const both = mineL + (partner ? eventLeaders(ctx, (w.id === e.id ? partner : e).id) : 0)
       const costs: string[] = []
       const goBack = (x: Empire) => {
         r.advanced[x.id] = (r.advanced[x.id] ?? 0) - 1

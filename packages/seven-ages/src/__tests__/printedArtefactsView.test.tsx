@@ -48,6 +48,14 @@ describe('artefacts on the table', () => {
     expect(sent.mock.calls[0][0]).toMatchObject({ type: 'SET_CANAL', canal: 'suez', price: 3 })
   })
 
+  it('let whoever holds land beside a canal close it without option 16', () => {
+    const s = game('manoeuvre', { areas: ['cyrenaica'], age: 6 }, { areas: ['egypt'], age: 6 })
+    const sent = table({ ...s, options: { ...s.options, artefactEffects: false } }, 'p2')
+    expect(screen.getAllByText(/Suez canal, beside the Empire 2: open to others/).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Closed', hidden: true })[0])
+    expect(sent.mock.calls[0][0]).toMatchObject({ type: 'SET_CANAL', canal: 'suez', price: null })
+  })
+
   it('show the stacks Satellites looked at', () => {
     table(game('manoeuvre', { areas: ['egypt'], age: 7 }, { areas: ['greece'], age: 7 }, undefined, (g) => void g.peeks.push({ player: 'p1', target: 'p2', cards: [], turn: 3, source: 'Satellites', stacks: [{ area: 'greece', empireId: 'e2', types: ['spear', 'spear'] }] })), 'p1')
     expect(screen.getAllByText(/Greece, Empire 2: Spear, Spear/).length).toBeGreaterThan(0)

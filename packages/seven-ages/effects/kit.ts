@@ -35,6 +35,9 @@ const SEATS: Seat[] = ['red', 'blue', 'green', 'orange']
  */
 const PLAIN_CARDS: Record<Seat, number> = { red: 136, blue: 141, green: 91, orange: 142 }
 
+/** Names and counters of the empires beyond the four seats (WorldSpec.others). */
+const EXTRA_COLOURS = { brown: 'brown-dark', grey: 'grey-dark', purple: 'purple-dark', pink: 'red-light', yellow: 'orange-light', sky: 'blue-light', lime: 'green-light' }
+
 /** One empire of a position. Its first area is its capital. */
 export interface EmpireSpec {
   areas: string[]
@@ -56,6 +59,12 @@ export interface EmpireSpec {
   disordered?: string[]
   temples?: Record<string, string>
   elites?: number
+  /** `false`: it has no capital, as a Barbarian empire; its first area is its homeland. */
+  capital?: false
+  /** Its homeland, for a case that turns on it (otherwise none is set). */
+  homeland?: string
+  /** The age it started in, when not the one it is in. */
+  startAge?: number
   /** The empire card, by its printed number (default: a plain one). */
   card?: number
   /** Another seat's player owns this empire too. */
@@ -63,11 +72,13 @@ export interface EmpireSpec {
 }
 
 export interface WorldSpec {
-  /** Red and Blue always play; Green (p3) sits far off in Honshu unless a case places it. Orange makes a fourth player. */
-  red: EmpireSpec
+  /** Red and Blue always play, Red without an empire where the case starts one; Green (p3) sits far off in Honshu unless a case places it. Orange makes a fourth player. */
+  red?: EmpireSpec
   blue: EmpireSpec
   green?: EmpireSpec
   orange?: EmpireSpec
+  /** Still more empires, by the colour they are called (EXTRA_COLOURS); each names its `card` and `owner`. */
+  others?: Partial<Record<keyof typeof EXTRA_COLOURS, EmpireSpec & Required<Pick<EmpireSpec, 'card' | 'owner'>>>>
   /**
    * The action markers on the table, face down, in any order: the turn is
    * played from the first action any of them has, and ends after the last.
@@ -91,7 +102,22 @@ function levelIn(age: number): number {
   return level
 }
 
-export const ownerOf = (g: GameData, seat: Seat) => g.empires[seat]?.owner ?? `p${SEATS.indexOf(seat) + 1}`
+const playerOf = (seat: Seat) => `p${SEATS.indexOf(seat) + 1}`
+
+/**
+ * The empire a seat stands for: the one the case placed or, when it placed
+ * none (`WorldSpec.red` left out), the one that seat's player has started
+ * since. So every move and check below also works for an empire started
+ * during the case.
+ */
+export function empireOf(g: GameData, seat: Seat): Empire {
+  const e = g.empires[seat] ?? Object.values(g.empires).findLast((x) => x.owner === playerOf(seat))
+  if (!e) throw new Error(`${seat} has no empire.`)
+  return e
+}
+export const idOf = (g: GameData, seat: Seat): string => (g.empires[seat] || !Object.values(g.empires).some((x) => x.owner === playerOf(seat)) ? seat : empireOf(g, seat).id)
+
+export const ownerOf = (g: GameData, seat: Seat) => g.empires[seat]?.owner ?? playerOf(seat)
 
 /** The id of the card with this artefact, event or printed number. */
 export function cardId(what: string | number): number {
@@ -100,14 +126,14 @@ export function cardId(what: string | number): number {
   return card.id
 }
 
-function found(g: GameData, seat: Seat, spec: EmpireSpec): void {
+function found(g: GameData, seat: Seat | keyof typeof EXTRA_COLOURS, spec: EmpireSpec): void {
   const level = spec.level ?? levelIn(spec.age ?? 3)
   const [capital] = spec.areas
   const e: Empire = {
-    id: seat, cardId: 1000 + (spec.card ?? PLAIN_CARDS[seat]), owner: `p${SEATS.indexOf(spec.owner ?? seat) + 1}`, counterSet: `${seat}-dark`,
+    id: seat, cardId: 1000 + (spec.card ?? PLAIN_CARDS[seat as Seat]), owner: `p${SEATS.indexOf(spec.owner ?? (seat as Seat)) + 1}`, counterSet: EXTRA_COLOURS[seat as keyof typeof EXTRA_COLOURS] ?? `${seat}-dark`,
     name: seat[0].toUpperCase() + seat.slice(1), level, money: spec.money ?? 20,
-    capital, homeland: null, elites: spec.elites ?? 0, cardArtefacts: [...(spec.has ?? [])], plusGo: 0, plusGoUsedTurn: 0,
-    noCavalry: false, noShips: false, usedWildTurn: 0, tradedTurn: 0, startedTurn: 0, startAge: ageOf(level), lostAreaTurn: 0,
+    capital: spec.capital === false ? null : capital, homeland: spec.homeland ?? null, elites: spec.elites ?? 0, cardArtefacts: [...(spec.has ?? [])], plusGo: 0, plusGoUsedTurn: 0,
+    noCavalry: false, noShips: false, usedWildTurn: 0, tradedTurn: 0, startedTurn: 0, startAge: spec.startAge ?? ageOf(level), lostAreaTurn: 0,
     defendedAgainst: [], renouncedReligions: [], passed49At: null,
   }
   // What an artefact on the card also keeps on the empire (engine/civilise.ts placeArtefact).
@@ -128,8 +154,8 @@ function found(g: GameData, seat: Seat, spec: EmpireSpec): void {
       }
     }
   }
-  g.areas[capital].capitalOf = seat
-  for (const [area, city] of Object.entries({ [capital]: 1, ...spec.cities })) g.areas[area].city = city
+  if (spec.capital !== false) g.areas[capital].capitalOf = seat
+  for (const [area, city] of Object.entries({ ...(spec.capital === false ? {} : { [capital]: 1 }), ...spec.cities })) g.areas[area].city = city
   for (const area of spec.forts ?? []) g.areas[area].fort = true
   for (const area of spec.disordered ?? []) g.areas[area].disordered = true
   for (const [area, religion] of Object.entries(spec.temples ?? {})) g.areas[area].temple = { religion: religion as never, empireId: seat }
@@ -163,14 +189,15 @@ export function world(spec: WorldSpec): GameState {
   const state = arrange(fresh, (g) => {
     for (const [i, seat] of seats.entries()) Object.assign(g.players[`p${i + 1}`], { hand: (spec.hands?.[seat] ?? []).map(cardId), glory: spec.glory?.[seat] ?? 20 })
     for (const seat of seats) {
-      const e = spec[seat] ?? (seat === 'green' ? { areas: ['honshu'], age: spec.red.age, level: spec.red.level } : undefined)
+      const e = spec[seat] ?? (seat === 'green' ? { areas: ['honshu'], age: (spec.red ?? spec.blue).age, level: (spec.red ?? spec.blue).level } : undefined)
       if (e) found(g, seat, e)
     }
+    for (const [colour, e] of Object.entries(spec.others ?? {})) found(g, colour as keyof typeof EXTRA_COLOURS, e)
     g.turn = 3
     g.firstPlayer = 'p1'
     g.openPrompts = []
     g.secrets = {}
-    g.markers = spec.markers.map(([seat, face], i) => ({ id: `m${i + 1}`, owner: g.empires[seat].owner, face, empireId: seat, flipped: false, usedAs: null }))
+    g.markers = spec.markers.map(([seat, face], i) => ({ id: `m${i + 1}`, owner: ownerOf(g, seat), face, empireId: face === 'start' ? null : seat, flipped: false, usedAs: null }))
     if (spec.deck) {
       const kept = new Set([...Object.values(g.players).flatMap((p) => p.hand), ...Object.values(g.empires).map((e) => e.cardId)])
       const value = (id: number) => CE_CARDS.find((c) => c.id === id)?.value ?? -1
@@ -259,7 +286,7 @@ export function lucky(seed: number, step: ScriptStep): ScriptStep {
 /** Turn the seat's marker of this action face up and act. */
 export const flip = (seat: Seat, action: ActionKind, forumPass?: boolean): Move =>
   by(seat, (s) => {
-    const m = s.game.markers.find((x) => x.empireId === seat && !x.flipped && (x.face === action || x.face === 'wild'))
+    const m = s.game.markers.find((x) => (x.empireId === seat || (x.empireId === null && x.owner === ownerOf(s.game, seat))) && !x.flipped && (x.face === action || x.face === 'wild'))
     if (!m) throw new Error(`${seat} has no ${action} marker face down.`)
     return { type: 'FLIP', markerId: m.id, ...(m.face === 'wild' ? { as: action } : {}), ...(forumPass ? { forumPass } : {}) } as Body
   })
@@ -271,8 +298,9 @@ export const playArtefact = (seat: Seat, artefact: string | number, on: Seat = s
 /** Move units from one area along a path: all of them, or `count` of a type. */
 export const march = (seat: Seat, from: string, path: string[], pick: { count?: number; type?: string; leaders?: boolean } = {}): Move =>
   by(seat, (s) => {
-    const units = Object.values(s.game.units).filter((u) => u.empireId === seat && u.area === from && (!pick.type || u.type === pick.type))
-    return { type: 'MOVE', unitIds: units.slice(0, pick.count ?? units.length).map((u) => u.id), leaderIds: pick.leaders ? Object.values(s.game.leaders).filter((l) => l.empireId === seat && l.area === from).map((l) => l.id) : [], path }
+    const id = idOf(s.game, seat)
+    const units = Object.values(s.game.units).filter((u) => u.empireId === id && u.area === from && (!pick.type || u.type === pick.type))
+    return { type: 'MOVE', unitIds: units.slice(0, pick.count ?? units.length).map((u) => u.id), leaderIds: pick.leaders ? Object.values(s.game.leaders).filter((l) => l.empireId === id && l.area === from).map((l) => l.id) : [], path }
   })
 export const endMovement = (seat: Seat): Move => by(seat, { type: 'END_MOVEMENT' })
 /** Answer what an artefact asks (GameData.choices). */
@@ -312,18 +340,18 @@ function change(what: string, seat: Seat, n: number, read: (g: GameData) => numb
   return check(n === 0 ? `${Name(seat)}’s ${what} doesn’t change` : `${Name(seat)} ${n > 0 ? 'gains' : 'loses'} ${signed(n)} ${what}`, (now, before) => read(now.game) - read(before.game), n)
 }
 /** The empire's treasury changes by this much in the step. */
-export const gainsMoney = (seat: Seat, n: number) => change('money', seat, n, (g) => g.empires[seat].money)
+export const gainsMoney = (seat: Seat, n: number) => change('money', seat, n, (g) => empireOf(g, seat).money)
 /** Its player's glory changes by this much in the step. */
 export const gainsGlory = (seat: Seat, n: number) => change('glory', seat, n, (g) => g.players[ownerOf(g, seat)].glory)
 /** The empire moves this far along the Progress track in the step. */
-export const gainsLevels = (seat: Seat, n: number) => change('levels', seat, n, (g) => g.empires[seat].level)
-export const hasElites = (seat: Seat, n: number) => check(`${Name(seat)} has ${n} elite marker${n === 1 ? '' : 's'}`, (s) => s.game.empires[seat].elites, n)
+export const gainsLevels = (seat: Seat, n: number) => change('levels', seat, n, (g) => empireOf(g, seat).level)
+export const hasElites = (seat: Seat, n: number) => check(`${Name(seat)} has ${n} elite marker${n === 1 ? '' : 's'}`, (s) => empireOf(s.game, seat).elites, n)
 export const has = (seat: Seat, artefact: string, yes = true) =>
-  check(`${Name(seat)} ${yes ? 'has' : 'doesn’t have'} ${artefactName(artefact)}`, (s) => s.game.empires[seat].cardArtefacts.includes(artefact) || Object.values(s.game.areas).some((a) => a.artefacts.some((m) => m.id === artefact && m.empireId === seat)), yes)
+  check(`${Name(seat)} ${yes ? 'has' : 'doesn’t have'} ${artefactName(artefact)}`, (s) => empireOf(s.game, seat).cardArtefacts.includes(artefact) || Object.values(s.game.areas).some((a) => a.artefacts.some((m) => m.id === artefact && m.empireId === idOf(s.game, seat))), yes)
 export const hasNot = (seat: Seat, artefact: string) => has(seat, artefact, false)
 export const disordered = (...areas: string[]) => check(areas.length ? `In disorder: ${areas.map(placeName).join(', ')}, and nowhere else` : 'No area is in disorder', (s) => Object.keys(s.game.areas).filter((a) => s.game.areas[a].disordered).sort(), [...areas].sort())
-export const holds = (seat: Seat, area: string, yes = true) => check(`${Name(seat)} ${yes ? 'holds' : 'doesn’t hold'} ${placeName(area)}`, (s) => s.game.areas[area].heldBy === seat, yes)
-export const unitsIn = (seat: Seat, area: string, n: number) => check(`${Name(seat)} has ${n} unit${n === 1 ? '' : 's'} in ${placeName(area)}`, (s) => Object.values(s.game.units).filter((u) => u.empireId === seat && u.area === area).length, n)
+export const holds = (seat: Seat, area: string, yes = true) => check(`${Name(seat)} ${yes ? 'holds' : 'doesn’t hold'} ${placeName(area)}`, (s) => s.game.areas[area].heldBy === idOf(s.game, seat), yes)
+export const unitsIn = (seat: Seat, area: string, n: number) => check(`${Name(seat)} has ${n} unit${n === 1 ? '' : 's'} in ${placeName(area)}`, (s) => Object.values(s.game.units).filter((u) => u.empireId === idOf(s.game, seat) && u.area === area).length, n)
 export const cityIs = (area: string, n: number) => check(`${placeName(area)} has ${n ? `a city of ${n}` : 'no city'}`, (s) => s.game.areas[area].city, n)
 /** The game waits for this seat's player, and for nobody else. */
 export const waitsFor = (...seats: Seat[]) => check(`It is ${seats.map((x) => `${Name(x)}’s`).join(' and ')} turn to answer`, (s) => [...s.pendingPlayerIds].sort(), seats.map((x) => `p${SEATS.indexOf(x) + 1}`).sort())
@@ -352,10 +380,10 @@ export const traded = (s: GameState) => s.game.chronicle.some((x) => x.kind === 
 export const tradeValue = (seat: Seat, n: number) => check(`${Name(seat)}’s trade comes to ${n}`, (s) => (s.game.chronicle.findLast((x) => x.kind === 'trade')?.data?.values as Record<string, number> | undefined)?.[seat], n)
 
 /** Glory an empire took at the last Harvest for something, by the words the Harvest report uses; 0 when nothing. */
-export const harvested = (seat: Seat, what: string, want: number) =>
+export const harvested = (seat: string, what: string, want: number) =>
   check(`At Harvest ${Name(seat)} takes ${want || 'no'} glory for ${what}`, (s) => {
     const lines = (s.game.chronicle.findLast((x) => x.kind === 'harvest')?.data?.lines ?? []) as { empireId: string; what: string; glory: number }[]
-    return lines.filter((l) => l.empireId === seat && l.what === what).reduce((n, l) => n + l.glory, 0)
+    return lines.filter((l) => l.empireId === idOf(s.game, seat as Seat) && l.what === what).reduce((n, l) => n + l.glory, 0)
   }, want)
 
 // ------------------------------------------------------------ running it

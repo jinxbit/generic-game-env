@@ -42,6 +42,7 @@ import type { Table } from './context.ts'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { PlayerTipBody } from './PlayerTip.tsx'
 import { ProductionLines } from './ProductionTip.tsx'
+import { swatch } from '../counterStripes.tsx'
 
 export interface EmpirePeek {
   empire: EmpireId
@@ -95,7 +96,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
   return (
     <div className="flex w-72 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} empire`}>
       <div className="flex items-center gap-1.5">
-        <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+        <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
         <strong className="text-sm">{e.name}</strong>
         <span className="ml-auto text-neutral-400">{t.name(e.owner)}</span>
       </div>

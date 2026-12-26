@@ -37,7 +37,7 @@ import type { Shade, UnitStats, UnitType } from '../types.ts'
 export const COLOURS = ['red', 'orange', 'brown', 'blue', 'green', 'grey', 'purple'] as const
 export const SHADES: Shade[] = ['light', 'striped', 'dark']
 
-/** Display colours for the view (the module's counter colours: e.g. red = Red / Red-Pink / Pink). */
+/** Display colours for the view (the module's counter colours: e.g. red = Red / Red-Pink / Pink). `striped` only stands for the stripes, which the view draws in light and dark (view/counterStripes.tsx). */
 export const COLOUR_HEX: Record<string, Record<Shade, string>> = {
   red: { light: '#f9a8d4', striped: '#e11d48', dark: '#b91c1c' },
   orange: { light: '#fde047', striped: '#f59e0b', dark: '#ea580c' },

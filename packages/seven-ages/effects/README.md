@@ -6,7 +6,12 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | --- | --- | --- |
 | Artefacts | [artefacts/EFFECTS.md](artefacts/EFFECTS.md) | `artefacts/*.cases.ts` |
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
+| Event cards | [events/EFFECTS.md](events/EFFECTS.md) | `events/*.cases.ts` |
 | Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
+| Empire specials | [specials/EFFECTS.md](specials/EFFECTS.md) | `specials/*.cases.ts` |
+| Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
+| Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
+| Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 | Production and trade | [production/EFFECTS.md](production/EFFECTS.md) | `production/*.cases.ts` |
 
 ## The rule
@@ -95,6 +100,11 @@ What we learned from the artefacts:
 - **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
 - **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`: `when` for the ages and conditions of a card, `trade` for a trade of one card each; `faiths/parts.ts`: `takes` for a Manoeuvre that takes areas).
+- **A deck of one value beats a seed.** `deck: [3]` in `world` leaves only cards worth 3, so every card picked is known and the case survives a change in what is drawn. Use `lucky` only where two picks have to differ.
+- **A card in somebody's hand asks questions.** Whoever holds a card for a moment is asked at it, and the game waits: play `passWindow(seat)` (`events/parts.ts`) after the card that matters, or leave it out of the hand. A player keeps being asked until they pass.
+- **Ids are unique over all areas**, also over those still on their way: event cards are `C<card>-<n>`, empire specials `E<card>-<n>`.
+- **What cancels what is a table** (`events/cancels.cases.ts`): where, on whom and by whom each event is played, and one line for each card that takes it back. A new cancel clause is a new line.
+
 
 What we learned from combat:
 
@@ -104,6 +114,22 @@ What we learned from combat:
 - **After a round the next one may begin at once** and be over in the same step. Checks on "the round just fought" need both sides to have units left.
 - **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
 - **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.
+
+What we learned from glory and the Harvest:
+
+- **Plain cards score too.** Most cards have a homeland icon, and an empire put straight on the map has no homeland, so its player loses 1 at every Harvest. Check one category (`harvested`, `glory/parts.ts`: `paid`) rather than the player's total, or use cards that earn nothing (Assyrians 7, Goths 19).
+- **A category always has somebody first.** Blue and Green compete with what a case doesn't mention: one land area, a capital of 1, 20 money.
+- **A ship at sea without an area of its own beside it** may be lost before the Harvest. Put it next to a coast its empire holds.
+- **More than four empires** go in `others`, each with its colour, card and owner.
+- **A category's name** in a check is the one the Harvest report uses: `all areas in world`, `temples of pantheism`.
+
+What we learned from movement:
+
+- **Say which areas on the way are the mover's own.** Going through an empty area needs a unit left there, and one that isn't mentioned in `areas` is empty.
+- **Two areas that both lie on a sea can still be a coast hop apart.** Name every sea in the path when the case is about sailing.
+- **A Galley left alone at sea at the end of the action is lost** when no coast of its own is beside it; check its fate only when the case is about that.
+- **`spent` gives the points a type has used**, which shows a cost better than the first area that is out of reach.
+- **Compare arrows and coasts with the printed map**, not with the game's data: four arrows had no sea there.
 
 What we learned from production and trade:
 

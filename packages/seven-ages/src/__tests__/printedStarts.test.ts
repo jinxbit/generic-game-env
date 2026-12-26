@@ -11,7 +11,7 @@ import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { contextFor } from '../rules.ts'
 import { arrange } from '../testing.ts'
 
-const CHANGED = ['S1-7a', 'S124-7a', 'S32-7a', 'S54-7a', 'S54-9a', 'S105-7a', 'S134-7a', 'S134-8a', 'S20-8a', 'UNT-9a', 'UNT-10a', 'OCC-14a', 'FRT-2a', 'CDN-15a', 'FAL-3a']
+const CHANGED = ['S1-7a', 'S124-7a', 'S32-7a', 'S54-7a', 'S54-9a', 'S105-7a', 'S134-7a', 'S134-8a', 'S20-8a', 'FST-9a', 'FST-10a', 'OCC-14a', 'FRT-2a', 'CDN-15a', 'FAL-3a']
 
 for (const id of CHANGED) {
   const found = [...starting, ...ending, ...unusual].find((c) => c.id === id)!

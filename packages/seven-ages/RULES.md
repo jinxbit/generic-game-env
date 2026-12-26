@@ -1007,6 +1007,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - The card being started can't be played as an event on that same start (the
     English carry Shooting Star).
 
+  Not changed: a named leader whose area comes over goes to the nearest area of
+  its empire; if several are as near, the game picks one, not its player.
+
   In every rules version, as nothing about a game's course changes: the cadence
   markers are shown only to the First player until the End of turn, and the Free
   State's first leader no longer stops the game when the draw didn't match.

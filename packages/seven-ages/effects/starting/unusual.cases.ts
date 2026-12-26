@@ -65,7 +65,7 @@ export const cases: EffectCase[] = [
   {
     id: 'S1-7a',
     title: 'Pharaonic Egyptians: the first empire on the map',
-    covers: ['S1-7', 'WHO-5', 'WHO-6'],
+    covers: ['S1-7', 'EMP-5', 'EMP-6'],
     start: () => before({ cards: [1], top: 1, at: ['egypt'], edit: nobody }),
     script: [turnOver, play('There are no empires on the map. Red starts the Egyptians: age 1, 1 level ahead of its first space.', start(1), levelIs('red', 2, 'the rulebook’s own example'))],
   },

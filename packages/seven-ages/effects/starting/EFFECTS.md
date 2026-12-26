@@ -26,15 +26,15 @@ What a card's “Special” box adds to its start (units that come over, elite m
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| WHO-1 | An empire is started with a card from its player's hand, which leaves the hand. | WHO-1a |
-| WHO-2 | Not with a card they don't hold. | WHO-2a |
-| WHO-3 | The game is in the age of the most advanced empire on the map, whoever plays it. | WHO-3a, WHO-3b |
-| WHO-4 | With no empire on the map, any age's card may start. | WHO-4a, WHO-4b |
-| WHO-5 | It then starts in the lowest age its card gives without a condition. | S1-7a, WHO-4a |
-| WHO-6 | A plus in its set-up number then counts from the first space of that age. | S1-7a |
-| WHO-7 | A minus doesn't: it stands on that first space (rulebook example: the English on level 22). | WHO-4a |
-| WHO-8 | It can't start without the areas its card asks for (rulebook example: the Pirate State on an empty map). | WHO-8a |
-| WHO-9 | An empire that has fallen may be started again when its card comes to hand. | WHO-9a |
+| EMP-1 | An empire is started with a card from its player's hand, which leaves the hand. | EMP-1a |
+| EMP-2 | Not with a card they don't hold. | EMP-2a |
+| EMP-3 | The game is in the age of the most advanced empire on the map, whoever plays it. | EMP-3a, EMP-3b |
+| EMP-4 | With no empire on the map, any age's card may start. | EMP-4a, EMP-4b |
+| EMP-5 | It then starts in the lowest age its card gives without a condition. | EMP-4a, S1-7a |
+| EMP-6 | A plus in its set-up number then counts from the first space of that age. | S1-7a |
+| EMP-7 | A minus doesn't: it stands on that first space (rulebook example: the English on level 22). | EMP-4a |
+| EMP-8 | It can't start without the areas its card asks for (rulebook example: the Pirate State on an empty map). | EMP-8a |
+| EMP-9 | An empire that has fallen may be started again when its card comes to hand. | EMP-9a |
 
 ## Counters
 
@@ -70,17 +70,17 @@ What a card's “Special” box adds to its start (units that come over, elite m
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| UNT-1 | Units cost what they do in a Production. | UNT-1a |
-| UNT-2 | Any number may go in one start area. | UNT-2a |
-| UNT-3 | They may be spread over the start areas as its player likes, or leave one empty. | UNT-3a, UNT-3b |
-| UNT-4 | Not outside the start areas. | UNT-3a |
-| UNT-5 | Not for more money than it has. | UNT-5a |
-| UNT-6 | Only units of its own level. | UNT-6a |
-| UNT-7 | Only as many as its set has counters. | UNT-7a |
-| UNT-8 | Ships only in a coastal area. | UNT-8a |
-| UNT-9 | During a World war the total cost is halved. | UNT-9a |
-| UNT-10 | Elephants only as many as its leaders, an Administrator counting as two, and none without a leader. | UNT-10a |
-| UNT-11 | An empire that sets up no unit is gone at once, and its card goes to the discard pile. | UNT-11a |
+| FST-1 | Units cost what they do in a Production. | FST-1a |
+| FST-2 | Any number may go in one start area. | FST-2a |
+| FST-3 | They may be spread over the start areas as its player likes, or leave one empty. | FST-3a, FST-3b |
+| FST-4 | Not outside the start areas. | FST-3a |
+| FST-5 | Not for more money than it has. | FST-5a |
+| FST-6 | Only units of its own level. | FST-6a |
+| FST-7 | Only as many as its set has counters. | FST-7a |
+| FST-8 | Ships only in a coastal area. | FST-8a |
+| FST-9 | During a World war the total cost is halved. | FST-9a |
+| FST-10 | Elephants only as many as its leaders, an Administrator counting as two, and none without a leader. | FST-10a |
+| FST-11 | An empire that sets up no unit is gone at once, and its card goes to the discard pile. | FST-11a |
 
 ## When someone is already there
 
@@ -100,6 +100,7 @@ What a card's “Special” box adds to its start (units that come over, elite m
 | OCC-12 | An empire whose capital was there has no capital. | OCC-12a |
 | OCC-13 | An empire that has no units left after that is gone, and its card goes to the discard pile. | OCC-13a |
 | OCC-14 | Units the new empire has no counter left for aren't replaced; they stay their empire's and must be fought (AMBIG-200). | OCC-14a |
+| OCC-15 | A start area in disorder stays in disorder. | OCC-15a |
 
 ## Its capital and homeland
 

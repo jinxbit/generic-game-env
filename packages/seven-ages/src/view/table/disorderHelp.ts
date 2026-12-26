@@ -1,8 +1,8 @@
 // How a disordered area can be put back in order by its own empire's actions
 // (Lior, 20 Dec 2026: "the exact unit count or money that is required"), for
 // the area card (./HoverCard.tsx). Artefacts that calm disorder (Great
-// Pyramid, Summer Palace) and religions are left out on purpose; a Populist
-// leader in the area is named, since it is a leader on the map.
+// Pyramid, Summer Palace) and religions are left out on purpose; the Populist
+// is always named, also when the empire has none (Lior, 26 Dec 2026).
 //
 // Both figures come from the engine itself, so the card can't drift from
 // what the action will check:

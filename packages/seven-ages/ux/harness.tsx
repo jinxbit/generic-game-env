@@ -22,6 +22,7 @@ import { contextFor, gameDefinition, redact, type GameState } from '../src/rules
 import { areasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
 import { startAge } from '../src/engine/start.ts'
 import { tradePartners } from '../src/engine/trade.ts'
+import { christianityTargets } from '../src/engine/powers.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, BuildPlanPart, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
@@ -175,7 +176,25 @@ function aheadScene(which: string): GameState {
 }
 let aheadSeat: string | null = null
 
-const state = scene.startsWith('ahead-') ? aheadScene(scene) : scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
+/** Christianity's conversion before an action ('convert'): every empire made Christian until one may convert. */
+function convertScene(): GameState {
+  let s = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'], artefactEffects: true }, seed: 11 })
+  for (let i = 0; i < 4000 && s.status === 'active'; i++) {
+    const st = s.game.step
+    if (st.kind === 'preAction' && s.game.turn >= 2) {
+      const e = s.game.empires[s.game.markers.find((m) => m.id === st.marker)!.empireId!]
+      if (christianityTargets(contextFor(s, null), e).convert.length) return s
+    }
+    if (st.kind === 'flip') {
+      s = structuredClone(s)
+      for (const e of Object.values(s.game.empires)) if (!e.cardArtefacts.includes('christianity')) e.cardArtefacts = ['christianity', ...e.cardArtefacts]
+    }
+    s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
+  }
+  return s
+}
+
+const state = scene === 'convert' ? convertScene() : scene.startsWith('ahead-') ? aheadScene(scene) : scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
 // Limits scene: make the viewer's empires show the Barbarian badge and a "Can't build" line
 // (view/Limits.tsx) — the first plays the Early Finns (c94, Barbarian in every age), and none
 // may build cavalry yet.

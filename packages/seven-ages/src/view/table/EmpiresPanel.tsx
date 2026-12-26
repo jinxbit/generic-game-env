@@ -247,8 +247,8 @@ function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: stri
 }
 
 /** The empire's areas, each a row that glides the map there (hover: lit, with its hover card). */
-function AreaList({ t, e }: { t: Table; e: Empire }) {
-  const [open, setOpen] = useState(false)
+function AreaList({ t, e, unfolded = false }: { t: Table; e: Empire; unfolded?: boolean }) {
+  const [open, setOpen] = useState(unfolded)
   const areas = areasOf(t.viewCtx, e.id)
   if (!areas.length) return null
   return (
@@ -346,8 +346,8 @@ function Income({ t, e, compact = false }: { t: Table; e: Empire; compact?: bool
  * same lines as its tooltip (./ProductionTip.tsx), folded until clicked, and
  * like the income above them read from the plan's preview.
  */
-function IncomeSpending({ t, e }: { t: Table; e: Empire }) {
-  const [open, setOpen] = useState(false)
+function IncomeSpending({ t, e, unfolded = false }: { t: Table; e: Empire; unfolded?: boolean }) {
+  const [open, setOpen] = useState(unfolded)
   return (
     <div className="mt-1 text-[11px]">
       <button type="button" className="text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -391,7 +391,21 @@ function GloryRank({ t, id }: { t: Table; id: EmpireId }) {
   )
 }
 
-/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). `folded`: a compact card starts with "More" closed, your own empire's too. `still`: only looked at, so without what is folded and the buttons that unfold it. */
+/**
+ * The foot of an empire's card in the full-screen preview: its marker, and a
+ * press anywhere along it unfolds the empire's details (Lior, 26 Dec 2026). The
+ * whole width, and tall for a finger: a miss would close the preview.
+ */
+function DetailsRow({ e, marker, open, toggle, className }: { e: Empire; marker: string; open: boolean; toggle: () => void; className: string }) {
+  return (
+    <button type="button" className={`flex w-full items-center gap-2 rounded bg-neutral-800/70 px-1.5 py-1 text-left text-neutral-400 hover:bg-neutral-800 pointer-coarse:py-2 ${className}`} onClick={toggle} aria-expanded={open} aria-label={`Details of ${e.name}`}>
+      <span className="shrink-0 font-semibold text-neutral-200">{open ? '▾ Details' : '▸ Details'}</span>
+      <span className="ml-auto truncate">{marker}</span>
+    </button>
+  )
+}
+
+/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). `folded`: a compact card starts with "More" closed, your own empire's too. `still`: in the full-screen preview, where one press on its Details row shows all that is folded. */
 export function EmpireCard({ t, e, was, acting, compact = false, folded = false, still = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean; folded?: boolean; still?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026), unless `folded`; the others folded.
   const [more, setMore] = useState(() => !folded && Boolean(t.me) && e.owner === t.me)
@@ -427,14 +441,16 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
           <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <HalfPriceLine t={t} e={e} className="mt-0.5 text-[10px] leading-tight" />
-        <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
-          <span>{markerText(t, e)}</span>
-          {!still && (
+        {still ? (
+          <DetailsRow e={e} marker={markerText(t, e)} open={more} toggle={() => setMore(!more)} className="mt-0.5 text-[10px]" />
+        ) : (
+          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
+            <span>{markerText(t, e)}</span>
             <button type="button" className="ml-auto text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
               {more ? '▾ Less' : '▸ More'}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {more && (
           <div className="text-[10px]">
             <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-0.5" />
@@ -446,9 +462,9 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
             )}
             <LeaderLine t={t} e={e} />
             <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
-            <AreaList t={t} e={e} />
-            <IncomeSpending t={t} e={e} />
-            <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
+            <AreaList t={t} e={e} unfolded={still} />
+            <IncomeSpending t={t} e={e} unfolded={still} />
+            <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible unfolded={still} className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
       </div>
@@ -518,12 +534,16 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
       )}
       <LeaderLine t={t} e={e} />
       <ArtefactLine t={t} e={e} className="mt-1 text-[11px]" />
-      <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
-      {!still && (
+      {still ? (
+        <DetailsRow e={e} marker={markerText(t, e)} open={more} toggle={() => setMore(!more)} className="mt-1 text-[11px]" />
+      ) : (
+        <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
+      )}
+      {(!still || more) && (
         <>
-          <AreaList t={t} e={e} />
-          <IncomeSpending t={t} e={e} />
-          <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+          <AreaList t={t} e={e} unfolded={still} />
+          <IncomeSpending t={t} e={e} unfolded={still} />
+          <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible unfolded={still} className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
         </>
       )}
     </div>
@@ -540,7 +560,7 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false, still = fal
   const isActing = empires.some((e) => e.id === acting)
   return (
     <section className={`rounded border ${t.state.pendingPlayerIds.includes(p) ? 'border-amber-500/70' : 'border-neutral-800'}`}>
-      <button type="button" className={`flex w-full items-center gap-2 text-left ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button type="button" className={`flex w-full items-center gap-2 text-left ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'}`} onClick={() => setOpen(!open)} aria-expanded={still ? undefined : open}>
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: seat?.color ?? '#888' }} />
         <PlayerHover t={t} p={p} className="min-w-0 truncate">
           <strong className={`truncate ${compact ? 'text-xs' : 'text-sm'}`}>{t.name(p)}{own ? ' (you)' : ''}</strong>
@@ -608,7 +628,8 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
 /**
  * Everyone's empires at once, for the panel's preview (./PanelPreview.tsx): each player
  * opened, side by side where there is room. The player whose turn it is comes
- * first (Lior, 26 Dec 2026), then you, then the rest in turn order.
+ * first (Lior, 26 Dec 2026), then you, then the rest in turn order. Each empire
+ * starts folded, with a row that unfolds its details (DetailsRow).
  */
 export function EmpiresPreview({ t, compact }: { t: Table; compact: boolean }) {
   const acting = actingEmpire(t)

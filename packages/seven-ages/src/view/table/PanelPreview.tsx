@@ -25,7 +25,10 @@
 // Reference is looked things up in, so its buttons, folds and search work
 // (LIVE; Lior, 26 Dec 2026: "When showing reference full screen, allow
 // clicking buttons without closing the panel"): pressing one of them keeps it
-// open, and a tap anywhere else still closes it.
+// open, and a tap anywhere else still closes it. In the Empires only the folds
+// work: the Details of an empire, and those in them (Lior, 26 Dec 2026: "allow
+// pressing somewhere to expand empire details"); its names and areas, which
+// would move the map behind it, close it like the rest.
 //
 // The preview's state is this provider's own, so opening one draws neither
 // the map nor the panels again.
@@ -41,9 +44,11 @@ const HOVER_MS = 600
 
 const PREVIEWED = new Set<PanelId>(['cards', 'empires', 'progress', 'treasury', 'harvest', 'events', 'religions', 'reference', 'area', 'past', 'combat', 'log'])
 
-/** Previews whose controls work: they only change what the preview itself shows, never the game. */
-const LIVE = new Set<PanelId>(['reference'])
-const CONTROLS = 'button, input, summary, a[href]'
+/** Previews with controls that work, and which: they only change what the preview itself shows, never the game or the map. */
+const LIVE: { [id in PanelId]?: string } = {
+  reference: 'button, input, summary, a[href]',
+  empires: 'button[aria-expanded], summary',
+}
 
 type PeekHandlers = { onMouseEnter?: (e: MouseEvent<HTMLElement>) => void; onMouseLeave?: () => void; onMouseDown?: () => void }
 const NONE: PeekHandlers = {}
@@ -87,7 +92,7 @@ export function PanelPreviewProvider({ render, children }: { render: (id: PanelI
     <PeekContext.Provider value={handlers}>
       <AreaPeekContext.Provider value={peekArea}>{children}</AreaPeekContext.Provider>
       {peek && (
-        <Preview key={peek.id} title={PANEL_TITLE[peek.id]} live={LIVE.has(peek.id)} close={close}>
+        <Preview key={peek.id} title={PANEL_TITLE[peek.id]} live={LIVE[peek.id]} close={close}>
           {render(peek.id, peek.area)}
         </Preview>
       )}
@@ -95,7 +100,8 @@ export function PanelPreviewProvider({ render, children }: { render: (id: PanelI
   )
 }
 
-function Preview({ title, live, close, children }: { title: string; live: boolean; close: () => void; children: ReactNode }) {
+/** `live`: the controls in it that work (LIVE); a press on anything else closes it. */
+function Preview({ title, live, close, children }: { title: string; live?: string; close: () => void; children: ReactNode }) {
   const pressed = useRef(false)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -114,14 +120,10 @@ function Preview({ title, live, close, children }: { title: string; live: boolea
       onPointerDown={() => (pressed.current = true)}
       onClickCapture={(e) => {
         // The click for the finger that opened it presses nothing in it either (a key's click has no detail).
-        if (live && (pressed.current || e.detail === 0)) return
+        if (live && (e.target as Element).closest(live) && (pressed.current || e.detail === 0)) return
         e.preventDefault()
         e.stopPropagation()
-        if (!live && pressed.current) close()
-      }}
-      onClick={(e) => {
-        if (!pressed.current || (e.target as Element).closest(CONTROLS)) return
-        close()
+        if (pressed.current) close()
       }}
       className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-neutral-950 pt-[env(safe-area-inset-top)] text-neutral-100 select-none [-webkit-touch-callout:none] [&_input]:select-text"
     >

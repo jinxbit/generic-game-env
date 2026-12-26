@@ -107,6 +107,30 @@ describe('panel preview on a phone', () => {
     for (const e of Object.values(s.game.empires)) expect(text).toContain(e.name)
   })
 
+  it('unfolds an empire\'s details in it, and closes on a tap beside them', () => {
+    show(390)
+    openPanel()
+    const tab = hold(/^Empires/)
+    fireEvent.touchEnd(tab)
+    const e = Object.values(s.game.empires)[0]
+    const row = within(preview('Empires')!).getByRole('button', { name: `Details of ${e.name}` })
+    const card = () => preview('Empires')!.querySelector(`[data-empire-card-details="${e.cardId}"]`)
+    // The click for the finger that opened it presses nothing.
+    fireEvent.click(row, { detail: 1 })
+    expect(card()).toBeNull()
+    tap(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    // All of it at once, with nothing left to unfold.
+    expect(card()).toHaveAttribute('open')
+    expect(within(preview('Empires')!).getByRole('group', { name: `Income and spending of ${e.name}` })).toBeTruthy()
+    tap(row)
+    expect(card()).toBeNull()
+    expect(preview('Empires')).toBeTruthy()
+    // Its name would move the map behind the preview: it closes it, like the rest.
+    tap(within(preview('Empires')!).getAllByText(e.name)[0])
+    expect(preview('Empires')).toBeNull()
+  })
+
   it('puts the player whose turn it is first, whoever is looking', () => {
     let g = s
     for (let i = 0; i < 500 && (g.pendingPlayerIds.length !== 1 || g.pendingPlayerIds[0] === g.turnOrder[0]); i++) g = play(g, simplestMove(g, 1), 9000 + i)
@@ -182,6 +206,15 @@ describe('panel preview on a desktop', () => {
     expect(preview('Progress')).toBeTruthy()
     tap(preview('Progress')!)
     expect(preview('Progress')).toBeNull()
+  })
+
+  it('unfolds an empire\'s details in the Empires', () => {
+    show(1400)
+    fireEvent.mouseEnter(screen.getAllByText('Empires')[0])
+    wait(700)
+    const e = Object.values(s.game.empires)[0]
+    tap(within(preview('Empires')!).getByRole('button', { name: `Details of ${e.name}` }))
+    expect(preview('Empires')!.querySelector(`[data-empire-card-details="${e.cardId}"]`)).toHaveAttribute('open')
   })
 
   it('stays shut when the mouse only passes over the tab', () => {

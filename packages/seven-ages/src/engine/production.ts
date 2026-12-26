@@ -11,7 +11,7 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, grainPays, OCEAN_INCOME, OIL_INCOME, oilPays, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
-import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
+import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, Step, UnitType } from '../types.ts'
 import { askArtefact, printedArtefacts } from './artefactChoices.ts'
 import { irrigated } from './rivers.ts'
 import { chronicle, fail, halve, list, newId, say, unitsLost, type Ctx } from './context.ts'
@@ -345,6 +345,9 @@ function suffrageSavings(ctx: Ctx, e: Empire, without: Set<string> = new Set()):
   })
 }
 
+/** What an empire has to pay its upkeep with if it leaves these units unpaid: its money, and for Socialists 1 for each of them (04.022, from rules version 53). */
+export const moneyForUpkeep = (ctx: Ctx, e: Empire, unpaid: number): number => e.money + (ctx.g.printedFaiths && hasEffect(ctx, e.id, 'socialism') ? unpaid : 0)
+
 /** Choose units not to maintain (04.016-04.018). They go back to the pool and disorder their land areas. */
 export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
   const g = ctx.g
@@ -354,12 +357,13 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
   const drop = new Set(unitIds)
   for (const id of drop) if (g.units[id]?.empireId !== e.id) fail('Disband only your own units.')
   const cost = maintenanceCost(ctx, e, drop)
-  if (cost > e.money) fail(`Maintaining the rest still costs ${cost}; ${e.name} have ${e.money}.`)
+  const money = moneyForUpkeep(ctx, e, drop.size)
+  if (cost > money) fail(`Maintaining the rest still costs ${cost}; ${e.name} have ${money}.`)
   // If you can maintain them, you must (04.016): no disbanding more than needed.
   for (const id of drop) {
     const fewer = new Set(drop)
     fewer.delete(id)
-    if (maintenanceCost(ctx, e, fewer) <= e.money) fail('You can afford to maintain more of those units; you must.')
+    if (maintenanceCost(ctx, e, fewer) <= moneyForUpkeep(ctx, e, fewer.size)) fail('You can afford to maintain more of those units; you must.')
   }
   const m = ix(ctx)
   const touched = new Map<AreaId, number>()
@@ -367,13 +371,14 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
     const u = g.units[id]
     touched.set(u.area, (touched.get(u.area) ?? 0) + 1)
   }
-  addMoney(e, -cost)
   const removedTypes = new Map<AreaId, string[]>()
   for (const id of drop) {
     const u = g.units[id]
     removedTypes.set(u.area, [...(removedTypes.get(u.area) ?? []), u.type])
     removeUnit(ctx, id)
   }
+  // After the units are gone: a Socialist empire pays with what they bring.
+  addMoney(e, -cost)
   unitsLost(ctx, { empireId: e.id, area: [...removedTypes.keys()], types: [...removedTypes.values()].flat(), why: 'they can’t pay their upkeep, so the troops are disbanded (04.016)', kind: 'unitsDisbanded' })
   for (const [area, types] of removedTypes) {
     if (!isLand(m, area)) continue
@@ -431,13 +436,20 @@ export function costHalvings(ctx: Ctx, e: Empire): number {
   return n
 }
 
+/** Whether the empire's Great Shipyard is in this area (Trade expansion, artefact effects on). */
+const atShipyard = (ctx: Ctx, e: Empire, area: AreaId): boolean =>
+  ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)
+
+/** Units built in the area this Production that count toward its limit: not the ships of its Great Shipyard, of which any number may be built. */
+export const placedToLimit = (step: Extract<Step, { kind: 'build' }>, area: AreaId): number => (step.placed[area] ?? 0) - (step.shipyard?.[area] ?? 0)
+
 /** Placement limit per area this Production (04.027). */
 export function placementLimit(ctx: Ctx, e: Empire, area: AreaId, type: UnitType): number {
   if (hasLeaderIn(ctx, e.id, 'administrator', area)) return Infinity
   // Mass Mobilisation (c97, rules version 7): no limit this Production.
   if (actionEffect(ctx, e, 'massMobilisation')) return Infinity
   if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) return Infinity
-  if (type.cls === 'ship' && ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)) return Infinity
+  if (type.cls === 'ship' && atShipyard(ctx, e, area)) return Infinity
   const city = ctx.g.areas[area]?.city ?? 0
   return city > 0 ? city : 1
 }
@@ -512,10 +524,13 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
   if (out.never) return { ...out, cost: null }
   if (step.kind === 'build') {
-    const placed = step.placed[area] ?? 0
-    if (placed + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
+    if (placedToLimit(step, area) + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
   }
-  const cost = halve(unitCost(ctx, e, type, area, inSetup), costHalvings(ctx, e))
+  const full = unitCost(ctx, e, type, area, inSetup)
+  const halvings = costHalvings(ctx, e)
+  // The total is halved, not each unit's price (rules version 52, AMBIG-61): one more costs what it adds to the halved total.
+  const before = g.halvedTotals && step.kind === 'build' ? step.fullCost ?? 0 : 0
+  const cost = halve(before + full, halvings) - halve(before, halvings)
   if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
   return { ...out, cost }
 }
@@ -536,6 +551,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if ('problem' in next) fail(next.problem)
     addMoney(e, -next.cost)
     spent += next.cost
+    if (g.halvedTotals && step.kind === 'build' && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area)
     const id = newId(ctx, 'u')
     made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
@@ -544,6 +560,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       e.reserve = [...(e.reserve ?? []), g.units[id]]
       delete g.units[id]
       step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
       continue
     }
@@ -551,6 +568,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if (!g.areas[area].heldBy || unitsIn(ctx, area).every((u) => u.empireId === e.id)) g.areas[area].heldBy = e.id
     if (step.kind === 'build') {
       step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
     }
   }

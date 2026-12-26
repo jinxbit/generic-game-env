@@ -911,6 +911,24 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
   Canal's label covers it.
+- **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
+  version).** Any number of ships may be built in the Shipyard's area, but they
+  still used up that area's limit for other units, so a unit could be built
+  before the ships and not after them. They no longer do (`placedToLimit`). No
+  version bump: it only allows builds that were refused.
+- **AMBIG-61 (half the total cost, rules version 52).** World war and a
+  Democracy that lost an area halve "the total cost" of a Production's units,
+  and Modifiers say that the total is halved and rounded, not each value. The
+  engine halved and rounded each unit's price, so two Fighters cost 8 instead
+  of 7. From version 52 one more unit costs what it adds to the halved total
+  (`GameData.halvedTotals`, `fullCost` on the build step).
+- **AMBIG-62 (religions and governments as printed, rules version 53).** Their
+  effect tests (`effects/faiths/`) found three things missing
+  (`GameData.printedFaiths`): the Shogunate, Khmers, Srivijayans, Nigeria and
+  Khazars have two religious glory categories and so room for two religions; a
+  Socialist empire that can't pay its units gains 1 money for each it leaves
+  unpaid, which may pay for others; and after a kingdom resisted conversion
+  the Christians were asked once more about a power they had used.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

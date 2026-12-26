@@ -345,6 +345,13 @@ than that user may see.
   export") plus an optional `.room.json` sidecar declaring the winners.
   `productionGames.test.ts` globs the folder — no registration step. See
   that folder's README.
+- **7 Ages effect lists stay up to date.** `packages/seven-ages/effects/<area>/EFFECTS.md`
+  lists every effect of an area of its rules, each mapped to simulated cases
+  that also play on the play-test page. Any change to such an effect (a rule, a
+  ruling, a card's text, a new rules version) updates the code, the list and the
+  cases in the same PR. `effects.test.ts` fails for an effect without a case, a
+  game text the list doesn't quote, or a case that plays out differently; read
+  `packages/seven-ages/effects/README.md` first.
 - Prefer adding a fixture or an engine/game test over a component test when a
   bug is reproducible at the rules level.
 - `src/test/productionSmoke/` replays those same fixtures against the **live**
@@ -392,6 +399,7 @@ than that user may see.
 | `packages/unique-pick/README.md` | **How a game package works**: the `GameDefinition`/`GameUi` contract, the rules every game must follow, rules versions, and starting a game in its own repo. |
 | `GAME_IMPLEMENTATION_LEARNINGS.md` | Lessons from implementing games here: workflow from rulebook to package, engine patterns, pitfalls hit, platform wiring checklist, testing helpers. |
 | `packages/sdk/README.md` | The framework package: entry points and how the registry fits together. |
+| `packages/seven-ages/effects/README.md` | The effect tests of 7 Ages: every effect of an area of the rules listed, tested and watchable; how to keep them up to date and add an area. |
 | `CHAT_PLAN.md` | Site-wide + in-game chat design record. |
 | `DELIVERY_PIPELINE_PLAN.md` | How a change reaches production: the pre-production environment, branch topology, what auto-merges and what never does. |
 | `packages/chronicle-lab/README.md` | The chronicle lab: the 7 Ages chronicle pipeline run locally from a game export, isolated from the game, every stage's prompt, reply, checks and metrics kept as files; slices, forks, comparisons. |

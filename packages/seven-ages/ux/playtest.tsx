@@ -18,6 +18,10 @@
 // built from; when any of them changes the case is marked "changed" so it
 // gets played again. `node
 // packages/seven-ages/ux/affected.ts [base]` lists the same from a git diff.
+// The effect tests (../effects) are in the list too, after the manual cases:
+// each plays itself on the board, step by step (./EffectPlayer.tsx), until you
+// make a move of your own. A passed one is marked "changed" when it plays out
+// differently from the time it passed, whatever file that comes from.
 // In the case list a double-click moves a case's status one step on and a
 // triple-click one step back; "Copy id" puts the open case's id and title on
 // the clipboard. Not part of the app itself.
@@ -31,7 +35,10 @@ import { redact, type GameState } from '../src/rules.ts'
 import { play } from '../src/testing.ts'
 import type { GameAction } from '../src/types.ts'
 import { GameView } from '../src/view/GameView.tsx'
-import { buildCase, CASES, type Case } from './playtestCases.ts'
+import { AREAS } from '../effects/areas.ts'
+import { runCase } from '../effects/kit.ts'
+import { EffectBar, EffectDetails, story, WATCH_CASES } from './EffectPlayer.tsx'
+import { buildCase, CASES as MANUAL_CASES, type Case } from './playtestCases.ts'
 import { coversOf } from './playtestCovers.ts'
 import SQL from './playtestResults.sql?raw'
 import { openStore, readBrowser, type Result, type Store, type TestRecord } from './playtestStore.ts'
@@ -39,6 +46,7 @@ import { openStore, readBrowser, type Result, type Store, type TestRecord } from
 type Status = 'pass' | 'changed' | 'fail' | 'skip' | 'todo'
 type Filter = 'all' | 'todo' | 'changed' | 'R' | 'E'
 
+const CASES: Case[] = [...MANUAL_CASES, ...WATCH_CASES]
 
 /**
  * The source text of every file a case may cover, loaded on demand — in dev
@@ -68,8 +76,17 @@ async function hashFiles(files: string[], cache: Map<string, Promise<string>>): 
   }
   const texts = await Promise.all(files.map(one))
   const bytes = new TextEncoder().encode(files.map((f, i) => `${f}\n${texts[i]}`).join('\n\u0000'))
+  return shortHash(bytes)
+}
+
+async function shortHash(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16)
+}
+
+/** What a case's result is remembered with: the code it covers, or for an effect test how it plays out. */
+function hashCase(c: Case, cache: Map<string, Promise<string>>): Promise<string> {
+  return c.watch ? shortHash(new TextEncoder().encode(story(c.watch.case, runCase(c.watch.case)))) : hashFiles(coversOf(c), cache)
 }
 
 function statusOf(rec: TestRecord | undefined, hash: string | undefined): Status {
@@ -98,7 +115,10 @@ function PlayTest() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [hashes, setHashes] = useState<Record<string, string>>({})
-  const [open, setOpen] = useState(true)
+  /** Which part of the list: '' everything, 'manual', or an area of effect tests. */
+  const [part, setPart] = useState(params.get('part') ?? '')
+  // On a phone the list covers the board, so it starts closed.
+  const [open, setOpen] = useState(() => window.innerWidth >= 700)
   const [viewAs, setViewAs] = useState<string>('follow')
   const [error, setError] = useState<string | null>(null)
   const [run, setRun] = useState(0)
@@ -119,14 +139,41 @@ function PlayTest() {
   // Hash every case's files once per page load (the dev server serves the working tree).
   useEffect(() => {
     const cache = new Map<string, Promise<string>>()
-    void Promise.all(CASES.map(async (x) => [x.id, await hashFiles(coversOf(x), cache)] as const)).then((pairs) => setHashes(Object.fromEntries(pairs)))
+    void Promise.all(MANUAL_CASES.map(async (x) => [x.id, await hashCase(x, cache)] as const)).then((pairs) => setHashes((h) => ({ ...h, ...Object.fromEntries(pairs) })))
   }, [])
+  // An effect test is played to know, so only the passed ones are, a few at a time.
+  const passedTests = WATCH_CASES.filter((x) => records[x.id]?.result === 'pass' && !hashes[x.id]).slice(0, 5)
+  const passedKey = passedTests.map((x) => x.id).join()
+  useEffect(() => {
+    if (!passedKey) return
+    const t = setTimeout(() => {
+      void Promise.all(passedTests.map(async (x) => [x.id, await hashCase(x, new Map())] as const)).then((pairs) => setHashes((h) => ({ ...h, ...Object.fromEntries(pairs) })))
+    }, 0)
+    return () => clearTimeout(t)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the key names the tests
+  }, [passedKey])
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- `run` starts the case again from the beginning
-  const built = useMemo(() => (c.room ? null : buildCase(c)), [c, run])
+  const watched = useMemo(() => (c.watch ? runCase(c.watch.case) : null), [c, run])
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- as above
+  const built = useMemo<{ genesis: GameState; problem?: string | null } | null>(() => (c.room ? null : watched ? { genesis: watched.frames[0].state } : buildCase(c)), [c, run])
   const [state, setState] = useState<GameState | null>(built?.genesis ?? null)
+  /** The effect test's frame on the board; null once someone has made a move of their own. */
+  const [at, setAt] = useState<number | null>(0)
+  const watchFrame = useCallback((n: number) => {
+    if (!watched) return
+    setAt(n)
+    setState(watched.frames[n].state)
+    setError(null)
+  }, [watched])
+  /** A move, an Undo or a Redo made by hand. */
+  const byHand = (next: GameState) => {
+    setState(next)
+    setAt(null)
+  }
   useEffect(() => {
     setState(built?.genesis ?? null)
+    setAt(0)
     setError(null)
     setViewAs('follow')
     const u = new URL(location.href)
@@ -148,7 +195,8 @@ function PlayTest() {
   }
 
   const status = (x: Case) => statusOf(records[x.id], hashes[x.id])
-  const shown = CASES.filter((x) => (filter === 'all' ? true : filter === 'R' || filter === 'E' ? x.tag === filter : filter === 'changed' ? status(x) === 'changed' : status(x) !== 'pass'))
+  const inPart = CASES.filter((x) => !part || (part === 'manual' ? !x.watch : x.watch?.area.id === part))
+  const shown = inPart.filter((x) => (filter === 'all' ? true : filter === 'R' || filter === 'E' ? x.tag === filter : filter === 'changed' ? status(x) === 'changed' : status(x) !== 'pass'))
   const idx = shown.findIndex((x) => x.id === c.id)
   const go = useCallback((d: number) => {
     const list = shown.length ? shown : CASES
@@ -158,10 +206,18 @@ function PlayTest() {
   }, [shown, caseId])
 
   const saved = (p: Promise<void> | undefined) => void p?.then(() => setSaveError(null)).catch((e: Error) => setSaveError(e.message))
+  /** The case's hash, worked out now for an effect test that hadn't passed before. */
+  const withHash = async (x: Case) => {
+    const hash = hashes[x.id] ?? (await hashCase(x, new Map()))
+    setHashes((h) => ({ ...h, [x.id]: hash }))
+    return hash
+  }
   const mark = (result: Result) => {
-    const rec: TestRecord = { result, note: records[c.id]?.note ?? '', hash: hashes[c.id] ?? '', at: new Date().toISOString() }
-    setRecords({ ...records, [c.id]: rec })
-    saved(store?.record(c.id, rec))
+    void withHash(c).then((hash) => {
+      const rec: TestRecord = { result, note: records[c.id]?.note ?? '', hash, at: new Date().toISOString() }
+      setRecords((all) => ({ ...all, [c.id]: rec }))
+      saved(store?.record(c.id, rec))
+    })
     if (result !== 'fail') go(1)
   }
   // In the list a click opens a case, a double-click moves its status one
@@ -186,9 +242,11 @@ function PlayTest() {
       saved(store?.clear(x.id))
       return
     }
-    const rec: TestRecord = { result: next, note: records[x.id]?.note ?? '', hash: hashes[x.id] ?? '', at: new Date().toISOString() }
-    setRecords({ ...records, [x.id]: rec })
-    saved(store?.record(x.id, rec))
+    void withHash(x).then((hash) => {
+      const rec: TestRecord = { result: next, note: records[x.id]?.note ?? '', hash, at: new Date().toISOString() }
+      setRecords((all) => ({ ...all, [x.id]: rec }))
+      saved(store?.record(x.id, rec))
+    })
   }
   const setNote = (note: string) => {
     const prev = records[c.id]
@@ -205,13 +263,15 @@ function PlayTest() {
       if (!e.altKey) return
       if (e.key === 'ArrowRight') go(1)
       else if (e.key === 'ArrowLeft') go(-1)
+      else if (e.key === 'ArrowDown' && watched) watchFrame(Math.min((at ?? -1) + 1, watched.frames.length - 1))
+      else if (e.key === 'ArrowUp' && watched) watchFrame(Math.max((at ?? 0) - 1, 0))
       else if (e.key.toLowerCase() === 'r') setRun((n) => n + 1)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [go])
+  }, [go, watched, watchFrame, at])
 
   const copyReport = () => {
     const lines = CASES.map((x) => {
@@ -232,13 +292,13 @@ function PlayTest() {
   const undo = () => {
     if (!built || !state) return
     const r = applyUndoAction(built.genesis, state, viewer)
-    if (r.ok) setState(r.state as GameState)
+    if (r.ok) byHand(r.state as GameState)
     else setError(r.error)
   }
   const redo = () => {
     if (!built || !state) return
     const r = applyRedoAction(built.genesis, state, viewer)
-    if (r.ok) setState(r.state as GameState)
+    if (r.ok) byHand(r.state as GameState)
     else setError(r.error)
   }
   const name = (id: string | null) => state?.players.find((p) => p.id === id)?.displayName ?? ''
@@ -286,16 +346,28 @@ function PlayTest() {
   return (
     <div className="fixed inset-0 flex h-[100dvh] overflow-hidden bg-neutral-950 text-neutral-100">
       {open && (
-        <aside className="flex w-[22rem] shrink-0 flex-col border-r border-neutral-800 bg-neutral-900 text-sm">
+        <aside className="flex w-[22rem] shrink-0 flex-col border-r max-[700px]:absolute max-[700px]:inset-0 max-[700px]:z-50 max-[700px]:w-full border-neutral-800 bg-neutral-900 text-sm">
           <div className="flex flex-wrap items-center gap-1 border-b border-neutral-800 p-2">
+            <select aria-label="Which cases" className="rounded bg-neutral-800 px-1 py-1 text-xs" value={part} onChange={(e) => setPart(e.target.value)}>
+              <option value="">All cases ({CASES.length})</option>
+              <option value="manual">Manual cases ({MANUAL_CASES.length})</option>
+              {AREAS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  Watch: {a.title} ({a.cases.length})
+                </option>
+              ))}
+            </select>
             {(['all', 'todo', 'changed', 'R', 'E'] as Filter[]).map((f) => (
               <button key={f} type="button" className={`${chip} ${filter === f ? 'bg-amber-700 text-white' : ''}`} onClick={() => setFilter(f)}>
                 {f === 'todo' ? 'to do' : f === 'R' ? 'everyday' : f === 'E' ? 'edge' : f}
-                {f === 'changed' ? ` (${CASES.filter((x) => status(x) === 'changed').length})` : f === 'todo' ? ` (${CASES.filter((x) => status(x) !== 'pass').length})` : ''}
+                {f === 'changed' ? ` (${inPart.filter((x) => status(x) === 'changed').length})` : f === 'todo' ? ` (${inPart.filter((x) => status(x) !== 'pass').length})` : ''}
               </button>
             ))}
             <button type="button" className={`${chip} ml-auto`} onClick={copyReport} title="Copy every case's result as a Markdown table">
               Copy report
+            </button>
+            <button type="button" className={`${chip} min-[700px]:hidden`} onClick={() => setOpen(false)}>
+              Show the board
             </button>
           </div>
           <div className="border-b border-neutral-800 px-2 py-1 text-[11px] text-neutral-500">
@@ -315,8 +387,8 @@ function PlayTest() {
               <div key={x.id}>
                 {(i === 0 || shown[i - 1].section !== x.section) && <div className="bg-neutral-950/60 px-2 pt-1.5 pb-0.5 text-[10px] tracking-wide text-neutral-500 uppercase">{x.section}</div>}
                 <button type="button" data-case={x.id} onClick={(e) => listClick(x, e.detail)} title="Double-click: status one step on (to do → pass → fail → skip). Triple-click: one step back." className={`flex w-full items-center gap-2 px-2 py-0.5 text-left text-xs hover:bg-neutral-800 ${x.id === c.id ? 'bg-neutral-800 text-amber-200' : ''}`}>
-                  <span className="w-8 shrink-0 font-mono text-neutral-400">{x.id}</span>
-                  <span className={`shrink-0 rounded px-1 text-[10px] ${x.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{x.tag}</span>
+                  <span className="min-w-8 shrink-0 font-mono text-neutral-400">{x.id}</span>
+                  {!x.watch && <span className={`shrink-0 rounded px-1 text-[10px] ${x.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{x.tag}</span>}
                   <span className="truncate">{x.title}</span>
                   {LABEL[status(x)] && <span className={`ml-auto shrink-0 rounded px-1 text-[10px] ${BADGE[status(x)]}`}>{LABEL[status(x)]}</span>}
                 </button>
@@ -330,25 +402,31 @@ function PlayTest() {
               <button type="button" className={chip} onClick={copyId} title="Copy the case id and title, to paste into a message">
                 {copied ? 'Copied' : 'Copy id'}
               </button>
-              <span className={`rounded px-1 text-[10px] ${c.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{c.tag === 'E' ? 'edge case' : 'everyday'}</span>
-              <span className={`ml-auto rounded px-1.5 text-[11px] ${BADGE[status(c)]}`}>{status(c) === 'changed' ? 'code changed since it passed' : status(c)}</span>
+              <span className={`rounded px-1 text-[10px] ${c.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{c.tag === 'E' ? 'edge case' : c.watch ? 'effect test' : 'everyday'}</span>
+              <span className={`ml-auto rounded px-1.5 text-[11px] ${BADGE[status(c)]}`}>{status(c) === 'changed' ? (c.watch ? 'plays out differently since it passed' : 'code changed since it passed') : status(c)}</span>
             </div>
             <h2 className="mt-1 text-base font-semibold">{c.title}</h2>
             {c.rules && <p className="text-xs text-neutral-500">Rules {c.rules}</p>}
             {c.room && <p className="mt-2 rounded bg-amber-950 p-2 text-xs text-amber-200">Play this one in a real room (the options form, two browsers or the server). There is no board for it here.</p>}
             {built?.problem && <p className="mt-2 rounded bg-rose-950 p-2 text-xs text-rose-200">Couldn’t reach the position: {built.problem}</p>}
-            <h3 className="mt-3 text-xs font-semibold text-neutral-400 uppercase">Steps</h3>
-            <ol className="ml-4 list-decimal text-[13px] leading-snug">
-              {c.steps.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ol>
-            <h3 className="mt-3 text-xs font-semibold text-neutral-400 uppercase">Expected</h3>
-            <ul className="ml-4 list-disc text-[13px] leading-snug text-emerald-100">
-              {c.expected.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
+            {c.watch && watched ? (
+              <EffectDetails watch={c.watch} run={watched} at={at} onGo={watchFrame} />
+            ) : (
+              <>
+                <h3 className="mt-3 text-xs font-semibold text-neutral-400 uppercase">Steps</h3>
+                <ol className="ml-4 list-decimal text-[13px] leading-snug">
+                  {c.steps.map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ol>
+                <h3 className="mt-3 text-xs font-semibold text-neutral-400 uppercase">Expected</h3>
+                <ul className="ml-4 list-disc text-[13px] leading-snug text-emerald-100">
+                  {c.expected.map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ul>
+              </>
+            )}
             <div className="mt-3 flex flex-wrap gap-1">
               <button type="button" className="rounded bg-emerald-700 px-3 py-1 text-xs font-semibold hover:bg-emerald-600" onClick={() => mark('pass')}>
                 Pass
@@ -390,7 +468,7 @@ function PlayTest() {
               </div>
             )}
             <p className="mt-3 text-[11px] text-neutral-500">
-              {idx >= 0 ? `${idx + 1} of ${shown.length} in this list · ` : ''}files covered: {coversOf(c).map((f) => f.split('/').pop()).join(', ')}
+              {idx >= 0 ? `${idx + 1} of ${shown.length} in this list · ` : ''}{c.watch ? 'checked on every test run' : `files covered: ${coversOf(c).map((f) => f.split('/').pop()).join(', ')}`}
             </p>
           </div>
         </aside>
@@ -406,7 +484,7 @@ function PlayTest() {
             onAction={(a) => {
               if (!state) return
               try {
-                setState(play(state, a as GameAction, 1000 + state.actionHistory.length))
+                byHand(play(state, a as GameAction, 1000 + state.actionHistory.length))
                 setError(null)
               } catch (e) {
                 setError((e as Error).message)
@@ -415,6 +493,7 @@ function PlayTest() {
             platform={platform}
           />
         )}
+        {watched && <EffectBar run={watched} at={at} onGo={watchFrame} />}
         {!viewed && <p className="m-auto text-neutral-500">{c.room ? 'A real-room case: no board here.' : 'Building the position…'}</p>}
       </main>
     </div>

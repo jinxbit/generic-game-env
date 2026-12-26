@@ -22,7 +22,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
-import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
+import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
@@ -1780,7 +1780,8 @@ function Upkeep({ t }: { t: Table }) {
   }
   const picked = bp.notMaintained
   const cost = maintenanceCost(t.ctx, e, new Set(picked))
-  const short = cost - e.money
+  const money = moneyForUpkeep(t.ctx, e, picked.length)
+  const short = cost - money
   const units = Object.values(t.g.units).filter((u) => u.empireId === e.id)
   const areas = [...new Set(units.map((u) => u.area))]
   // Alike units (same area — its disorder is what an unpaid unit costs — type and counter set) are one button:
@@ -1810,7 +1811,7 @@ function Upkeep({ t }: { t: Table }) {
           <span className="text-amber-300">Leave units unpaid until upkeep fits: ${short} still short.</span>
         ) : (
           <>
-            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${e.money - cost}. Unpaid units are lost and their areas disordered.
+            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${money - cost}. Unpaid units are lost and their areas disordered.
           </>
         )}
       </p>

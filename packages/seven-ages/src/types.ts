@@ -301,7 +301,7 @@ export interface EmpireSide {
   galleysInOcean?: boolean
   /** Desert and tundra count for area glory (11.012). */
   countDesertTundra?: boolean
-  /** Two religious glory categories → up to two religions (08.014). */
+  /** Room for two religions, on an invented card without the two religious glory categories that give it (08.014). */
   twoReligions?: boolean
   /** Initial unit cost changes (03.020), by unit class. */
   initialCostModifier?: Partial<Record<UnitClass, number>>
@@ -1002,7 +1002,7 @@ export type Step =
   | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   /** `built`/`forts`: what this Production raised so far, told as one chronicle event when it ends (`built`). */
-  | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number>; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
+  | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; /** Units built in each area so far. */ placed: Record<AreaId, number>; /** Those of them that were ships at the Great Shipyard, which don’t use up the area’s limit (04.027). */ shipyard?: Record<AreaId, number>; /** What its units would cost without halving, while their total is halved (rules version 52). */ fullCost?: number; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
   | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
@@ -1606,6 +1606,19 @@ export interface GameData {
    * (RULES.md AMBIG-55). Before, the swap was free.
    */
   swapUnrest?: boolean
+  /**
+   * Rules version 52: World war, Democracy and Patrie en Danger halve the total
+   * cost of the units a Production builds (RULES.md AMBIG-61). Before, each
+   * unit's price was halved and rounded by itself.
+   */
+  halvedTotals?: boolean
+  /**
+   * Rules version 53 (RULES.md AMBIG-62): an empire whose card has two religious
+   * glory categories has room for two religions; a unit a Socialist empire
+   * leaves unpaid pays it 1 money towards the others; a kingdom that resists
+   * conversion doesn't hold up the action.
+   */
+  printedFaiths?: boolean
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

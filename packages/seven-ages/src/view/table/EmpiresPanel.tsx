@@ -71,6 +71,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { stepEmpire } from '../landNow.ts'
 import { ArtefactLine } from './ArtefactLine.tsx'
 import type { Table } from './context.ts'
+import { swatch } from '../counterStripes.tsx'
 
 /** The empire the step is about (building, moving, trading…), if any. */
 export const actingEmpire = (t: Table): EmpireId | null => stepEmpire(t.g)
@@ -397,7 +398,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
     return (
       <div className={`rounded border px-1.5 py-1 ${acting ? 'border-amber-400 bg-amber-950/40' : 'border-neutral-800 bg-neutral-900'}`}>
         <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
           <button type="button" {...empireHover(t, e.id)} className="min-w-0 truncate text-left text-xs font-bold text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
             {e.name}
           </button>
@@ -445,7 +446,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
   return (
     <div onContextMenu={centreOnOldest(t, e)} className={`rounded border p-2 ${acting ? 'border-amber-400 bg-amber-950/40 ring-1 ring-amber-400/50' : 'border-neutral-800 bg-neutral-900'}`}>
       <div className="flex items-center gap-2">
-        <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+        <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
         <button type="button" {...empireHover(t, e.id)} className="min-w-0 truncate text-left text-sm font-bold text-neutral-100 hover:text-amber-200 disabled:hover:text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)}>
           {e.name}
         </button>
@@ -544,7 +545,7 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false, still = fal
           {empires.map((e) =>
             e.id === pinned ? (
               <p key={e.id} className="flex items-center gap-1.5 px-1 text-[11px] text-neutral-500">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: swatch(unitColour(e.counterSet)) }} />
                 {e.name} · pinned at the top
               </p>
             ) : (
@@ -626,7 +627,7 @@ export function EmpireChips({ t, onOpen }: { t: Table; onOpen: () => void }) {
                 onClick={() => home && t.goTo(home)}
                 aria-label={`${e.name} (${t.name(p)})${home ? ` — go to ${t.areaName(home)}` : ''}${raise.length ? ` · to raise: ${raise.map((l) => l.name).join(', ')}` : ''}`}
                 className={`relative h-4 w-4 rounded-sm ${e.id === acting ? 'ring-2 ring-amber-300' : 'ring-1 ring-black/50'}`}
-                style={{ background: unitColour(e.counterSet) }}
+                style={{ background: swatch(unitColour(e.counterSet)) }}
               >
                 {raise.length > 0 && <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-amber-300 ring-1 ring-black/60" />}
               </button>

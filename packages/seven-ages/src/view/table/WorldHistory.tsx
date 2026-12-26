@@ -32,6 +32,7 @@ import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
 import { makeQueries, type Table } from './context.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
+import { Painted } from '../counterStripes.tsx'
 
 /** How long each moment stays while playing, in ms, by speed. */
 const SPEEDS = [
@@ -339,7 +340,9 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
             <div className="relative mt-1 h-10 rounded bg-neutral-900 focus-within:ring-2 focus-within:ring-amber-400">
               <svg viewBox={`0 0 ${Math.max(1, end)} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
                 {bands.map((b) => (
-                  <path key={b.key} d={b.path} fill={b.colour} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />
+                  <Painted key={b.key} colour={b.colour} step={Math.max(1, end) / 80} strong upright>
+                    {(paint) => <path d={b.path} fill={paint} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />}
+                  </Painted>
                 ))}
               </svg>
               {slider}

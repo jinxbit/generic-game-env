@@ -63,7 +63,7 @@ import { eventSummary } from '../eventSummaries.ts'
 import { playableEventCards, type EventPlay } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
-import { empireButton } from '../empireButton.ts'
+import { empireBand, empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
 import { AheadReminder } from './AheadNote.tsx'
@@ -76,6 +76,7 @@ import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { askedParts, rightClick, toggleOfferedMute } from './muteReaction.ts'
+import { swatch } from '../counterStripes.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -835,7 +836,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const markerRow = (e: (typeof mine)[number]) =>
     row(
       e.id,
-      <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
+      <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: swatch(unitColour(e.counterSet)) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
       faces[e.id] ?? null,
       (f) => {
         setFaces({ ...faces, [e.id]: f })
@@ -994,7 +995,7 @@ function FlipFlow({ t }: { t: Table }) {
         {ms.map((m) => (
           <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
           <div onClick={(ev) => !(ev.target as HTMLElement).closest('button') && pick(m.empireId)} aria-current={m.empireId && m.empireId === lit ? 'true' : undefined} className={`flex items-center gap-2 rounded border p-1.5 ${phone ? 'flex-wrap' : ''} ${m.empireId && m.empireId === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : m.empireId ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
-            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? swatch(unitColour(t.g.empires[m.empireId].counterSet)) : '#666' }} />
             <span className={`text-sm ${phone ? 'min-w-0 flex-1' : ''}`}>
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
               <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
@@ -1252,7 +1253,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
       <div className="mt-1 flex flex-wrap gap-1">
         {sets.map((cs) => (
           <button key={cs} type="button" className={chip(cs === counterSet)} onClick={() => t.setStartColour(cs)}>
-            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(cs) }} />
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: swatch(unitColour(cs)) }} />
             {cs.replace('-', ' ')}
           </button>
         ))}
@@ -2013,7 +2014,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
           <span className="text-right leading-tight">Level</span>
         </div>
         {e && (
-          <div role="group" aria-label={`${e.name} in this trade`} {...empireHover(t, e.id)} className={`${TRADE_ROW} rounded border border-transparent bg-neutral-900 px-2 py-1 text-xs text-neutral-200`} style={{ borderLeft: `10px solid ${unitColour(e.counterSet)}` }}>
+          <div role="group" aria-label={`${e.name} in this trade`} {...empireHover(t, e.id)} className={`${TRADE_ROW} rounded border border-transparent bg-neutral-900 px-2 py-1 text-xs text-neutral-200`} style={empireBand(unitColour(e.counterSet))}>
             <span className="min-w-0">
               <span className="font-semibold">{e.name}</span> <span className="text-neutral-400">(trading)</span>
             </span>

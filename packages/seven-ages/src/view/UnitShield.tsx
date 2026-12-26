@@ -8,6 +8,7 @@
 import { useId } from 'react'
 import { UNIT_TYPES } from '../data/units.ts'
 import { unitColour } from './Board.tsx'
+import { stripesOf, StripePaint } from './counterStripes.tsx'
 import { UnitGlyph } from './unitIcons.tsx'
 
 const TYPE = Object.fromEntries(UNIT_TYPES.map((t) => [t.id, t]))
@@ -28,6 +29,7 @@ function shade(hex: string, amount: number): string {
 
 /** Black or white text, whichever reads on the counter colour. */
 function ink(hex: string): string {
+  if (stripesOf(hex)) return '#111827'
   const [r, g, b] = rgb(hex)
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111827' : '#ffffff'
 }
@@ -80,8 +82,10 @@ export function UnitShield({ type, set, front, support, role, value, tag, small,
           <stop offset="0.55" stopColor={base} />
           <stop offset="1" stopColor={shade(base, -0.3)} />
         </linearGradient>
+        <StripePaint id={`s${id}`} colour={base} step={16} />
       </defs>
       <path d={SHIELD} fill={`url(#g${id})`} stroke="#0b0f17" strokeWidth={2.5} strokeLinejoin="round" />
+      {stripesOf(base) && <path d={SHIELD} fill={`url(#s${id})`} stroke="#0b0f17" strokeWidth={2.5} strokeLinejoin="round" />}
       <path d={INNER} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={0.9} />
       <circle cx={24} cy={18} r={12} fill={fg === '#ffffff' ? 'rgba(0,0,0,0.32)' : 'rgba(255,255,255,0.6)'} stroke={fg} strokeOpacity={0.55} strokeWidth={1} />
       {t ? (

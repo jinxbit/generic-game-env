@@ -42,9 +42,11 @@ import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { focusEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
+import { fillUnderText, stripesOf, swatch } from '../counterStripes.tsx'
 
 /** Black or white, whichever reads on a counter colour. */
 function inkOn(hex: string): string {
+  if (stripesOf(hex)) return '#000'
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex)
   if (!m) return '#000'
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16))
@@ -133,7 +135,7 @@ export function ProgressTrack({ t }: { t: Table }) {
         title={ghost ? `${e.name} now, before the plan` : undefined}
         data-current={current ? 'true' : undefined}
         className={`flex items-center justify-center rounded-sm leading-none font-bold ${current ? 'relative z-10 h-8 min-w-8 px-1 text-[13px] shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : 'h-4 min-w-4 px-0.5 text-[9px]'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
-        style={{ background: bg, color: inkOn(bg) }}
+        style={{ background: fillUnderText(bg, current ? 5 : 3), color: inkOn(bg) }}
       >
         {initials(e.name)}
       </button>
@@ -205,7 +207,7 @@ export function ProgressTrack({ t }: { t: Table }) {
       <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-neutral-400">
         {ranked.map((e) => (
           <li key={e.id} className={`flex items-center gap-1 ${e.id === acting ? 'font-semibold text-amber-200' : ''}`}>
-            <span className={`inline-block rounded-sm ${e.id === acting ? 'h-3.5 w-3.5 ring-2 ring-amber-300' : 'h-2.5 w-2.5 ring-1 ring-black/60'}`} style={{ background: unitColour(e.counterSet) }} />
+            <span className={`inline-block rounded-sm ${e.id === acting ? 'h-3.5 w-3.5 ring-2 ring-amber-300' : 'h-2.5 w-2.5 ring-1 ring-black/60'}`} style={{ background: swatch(unitColour(e.counterSet)) }} />
             <span className={e.id === acting ? 'text-amber-100' : 'text-neutral-200'}>{e.name}</span>
             <span>
               {now(e) !== e.level ? `${now(e)}→` : ''}

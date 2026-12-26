@@ -33,6 +33,7 @@ import { landMarks, LandMarkSign, markAsleep } from './landMarks.tsx'
 import { RELIGION_COLOUR } from './religionColours.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { UnitGlyph } from './unitIcons.tsx'
+import { Painted, stripesOf } from './counterStripes.tsx'
 
 export type Detail = 'far' | 'normal' | 'close'
 
@@ -114,8 +115,11 @@ export function stackContents(units: Unit[]): { type: string; count: number }[] 
 
 /** Size of a stack token, in map units. */
 export const TOKEN = 9
+/** Across a light and a dark stripe of a striped set's counters. */
+const STRIPE = 4.5
 
 export function ink(hex: string): string {
+  if (stripesOf(hex)) return '#111827'
   const n = parseInt(hex.replace('#', ''), 16)
   if (Number.isNaN(n)) return '#fff'
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
@@ -195,7 +199,7 @@ export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo
   if (detail === 'far') {
     return (
       <g {...handlers}>
-        <circle cx={x + TOKEN / 2} cy={y + TOKEN / 2} r={3} fill={s.colour} stroke="#0b0f17" strokeWidth={0.6} />
+        <Painted colour={s.colour} step={3}>{(paint) => <circle cx={x + TOKEN / 2} cy={y + TOKEN / 2} r={3} fill={paint} stroke="#0b0f17" strokeWidth={0.6} />}</Painted>
         {height > 1 && (
           <text x={x + TOKEN / 2} y={y + TOKEN / 2 + 1.5} textAnchor="middle" fontSize={4} fontWeight={800} fill={fg}>
             {height}
@@ -211,10 +215,16 @@ export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo
   const stats = statsOf(top)
   return (
     <g {...handlers}>
-      {Array.from({ length: layers }, (_, i) => layers - i).map((n) => (
-        <rect key={n} x={x + n * 0.9} y={y + n * 0.9} width={TOKEN} height={TOKEN} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.4} opacity={0.85} />
-      ))}
-      <rect x={x} y={y} width={TOKEN} height={TOKEN} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.6} />
+      <Painted colour={s.colour} step={STRIPE}>
+        {(paint) => (
+          <>
+            {Array.from({ length: layers }, (_, i) => layers - i).map((n) => (
+              <rect key={n} x={x + n * 0.9} y={y + n * 0.9} width={TOKEN} height={TOKEN} rx={1} fill={paint} stroke="#0b0f17" strokeWidth={0.4} opacity={0.85} />
+            ))}
+            <rect x={x} y={y} width={TOKEN} height={TOKEN} rx={1} fill={paint} stroke="#0b0f17" strokeWidth={0.6} />
+          </>
+        )}
+      </Painted>
       <rect x={x + 0.7} y={y + 0.7} width={TOKEN - 1.4} height={TOKEN - 1.4} rx={0.7} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={0.3} />
       {hidden || !t ? (
         <text x={x + TOKEN / 2} y={y + (detail === 'close' ? 5 : 6.3)} textAnchor="middle" fontSize={detail === 'close' ? 4.4 : 5.4} fill={fg}>
@@ -431,7 +441,7 @@ export function StackFan({ s, x, y }: { s: StackInfo; x: number; y: number }) {
         const stats = statsOf(s.units.find((u) => u.type === gr.type)!)
         return (
           <g key={gr.type}>
-            <rect x={gx + 1} y={y - 14} width={9} height={9} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.4} />
+            <Painted colour={s.colour} step={STRIPE}>{(paint) => <rect x={gx + 1} y={y - 14} width={9} height={9} rx={1} fill={paint} stroke="#0b0f17" strokeWidth={0.4} />}</Painted>
             {t ? (
               <UnitGlyph type={gr.type} x={gx + 2.8} y={y - 13.5} size={5.4} fill={s.colour} ink={ink(s.colour)} />
             ) : (

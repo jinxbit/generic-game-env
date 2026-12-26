@@ -8,6 +8,7 @@ import { terrainNow, turnedFrom } from '../landNow.ts'
 import { homelandsOf } from '../MapPieces.tsx'
 import type { Fill, LineStyle, Segment } from './globeGl.ts'
 import { dot, greatCircle, ICE, narrowest, pointOf, type Edge, type GlobeMesh, type Vec } from './globeMesh.ts'
+import { stripesOf } from '../counterStripes.tsx'
 
 const ICE_FILL = '#dbe7f1'
 const LAKE_FILL = '#0e7490'
@@ -38,9 +39,10 @@ export function fillsOf(m: GlobeMesh, p: MapProps): Fill[] {
     if (land && realm === 'kingdom') fill = { colour: KINGDOM_FILL, stripes: KINGDOM_HATCH }
     else if (realm && realm !== 'kingdom') {
       const colour = unitColour(game!.empires[realm].counterSet)
-      fill = land ? { colour } : { colour: fill.colour, stripes: colour }
+      const s = stripesOf(colour)
+      fill = land ? { colour: s?.under ?? colour, stripes: s?.light, broad: Boolean(s) } : { colour: fill.colour, stripes: colour }
     } else if (land && (byHolder(p) || (p.muted && !p.tint?.[id]))) fill = { colour: MUTED_TERRAIN_FILL[terrainNow(game, a)] }
-    const over = (colour: string, t: number) => (fill = { colour: mixColour(fill.colour, colour, t), stripes: fill.stripes && mixColour(fill.stripes, colour, t) })
+    const over = (colour: string, t: number) => (fill = { ...fill, colour: mixColour(fill.colour, colour, t), stripes: fill.stripes && mixColour(fill.stripes, colour, t) })
     if (p.tint?.[id]) over(p.tint[id], p.muted ? 0.8 : 0.55)
     const tone = p.shade?.[id]
     if (tone) over(SHADE[tone].fill, SHADE[tone].opacity)

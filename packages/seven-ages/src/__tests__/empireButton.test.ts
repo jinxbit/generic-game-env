@@ -10,8 +10,16 @@ import { contrast, empireButton, ownerButton } from '../view/empireButton.ts'
 const sets = Object.keys(COLOUR_HEX).filter((c) => c !== 'kingdom').flatMap((c) => ['light', 'striped', 'dark'].map((shade) => [`${c}-${shade}`, COLOUR_HEX[c as keyof typeof COLOUR_HEX][shade as 'light']]))
 
 describe('empire buttons', () => {
-  it.each(sets)('%s is a band of its colour on a plain button', (set, hex) => {
+  it.each(sets.filter(([set]) => !set.endsWith('-striped')))('%s is a band of its colour on a plain button', (set, hex) => {
     expect(empireButton(set).style).toEqual({ borderLeft: `10px solid ${hex}` })
+  })
+
+  it.each(sets.filter(([set]) => set.endsWith('-striped')))('%s is a band in stripes of its light and dark colour', (set) => {
+    const { light, dark } = COLOUR_HEX[set.split('-')[0]]
+    const { backgroundImage, backgroundSize } = empireButton(set).style
+    expect(backgroundImage).toContain(light)
+    expect(backgroundImage).toContain(dark)
+    expect(backgroundSize).toBe('10px 100%')
   })
 
   it('marks the picked one', () => {
@@ -24,7 +32,9 @@ describe('area buttons', () => {
   it.each(sets)('held by %s: filled with its colour, the name readable on it', (set, hex) => {
     const g = { areas: { rome: { heldBy: 'e1' } }, empires: { e1: { counterSet: set } } } as unknown as GameData
     const { style } = ownerButton(g, 'rome')!
-    expect(style.background).toBe(hex)
-    expect(contrast(style.background, style.color)).toBeGreaterThanOrEqual(4.4)
+    const colours = String(style.background).match(/#[0-9a-f]{6}/g)!
+    expect(new Set(colours).size).toBe(set.endsWith('-striped') ? 2 : 1)
+    if (!set.endsWith('-striped')) expect(style.background).toBe(hex)
+    for (const c of colours) expect(contrast(c, String(style.color))).toBeGreaterThanOrEqual(4.4)
   })
 })

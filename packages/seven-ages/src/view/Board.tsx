@@ -45,6 +45,7 @@ import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
 import { offMiddle, whenStill } from './grid/whenStill.ts'
+import { Painted, paintOf, StripePaint, stripesOf } from './counterStripes.tsx'
 
 export const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
@@ -119,9 +120,13 @@ export function HeldSeaStripes({ kind, holder, colour, step = 2.6 }: { kind: str
 /** The thick line in an empire's colour just inside the edge of its sea, over the thin stripes, so the owner reads at a glance (Lior, 20 Dec 2026); half of it shows, the rest is clipped away. */
 export const HELD_SEA_LINE = 4
 
+/** Across a light and a dark stripe of a striped empire's land on the political map. */
+export const REALM_STRIPE = 12
+
 /** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
 export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
 
+/** A counter set's colour as one value; a striped set's stands for its stripes, so paint with counterStripes.tsx (swatch, Painted) rather than with it. */
 export function unitColour(set: string): string {
   if (set === 'kingdom') return COLOUR_HEX.kingdom.striped
   const { colour, shade } = parseCounterSet(set)
@@ -1059,10 +1064,12 @@ function TintNames({ map, game, shapes, tint, names }: { map: MapData; game: Gam
 function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: Record<string, string> }) {
   const realms = realmsOf(map, game, shapes)
   const colour = (holder: string) => (holder === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[holder].counterSet))
+  const paint = (holder: string) => (holder === 'kingdom' ? 'url(#neutral-hatch)' : paintOf(colour(holder), `realm-stripes-${holder}`))
   return (
     <g pointerEvents="none">
       <defs>
         <NeutralHatch step={3} />
+        {[...realms.keys()].map((h) => <StripePaint key={h} id={`realm-stripes-${h}`} colour={colour(h)} step={REALM_STRIPE} />)}
       </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
@@ -1070,7 +1077,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
           {areas
             .filter((a) => a.kind === 'land')
             .map((a) => (
-              <path key={a.id} d={shapes[a.id]} fill={holder === 'kingdom' ? 'url(#neutral-hatch)' : colour(holder)} stroke={holder === 'kingdom' ? '#0f172a' : colour(holder)} strokeWidth={holder === 'kingdom' ? 0.4 : 0.6} strokeLinejoin="round" />
+              <path key={a.id} d={shapes[a.id]} fill={paint(holder)} stroke={holder === 'kingdom' ? '#0f172a' : paint(holder)} strokeWidth={holder === 'kingdom' ? 0.4 : 0.6} strokeLinejoin="round" />
             ))}
           {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={frontierColour(colour(holder))} />}
         </g>
@@ -1088,7 +1095,9 @@ function HeldSeaLine({ id, shapes, realm, colour, faded }: { id: string; shapes:
       <clipPath id={`held-sea-clip-${id}`}>
         <path d={shapes[id]} />
       </clipPath>
-      <path d={d} fill="none" stroke={colour} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />
+      <Painted colour={colour} step={4} strong>
+        {(paint) => <path d={d} fill="none" stroke={paint} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />}
+      </Painted>
     </g>
   )
 }
@@ -1151,6 +1160,8 @@ export function RealmName({ label, colour }: { label: RealmLabel; colour: string
   const size = label.fontSize * shrink
   const length = label.length * shrink
   const text = label.name.toUpperCase()
+  // Over stripes: dark ink on a wider halo of the light ones, or they cut through the letters.
+  const striped = stripesOf(colour)
   return (
     <text
       opacity={neutral ? 0.6 : 1}
@@ -1164,9 +1175,9 @@ export function RealmName({ label, colour }: { label: RealmLabel; colour: string
       fontFamily={REALM_FONT}
       textLength={length}
       lengthAdjust="spacing"
-      {...realmInk(colour)}
-      strokeOpacity={0.7}
-      strokeWidth={size * 0.035}
+      {...realmInk(striped?.light ?? colour)}
+      strokeOpacity={striped ? 0.95 : 0.7}
+      strokeWidth={size * (striped ? 0.16 : 0.035)}
       paintOrder="stroke"
     >
       {text}

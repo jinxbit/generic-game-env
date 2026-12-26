@@ -114,6 +114,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 48, note: 'An empire that takes Confucian land and swaps a religion for Confucianism has the unrest of giving that religion up, unless its player plays that religion’s artefact card.', takeOn: ({ g }) => void (g.swapUnrest = true) },
   { version: 49, note: 'The Ural runs on as a river between Bashkir and Kalmyk and between Bashkir and Trans-Oxiana, and the Mekong between Tong King and Burma.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 49, 49)) },
   { version: 50, note: 'Cis-Alpine borders Illyria by land, at the head of the Adriatic.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 50, 50)) },
+  { version: 51, note: 'The map’s last wrong borders follow the printed map: England and Wales border the Faeroes and Scotland not the Bay of Biscay; Norway borders the Baltic Sea and Sweden not the North Sea; and nine more, most of them at sea.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 51, 51)) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

@@ -888,6 +888,29 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   the Alps don't reach the sea there. The digitising missed that border; from
   version 50 the two are neighbours by land (`LATE_BORDERS`; Lior 2026-12-26), in
   a running game when it moves to these rules.
+- **AMBIG-59 (the last wrong borders, rules version 51).** Every border of the CE
+  map was compared with the printed one (Lior 2026-12-26). From version 51, and in
+  a running game when it moves to these rules, these follow it (`LATE_BORDERS`,
+  `FALSE_BORDERS`, `LATE_ARROWS`):
+  - The line from Ireland to north-west Wales puts the Irish Sea in The Faeroes:
+    England and Wales border The Faeroes, and Scotland not the Bay of Biscay.
+  - The line from Norway to Denmark puts the Skagerrak in the Baltic Sea: Norway
+    borders it, and Sweden not the North Sea.
+  - The Don Basin has a coast on the Sea of Azov, so it borders the Black Sea.
+  - The water south of the Aleutians is Bering Sea (its arrow "To Mendocino &
+    North Pacific" is there), which so borders the Gulf of Alaska.
+  - The Sea of Japan borders the Japanese Coast (the line from Hokaido to Mt.
+    Fuji) and Shikoku & Kyushu.
+  - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
+    run behind the crossing arrows of Srivijaya.
+  - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
+    the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
+  - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
+  - The arrow from Alaska to the Aleutians crosses only the Bering Sea, those of
+    the Bismarck Archipelago only The Solomons.
+
+  Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
+  Canal's label covers it.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

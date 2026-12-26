@@ -1474,12 +1474,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * between Tong King and Burma (LATE_RIVERS, engine/map.ts, RULES.md AMBIG-57).
  * Version 50 joins Cis-Alpine to Illyria on the CE map (LATE_BORDERS,
  * engine/map.ts, RULES.md AMBIG-58).
+ * Version 51 corrects the last borders and crossing arrows that differed from
+ * the printed CE map (LATE_BORDERS, FALSE_BORDERS and LATE_ARROWS, engine/map.ts,
+ * RULES.md AMBIG-59).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V49`), so a game replays exactly as it was played.
+ * `V6`-`V50`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 50,
+  rulesVersion: 51,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1747,3 +1750,6 @@ export const gameDefinitionV48: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 49 — the CE map had no border between Cis-Alpine and Illyria. Kept registered so games started under it still replay. */
 export const gameDefinitionV49: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 49 }
+
+/** Rules version 50 — some borders of the CE map, most of them at sea, still differed from the printed one. Kept registered so games started under it still replay. */
+export const gameDefinitionV50: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 50 }

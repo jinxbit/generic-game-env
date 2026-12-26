@@ -105,17 +105,17 @@ describe('move planner', () => {
     }
     // An area whose units can't move isn't offered.
     for (const u of Object.values(s.game.units)) if (u.empireId === st.empireId && u.landed) expect(canMove(s, s.game, me, u.id)).toBe(false)
-    // A button opens the area's units, as clicking it on the map does; again closes it.
+    // Clicking it on the map opens its units; again closes it.
     const area = starts[0].area
-    act(() => result.current!.open(area))
+    act(() => result.current!.clickArea(area))
     expect(result.current!.origin).toBe(area)
-    act(() => result.current!.open(area))
+    act(() => result.current!.clickArea(area))
     expect(result.current!.origin).toBeNull()
     // A planned unit still counts, where the plan puts it (picking it there redirects it).
     const unit = Object.values(s.game.units).find((u) => u.area === area && u.empireId === st.empireId && canMove(s, s.game, me, u.id))!
     const [path] = destinations(s, s.game, me, [unit.id], []).values()
     if (path) {
-      act(() => result.current!.open(area))
+      act(() => result.current!.clickArea(area))
       act(() => result.current!.setUnits([unit.id]))
       act(() => result.current!.clickArea(path[path.length - 1]))
       const end = path[path.length - 1]

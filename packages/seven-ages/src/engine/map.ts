@@ -48,6 +48,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
   // And the Cape Basin to the areas west of it (Lior 2026-12-25, AMBIG-52; FALSE_BORDERS below).
   // And Mordovia to the Caucasus, over land between the Don and the Volga (Lior 2026-12-26, AMBIG-56).
   // And Cis-Alpine to Illyria, at the head of the Adriatic (Lior 2026-12-26, AMBIG-58).
+  // And the borders found missing when every one was compared with the printed map (Lior 2026-12-26, AMBIG-59).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
@@ -61,6 +62,17 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
     { a: 'capeBasin', b: 'namibia', since: 43 },
     { a: 'mordovia', b: 'caucasus', since: 47 },
     { a: 'cisalpine', b: 'illyria', since: 50 },
+    { a: 'england', b: 'theFaeroes', since: 51 },
+    { a: 'wales', b: 'theFaeroes', since: 51 },
+    { a: 'norway', b: 'balticSea', since: 51 },
+    { a: 'donBasin', b: 'blackSea', since: 51 },
+    { a: 'gulfOfAlaska', b: 'beringSea', since: 51 },
+    { a: 'seaOfJapan', b: 'japaneseCoast', since: 51 },
+    { a: 'seaOfJapan', b: 'shikokuKyushu', since: 51 },
+    { a: 'javaSea', b: 'bayOfBengal', since: 51 },
+    { a: 'javaSea', b: 'northWestCape', since: 51 },
+    { a: 'theSolomons', b: 'coralSea', since: 51 },
+    { a: 'roaringForties', b: 'greatSouthernOcean', since: 51 },
   ],
 }
 
@@ -69,11 +81,16 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
  * copy from the rules version `since`, the same way LATE_BORDERS are added.
  * The digitising gave the Cape Basin's western half to the West African Coast
  * and Tristan de Cunha, so both reached The Cape (AMBIG-52).
+ * It also put the Irish Sea, the Skagerrak and the water round the Bismarck
+ * Archipelago in the wrong sea (AMBIG-59).
  */
 export const FALSE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
   'ce-world': [
     { a: 'theCape', b: 'westAfricanCoast', since: 43 },
     { a: 'theCape', b: 'tristanDeCunha', since: 43 },
+    { a: 'scotland', b: 'bayOfBiscay', since: 51 },
+    { a: 'sweden', b: 'northSea', since: 51 },
+    { a: 'bismarckArchipelago', b: 'coralSea', since: 51 },
   ],
 }
 
@@ -94,16 +111,31 @@ export const LATE_RIVERS: Record<string, { a: AreaId; b: AreaId; since: number }
   ],
 }
 
-/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS) and without those they took off (FALSE_BORDERS), as a new object; the map itself when nothing changes. */
+/**
+ * Crossing arrows a built-in map had over a sea they don't cross on the printed
+ * one, with the seas they do cross, set on a game's copy from the rules version
+ * `since`, the same way LATE_BORDERS are added (AMBIG-59).
+ */
+export const LATE_ARROWS: Record<string, { a: AreaId; b: AreaId; seas: AreaId[]; since: number }[]> = {
+  'ce-world': [
+    { a: 'alaska', b: 'aleutianIs', seas: ['beringSea'], since: 51 },
+    { a: 'papua', b: 'bismarckArchipelago', seas: ['theSolomons'], since: 51 },
+    { a: 'bismarckArchipelago', b: 'solomons', seas: ['theSolomons'], since: 51 },
+  ],
+}
+
+/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS), without those they took off (FALSE_BORDERS) and with the seas they gave the crossing arrows (LATE_ARROWS), as a new object; the map itself when nothing changes. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const now = (b: { since: number }) => b.since >= from && b.since <= version
   const gone = new Set((FALSE_BORDERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
   const wet = new Set((LATE_RIVERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
   const dry = (b: MapBorder) => !b.river && wet.has(key(b.a, b.b))
-  const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b))).map((b) => (dry(b) ? { ...b, river: true } : b))
+  const arrows = new Map((LATE_ARROWS[map.id] ?? []).filter(now).map((b) => [key(b.a, b.b), b.seas]))
+  const crosses = (b: MapBorder) => b.arrow !== undefined && arrows.has(key(b.a, b.b))
+  const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b))).map((b) => (dry(b) ? { ...b, river: true } : crosses(b) ? { ...b, arrow: { seas: [...arrows.get(key(b.a, b.b))!] } } : b))
   const have = new Set(kept.map((b) => key(b.a, b.b)))
   const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => now(b) && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
-  return extra.length || kept.length < map.borders.length || map.borders.some(dry) ? { ...map, borders: [...kept, ...extra] } : map
+  return extra.length || kept.length < map.borders.length || map.borders.some((b) => dry(b) || crosses(b)) ? { ...map, borders: [...kept, ...extra] } : map
 }
 
 function key(a: AreaId, b: AreaId): string {

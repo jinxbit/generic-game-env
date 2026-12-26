@@ -87,7 +87,7 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
   labrador: 'M9.32,9 9.16,8.84 8.84,9.16 9,9.32 9,9.68 9.32,10 10,10 10,9Z',
   norway: 'M16.16,9.16 15.84,8.84 15.68,9 15,9 15,10 15.68,10 16,9.68 16,9.32Z',
   sweden: 'M16.32,9 16,9.32 16,9.68 15.84,9.84 16.16,10.16 16.32,10 17,10 17,9.32 16.68,9Z',
-  balticSea: 'M19,10 18.75,9.75 18.5,10 18,10 18,9.5 17.5,9 17,9 16.84,9.16 17,9.32 17,10 16.32,10 16,10.32 16,11 15,11 15,12.5 16,12.5 16,12 16.68,12 17,11.68 17,11 17.68,11 18,10.68 18,10.3Z',
+  balticSea: 'M19,10 18.75,9.75 18.5,10 18,10 18,9.5 17.5,9 17,9 16.84,9.16 17,9.32 17,10 16.32,10 16.16,10.16 15.84,9.84 15.68,10 15.4,10 15.4,11 15,11 15,12.5 16,12.5 16,12 16.68,12 17,11.68 17,11 17.68,11 18,10.68 18,10.3Z',
   finland: 'M18,9.5 18,10 18.5,10 19,9.5 19,9 18.5,9 18.25,8.75 17.75,9.25Z',
   karelia: 'M19.68,10 20,9.68 20,9 19,9 19,9.5 18.75,9.75 19.25,10.25 19.5,10Z',
   komi: 'M21,9.68 21,9 20,9 20,9.68 19.84,9.84 20.16,10.16 20.32,10 20.68,10 20.84,10.16 21.16,9.84Z',
@@ -102,7 +102,7 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
   mexico: 'M3.68,10 3,10 3,10.68 2.84,10.84 4,12 4,10.32 4.16,10.16 3.84,9.84Z',
   gulfOfMexico: 'M7,10 4.32,10 4,10.32 4,14 5,14 5,11 7,11ZM4.15,11.85 4.15,11.15 4.85,11.15 4.85,11.85ZM4.85,13.85 4.15,13.85 4.15,13.15 4.85,13.15Z',
   scotland: 'M12,10.192 12,10.5 11.75,10.75 12.25,11.25 12.5,11 13,11 13,10 12.192,10Z',
-  northSea: 'M13,10 13,12.68 12.84,12.84 13.16,13.16 13.32,13 13.3,12.98 13.3,12 13.68,12 13.84,12.16 14.16,11.84 14,11.68 14,11 16,11 16,10.32 16.16,10.16 15.84,9.84 15.68,10Z',
+  northSea: 'M13,10 13,12.68 12.84,12.84 13.16,13.16 13.32,13 13.3,12.98 13.3,12 13.68,12 13.84,12.16 14.16,11.84 14,11.68 14,11 15.4,11 15.4,10Z',
   novgorod: 'M19,10.68 19,10.5 19.25,10.25 19,10 18,10.3 18,10.68 17.84,10.84 18.16,11.16 18.32,11 18.68,11Z',
   smolensk: 'M19.5,10 19,10.5 19,10.68 18.84,10.84 19.16,11.16 19.32,11 19.68,11 19.84,11.16 20.16,10.84 20,10.68 20,10.32 20.16,10.16 19.84,9.84 19.68,10Z',
   muscovy: 'M20.32,11 20.68,11 21,10.68 21,10.32 20.68,10 20.32,10 20,10.32 20,10.68Z',
@@ -251,7 +251,7 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
   tripolitania: 'M15.16,18.84 14.84,19.16 15,19.32 15,19.68 15.32,20 15.68,20 15.709,20.029 16,21 16.25,20.75 16,20.5 16,20 16.16,19.84 16,19.68 16,19 15.32,19Z',
   egypt: 'M19,20 19,18.3 19.5,18.8 20,18 19.84,17.84 19.68,18 18.75,18 18.75,19 18,19 18,19.6 17.208,19.6 17,19.808 17,20.192 17.192,20 17.68,20 17.84,19.84 18.16,20.16 18.32,20Z',
   yemen: 'M22.32,19 22.16,18.84 21.84,19.16 22,19.32 22,20 23,20 23,19Z',
-  greatSouthernOcean: 'M32,19 32,20 35,20 35,19Z',
+  greatSouthernOcean: 'M32,19 32,20.4 35,20.4 35,19Z',
   chile: 'M2.3,20 2.3,21 2.68,21 2.84,21.16 3.16,20.84 3,20.68 3,20.32 3.16,20.16 2.84,19.84 2.68,20Z',
   pampas: 'M4,20.32 3.68,20 3.32,20 3,20.32 3,20.68 3.32,21 3.68,21 3.84,21.16 4.16,20.84 4,20.68Z',
   argentina: 'M5.16,20.16 4.84,19.84 4.68,20 4.32,20 4.16,19.84 3.84,20.16 4,20.32 4,20.68 4.32,21 5,21 5,20.32Z',
@@ -272,7 +272,7 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
   ethiopia: 'M19.84,21.84 18.84,20.84 18.68,21 18,21 18,21.68 18.32,22 18.68,22 18.84,22.16 19.16,21.84 19.32,22 19.68,22Z',
   somaliland: 'M21.68,21 19.32,21 19.16,21.16 20.16,22.16 20.32,22 22,22 22,21.32 22.16,21.16 21.84,20.84Z',
   azanianSea: 'M23,22 20.32,22 20,22.32 20,23.68 19.84,23.84 20.16,24.16 20.32,24 21,24 21,23 24,23 24,21.192 23.808,21 23,21Z',
-  roaringForties: 'M24,21.192 24,23 22,23 22,23.68 22.32,24 25,24 25,21 24.192,21Z',
+  roaringForties: 'M24,21.192 24,23 22,23 22,23.68 22.32,24 25,24 25.4,24 25.4,20.4 32,20.4 32,20 25,20 25,21 24.192,21Z',
   drakePassage: 'M4,22 3,22 3,23 4,23Z',
   cameroon: 'M16,23 16.68,23 17,22.68 17,22.32 16.68,22 16.32,22 16.16,21.84 15.84,22.16 16,22.32Z',
   congo: 'M18,22.32 17.68,22 17.32,22 17.16,21.84 16.84,22.16 17,22.32 17,22.68 16.84,22.84 17.16,23.16 17.32,23 17.68,23 18,22.68Z',
@@ -355,7 +355,7 @@ export const CE_GRID_OLD_SHAPES: Record<string, string> = {
 export const CE_GRID_OLD_SQUARES: Record<string, readonly [number, number]> = { novaMerina: [22, 24], roaringForties: [24, 22] }
 
 /** Borders drawn as a dashed connector ("a|b"), because the two areas share no edge on the grid. */
-export const CE_GRID_OLD_CONNECTORS = 'alaska|koryakskoye bayOfBiscay|scotland bismarckArchipelago|solomons carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica easternMediterranean|redSea greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea indianOcean|roaringForties javaSea|celebes java|srivijaya java|timorBali luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java polynesia|galapagos roaringForties|mozambiqueChannel theFaeroes|norwegianCoast'
+export const CE_GRID_OLD_CONNECTORS = 'alaska|koryakskoye bismarckArchipelago|solomons carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica easternMediterranean|redSea greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea javaSea|celebes java|srivijaya java|timorBali luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java polynesia|galapagos roaringForties|mozambiqueChannel theFaeroes|norwegianCoast'
 
 /** The seas' squares when these shapes were drawn; ./ceGrid.ts has since had its seas straightened (25 Dec 2026). */
 export const CE_GRID_OLD_CELLS: Record<string, string> = {

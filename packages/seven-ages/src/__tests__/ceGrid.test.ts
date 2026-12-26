@@ -153,10 +153,6 @@ describe('CE grid map', () => {
     expect(shared).toBeGreaterThanOrEqual(910)
   })
 
-  // Side by side on the grid although the areas aren't neighbours.
-  // The Coral Sea meets The Solomons between Papua, the Bismarck Archipelago and the Solomons, under the land strips that join those.
-  const KNOWN_FALSE = ['theSolomons-coralSea']
-
   it('draws the Pillars of Hercules touching the Western Mediterranean, through the strait', () => {
     expect(sharedEdge('pillarsOfHercules', 'westernMediterranean', 0.2)).toBeGreaterThan(0)
   })
@@ -180,7 +176,7 @@ describe('CE grid map', () => {
         const a = all[i]
         const b = all[j]
         if (nb.has(`${a}|${b}`)) continue
-        if (sharedEdge(a, b, 0.05) && !KNOWN_FALSE.includes(`${a}-${b}`) && !KNOWN_FALSE.includes(`${b}-${a}`)) wrong.push(`${a}-${b}`)
+        if (sharedEdge(a, b, 0.05)) wrong.push(`${a}-${b}`)
       }
     expect(wrong).toEqual([])
   })

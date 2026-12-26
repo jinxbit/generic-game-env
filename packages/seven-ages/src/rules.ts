@@ -1277,6 +1277,8 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
   if (s.kind === 'civilise' && s.assassination) {
     for (const side of [s.assassination.assassin, s.assassination.target]) if (side.player !== viewer && side.card !== null) side.card = HIDDEN_CARD
   }
+  // The cadence markers lie face-down until the End of turn: only the First player, who set them, knows them (option 9).
+  if (g.cadence && cadenceHidden(g) && g.firstPlayer !== viewer) g.cadence = { noProgress: 'wild', noProgressIfTradeNeg: 'wild', extraIfTradeHigh: 'wild' }
   // Cards on the table are face-down until used.
   g.table = g.table.map(() => HIDDEN_CARD)
   // Only the top counter of another player's stack shows (the rest keep their count, not their type) —
@@ -1300,6 +1302,12 @@ function actionPrompt(a: GameAction): number | null {
   return 'prompt' in a && typeof a.prompt === 'number' ? a.prompt : null
 }
 
+/** Whether the cadence markers are still face-down: until the End of turn begins. */
+function cadenceHidden(g: GameData): boolean {
+  if (g.step.kind === 'cadenceChoice' || g.step.kind === 'buyGlory' || g.step.kind === 'gameOver') return false
+  return g.window?.moment !== 'freeProgress' && g.window?.moment !== 'harvest'
+}
+
 export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: PlayerId | null): boolean {
   if (state.status === 'completed') return false
   const a = entry.action as GameAction
@@ -1307,6 +1315,11 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a Wild card really is stays as secret as its face.
   if (a.type === 'WILD_PLAN') return true
+  // This turn's cadence markers, face-down until the End of turn.
+  if (a.type === 'PLACE_CADENCE') {
+    const c = state.game.cadence
+    return Boolean(c) && cadenceHidden(state.game) && a.noProgress === c!.noProgress && a.noProgressIfTradeNeg === c!.noProgressIfTradeNeg && a.extraIfTradeHigh === c!.extraIfTradeHigh
+  }
   // What a player builds or modernises goes into a stack the others see only the top of.
   if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true
@@ -1346,7 +1359,7 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
         : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')
           ? `${who} civilised, modernising or reforming ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' || x.type === 'REFORM' ? x.unitIds.length : 0), 0)} unit(s).`
-          : action.type === 'WILD_PLAN'
+          : action.type === 'WILD_PLAN' || action.type === 'PLACE_CADENCE'
           ? `${who} made a secret choice.`
           : action.type === 'STANCE' && action.private
           ? `${who} set their stances in private.`

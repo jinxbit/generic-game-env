@@ -1408,30 +1408,27 @@ function CapitalFlow({ t }: { t: Table }) {
   )
 }
 
-/** Forts once the capital stands (rules version 61): where free ones go when there are more areas, and paid ones after a battle over the start areas. */
+/** Forts after a battle over the start areas, once the capital stands (rules version 61). */
 function SetupFortsFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (s.kind !== 'setup') return null
-  const free = s.freeForts ?? 0
   const areas = areasOf(t.ctx, s.empireId).filter((a) => !why(t, { type: 'BUILD_FORT', area: a }))
   return (
     <div>
-      <Question>{free ? `Where does ${t.empireName(s.empireId)}’s free fort go?` : 'Build forts in the start areas?'}</Question>
+      <Question>Build forts in the start areas?</Question>
       <div className="flex flex-wrap gap-1">
         {areas.map((a) => (
           <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'BUILD_FORT', area: a }}>
             {t.areaName(a)}
-            {free ? '' : ` · $${FORT_COST}`}
+            {' · '}${FORT_COST}
           </Act>
         ))}
       </div>
-      {!free && (
-        <div className="mt-3">
-          <Act t={t} action={{ type: 'END_ACTION' }}>
-            No more forts
-          </Act>
-        </div>
-      )}
+      <div className="mt-3">
+        <Act t={t} action={{ type: 'END_ACTION' }}>
+          No more forts
+        </Act>
+      </div>
     </div>
   )
 }

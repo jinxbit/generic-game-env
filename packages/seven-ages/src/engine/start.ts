@@ -12,7 +12,7 @@ import { ageOf, firstLevelOf, FORT_COST } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, laterDid, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, laterDid, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { adoptableAtSetup, adoptAtSetup, cupContents, namedUnavailable, startWithArtefact } from './civilise.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
@@ -409,13 +409,13 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   convertAtStart(ctx, e, step.marker)
 }
 
-/** Byzantines, Soviet Union (c54, c134; rules version 61): part of their money comes from the empires they grow out of; half a sum is rounded down. */
+/** Byzantines, Soviet Union (c54, c134; rules version 61): part of their money comes from the empires they grow out of. */
 function takeTreasuries(ctx: Ctx, e: Empire): void {
   const from = ctx.g.printedStarts ? cardById(e.cardId).empire.startExtras?.money : undefined
   if (!from) return
   for (const x of Object.values(ctx.g.empires)) {
     if (x.id === e.id || !from.cards.includes(x.cardId - CE_ID_BASE)) continue
-    const sum = from.share === 'all' ? x.money : Math.floor(x.money / 2)
+    const sum = from.share === 'all' ? x.money : halve(x.money)
     if (sum <= 0) continue
     addMoney(x, -sum)
     addMoney(e, sum)
@@ -670,11 +670,7 @@ export function finishSetupStage(ctx: Ctx, player: PlayerId): void {
     return afterStartConflicts(ctx, step.marker, player, e.id)
   }
   if (step.stage === 'capital') fail('Choose where to put the capital (SETUP_CAPITAL).')
-  // Done with the forts: free ones not placed go in card order.
-  if (step.stage === 'forts') {
-    placeFreeForts(ctx, e, step.freeForts ?? 0)
-    return afterForts(ctx, step.marker, player, e)
-  }
+  if (step.stage === 'forts') return afterForts(ctx, step.marker, player, e)
   // Declining what is left of the set-up choices.
   if (step.stage === 'special') {
     // The disorder is part of the special, not a choice (c151, c152); adopting a religion is (c154).
@@ -730,37 +726,28 @@ function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire, f
   const g = ctx.g
   const sp = specialsOf(ctx, e)
   const free = sp.freeForts ?? 0
-  // Rules version 61: the player places free forts where there are more areas than forts, and may pay for forts once the battles are over.
-  if (g.printedStarts) {
-    const open = unfortified(ctx, e).length
-    const choice = free > 0 && free < open
-    if (!choice) placeFreeForts(ctx, e, free)
-    const paid = fought && !isBarbarian(ctx, e) && e.money >= FORT_COST && open > free
-    if (choice || paid) {
-      g.step = { kind: 'setup', marker: markerId, player, empireId: e.id, stage: 'forts', ...(choice ? { freeForts: free } : {}), ...(fought ? { fought } : {}) }
-      return
-    }
-  } else placeFreeForts(ctx, e, free)
+  // Free forts (03.019), in start areas without one. No card has more start areas than free forts, so there is nothing to choose.
+  for (const a of unfortified(ctx, e).slice(0, free)) g.areas[a].fort = true
+  // Rules version 61: with its start areas fought over, the empire may pay for forts now that the battles are done.
+  if (g.printedStarts && fought && canFortify(ctx, e)) {
+    g.step = { kind: 'setup', marker: markerId, player, empireId: e.id, stage: 'forts' }
+    return
+  }
   afterForts(ctx, markerId, player, e)
 }
 
 /** Start areas the empire holds that have no fort. */
 const unfortified = (ctx: Ctx, e: Empire): AreaId[] => startsOf(e).filter((a) => controller(ctx, a) === e.id && !ctx.g.areas[a].fort)
 
-/** Free forts (03.019), in start areas without one, in card order. */
-function placeFreeForts(ctx: Ctx, e: Empire, free: number): void {
-  for (const a of unfortified(ctx, e).slice(0, free)) ctx.g.areas[a].fort = true
-}
+const canFortify = (ctx: Ctx, e: Empire): boolean => !isBarbarian(ctx, e) && e.money >= FORT_COST && unfortified(ctx, e).length > 0
 
-/** BUILD_FORT once the capital stands (rules version 61): a free one first, then 5 money each. The set-up goes on by itself once no more can be built. */
+/** BUILD_FORT once the capital stands (rules version 61), 5 money each. The set-up goes on by itself once no more can be built. */
 export function setupFort(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const step = ctx.g.step
   if (step.kind !== 'setup' || step.stage !== 'forts') fail('You can’t build a fort now.')
   const e = ctx.g.empires[step.empireId]
   buildFort(ctx, player, area)
-  if (step.freeForts) step.freeForts -= 1
-  const more = unfortified(ctx, e).length > 0 && (Boolean(step.freeForts) || (step.fought && !isBarbarian(ctx, e) && e.money >= FORT_COST))
-  if (!more) afterForts(ctx, step.marker, player, e)
+  if (!canFortify(ctx, e)) afterForts(ctx, step.marker, player, e)
 }
 
 function afterForts(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): void {
@@ -794,7 +781,13 @@ function initialPromotion(ctx: Ctx, e: Empire): void {
   if (!at || leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) return
   const cup = cupContents(ctx)
   if (!cup.length) return
-  const drawn = LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))!
+  const draw = () => {
+    const id = ctx.rng.pick(cup)
+    return LEADER_CUP.find((x) => x.id === id)!
+  }
+  // A new counter used to be picked for each one looked at, and often none matched, which stopped the game: a game on
+  // older rules draws the same way as before where that found a leader, so it replays as played.
+  const drawn = (g.printedStarts ? undefined : LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))) ?? draw()
   if (!drawn.types.length) {
     say(ctx, `The ${e.name} draw “no leader” for their initial promotion.`)
     return

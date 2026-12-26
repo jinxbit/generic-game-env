@@ -626,11 +626,8 @@ function chronicleBuilt(ctx: Ctx, step: BuildStep): void {
 export function nextFort(ctx: Ctx, area: AreaId): { cost: number } | { problem: string } {
   const check = fortCheck(ctx, area)
   const problem = check.never ?? check.blocked[0]
-  return problem ? { problem } : { cost: freeFort(ctx) ? 0 : FORT_COST }
+  return problem ? { problem } : { cost: FORT_COST }
 }
-
-/** The next fort is one of the empire's free ones (rules version 61: placed once the capital stands). */
-const freeFort = (ctx: Ctx): boolean => ctx.g.step.kind === 'setup' && ctx.g.step.stage === 'forts' && Boolean(ctx.g.step.freeForts)
 
 /** Every reason a fort can't go in `area` now, split as buildCheck does (a fort there already: `never`). */
 export function fortCheck(ctx: Ctx, area: AreaId): Problems {
@@ -642,7 +639,6 @@ export function fortCheck(ctx: Ctx, area: AreaId): Problems {
   if (inSetup && !startsOf(e).includes(area)) return { never: 'Fortify only start areas during set-up.', blocked: [] }
   if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { never: 'Build forts only in your land areas.', blocked: [] }
   if (g.areas[area].fort) return { never: 'There is already a fort there.', blocked: [] }
-  if (freeFort(ctx)) return { never: null, blocked: [] }
   const blocked: string[] = []
   if (isBarbarian(ctx, e)) blocked.push('Barbarians can’t build forts (13.009).')
   if (e.money < FORT_COST) blocked.push(`A fort costs ${FORT_COST}; ${e.name} have ${e.money}.`)

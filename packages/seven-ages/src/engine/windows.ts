@@ -41,6 +41,8 @@ export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
 export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment, acting: Empire | null = null): number[] {
   return (ctx.g.players[player]?.hand ?? []).filter((id) => {
     if (id == null || id < CE_ID_BASE || muted(ctx.g, player, id, 'effect')) return false
+    // The card of the empire being started isn't one to play as an event too: the English carry Shooting Star (rules version 61).
+    if (ctx.g.printedStarts && ctx.g.step.kind === 'startEmpire' && ctx.g.step.picked?.cardId === id) return false
     const effect = ceEventEffect(ctx.g, id)
     return Boolean(effect?.at.includes(moment)) && !onlyHelpsMover(ctx, effect!, player, moment, acting) && (!effect!.can || effect!.can(ctx, player, moment, acting))
   })

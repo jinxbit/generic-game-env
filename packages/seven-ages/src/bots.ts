@@ -136,7 +136,6 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
         break
       }
       if (s.stage === 'forts') {
-        if (s.freeForts) for (const a of startsOf(e)) add({ type: 'BUILD_FORT', area: a })
         add({ type: 'END_ACTION' })
         break
       }

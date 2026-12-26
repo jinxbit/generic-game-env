@@ -129,6 +129,15 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
     },
   },
   { version: 57, note: 'Harvest glory follows the rulebook: sea and ocean areas count for a religion, every empire with a religion scores its holy sites, Elephants count as cavalry, and glory that was bought is doubled, halved or lost with the rest when a glory card is played.', takeOn: ({ g }) => void (g.printedGlory = true) },
+  {
+    version: 58,
+    note: 'Units move as the rulebook has it: land units board only a ship they start the action beside; a leader goes with one unit all the way; ships can’t cross Finland, Karelia, Lapland, Quebec, the Caucasus or Georgia from sea to sea; Nukes and Star Wars pass everybody; and the crossings Denmark–Sweden, Formosa–Fukien, Labrador–Newfoundland and New England–Ontario are open.',
+    takeOn: (ctx) => {
+      ctx.g.printedMovement = true
+      ctx.g.map = withLateBorders(ctx.g.map, 58, 58)
+      settleCoasts(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

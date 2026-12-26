@@ -11,6 +11,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Empire specials | [specials/EFFECTS.md](specials/EFFECTS.md) | `specials/*.cases.ts` |
 | Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
 | Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
+| Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 
 ## The rule
 
@@ -120,3 +121,11 @@ What we learned from glory and the Harvest:
 - **A ship at sea without an area of its own beside it** may be lost before the Harvest. Put it next to a coast its empire holds.
 - **More than four empires** go in `others`, each with its colour, card and owner.
 - **A category's name** in a check is the one the Harvest report uses: `all areas in world`, `temples of pantheism`.
+
+What we learned from movement:
+
+- **Say which areas on the way are the mover's own.** Going through an empty area needs a unit left there, and one that isn't mentioned in `areas` is empty.
+- **Two areas that both lie on a sea can still be a coast hop apart.** Name every sea in the path when the case is about sailing.
+- **A Galley left alone at sea at the end of the action is lost** when no coast of its own is beside it; check its fate only when the case is about that.
+- **`spent` gives the points a type has used**, which shows a cost better than the first area that is out of reach.
+- **Compare arrows and coasts with the printed map**, not with the game's data: four arrows had no sea there.

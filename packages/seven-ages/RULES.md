@@ -1069,6 +1069,39 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   Kept as they were: a disordered homeland counts for every category, and
   Hinduism's 1 glory doesn't look at bought glory.
+- **AMBIG-140 (movement as printed, rules version 58).** The effect tests of
+  movement (`effects/movement/`) compared movement with the living rules, the
+  cost chart and the printed map (`GameData.printedMovement`). What changed:
+  - Ships and what they carry (06.010): both start the action in the same area
+    and go together, so a unit that walked to the harbour, or a ship that has
+    already sailed, is too late. A unit at sea goes ashore only with its ship. A
+    ship also carries an aircraft, which counts as its load, when the aircraft
+    couldn't fly there by itself. Land units and Nukes left at sea without their
+    ship or a base are lost, Elephants too.
+  - A leader goes with one unit for its whole move (06.008). It can't change
+    to another halfway, and an Explorer's or a Strategist's extra movement is only
+    for the units it was with from the start.
+  - Passing other empires (06.017-06.019): on land the units that *stay* must be
+    twice as many as those of *each* empire there, and units that stopped there
+    first are no exception. At sea ships and aircraft count, for a Fighter only
+    aircraft. An empire that slips past a stronger fleet may end the action in no
+    area of its owner's, with any unit.
+  - Nukes and Star Wars pass everybody and every crossing arrow. Nukes and
+    Fighters need no Rutters. Star Wars keep treaties and other bans on entering
+    an area, and reduce a vacant city.
+  - Aircraft hold no area, so an area with only aircraft may be left empty.
+  - Ships don't cross land between two seas no canal joins (AMBIG-51 did this
+    for Suez and Panama only): Finland, Karelia, Lapland, Quebec, the Caucasus
+    and Georgia.
+  - Without option 16 whoever holds land beside a canal may close it to other
+    players' ships. It is open until they say so (`SET_CANAL`).
+  - Four crossing arrows had no sea in the data and could never be used:
+    Denmark-Sweden crosses the Baltic Sea, Formosa-Fukien the East and South
+    China Seas, Labrador-Newfoundland Baffin Bay (read off the printed map).
+    New England-Ontario crosses a lake, so no ship ever blocks it.
+
+  Not changed: a Galley with no coast of its own beside it is lost at the end of
+  the action, not on the way (Lior, 26 Dec 2026), though it may sail through.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

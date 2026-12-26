@@ -212,12 +212,12 @@ export const cases: EffectCase[] = [
     id: 'LEX-4a',
     title: 'Explorer: only for those with him all the way',
     covers: ['LEX-4'],
-    start: () => world({ red: { areas: ['rome', 'cisalpine'], units: { rome: [['spear', 3]], cisalpine: [['spear', 1]] }, leaders: { cisalpine: ['explorer'] } }, blue: { areas: ['greece'] }, markers: [['red', 'manoeuvre']] }),
+    start: () => world({ red: { areas: ['rome', 'cisalpine'], units: { rome: [['spear', 3]], cisalpine: [['spear', 2]] }, leaders: { cisalpine: ['explorer'] } }, blue: { areas: ['greece'] }, markers: [['red', 'manoeuvre']] }),
     script: [
       play('Red manoeuvres. Its Explorer is in Cisalpine.', flip('red', 'manoeuvre')),
       play('Two Spears go from Rome to Cisalpine, for 1 of their 2 points.', march('red', 'rome', ['cisalpine'], { count: 2 })),
-      refuse('They join the Explorer there, but have no point more: they can’t go 2 areas on with him.', by('red', (s) => ({ type: 'MOVE', unitIds: Object.values(s.game.units).filter((u) => u.id.startsWith('red-rome') && u.area === 'cisalpine').map((u) => u.id), leaderIds: Object.keys(s.game.leaders), path: ['alps', 'burgundy'] })), /movement points/),
-      play('One area they can.', by('red', (s) => ({ type: 'MOVE', unitIds: Object.values(s.game.units).filter((u) => u.id.startsWith('red-rome') && u.area === 'cisalpine').map((u) => u.id), leaderIds: Object.keys(s.game.leaders), path: ['alps'] })), unitsIn('red', 'alps', 2)),
+      refuse('The Explorer goes on with a Spear that was there. The two that joined have no point more: they can’t go 2 areas on with them.', by('red', (s) => ({ type: 'MOVE', unitIds: Object.values(s.game.units).filter((u) => u.empireId === 'red' && u.area === 'cisalpine' && u.id !== 'red-cisalpine-spear-2').map((u) => u.id), leaderIds: Object.keys(s.game.leaders), path: ['alps', 'burgundy'] })), /movement points/),
+      play('One area they can, all three.', by('red', (s) => ({ type: 'MOVE', unitIds: Object.values(s.game.units).filter((u) => u.empireId === 'red' && u.area === 'cisalpine' && u.id !== 'red-cisalpine-spear-2').map((u) => u.id), leaderIds: Object.keys(s.game.leaders), path: ['alps'] })), unitsIn('red', 'alps', 3)),
     ],
   },
   ...([true, false] as const).map((yes): EffectCase => ({

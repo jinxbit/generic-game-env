@@ -1492,12 +1492,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * they still differed (`GameData.printedSpecials`, AMBIG-100).
  * Version 57 counts Harvest glory as the rulebook prints it
  * (`GameData.printedGlory`, AMBIG-120).
+ * Version 58 moves units as the living rules and the printed map have it
+ * (`GameData.printedMovement`, AMBIG-140).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V56`), so a game replays exactly as it was played.
+ * `V6`-`V57`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 57,
+  rulesVersion: 58,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1570,6 +1572,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 55) game.printedEvents = true
     if (lobby.rulesVersion >= 56) game.printedSpecials = true
     if (lobby.rulesVersion >= 57) game.printedGlory = true
+    if (lobby.rulesVersion >= 58) game.printedMovement = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1792,3 +1795,6 @@ export const gameDefinitionV55: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 56 — Harvest glory left out seas for a religion and holy sites without a religion icon, and glory cards left out bought glory. Kept registered so games started under it still replay. */
 export const gameDefinitionV56: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 56 }
+
+/** Rules version 57 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
+export const gameDefinitionV57: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 57 }

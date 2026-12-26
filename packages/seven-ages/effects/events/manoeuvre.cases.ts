@@ -243,7 +243,7 @@ export const cases: EffectCase[] = [
     world: { red: { areas: ['rome'], units: { rome: [['spear', 2], ['galley', 1]] } }, blue: { areas: ['greece', 'carthage', 'westernMediterranean'], units: { westernMediterranean: [['galley', 2]] } } },
     hand: ['Ships in the Night'],
     script: [
-      refuse('Blue’s 2 Galleys in the Western Mediterranean bar the way to Blue’s Carthage.', by('red', { type: 'MOVE', unitIds: ['red-rome-galley-1', 'red-rome-spear-1'], leaderIds: [], path: ['westernMediterranean', 'carthage'] }), /fleet blocks/),
+      refuse('Blue’s 2 Galleys in the Western Mediterranean bar the way to Blue’s Carthage.', by('red', { type: 'MOVE', unitIds: ['red-rome-galley-1', 'red-rome-spear-1'], leaderIds: [], path: ['westernMediterranean', 'carthage'] }), /block Western Mediterranean/),
       play('Red waits for the night.', event('red', 'Ships in the Night', 'red')),
       play('Its Galley slips through with a Spear, and leaves nothing behind.', by('red', { type: 'MOVE', unitIds: ['red-rome-galley-1', 'red-rome-spear-1'], leaderIds: [], path: ['westernMediterranean', 'carthage'] }), unitsIn('red', 'carthage', 2), unitsIn('red', 'westernMediterranean', 0)),
     ],

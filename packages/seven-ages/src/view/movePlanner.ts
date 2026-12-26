@@ -81,6 +81,9 @@ export function movesLeft(u: Unit): number {
   return UNIT_TYPE[u.type].cls === 'starwars' ? Infinity : Math.max(0, statsOf(u).move - u.mp)
 }
 
+/** Whether a unit has moved in this movement: then it can't board a ship, nor go with a leader (rules version 58). */
+const hasMoved = (g: GameData, id: UnitId) => (g.step.kind === 'move' && g.step.moved?.includes(id) ? 1 : 0)
+
 /**
  * One ship of each kind of the empire in an area that may still sail. A land
  * unit is tried aboard each: they differ in reach (a Galley can't enter an
@@ -90,7 +93,7 @@ function shipKinds(g: GameData, area: AreaId, empireId: string): Unit[] {
   const kinds = new Map<string, Unit>()
   for (const x of Object.values(g.units)) {
     if (x.area !== area || x.empireId !== empireId || UNIT_TYPE[x.type].cls !== 'ship' || x.landed || movesLeft(x) <= 0) continue
-    const k = `${x.type}|${x.set}|${x.mp}|${x.coast?.sea ?? ''}`
+    const k = `${x.type}|${x.set}|${x.mp}|${x.coast?.sea ?? ''}|${hasMoved(g, x.id)}`
     if (!kinds.has(k)) kinds.set(k, x)
   }
   return [...kinds.values()]
@@ -218,7 +221,7 @@ function* reachersInSteps(state: GameState, me: PlayerId, plan: PlannedMove[]): 
   const groups = new Map<string, Unit[]>()
   for (const u of Object.values(g.units)) {
     if (u.empireId !== s.empireId || u.landed || movesLeft(u) <= 0) continue
-    const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}|${u.coast?.sea ?? ''}`
+    const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}|${u.coast?.sea ?? ''}|${hasMoved(g, u.id)}`
     groups.set(k, [...(groups.get(k) ?? []), u])
   }
   // The same for every unit not in the plan.

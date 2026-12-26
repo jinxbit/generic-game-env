@@ -82,6 +82,7 @@ describe('the Strategist’s movement', () => {
     expect(moved.game.stopAtConflict).toBe(true)
     const v3 = arrange(moved, (g) => {
       delete g.stopAtConflict
+      delete g.printedMovement
     })
     // Under version 3 they could walk on before the battle; a game started then still replays as it was played.
     const [to, path] = [...destinations(v3, v3.game, me, attackers, [])][0]

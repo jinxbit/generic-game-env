@@ -46,7 +46,7 @@ const invasion = (age: number, letter: string, k: number, want: number): EffectC
   covers: [`E87-${k}`],
   start: () => world({ red: empire(87, { areas: ['ireland'], age, units: { ireland: [['spear', 1]], northSea: [['galley', 3], ['spear', 3]] } }), blue: { areas: ['england'], age, units: { england: [['spear', 1]] } }, markers: [['red', 'manoeuvre'], ['blue', 'civilise']] }),
   script: [
-    ...attack('red', 'northSea', 'england', 3, 'Red’s Spears land in England from the sea.').map((s, i) => (i === 1 ? { ...s, move: march('red', 'northSea', ['england'], { type: 'spear' }) } : s)),
+    ...attack('red', 'northSea', 'england', 3, 'Red’s Spears land in England from the sea.').map((s, i) => (i === 1 ? { ...s, move: march('red', 'northSea', ['england']) } : s)),
     until('The battle is fought out.', fightOver, modifier(want ? 'Blue gets 2 for defending against a landing' : 'Blue gets nothing for defending against a landing', 'defender', 'invasion', want)),
   ],
 })
@@ -429,9 +429,9 @@ export const cases: EffectCase[] = [
     start: pirates('syria'),
     script: [
       play('Red manoeuvres.', flip('red', 'manoeuvre')),
-      play('Its 4 Spears land in Syria, Blue’s.', march('red', 'easternMediterranean', ['syria'], { type: 'spear' })),
+      play('Its 4 Galleys land 4 Spears in Syria, Blue’s.', march('red', 'easternMediterranean', ['syria'])),
       play('Red has finished moving.', endMovement('red')),
-      until('The battle is fought out and Red wins.', fightOver, holds('red', 'syria'), gainsMoney('red', 0), gainsGlory('red', 0), unitsIn('red', 'easternMediterranean', 4)),
+      until('The battle is fought out and Red wins.', fightOver, holds('red', 'syria'), gainsMoney('red', 0), gainsGlory('red', 0), unitsIn('red', 'syria', 8)),
     ],
   },
   // ------------------------------------------------------------ Assassins

@@ -1018,7 +1018,7 @@ export type Step =
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; /** Units built in each area so far. */ placed: Record<AreaId, number>; /** Those of them that were ships at the Great Shipyard, which don’t use up the area’s limit (04.027). */ shipyard?: Record<AreaId, number>; /** What its units would cost without halving, while their total is halved (rules version 52). */ fullCost?: number; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
-  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; /** What was crossed into each of those areas (rules version 54): both give the defender +2. */ crossedBy?: Record<AreaId, Crossing[]>; censured: boolean }
+  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; /** What was crossed into each of those areas (rules version 54): both give the defender +2. */ crossedBy?: Record<AreaId, Crossing[]>; censured: boolean; /** From rules version 58: the units that have moved in this movement, the units each leader that moved has gone with all the way, and the empires whose fleets were sailed past (engine/passage.ts). */ moved?: UnitId[]; rode?: Record<LeaderId, UnitId[]>; passed?: (EmpireId | 'kingdom')[] }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
@@ -1674,6 +1674,15 @@ export interface GameData {
    * empires goes first.
    */
   printedGlory?: boolean
+  /**
+   * Rules version 58: movement as the living rules and the printed map have it
+   * (RULES.md AMBIG-140): who boards which ship, leaders and Explorers who stay
+   * with one unit all the way, fleets and aircraft passing others, Nukes and
+   * Star Wars, coasts that no canal joins.
+   */
+  printedMovement?: boolean
+  /** Without option 16: canals an empire beside them closes to other players' ships (rules version 58). It counts while that empire holds a bank. */
+  canalsDenied?: { canal: string; empireId: EmpireId }[]
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

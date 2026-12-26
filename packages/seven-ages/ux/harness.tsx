@@ -127,6 +127,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'blocked-artefact': civilisingNear,
   'hidden-treasure': civilisingNear,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
+  'holy-war': (s) => busy(s) && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId),
   realms: busy,
   stacks: busy,
   leaders: busy,
@@ -301,7 +302,7 @@ if (scene === 'arrows' && state.game.step.kind === 'move') {
   savePlan(planKey(state, player, empireId, `move:${pass}`), planStamp(state), { events: [], moves: plan })
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
-if (scene === 'realms' || scene === 'stripes') {
+if (scene === 'realms' || scene === 'stripes' || scene === 'holy-war') {
   const g = state.game
   const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
   Object.values(g.empires).forEach((e, i) => {
@@ -351,6 +352,14 @@ if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.s
   const e = state.game.empires[state.game.step.empireId]
   e.level = 30
   Object.values(state.game.units).filter((u) => u.empireId === e.id).forEach((u, i) => (u.type = i % 2 ? 'spear' : 'cannon'))
+}
+// Holy War scene: the civilising empire defends Islam, every other empire is Christian.
+if (scene === 'holy-war' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
+  for (const e of Object.values(state.game.empires)) e.cardArtefacts = [...e.cardArtefacts.filter((a) => a !== 'islam' && a !== 'christianity'), 'christianity']
+  const e = state.game.empires[state.game.step.empireId]
+  e.cardArtefacts = [...e.cardArtefacts.filter((a) => a !== 'christianity'), 'islam', 'defenderOfFaith']
+  state.options.artefactEffects = true
+  e.defenderOfFaith = 'islam'
 }
 // Blocked artefact scene: Paved roads in hand, and every other empire (the civilising one too) in a Dark age without a Scientist, so it is greyed with a reason.
 if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {

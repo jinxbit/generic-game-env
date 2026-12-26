@@ -28,7 +28,7 @@ export interface EventAreaPick {
   pick: (area: AreaId) => void
 }
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents' | 'history'
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'contents' | 'history'
 
 /** The mode a map opens on: Contents, what each area holds, wherever the map has a grid to write it on (Lior, 24 Dec 2026). */
 export const defaultMode = (mapId: string): MapMode => (hasGrid(mapId) ? 'contents' : 'terrain')

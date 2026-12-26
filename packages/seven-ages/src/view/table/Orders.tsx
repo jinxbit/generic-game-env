@@ -265,23 +265,52 @@ function OrdersBody({ t }: { t: Table }) {
   )
 }
 
+/** Whether a card waits for someone's answer before the step it stops: a reaction, Plague, Nine Lives, what an artefact asks, a window to play a card. */
+export function cardAsked(t: Table): boolean {
+  return Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
+}
+
+/** Whether a battle's board is over the map now: not minimised, nor behind the result of the battle before. */
+function boardUp(t: Table): boolean {
+  return t.g.step.kind === 'conflicts' && t.g.step.conflict !== null && t.combatOpen && t.battleResult === null
+}
+
+/** What such a card asks, with its answers: in the Orders, or on the battle board during a battle (./CombatBoard.tsx; Lior, 26 Dec 2026). */
+export function CardQuestion({ t }: { t: Table }) {
+  if (t.g.reaction) return <ReactionFlow t={t} />
+  if (t.g.plague) return <PlagueFlow t={t} />
+  if (t.g.nineLives) return <NineLivesFlow t={t} />
+  if (t.g.choices?.length) return <ArtefactQuestion t={t} choice={t.g.choices[0]} />
+  if (t.g.window) return <WindowFlow t={t} />
+  return null
+}
+
 function OrdersFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
   if (!t.me) return <Waiting t={t} />
   // A card waiting for someone (a reaction, Plague, Nine Lives, what an artefact asks, a window to play a card) comes before the step it stops.
-  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
+  const interrupted = cardAsked(t)
   // Markers are placed by everyone at once, so this shows even once yours are locked in. A window at the start of a turn or once
   // every marker is down leaves the step at markers with nobody placing: that is the window's, not this.
   // Keyed: in hotseat the next player places on the same page, and must not inherit the last one's rows.
   if (s.kind === 'markers' && !interrupted) return <MarkersFlow key={`${t.me}-${s.prompt}`} t={t} />
   if (!t.myTurn) return <Waiting t={t} />
   // A card waiting for this player's answer, whatever the step (rules version 11).
-  if (t.g.reaction) return <ReactionFlow t={t} />
-  if (t.g.plague) return <PlagueFlow t={t} />
-  if (t.g.nineLives) return <NineLivesFlow t={t} />
-  if (t.g.choices?.length) return <ArtefactQuestion t={t} choice={t.g.choices[0]} />
-  if (t.g.window) return <WindowFlow t={t} />
+  // In a battle it is asked on the battle board, with the battle's other decisions; here only while the board is out of the way.
+  if (interrupted) {
+    if (boardUp(t)) return <ConflictOrders t={t} />
+    return (
+      <>
+        <CardQuestion t={t} />
+        {s.kind === 'conflicts' && s.conflict && !t.combatOpen && (
+          <button type="button" className={`mt-2 ${secondary}`} onClick={() => t.setCombatOpen(true)}>
+            Open the battle board
+          </button>
+        )}
+      </>
+    )
+  }
   switch (s.kind) {
     case 'flip':
       return <FlipFlow t={t} />
@@ -462,7 +491,8 @@ function WindowFlow({ t }: { t: Table }) {
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
-      <div className="mt-2">
+      {/* Stays in view under a long list of cards. */}
+      <div className="sticky -bottom-2 -mb-2 bg-neutral-950 py-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
           {ownTrade ? 'Choose a trade partner' : 'Pass'}
         </Act>
@@ -2331,7 +2361,7 @@ function MoveFlow({ t }: { t: Table }) {
                 <li key={i} {...areaHover(t, end)} className={`flex items-center gap-1 rounded px-0.5 hover:bg-neutral-800 ${fights.has(end) ? 'bg-rose-950/50' : ''}`}>
                   <span className="min-w-0">
                     {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
-                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''} → {mv.path.map(name).join(' → ')}
+                    {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''}{mv.from ? ': ' : ' → '}{[mv.from, ...mv.path].filter((a): a is string => Boolean(a)).map(name).join(' → ')}
                     <MovingUnits t={t} unitIds={mv.unitIds} leaderIds={mv.leaderIds} />
                   </span>
                   {fights.has(end) && <span className="ml-auto shrink-0 text-rose-300">conflict</span>}
@@ -2625,7 +2655,7 @@ function ConflictOrders({ t }: { t: Table }) {
   }
   return (
     <div>
-      <Question sub={`Round ${c.round}`}>Battle in {t.areaName(c.area)}</Question>
+      <Question sub={`Round ${c.round}${t.combatOpen && t.myTurn ? ' · decide in the battle window' : ''}`}>Battle in {t.areaName(c.area)}</Question>
       {!t.combatOpen && (
         <button type="button" className={primary} onClick={() => t.setCombatOpen(true)}>
           Open the battle board

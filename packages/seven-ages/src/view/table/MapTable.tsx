@@ -51,7 +51,7 @@ import { Tooltip, touchPlacementNow } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
 import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
-import { useMovePlan } from '../useMovePlan.ts'
+import { mapArrows, useMovePlan } from '../useMovePlan.ts'
 import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
@@ -879,7 +879,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target ? undefined : t.moving?.starts.map((x) => x.area))
   // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from (where they are sent has its own colour: `destination`).
   const picked = useStable(t.mode === 'history' ? undefined : t.building ? t.buildPicks : t.moving?.origins)
-  const arrows = useStable(t.mode === 'history' ? undefined : t.moving?.arrows)
+  const arrows = useStable(t.mode === 'history' || !t.moving ? undefined : mapArrows(t.moving))
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   // The map's zones never change in a game, so they are not worked out again with each move.
@@ -1419,6 +1419,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     setCurrent(start)
     setOpen('tabs')
   }
+  // The corner button is lit when the Orders wait for you; not in a battle, whose decisions are all on its board.
+  const ordersAsk = (t.myTurn && !(conflict && t.combatOpen && !resultUp)) || handAsked
   const planStart = handAsked ? 'hand' : 'orders'
   const turnTabs = ['orders', 'plan', 'hand', 'stances', 'thoughts']
   const onTurn = open === 'tabs' && turnTabs.includes(current)
@@ -1476,9 +1478,9 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
               Battle in {t.areaName(conflict.area)}
             </button>
           )}
-          <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', t.myTurn || handAsked)}>
+          <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', ordersAsk)}>
             <span aria-hidden>{PANEL_ICON.orders}</span>
-            {(t.myTurn || handAsked) && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+            {ordersAsk && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
             {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
           </button>
         </div>

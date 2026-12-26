@@ -311,17 +311,25 @@ describe('combat to come, in the move plan', () => {
     const entry = (type: string) => ({ ...removed.actionHistory[removed.actionHistory.length - 1], action: { type, playerId: me } }) as (typeof removed.actionHistory)[number]
     const undoneOnce = { ...moved, actionHistory: [...removed.actionHistory, entry('UNDO_ACTION')] }
     const undoneTwice = { ...s, actionHistory: [...removed.actionHistory, entry('UNDO_ACTION'), entry('UNDO_ACTION')] }
+    const from = s.game.units[plan[0].unitIds[0]].area
     // The scenario's own moves of this pass come first, if it sent any.
     const before = sentMoves(s, me)
-    const sent = { moves: [...before.moves, ...plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path }))], submissions: before.submissions + 1 }
+    const sent = { moves: [...before.moves, ...plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path, from }))], submissions: before.submissions + 1 }
     expect(sentMoves(undoneOnce, me)).toEqual({ ...sent, undoable: true })
     expect(sentMoves(removed, me)).toEqual({ ...sent, undoable: false })
     expect(sentMoves(undoneTwice, me)).toEqual(before)
 
     const name = s.game.map.areas.find((a) => a.id === area)!.name
-    render(<GameView state={undoneOnce} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    const fromName = s.game.map.areas.find((a) => a.id === from)!.name
+    const { container } = render(<GameView state={undoneOnce} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
     const list = screen.getByRole('region', { name: 'Moves already sent' })
-    expect(list.textContent).toContain(`→ ${name}`)
+    expect(list.textContent).toContain(`${fromName} → ${name}`)
+    // And the map shows them, as it did while they were planned (Lior, 26 Dec 2026).
+    const lines = [...container.querySelectorAll('[data-move] title')].map((x) => x.textContent)
+    expect(lines).toHaveLength(sent.moves.length)
+    expect(lines).toContain(`1 unit: ${fromName} → ${name} — ends in a conflict — already sent`)
+    fireEvent.click(container.querySelector(`[data-move="${sent.moves.length - 1}"] path`)!)
+    expect(screen.getByRole('group', { name: `Units that can reach ${name}` })).toBeTruthy()
     expect(list.textContent).toContain('conflict')
     expect(list.textContent).toMatch(/Undo takes (them back|back the last ones sent)/)
     expect(screen.queryByText('No moves planned yet.')).toBeNull()

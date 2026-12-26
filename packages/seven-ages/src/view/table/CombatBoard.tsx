@@ -20,8 +20,14 @@
 // (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
 // brings the board back. When the battle ends, the board stays up with its
 // result (BattleResult: winner, losses, the cards played and what each did, every round) until Close or Esc.
-// On a phone both stop above the corner button (./MapTable.tsx MobileTable),
-// which opens the Orders to play a card between rounds.
+// On a phone both stop above the corner button (./MapTable.tsx MobileTable).
+//
+// Every decision of a battle is made here (Lior, 26 Dec 2026: two windows to
+// decide in were annoying). A card asked for first (a window before a round or
+// a retreat, a reaction, an artefact's question) is the Orders' own question
+// (./Orders.tsx CardQuestion) shown at the foot of the board, and the board's
+// other decisions wait for it. Minimised, the question is in the Orders, so an
+// event's area can still be picked with the whole map in view.
 //
 // Keyboard play (../keyHints.tsx): while the board or the result is up it is
 // the keyed region (priority over the Orders, even when they mount after it), so its buttons wear the key badges and the Orders' come
@@ -30,10 +36,7 @@
 // the bottom row Z X C, front line on the digits, support on Q W E (the other
 // buttons get A S D); each press moves one unit along like a click; their badge sits on the shield's
 // corner (data-key-corner) so it doesn't shift the shield. Enter commits (or
-// closes the result); Minimise keeps Esc and gets no key of its own. While a
-// card is asked for first (a window before a round or a retreat, a reaction),
-// the board offers no decision and says so, and leaves the keys to the Orders,
-// where the cards are picked.
+// closes the result); Minimise keeps Esc and gets no key of its own.
 
 import { useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
@@ -47,6 +50,7 @@ import { UnitShield } from '../UnitShield.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
+import { cardAsked, CardQuestion } from './Orders.tsx'
 import { undone } from '../undone.ts'
 import { useKeyHints } from '../keyHints.tsx'
 
@@ -86,11 +90,10 @@ export function CombatBoard({ t }: { t: Table }) {
   const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
   // A battle just fought: its result stays up until closed (before any next battle's board).
   const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
-  // A card asked for first (a window before a round or a retreat, a reaction): it is answered in the Orders, so the board offers no
-  // decision meanwhile and leaves the keys to the Orders, where the cards are.
-  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
+  // A card asked for first (a window before a round or a retreat, a reaction): the board asks that alone meanwhile.
+  const interrupted = cardAsked(t)
   const ref = useRef<HTMLDivElement>(null)
-  useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted), 1)
+  useKeyHints(ref, Boolean(c && t.combatOpen && !result), 1)
   if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
   const committing = c.sub === 'commit' && mine !== null && !interrupted
@@ -254,7 +257,7 @@ export function CombatBoard({ t }: { t: Table }) {
         {column(c.active, 'Attacker')}
         {column(c.defender, 'Defender')}
       </div>
-      <div className="border-t border-neutral-800 px-3 py-2">
+      <div className={`border-t border-neutral-800 px-3 py-2 ${interrupted ? 'min-h-0 overflow-auto' : ''}`}>
         {committing && (
           <div className="flex flex-wrap items-center gap-3">
             <div className="text-sm">
@@ -377,11 +380,12 @@ export function CombatBoard({ t }: { t: Table }) {
             </button>
           </div>
         )}
-        {interrupted && (
-          <p className="text-sm text-amber-200">
-            {t.myTurn ? 'Cards first: play one or pass in the Orders.' : `Cards first: waiting for ${t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.`}
-          </p>
-        )}
+        {interrupted &&
+          (t.me && t.myTurn ? (
+            <CardQuestion t={t} />
+          ) : (
+            <p className="text-sm text-amber-200">Cards first: waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.</p>
+          ))}
         {!interrupted && !committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
       </div>
       {c.log.length > 0 && (

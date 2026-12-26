@@ -68,7 +68,7 @@ import {
   takeFromHand,
   unitsIn,
   unitsOf,
-  unitType,
+  unitType, namedLeadersOf,
 } from './query.ts'
 import { finishGame, finishMarker } from './turn.ts'
 
@@ -618,7 +618,7 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'leaders')
   promoteRoom(ctx, step, e)
-  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
+  const named = namedLeadersOf(ctx.g, cardOf(e)).find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} isn’t a leader of the ${e.name} in age ${ageOfEmpire(e)} (08.026).`)
   const why = namedUnavailable(ctx, e, name)
   if (why) fail(why)
@@ -662,7 +662,7 @@ export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | nu
  */
 export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
   const age = ageOfEmpire(e)
-  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: l.types }))
+  const named = namedLeadersOf(ctx.g, cardOf(e)).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: l.types }))
   return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
 }
 
@@ -726,7 +726,7 @@ function keepNamed(ctx: Ctx, step: CiviliseStep, e: Empire, name: string, keep: 
     say(ctx, `The ${e.name} let ${name} go.`)
     return
   }
-  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name)
+  const named = namedLeadersOf(ctx.g, cardOf(e)).find((l) => l.name === name)
   if (!named || g.namedUsed.includes(name)) fail(`${name} can’t join the ${e.name}.`)
   const at = placeLeaderArea(ctx, e, area)
   step.drawnLeader = null

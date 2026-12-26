@@ -281,7 +281,7 @@ export interface EmpireSide {
   /** Leader number (08.025). */
   leaders: number
   /** Named leaders available by age (03.011, 08.026). */
-  namedLeaders?: { age: number; name: string; types: LeaderType[]; /** Not while one of these CE cards is on the map (Alaric for the Goths; rules version 61). */ unlessOnMap?: number[] }[]
+  namedLeaders?: { age: number; name: string; types: LeaderType[]; /** Not while one of these CE cards is on the map (Alaric for the Goths; rules version 61). */ unlessOnMap?: number[]; /** Printed in a way the game only reads from rules version 61: Orpheus (c116), Theodoric in age 3 (c124). */ late?: true }[]
   glory: GloryCategory[]
   /** The area icons as first transcribed, land and total swapped (data/cards/ce/gloryBeforeV14.ts): what a game started under rules versions 1-13 scores instead of `glory`. Only on cards whose areas changed. */
   gloryBeforeV14?: GloryCategory[]

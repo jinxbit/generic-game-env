@@ -160,7 +160,7 @@ What a card's “Special” box adds to its start (units that come over, elite m
 | CDN-12 | If a discarded empire suffered a “no progress”, all its player's other empires lose 1. | CDN-12a, CDN-12b |
 | CDN-13 | An empire in a Dark age doesn't go forward without a Scientist. | CDN-13a |
 | CDN-14 | But it goes back if it must. | CDN-14a |
-| CDN-15 | Two levels don't take an empire through a Dark age: it stops in it. | CDN-15a |
+| CDN-15 | Two levels don't take an empire through a Dark age: it stops in it. | CDN-15a, CDN-15b |
 | CDN-16 | With a Scientist they do. | CDN-16a |
 | CDN-17 | An empire with 2 levels coming may take only 1. | none: not in the game yet, it always takes both |
 

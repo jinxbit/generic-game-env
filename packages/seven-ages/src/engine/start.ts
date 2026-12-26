@@ -20,7 +20,7 @@ import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { buildFort, capitalValue, counterPool } from './production.ts'
 import { inRegion, isLand, isOcean, isWater } from './map.ts'
-import { addMoney, drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, UNIT_TYPE, unitsIn } from './query.ts'
+import { addMoney, drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, UNIT_TYPE, unitsIn, namedLeadersOf } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -301,7 +301,7 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const rule = picksStart(ctx, card)
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
-  let chosen = rule ? [...new Set(starts!)] : startOptions(ctx, card)[0]
+  let chosen = rule ? [...new Set(starts!)] : startOptions(ctx, card)[0] ?? printedStartOptions(ctx, card)[0] // Time Ripple (c24) may start a card whose areas don't meet its early-start condition
   const c = card.empire
   const sp = specialsOfCard(g, card)
   // Visigoths (c125, rules version 10): they start in Alaric's area too; at sea, he and the units there go to Dacia first.
@@ -604,7 +604,7 @@ export function setupLeader(ctx: Ctx, player: PlayerId, name: string, area: Area
   if (step.kind !== 'setup' || step.player !== player || step.stage !== 'build') fail('You can’t set up a leader now.')
   const e = g.empires[step.empireId]
   if (Object.values(g.leaders).some((l) => l.empireId === e.id)) fail('Only one named leader at set-up.')
-  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
+  const named = namedLeadersOf(ctx.g, cardOf(e)).find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} is not available to ${e.name} in age ${ageOfEmpire(e)}.`)
   if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game.`)
   const elsewhere = named.unlessOnMap ? namedUnavailable(ctx, e, name) : null

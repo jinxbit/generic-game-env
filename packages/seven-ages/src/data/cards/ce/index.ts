@@ -283,7 +283,7 @@ export function parseLeaders(text: string): { leaders: number; namedLeaders?: Em
       continue
     }
     const ages = m[2] === 'all' ? [1, 2, 3, 4, 5, 6, 7] : m[2].split(' or ').map(Number)
-    for (const who of [...waiting.splice(0), name]) for (const age of ages) named.push({ age, name: who, types: namedLeaderTypes(who) })
+    for (const who of [...waiting.splice(0), name]) for (const age of ages) named.push({ age, name: who, types: namedLeaderTypes(who), ...(who !== name || (m[2] !== 'all' && age !== ages[0]) ? { late: true as const } : {}) })
   }
   return named.length ? { leaders, namedLeaders: named } : { leaders }
 }

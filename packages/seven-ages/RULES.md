@@ -1001,8 +1001,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - A discarded or fallen empire's card goes to the discard pile, so it can come
     back when the deck is shuffled again. A Successor State that takes over its
     card keeps it out.
-  - Cadenced progress (option 9): without a Scientist, two levels don't pass
-    through a Dark age. An empire with two levels coming always takes both; the
+  - Cadenced progress (option 9): without a Scientist, two or three levels
+    don't pass through a Dark age. An empire with two levels coming always takes both; the
     choice to take only one isn't in the game yet.
   - The card being started can't be played as an event on that same start (the
     English carry Shooting Star).

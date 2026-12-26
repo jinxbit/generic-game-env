@@ -95,6 +95,20 @@ const cadence: EffectCase[] = [
   produces('CDN-13a', 'In a Dark age', 'extra', DUTCH, '+2', 0, { level: 33 }),
   produces('CDN-14a', 'Backwards out of a Dark age', 'no', undefined, '0', -1, { level: 33 }, 'wild'),
   produces('CDN-15a', 'Two levels stop in a Dark age', 'extra', DUTCH, '+2', 1, { level: 32 }),
+  {
+    id: 'CDN-15b', title: 'Three levels stop in a Dark age', covers: ['CDN-15'],
+    start: () => world({
+      red: { areas: ['greece'], age: 5, card: DUTCH }, blue: { areas: ['epirus'], age: 5, units: { epirus: [['rifle', 8]] } }, green: { areas: ['honshu'], level: 31, card: 56, owner: 'red' },
+      markers: [['red', 'production'], ['green', 'production'], ['blue', 'manoeuvre']], options: { cadencedProgress: true }, edit: (g) => { g.cadence = { noProgress: 'start', noProgressIfTradeNeg: 'destiny', extraIfTradeHigh: 'production' } },
+    }),
+    script: [
+      look('The Production marker is in the “extra progress” box. Red has two empires with a Trade number of +2, and both produce.'),
+      until('Both have produced.', (s) => s.game.step.kind === 'flip' && s.game.step.action === 'manoeuvre'),
+      play('Blue turns over its Manoeuvre.', flip('blue', 'manoeuvre')), play('Seven Rifles march into Greece.', march('blue', 'epirus', ['greece'], { count: 7 })), play('Blue has moved.', endMovement('blue')),
+      until('Red’s first empire falls. At the end of the turn Red chooses who gets its extra level.', (s) => s.game.step.kind === 'cadenceChoice', gone('red')),
+      play('The other one: 1 level as usual, 1 of its own and 1 from the fallen empire. From level 31 that is past the Dark age of level 33, so it stops there.', by('red', (s) => ({ type: 'CADENCE_BONUS', empireId: empireOf(s.game, 'green').id })), levelIs('green', 33)),
+    ],
+  },
   produces('CDN-16a', 'Two levels with a Scientist', 'extra', DUTCH, '+2', 2, { level: 32, leaders: { rome: ['scientist'] } }),
 ]
 

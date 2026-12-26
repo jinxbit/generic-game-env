@@ -62,7 +62,7 @@ import {
   UNIT_TYPE,
   unitsIn,
   unitsOf,
-  inRangeOfAreas,
+  inRangeOfAreas, namedLeadersOf,
 } from './query.ts'
 import { allowedCounterSets } from './start.ts'
 import { maxEmpires } from './turn.ts'
@@ -613,7 +613,7 @@ function maestroChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
     out.push({ id: `cup:${id}`, label: c.name })
   }
   const age = ageOfEmpire(e)
-  for (const l of cardOf(e).empire.namedLeaders ?? []) if (Math.abs(l.age - age) === 1 && !ctx.g.namedUsed.includes(l.name) && !(ctx.g.printedStarts && namedUnavailable(ctx, e, l.name))) out.push({ id: `named:${l.name}`, label: `${l.name} (age ${l.age})` })
+  for (const l of namedLeadersOf(ctx.g, cardOf(e))) if (Math.abs(l.age - age) === 1 && !ctx.g.namedUsed.includes(l.name) && !(ctx.g.printedStarts && namedUnavailable(ctx, e, l.name))) out.push({ id: `named:${l.name}`, label: `${l.name} (age ${l.age})` })
   return out
 }
 

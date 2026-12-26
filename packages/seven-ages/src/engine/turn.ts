@@ -714,8 +714,8 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     if (discardedPenalty(ctx, e.owner)) n -= 1
     if (wildNoAdmin) n -= 1
     if (n > 0 && dark && !scientist) n = 0
-    // Nor through one (rules version 61): two levels stop in the Dark age they would pass.
-    if (g.printedStarts && n > 1 && isDark(e.level + 1) && !scientist) n = 1
+    // Nor through one (rules version 61): two or three levels stop in the first Dark age they would pass.
+    if (g.printedStarts && !scientist) for (let k = 1; k < n; k++) if (isDark(e.level + k)) n = k
     if (n !== 0) setLevel(ctx, e, e.level + n, 'cadenced progress')
   }
   g.cadenceBonus = null

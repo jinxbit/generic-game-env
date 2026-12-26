@@ -20,7 +20,7 @@ import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
-import { CANAL_NAMES, canalOwned } from '../../engine/coasts.ts'
+import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
 import { policingUnit } from '../../engine/manoeuvre.ts'
@@ -150,7 +150,7 @@ export function Orders({ t }: { t: Table }) {
   if (s.kind === 'civilise' && s.lateral && s.player === t.me) return <LateralKeep t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
   const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
-  const canals = Boolean(t.me && t.myTurn && t.g.printedArtefacts && Object.keys(CANAL_NAMES).some((c) => canalOwned(t.ctx, c)?.owner.owner === t.me))
+  const canals = Boolean(t.me && t.myTurn && ((t.g.printedArtefacts && Object.keys(CANAL_NAMES).some((c) => canalOwned(t.ctx, c)?.owner.owner === t.me)) || canalsBeside(t).length))
   const spied = Boolean(t.myTurn && t.g.peeks.some((p) => p.player === t.me && p.turn === t.g.turn))
   if (!targets.length && !victims.length && !canals && !spied) return <OrdersBody t={t} />
   return (
@@ -559,15 +559,40 @@ function ArtefactQuestion({ t, choice }: { t: Table; choice: ArtefactChoice }) {
 
 const TOLLS = [0, 1, 2, 3, 5, 10]
 
+/** Without option 16: the canals your empires hold land beside, once an empire can sail them (rules version 58). */
+function canalsBeside(t: Table) {
+  if (!Object.values(t.g.empires).some((e) => ageOfEmpire(e) >= 5)) return []
+  return Object.keys(CANAL_NAMES).flatMap((canal) => {
+    const mine = canalNeighbours(t.ctx, canal).filter((e) => e.owner === t.me)
+    return mine.length ? [{ canal, empires: mine.map((e) => e.name), closed: canalDeniers(t.ctx, canal).some((e) => e.owner === t.me) }] : []
+  })
+}
+
 /** Your Great Canals (rules version 46): what other players' ships pay to use each, changed at any time. */
 function CanalRow({ t }: { t: Table }) {
   const mine = Object.keys(CANAL_NAMES).flatMap((canal) => {
     const c = canalOwned(t.ctx, canal)
     return c && c.owner.owner === t.me ? [{ canal, ...c }] : []
   })
-  if (!mine.length || t.state.status !== 'active') return null
+  const beside = canalsBeside(t)
+  if ((!mine.length && !beside.length) || t.state.status !== 'active') return null
   return (
     <>
+      {beside.map(({ canal, empires, closed }) => (
+        <details key={canal} className="rounded border border-neutral-800 px-1.5 py-1">
+          <summary className="cursor-pointer text-xs text-neutral-300">
+            {CANAL_NAMES[canal]} canal, beside the {empires.join(' and the ')}: {closed ? 'closed to others' : 'open to others'}
+          </summary>
+          <p className="mt-1 text-xs text-neutral-500">While you hold land beside it you may close it to other players’ ships. Your own empires always pass.</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {[false, true].map((shut) => (
+              <Act key={String(shut)} t={t} kind="chip" className={shut === closed ? 'border-amber-400 bg-amber-900/60' : undefined} action={{ type: 'SET_CANAL', canal, price: shut ? null : 0 }}>
+                {shut ? 'Closed' : 'Open'}
+              </Act>
+            ))}
+          </div>
+        </details>
+      ))}
       {mine.map(({ canal, owner, price, area }) => (
         <details key={canal} className="rounded border border-neutral-800 px-1.5 py-1">
           <summary className="cursor-pointer text-xs text-neutral-300" {...areaHover(t, area)}>

@@ -1501,11 +1501,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * say, lets neighbours and, for an event on everybody, the whole table answer,
  * and plays a dozen event cards closer to their text (`GameData.printedEvents`,
  * AMBIG-80).
+ * Version 56 makes the empire specials and the leaders do what is printed where
+ * they still differed (`GameData.printedSpecials`, AMBIG-100).
+ * Version 57 counts Harvest glory as the rulebook prints it
+ * (`GameData.printedGlory`, AMBIG-120).
+ * Version 58 moves units as the living rules and the printed map have it
+ * (`GameData.printedMovement`, AMBIG-140).
  * Version 61 starts empires as their cards and the rulebook print it, and puts a
  * discarded empire's card on the discard pile (`GameData.printedStarts`,
- * AMBIG-200). 56 to 60 were kept for changes made at the same time.
+ * AMBIG-200). 59 and 60 were kept for changes made at the same time.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V55`), so a game replays exactly as it was played.
+ * `V6`-`V58`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
@@ -1580,6 +1586,9 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
     if (lobby.rulesVersion >= 54) game.printedCombat = true
     if (lobby.rulesVersion >= 55) game.printedEvents = true
+    if (lobby.rulesVersion >= 56) game.printedSpecials = true
+    if (lobby.rulesVersion >= 57) game.printedGlory = true
+    if (lobby.rulesVersion >= 58) game.printedMovement = true
     if (lobby.rulesVersion >= 61) game.printedStarts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1799,5 +1808,14 @@ export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 54 — events counted an Administrator as one leader, reduced a Builder's cities, and could be cancelled only by the players involved. Kept registered so games started under it still replay. */
 export const gameDefinitionV54: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 54 }
 
-/** Rules version 55 — some empires started differently from what their cards print. Kept registered so games started under it still replay. */
+/** Rules version 55 — some empire specials and leaders still differed from what is printed. Kept registered so games started under it still replay. */
 export const gameDefinitionV55: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 55 }
+
+/** Rules version 56 — Harvest glory left out seas for a religion and holy sites without a religion icon, and glory cards left out bought glory. Kept registered so games started under it still replay. */
+export const gameDefinitionV56: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 56 }
+
+/** Rules version 57 — movement differed from the printed rules: who may board a ship, how leaders go along, passing fleets, coasts no canal joins. Kept registered so games started under it still replay. */
+export const gameDefinitionV57: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 57 }
+
+/** Rules version 58 — some empires started differently from what their cards print. Kept registered so games started under it still replay. */
+export const gameDefinitionV58: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 58 }

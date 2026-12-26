@@ -20,7 +20,7 @@ import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { buildFort, capitalValue, counterPool } from './production.ts'
 import { inRegion, isLand, isOcean, isWater } from './map.ts'
-import { addMoney, drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, UNIT_TYPE, unitsIn, namedLeadersOf } from './query.ts'
+import { addMoney, drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, UNIT_TYPE, unitsIn, namedLeadersOf, typesOfNamed } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -611,9 +611,9 @@ export function setupLeader(ctx: Ctx, player: PlayerId, name: string, area: Area
   if (elsewhere) fail(elsewhere)
   if (!startsOf(e).includes(area)) fail('Set the leader up in a start area.')
   const id = newId(ctx, 'l')
-  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area }
+  g.leaders[id] = { id, counter: name, name, types: typesOfNamed(ctx, named), named: true, empireId: e.id, area }
   g.namedUsed.push(name)
-  chronicle(ctx, { kind: 'leaderRises', text: `${name} leads the ${e.name}.`, empires: [e.id], areas: [area], data: { leader: name, types: named.types } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} leads the ${e.name}.`, empires: [e.id], areas: [area], data: { leader: name, types: typesOfNamed(ctx, named) } })
 }
 
 /**
@@ -785,9 +785,14 @@ function initialPromotion(ctx: Ctx, e: Empire): void {
     const id = ctx.rng.pick(cup)
     return LEADER_CUP.find((x) => x.id === id)!
   }
-  // A new counter used to be picked for each one looked at, and often none matched, which stopped the game: a game on
-  // older rules draws the same way as before where that found a leader, so it replays as played.
-  const drawn = (g.printedStarts ? undefined : LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))) ?? draw()
+  // Until rules version 55 a new counter was picked for each one looked at, and often none matched, which stopped the
+  // game: a game on those rules draws the same way as before where that found a leader, so it replays as played.
+  let drawn = (g.printedSpecials ? undefined : LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))) ?? draw()
+  // Rules version 56: a promotion like any other (08.027), so after a "no leader" it draws again, up to its Leader number of times.
+  for (let n = 1; g.printedSpecials && !drawn.types.length && n < leaderNumber(ctx, e); n++) {
+    say(ctx, `The ${e.name} draw “no leader”, and draw again.`)
+    drawn = draw()
+  }
   if (!drawn.types.length) {
     say(ctx, `The ${e.name} draw “no leader” for their initial promotion.`)
     return

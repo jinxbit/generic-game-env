@@ -664,6 +664,8 @@ export interface Unit {
   /** Ship it is aboard (naval transport, Marines). */
   aboard?: UnitId
   /** Moved off a ship this action — can't move again (06.010). */
+  /** The movement pass (its marker and number) in which it moved without an Explorer: it gets no extra movement point from one in that pass (rules version 56). */
+  unled?: string
   landed?: boolean
   /** A ship in a land area whose seas a canal parts: the sea it came from, whose side it leaves on while the canal is closed (rules version 41, engine/coasts.ts). `area` is the area it holds for. */
   coast?: { area: AreaId; sea: AreaId }
@@ -1033,7 +1035,7 @@ export type Step =
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; /** Units built in each area so far. */ placed: Record<AreaId, number>; /** Those of them that were ships at the Great Shipyard, which don’t use up the area’s limit (04.027). */ shipyard?: Record<AreaId, number>; /** What its units would cost without halving, while their total is halved (rules version 52). */ fullCost?: number; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
-  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; /** What was crossed into each of those areas (rules version 54): both give the defender +2. */ crossedBy?: Record<AreaId, Crossing[]>; censured: boolean }
+  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; /** What was crossed into each of those areas (rules version 54): both give the defender +2. */ crossedBy?: Record<AreaId, Crossing[]>; censured: boolean; /** From rules version 58: the units that have moved in this movement, the units each leader that moved has gone with all the way, and the empires whose fleets were sailed past (engine/passage.ts). */ moved?: UnitId[]; rode?: Record<LeaderId, UnitId[]>; passed?: (EmpireId | 'kingdom')[] }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
@@ -1677,6 +1679,28 @@ export interface GameData {
    */
   printedEvents?: boolean
   /**
+   * Rules version 56: the empire specials and leaders that still differed from
+   * their cards and the rulebook follow them (RULES.md AMBIG-100 lists them).
+   */
+  printedSpecials?: boolean
+  /**
+   * Rules version 57 (RULES.md AMBIG-120): Harvest glory as printed. Sea and
+   * ocean areas count for religion, every religious empire scores its holy
+   * sites, Elephants are cavalry, the glory cards work on bought glory and
+   * Glory? on each player's total, and the best paid of a player's own level
+   * empires goes first.
+   */
+  printedGlory?: boolean
+  /**
+   * Rules version 58: movement as the living rules and the printed map have it
+   * (RULES.md AMBIG-140): who boards which ship, leaders and Explorers who stay
+   * with one unit all the way, fleets and aircraft passing others, Nukes and
+   * Star Wars, coasts that no canal joins.
+   */
+  printedMovement?: boolean
+  /** Without option 16: canals an empire beside them closes to other players' ships (rules version 58). It counts while that empire holds a bank. */
+  canalsDenied?: { canal: string; empireId: EmpireId }[]
+  /**
    * Rules version 61: empires start as their cards and the rulebook print it
    * (`EmpireSide.startExtras`, forts after the battles, counters that run out),
    * and a discarded empire's card goes to the discard pile (RULES.md AMBIG-200).
@@ -1732,6 +1756,8 @@ export interface GameData {
   cadenceBonus: Record<PlayerId, EmpireId> | null
   /** Glory bought this Harvest, per player (added to the total before events, 11.017). */
   boughtGlory: Record<PlayerId, number> | null
+  /** The same by the empire that paid, from rules version 57: the glory cards work on each empire's whole glory (engine/harvest.ts). */
+  boughtBy?: Record<EmpireId, number>
   /** Empires whose passing level 49 has been paid its 7 glory. */
   endGloryPaid: EmpireId[] | null
   /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */

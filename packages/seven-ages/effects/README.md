@@ -8,6 +8,10 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Religions and governments | [faiths/EFFECTS.md](faiths/EFFECTS.md) | `faiths/*.cases.ts` |
 | Event cards | [events/EFFECTS.md](events/EFFECTS.md) | `events/*.cases.ts` |
 | Combat | [combat/EFFECTS.md](combat/EFFECTS.md) | `combat/*.cases.ts` |
+| Empire specials | [specials/EFFECTS.md](specials/EFFECTS.md) | `specials/*.cases.ts` |
+| Leaders | [leaders/EFFECTS.md](leaders/EFFECTS.md) | `leaders/*.cases.ts` |
+| Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
+| Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 | Starting and ending empires | [starting/EFFECTS.md](starting/EFFECTS.md) | `starting/*.cases.ts` |
 
 ## The rule
@@ -111,6 +115,21 @@ What we learned from combat:
 - **Cities are worth 1, 3, 5 or 7.** `world` takes any number, the rules don't.
 - **A fleet at sea needs a coast of its own next door**, or it is lost when the action ends.
 
+What we learned from glory and the Harvest:
+
+- **Plain cards score too.** Most cards have a homeland icon, and an empire put straight on the map has no homeland, so its player loses 1 at every Harvest. Check one category (`harvested`, `glory/parts.ts`: `paid`) rather than the player's total, or use cards that earn nothing (Assyrians 7, Goths 19).
+- **A category always has somebody first.** Blue and Green compete with what a case doesn't mention: one land area, a capital of 1, 20 money.
+- **A ship at sea without an area of its own beside it** may be lost before the Harvest. Put it next to a coast its empire holds.
+- **More than four empires** go in `others`, each with its colour, card and owner.
+- **A category's name** in a check is the one the Harvest report uses: `all areas in world`, `temples of pantheism`.
+
+What we learned from movement:
+
+- **Say which areas on the way are the mover's own.** Going through an empty area needs a unit left there, and one that isn't mentioned in `areas` is empty.
+- **Two areas that both lie on a sea can still be a coast hop apart.** Name every sea in the path when the case is about sailing.
+- **A Galley left alone at sea at the end of the action is lost** when no coast of its own is beside it; check its fate only when the case is about that.
+- **`spent` gives the points a type has used**, which shows a cost better than the first area that is out of reach.
+- **Compare arrows and coasts with the printed map**, not with the game's data: four arrows had no sea there.
 What we learned from starting and ending empires:
 
 - **A family of 165 cards needs a table, not 165 cases by hand.** `starting/cards.ts` is typed from the printed cards, never from the game's own data, and `starting/cards.cases.ts` turns each line into its cases. What a card has of its own is in `starting/unusual.cases.ts`.

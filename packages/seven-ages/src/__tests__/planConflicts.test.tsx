@@ -15,6 +15,8 @@ import type { AreaId, ConflictRound, GameAction } from '../types.ts'
 import { applyPlan, reachers, type PlannedMove } from '../view/movePlanner.ts'
 import { sentMoves } from '../view/sentMoves.ts'
 import { GameView } from '../view/GameView.tsx'
+import type { Table } from '../view/table/context.ts'
+import { HoverCard } from '../view/table/HoverCard.tsx'
 
 afterEach(cleanup)
 
@@ -256,6 +258,42 @@ describe('combat to come, in the move plan', () => {
     // Dropping the move takes it away.
     fireEvent.click(screen.getByRole('button', { name: 'Drop move 1' }))
     expect(screen.queryByRole('group', { name: `Combat in ${name}` })).toBeNull()
+  })
+
+  // Lior, 26 Dec 2026: "In manouvre, when showing the area pop up, show the ensuing battle preview".
+  it('shows in the area’s details, to the player moving there only', () => {
+    const { s, me, area, enemy, plan } = attack(3)
+    const name = s.game.map.areas.find((a) => a.id === area)!.name
+    const details = (g: GameState['game'], viewer: string, at = area) => {
+      cleanup()
+      const ctx = contextFor(s, null)
+      const t = {
+        g: s.game,
+        view: g,
+        ctx,
+        viewCtx: { ...ctx, g },
+        me: viewer,
+        empireName: (id: string) => g.empires[id]?.name ?? 'Kingdom',
+        areaName: (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id,
+      } as unknown as Table
+      render(<HoverCard t={t} area={at} inline />)
+      return screen.queryByRole('group', { name: /^Combat in / })
+    }
+    const { g } = applyPlan(s, me, plan)
+    const box = details(g, me)!
+    expect(box.getAttribute('aria-label')).toBe(`Combat in ${name}`)
+    expect(within(box).getByRole('group', { name: `Defender: ${s.game.empires[enemy].name}` }).textContent).toMatch(/2 hidden units.*Before the card\d+ to \d+/)
+    expect(box.textContent).not.toMatch(/elephant/i)
+    // Not without the move, not in an area without a conflict, not to the other player.
+    expect(details(s.game, me)).toBeNull()
+    expect(details(g, me, g.map.areas.find((a) => !Object.values(g.units).some((u) => u.area === a.id))!.id)).toBeNull()
+    expect(details(g, s.game.empires[enemy].owner)).toBeNull()
+    // Movement over: only while the conflict is still to be fought.
+    const step = g.step
+    if (step.kind !== 'move') throw new Error('not moving')
+    const choosing = (areas: AreaId[]) => ({ ...g, step: { kind: 'conflicts' as const, marker: step.marker, player: me, empireId: step.empireId, areas, conflict: null, after: 'move' as const } })
+    expect(details(choosing([area]), me)).toBeTruthy()
+    expect(details(choosing([]), me)).toBeNull()
   })
 
   // Lior, 25 Dec 2026: he undid the disorder removal after his moves, and the plan said nothing was planned over a combat to come.

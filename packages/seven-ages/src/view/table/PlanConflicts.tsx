@@ -8,7 +8,8 @@
 // a reminder under the numbers.
 //
 // The same boxes head each choice of "Which conflict first?" once movement is over
-// (./Orders.tsx ConflictOrders).
+// (./Orders.tsx ConflictOrders), and an area's details show the box of the
+// conflict to come there (./HoverCard.tsx, Lior, 26 Dec 2026).
 //
 // All of it is the engine's own arithmetic (previewConflict,
 // ../../engine/conflict.ts) on the planner's preview. Of another player's
@@ -56,6 +57,31 @@ export function PlanConflicts({ t, g, empireId }: { t: Table; g: GameData; empir
         ))}
       </div>
     </section>
+  )
+}
+
+/**
+ * The conflict to come in one area, for its details: the same box as in the
+ * plan, on the area as the plan leaves it (`t.viewCtx`). Only for the player
+ * whose empire is moving, setting up or choosing which conflict to fight
+ * first, and null where that empire meets nobody.
+ */
+export function AreaConflict({ t, area }: { t: Table; area: AreaId }) {
+  const ctx = t.viewCtx
+  const s = ctx.g.step
+  if (t.past || !t.me || (s.kind !== 'move' && s.kind !== 'setup' && s.kind !== 'conflicts')) return null
+  const e = ctx.g.empires[s.empireId]
+  if (e?.owner !== t.me) return null
+  // Once movement is over, only the conflicts still to be fought.
+  if (s.kind === 'conflicts' ? !s.areas.includes(area) : !areasWithConflict(ctx, e).includes(area)) return null
+  if (!previewConflict(ctx, area, t.me)) return null
+  return (
+    <div className="my-1">
+      <ConflictBox t={t} ctx={ctx} area={area}>
+        <strong className="text-rose-200">Combat to come</strong>
+        <span className="text-[11px] text-neutral-400">, first round, all units committed, before cards</span>
+      </ConflictBox>
+    </div>
   )
 }
 

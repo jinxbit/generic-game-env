@@ -379,7 +379,8 @@ Chinese for the endgame.
   A rule that hangs on what is committed (foot units halved against only
   cavalry or aircraft, elephants, a siege unit against a city) changes the
   numbers only when it is certain, with a line saying what it takes off;
-  otherwise it is listed under *May apply*.
+  otherwise it is listed under *May apply*. The same box is in the area's
+  details (hover, Area tab, a long press on the phone), under the units.
   *Which conflict first?* shows the same summary with each area's button.
 
 ### F2 (R) Redirect and drag an arrow

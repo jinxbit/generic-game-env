@@ -47,6 +47,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
   // And the Tasman Sea to the areas round it, New Zealand to the Pacific Islands (read off the printed map 2026-12-24, AMBIG-48).
   // And the Cape Basin to the areas west of it (Lior 2026-12-25, AMBIG-52; FALSE_BORDERS below).
   // And Mordovia to the Caucasus, over land between the Don and the Volga (Lior 2026-12-26, AMBIG-56).
+  // And Cis-Alpine to Illyria, at the head of the Adriatic (Lior 2026-12-26, AMBIG-58).
   'ce-world': [
     { a: 'blackSea', b: 'easternMediterranean', since: 19 },
     { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
@@ -59,6 +60,7 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
     { a: 'capeBasin', b: 'tristanDeCunha', since: 43 },
     { a: 'capeBasin', b: 'namibia', since: 43 },
     { a: 'mordovia', b: 'caucasus', since: 47 },
+    { a: 'cisalpine', b: 'illyria', since: 50 },
   ],
 }
 

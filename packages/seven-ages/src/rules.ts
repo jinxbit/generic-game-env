@@ -1472,12 +1472,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.swapUnrest`, AMBIG-55).
  * Version 49 lets the Ural run on beside Bashkir on the CE map, and the Mekong
  * between Tong King and Burma (LATE_RIVERS, engine/map.ts, RULES.md AMBIG-57).
+ * Version 50 joins Cis-Alpine to Illyria on the CE map (LATE_BORDERS,
+ * engine/map.ts, RULES.md AMBIG-58).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V48`), so a game replays exactly as it was played.
+ * `V6`-`V49`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 49,
+  rulesVersion: 50,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1742,3 +1744,6 @@ export const gameDefinitionV47: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 48 — the CE map's Ural was a river only between Volga and Kalmyk, and its Mekong none between Tong King and Burma. Kept registered so games started under it still replay. */
 export const gameDefinitionV48: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 48 }
+
+/** Rules version 49 — the CE map had no border between Cis-Alpine and Illyria. Kept registered so games started under it still replay. */
+export const gameDefinitionV49: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 49 }

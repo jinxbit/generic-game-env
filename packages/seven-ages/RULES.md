@@ -883,6 +883,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   neither goes on it nor waters it (Lior). Every other border's river was
   compared with the print and agrees. A running game gets the new rivers when it
   moves to these rules (`LATE_RIVERS`).
+- **AMBIG-58 (Cis-Alpine and Illyria, rules version 50).** On the printed map a
+  short red line at the head of the Adriatic parts Cis-Alpine from Illyria, so
+  the Alps don't reach the sea there. The digitising missed that border; from
+  version 50 the two are neighbours by land (`LATE_BORDERS`; Lior 2026-12-26), in
+  a running game when it moves to these rules.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

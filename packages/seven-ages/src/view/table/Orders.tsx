@@ -68,7 +68,7 @@ import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
 import { actingPlanEmpire, planNoteActions, PlanHeading, PlanNoteInput, PlanReminder, WithPlanNote } from './PlanNote.tsx'
 import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
+import { cancelsPlay, mayAnswerWith, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
@@ -344,10 +344,10 @@ function ReactionFlow({ t }: { t: Table }) {
   const summary = eventSummary(cardById(top.cardId))
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
-  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
+  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top) && mayAnswerWith(r, t.me!, id)) : []
   // Right-click a card to stop being asked about it (./muteReaction.ts); muting the last one offered lets it happen.
   const off = (id: number, part: 'cancel' | 'effect') => muted(t.g, t.me!, id, part)
-  const changers = r.plays.length === 1 && t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && !off(id, 'effect')) : []
+  const changers = r.plays.length === 1 && t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && mayAnswerWith(r, t.me!, id) && !off(id, 'effect')) : []
   const menu = (id: number) =>
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
@@ -375,7 +375,7 @@ function ReactionFlow({ t }: { t: Table }) {
 function ChangeEvent({ t }: { t: Table }) {
   const base = t.g.reaction!.plays[0]
   const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []
-  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base))
+  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && mayAnswerWith(t.g.reaction!, t.me!, id))
   const blowback = cards.find((id) => modifierOf(id) === 'blowback')
   // Blowback: the targets of the same kind the rules would take instead.
   const targets = useMemo(() => {

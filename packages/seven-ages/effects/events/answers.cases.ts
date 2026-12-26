@@ -58,7 +58,20 @@ export const cases: EffectCase[] = [
     hands: { red: ['Gold Mine'], blue: ['Earthquake', 15], green: ['Volcano'] },
     script: [
       play('Red plays a Gold Mine on itself. Blue lives within its Range, and Earthquake cancels it by name. So does Green’s Volcano, but Honshu is too far.', event('red', 'Gold Mine', 'red'), mayAnswer('blue')),
+      refuse('Its Bad Augury names no event, and is no use here.', react('blue', 15), /only a card that names/),
       play('Blue plays Earthquake.', react('blue', 'Earthquake'), gainsMoney('red', 0), discarded('Gold Mine')),
+    ],
+  }),
+  table({
+    id: 'EQ-12b',
+    title: 'A neighbour defends the card they answered with',
+    covers: ['EQ-12', 'EQ-7'],
+    hands: { red: ['Gold Mine', 35], blue: ['Earthquake', 15] },
+    script: [
+      play('Red plays a Gold Mine on itself.', event('red', 'Gold Mine', 'red'), mayAnswer('blue')),
+      play('Blue cancels it with Earthquake.', react('blue', 'Earthquake'), mayAnswer('red')),
+      play('Red cancels that with Bad Augury. Blue’s own card is at stake now, and it may answer with its Bad Augury.', react('red', 35), mayAnswer('blue')),
+      play('It does: there is no gold.', react('blue', 15), gainsMoney('red', 0), discarded('Gold Mine')),
     ],
   }),
   table({

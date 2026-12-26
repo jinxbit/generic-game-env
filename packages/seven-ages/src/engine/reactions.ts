@@ -220,6 +220,16 @@ export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
   return playerOrder(ctx).filter((p) => out.has(p))
 }
 
+/** Whether a card's cancel clause names this event (Bad Augury names none). */
+function namesPlay(cardId: number, play: ReactionPlay): boolean {
+  return !play.artefact && cancelClause(cardById(cardId).event.text).includes(eventKey(cardById(play.cardId).event.name))
+}
+
+/** Whether this player may answer the top play with this card, as far as who they are goes: a neighbour who isn't involved only with a card that names it. The view offers no other. */
+export function mayAnswerWith(r: NonNullable<Ctx['g']['reaction']>, player: PlayerId, cardId: number): boolean {
+  return r.involved.includes(player) || namesPlay(cardId, r.plays[r.plays.length - 1])
+}
+
 /**
  * Whether a player who isn't involved may still cancel this play (rules
  * version 55, RULES.md AMBIG-80): an owner of an empire within Range of the
@@ -230,7 +240,7 @@ function neighbourCancels(ctx: Ctx, player: PlayerId, play: ReactionPlay): boole
   const g = ctx.g
   const acting = play.acting ? g.empires[play.acting] : null
   if (!g.printedEvents || play.artefact || !acting || player === play.player) return false
-  if (!cancellers(ctx, player, play, true).some((id) => cancelClause(cardById(id).event.text).includes(eventKey(cardById(play.cardId).event.name)))) return false
+  if (!cancellers(ctx, player, play, true).some((id) => namesPlay(id, play))) return false
   return empiresNear(ctx, acting, Object.values(g.empires).filter((e) => e.owner === player)).length > 0
 }
 
@@ -299,6 +309,7 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
   } else {
     const hand = g.players[player].hand
     if (!hand.includes(cardId)) fail('That card is not in your hand.')
+    if (!mayAnswerWith(r, player, cardId)) fail(`${cardById(cardId).event.name} is for the players involved: from here only a card that names ${playName(top)} cancels it.`)
     const modify = !cancelsPlay(cardId, top) && r.plays.length === 1 && modifiesPlay(g, cardId, top) ? modifierOf(cardId) : null
     if (!modify && !cancelsPlay(cardId, top)) fail(`${cardById(cardId).event.name} can’t ${r.plays.length === 1 && modifierOf(cardId) ? 'answer' : 'cancel'} ${playName(top)}.`)
     let play: ReactionPlay
@@ -331,6 +342,8 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
       data: { cardId, event: cardById(cardId).event.name, ...(play.target ? { newTarget: play.target } : {}), ...(modify ? { changes: top.cardId } : { cancels: top.cardId }), implemented: true },
     })
     r.plays.push(play)
+    // A neighbour who answered is part of it from now on, and may defend their card.
+    if (!r.involved.includes(player)) r.involved = [...r.involved, player]
     r.asked = askFor(ctx, r.involved, r.plays)
   }
   if (r.asked.length) return

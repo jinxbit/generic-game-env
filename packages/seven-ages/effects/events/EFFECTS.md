@@ -32,12 +32,12 @@ Two cards do nothing by Lior's choice (11 Dec 2026), and La Belle Alliance only 
 | EQ-4 | The player who played an event isn't asked to cancel it. | EQ-1a |
 | EQ-5 | Those asked answer in turn order from the First player. | EQ-14a |
 | EQ-6 | A cancelled event has no effect, and both cards are discarded. | E15-1a, EQ-11a |
-| EQ-7 | A cancel can itself be cancelled, and then the event goes on. | E15-2a |
+| EQ-7 | A cancel can itself be cancelled, and then the event goes on. | E15-2a, EQ-12b |
 | EQ-8 | A player who lets it happen isn't asked again about the same play. | EQ-14a |
 | EQ-9 | An event is answered before its card is picked: what the pick would be isn't known yet. | EQ-9a |
 | EQ-10 | A player may ask not to be asked about a card again; they then aren't (AMBIG-21). | EQ-10a |
 | EQ-11 | Playing a card to cancel another uses it up: what it does otherwise doesn't happen. | EQ-11a |
-| EQ-12 | An owner of an empire within Range of the acting one may cancel an event with a card that names it, also when it is played on somebody else (AMBIG-80). | EQ-12a |
+| EQ-12 | An owner of an empire within Range of the acting one may cancel an event with a card that names it, also when it is played on somebody else (AMBIG-80). | EQ-12a, EQ-12b |
 | EQ-13 | That isn't so out of Range, nor for Bad Augury (AMBIG-80). | EQ-1a, EQ-12a, EQ-13a |
 | EQ-14 | An event played on the whole table, such as Rip Van Winkle or Glory? Humbug!, may be answered by every player (AMBIG-80). | EQ-14a |
 

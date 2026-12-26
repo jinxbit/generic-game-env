@@ -139,6 +139,14 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
     },
   },
   { version: 59, note: 'Removing disorder in a Manoeuvre never leaves an area to aircraft alone. With Deus Vult!, an empire that takes an area with a temple may destroy it, which disorders the area.', takeOn: ({ g }) => void (g.printedDisorder = true) },
+  {
+    version: 60,
+    note: 'Production and trade follow the rulebook: five areas have the terrain printed on the map (the Low Countries, Cyprus and the Kurile Is forest, Cambodia fertile, Mindanao mountain); a gift in a trade may use the money the trade has just paid; Elephants count as cavalry and Nukes and Star Wars as aircraft in what they cost and who may build them; progressing in a trade with an empire that controls an elephant area brings an Elephant; Elephants stay gone once any empire has entered age 7; a Populist at sea doubles that sea’s income; and a capital lost as a neutral kingdom is no longer a capital.',
+    takeOn: ({ g }) => {
+      g.map = withLateBorders(g.map, 60, 60)
+      g.printedProduction = true
+    },
+  },
   { version: 61, note: 'Empires start as their cards print it: the Egyptians, Ottomans and Australians with the set-up number of the age; “or Goths” as a choice to start level with them; one area where the card says “or”; the Byzantines, French, Germans, Abbasid, Ostrogoths and Soviet Union also in the areas of the empires they grow out of, and the Byzantines and Soviets with some of their money. Forts can be bought after the battles of a set-up. A discarded empire’s card goes to the discard pile.', takeOn: ({ g }) => void (g.printedStarts = true) },
 ]
 

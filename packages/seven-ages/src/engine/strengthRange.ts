@@ -13,7 +13,7 @@ import { COMMON_POOL, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, UnitType } from '../types.ts'
 import type { Ctx } from './context.ts'
 import { isLand } from './map.ts'
-import { ageOfEmpire, areasOf, inStartingAge, ix, poolSize, specialsOf, stackOf, typeProblems } from './query.ts'
+import { elephantsOver, hasElephantArea, inStartingAge, ix, poolSize, specialsOf, stackOf, typeProblems } from './query.ts'
 
 export interface Worth {
   front: number
@@ -41,7 +41,7 @@ export function hiddenKinds(ctx: Ctx, e: Empire, area: AreaId): UnitType[] {
     if (t.cls === 'ship' ? land && !m.coastal.has(area) : !land && t.cls !== 'aircraft' && t.cls !== 'starwars') return false
     if (isCommon(t)) {
       if (!ctx.opts.kingdomsUnits || e.level < t.level) return false
-      return t.cls !== 'elephant' || (!Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7) && areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant')))
+      return t.cls !== 'elephant' || (!elephantsOver(ctx) && (hasElephantArea(ctx, e) || Boolean(e.elephants)))
     }
     if ((t.cls === 'cavalry' && e.noCavalry) || (t.cls === 'ship' && e.noShips)) return false
     if (specialsOf(ctx, e).noInitial?.includes(t.cls) && inStartingAge(e)) return false

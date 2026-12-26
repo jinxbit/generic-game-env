@@ -2,7 +2,7 @@
 // to a region, 11.012) and validation of a map payload (a saved map asset
 // comes from a client-writable row, so it must accept anything).
 
-import type { AreaId, MapArea, MapBorder, MapData, MapRegion, Religion } from '../types.ts'
+import type { AreaId, MapArea, MapBorder, MapData, MapRegion, Religion, Terrain } from '../types.ts'
 
 export interface MapIndex {
   map: MapData
@@ -128,7 +128,22 @@ export const LATE_ARROWS: Record<string, { a: AreaId; b: AreaId; seas: AreaId[];
   ],
 }
 
-/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS), without those they took off (FALSE_BORDERS) and with the seas they gave the crossing arrows (LATE_ARROWS), as a new object; the map itself when nothing changes. */
+/**
+ * Areas a built-in map had with another terrain than the printed one, set on a
+ * game's copy from the rules version `since`, the same way LATE_BORDERS are
+ * added (every land area compared with the printed map 2026-12-26, AMBIG-180).
+ */
+export const LATE_TERRAIN: Record<string, { area: AreaId; terrain: Terrain; since: number }[]> = {
+  'ce-world': [
+    { area: 'lowCountries', terrain: 'forest', since: 60 },
+    { area: 'cyprus', terrain: 'forest', since: 60 },
+    { area: 'kurileIs', terrain: 'forest', since: 60 },
+    { area: 'cambodia', terrain: 'fertile', since: 60 },
+    { area: 'mindanao', terrain: 'mountain', since: 60 },
+  ],
+}
+
+/** The map with the borders that rules versions `from` to `version` added (LATE_BORDERS) or made rivers (LATE_RIVERS), without those they took off (FALSE_BORDERS), with the seas they gave the crossing arrows (LATE_ARROWS) and the terrain they corrected (LATE_TERRAIN), as a new object; the map itself when nothing changes. */
 export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const now = (b: { since: number }) => b.since >= from && b.since <= version
   const gone = new Set((FALSE_BORDERS[map.id] ?? []).filter(now).map((b) => key(b.a, b.b)))
@@ -139,7 +154,9 @@ export function withLateBorders(map: MapData, version: number, from = 0): MapDat
   const kept = map.borders.filter((b) => !gone.has(key(b.a, b.b))).map((b) => (dry(b) ? { ...b, river: true } : crosses(b) ? { ...b, arrow: { seas: [...arrows.get(key(b.a, b.b))!] } } : b))
   const have = new Set(kept.map((b) => key(b.a, b.b)))
   const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => now(b) && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
-  return extra.length || kept.length < map.borders.length || map.borders.some((b) => dry(b) || crosses(b)) ? { ...map, borders: [...kept, ...extra] } : map
+  const terrain = new Map((LATE_TERRAIN[map.id] ?? []).filter(now).map((x) => [x.area, x.terrain]))
+  const areas = terrain.size ? map.areas.map((a) => (terrain.has(a.id) ? { ...a, terrain: terrain.get(a.id) } : a)) : map.areas
+  return terrain.size || extra.length || kept.length < map.borders.length || map.borders.some((b) => dry(b) || crosses(b)) ? { ...map, areas, borders: [...kept, ...extra] } : map
 }
 
 function key(a: AreaId, b: AreaId): string {

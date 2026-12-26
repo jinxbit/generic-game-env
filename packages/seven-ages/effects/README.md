@@ -13,6 +13,7 @@ Every effect in an area of the rules, written down, tested in a simulated game, 
 | Glory and Harvest | [glory/EFFECTS.md](glory/EFFECTS.md) | `glory/*.cases.ts` |
 | Movement | [movement/EFFECTS.md](movement/EFFECTS.md) | `movement/*.cases.ts` |
 | Disorder | [disorder/EFFECTS.md](disorder/EFFECTS.md) | `disorder/*.cases.ts` |
+| Production and trade | [production/EFFECTS.md](production/EFFECTS.md) | `production/*.cases.ts` |
 | Starting and ending empires | [starting/EFFECTS.md](starting/EFFECTS.md) | `starting/*.cases.ts` |
 
 ## The rule
@@ -137,6 +138,14 @@ What we learned from disorder:
 - **One subject, many areas.** What a card, a battle or a religion does with disorder stays on that list; a list of general rules names those lists at its top instead of repeating them.
 - **A capital gets a city of 1.** Where a case counts what an area pays or needs, put the capital somewhere else (`honan` first in `areas`).
 - **Vacant land is tidied up when the action ends**, not in the step that emptied it: check who holds it after `endAction`.
+
+What we learned from production and trade:
+
+- **Compare the game's data with the printed map and charts too**, not only the rules: five areas had the wrong terrain, and no rule would have shown it. Write the numbers of a chart into the cases by hand (`production/building.cases.ts`: `CHART`), don't import them.
+- **A Production takes its upkeep in the same step as its income.** Check the income by itself with `earns` and `pays` (`production/parts.ts`), the treasury with `gainsMoney`.
+- **Building the year after a trade** takes a turn: play it to its end (`until(…, nextTurn)`) and place new markers (`placeMarkers`).
+- **Green is as advanced as Red** unless a case says otherwise. That matters where one empire's age counts for everybody (Elephants).
+- **Run the new cases on the older rules as well** (`src/__tests__/printedProduction.test.ts`): a case that also passes there doesn't show the change.
 
 What we learned from starting and ending empires:
 

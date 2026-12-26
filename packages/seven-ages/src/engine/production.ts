@@ -23,12 +23,17 @@ import {
   ageOfEmpire,
   areasOf,
   arrived,
+  bannedKind,
   cardOf,
+  chartClass,
+  commonElephants,
+  elephantsOver,
   startsOf,
   controller,
   disorder,
   empireGlory,
   hasEffect,
+  hasElephantArea,
   hasLeaderIn,
   inRangeFrom,
   empiresInRange,
@@ -102,6 +107,8 @@ export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
   const def = ix(ctx).area.get(id)!
   let v = def.kind === 'ocean' ? specialsOf(ctx, e).oceanIncome ?? OCEAN_INCOME : SEA_INCOME
   if (def.resources?.includes('oil') && oilPays(ageOfEmpire(e), ctx.g.climateCollapsed)) v += OIL_INCOME
+  // A Populist doubles every area he is in, also at sea (rules version 60).
+  if (ctx.g.printedProduction && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
   return v
 }
 
@@ -392,6 +399,11 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
       st.fort = false
       st.artefacts = []
       st.disordered = false
+      // A capital there is only a city now (rules version 60).
+      if (g.printedProduction && st.capitalOf === e.id) {
+        st.capitalOf = null
+        if (e.capital === area) e.capital = null
+      }
       for (const t of placed) {
         if (kingdomPoolLeft(ctx, UNIT_TYPE[t].line) <= 0) continue
         const id = newId(ctx, 'k')
@@ -408,20 +420,22 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
 
 /** Unit cost (04.024-04.041) before any total halving. */
 export function unitCost(ctx: Ctx, e: Empire, type: UnitType, area: AreaId, setup = false): number {
+  // Elephants are cavalry and Nukes and Star Wars aircraft on the chart (rules version 60).
+  const cls = chartClass(ctx, type)
   let cost = UNIT_COST[type.cls]
   // Specials replace the printed cost: always, only in the starting age ('initial'), or only in some ages.
   const age = ageOfEmpire(e)
-  const special = (specialsOf(ctx, e).costs ?? []).filter((c) => unitMatches(c.units, type) && (!c.initial || setup || inStartingAge(e)) && (!c.ages || c.ages.includes(age))).map((c) => c.cost)
+  const special = (specialsOf(ctx, e).costs ?? []).filter((c) => (unitMatches(c.units, type) || c.units.includes(cls)) && (!c.initial || setup || inStartingAge(e)) && (!c.ages || c.ages.includes(age))).map((c) => c.cost)
   if (special.length) cost = Math.min(...special)
   const card = cardOf(e).empire
-  if ((setup || ageOfEmpire(e) === e.startAge) && card.initialCostModifier?.[type.cls] !== undefined) cost += card.initialCostModifier[type.cls]!
+  if ((setup || ageOfEmpire(e) === e.startAge) && card.initialCostModifier?.[cls] !== undefined) cost += card.initialCostModifier[cls]!
   const admin = hasLeaderIn(ctx, e.id, 'administrator', area)
   if (admin && (type.cls !== 'infantry' || (!setup && e.capital === area))) cost -= 1
-  if (hasEffect(ctx, e.id, 'autocracy') && (type.cls === 'infantry' || type.cls === 'cavalry')) cost -= 1
+  if (hasEffect(ctx, e.id, 'autocracy') && (cls === 'infantry' || cls === 'cavalry')) cost -= 1
   if (hasEffect(ctx, e.id, 'concentratedOwnership')) cost += 1
   if (hasEffect(ctx, e.id, 'revolution')) {
     if (type.cls === 'infantry') cost -= 1
-    if (type.cls === 'ship' || type.cls === 'aircraft') cost += 1
+    if (cls === 'ship' || cls === 'aircraft') cost += 1
   }
   if (type.cls === 'ship' && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id) && ctx.opts.artefactEffects) cost = Math.max(2, cost - 1)
   return Math.max(1, cost)
@@ -474,6 +488,11 @@ export function buildAreaProblem(ctx: Ctx, e: Empire, type: UnitType, area: Area
 export function counterPool(ctx: Ctx, e: Empire, type: UnitType): { left: number; total: number } {
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars' ? COMMON_POOL[type.cls] : null
   if (common === null) return { left: Math.max(0, poolLeft(ctx, e, type.line)), total: poolSize(ctx.g, e.counterSet, type.line) }
+  if (type.cls === 'elephant' && ctx.g.printedProduction) {
+    // Those of its elephant areas come from the common pool; without such an area only those its trades brought (rules version 60).
+    const own = e.elephants ?? 0
+    return { left: Math.max(0, hasElephantArea(ctx, e) ? commonElephants(ctx) + own : own), total: common }
+  }
   return { left: Math.max(0, common - Object.values(ctx.g.units).filter((u) => u.type === type.id).length), total: common }
 }
 
@@ -482,12 +501,10 @@ export function commonProblems(ctx: Ctx, e: Empire, type: UnitType, commonBuilt:
   const out: Problems = { never: null, blocked: [] }
   if (!ctx.opts.kingdomsUnits) out.never = 'Common units need the Kingdoms expansion option.'
   else if (e.level < type.level) out.never = `${type.name} needs progress level ${type.level}.`
-  else if (type.cls === 'elephant' && Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)) out.never = 'Elephants left the game when an empire entered age 7.'
-  if (counterPool(ctx, e, type).left < 1) out.blocked.push(`No ${type.name} left in the common pool.`)
-  if (type.cls === 'elephant') {
-    const m = ix(ctx)
-    if (!areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant'))) out.blocked.push('Elephants need an elephant area in your pool (control one at level 10+).')
-  }
+  else if (type.cls === 'elephant' && elephantsOver(ctx)) out.never = 'Elephants left the game when an empire entered age 7.'
+  if (ctx.g.printedProduction) out.blocked.push(...bannedKind(ctx, e, type))
+  if (type.cls === 'elephant' && !hasElephantArea(ctx, e) && !e.elephants) out.blocked.push('Elephants need an elephant area in your pool (control one at level 10+).')
+  else if (counterPool(ctx, e, type).left < 1) out.blocked.push(`No ${type.name} left in the common pool.`)
   if (commonBuilt + 1 > leaderWeight(ctx, e.id)) out.blocked.push('Build no more elephants, nukes and Star Wars than your leaders (Administrator counts 2) per Production (04.033).')
   return out
 }
@@ -556,6 +573,8 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     const id = newId(ctx, 'u')
     made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
+    // One its trades brought is used up first where it has no elephant area.
+    if (type.cls === 'elephant' && e.elephants && !hasElephantArea(ctx, e)) e.elephants -= 1
     // Secret Mobilisation (c79, rules version 13): kept in reserve on the empire's card.
     if (g.deepReactions && step.kind === 'build' && actionEffect(ctx, e, 'secretMobilisation')) {
       e.reserve = [...(e.reserve ?? []), g.units[id]]

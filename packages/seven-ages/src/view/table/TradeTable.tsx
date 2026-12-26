@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import { undone } from '../undone.ts'
 import { cardById } from '../../data/cards/index.ts'
+import { giftLimit } from '../../engine/trade.ts'
 import type { GameAction, TradeResult, UnitId } from '../../types.ts'
 import { specialsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { problem } from '../probe.ts'
@@ -97,7 +98,7 @@ export function TradeTable({ t }: { t: Table }) {
   const swap = myEmpire && tr.partner !== 'deck' ? specialsOf(t.ctx, t.g.empires[myEmpire]).cavalrySwap : undefined
   const cavalry = swap && myEmpire ? Object.values(t.g.units).filter((u) => u.empireId === myEmpire && UNIT_TYPE[u.type]?.cls === 'cavalry') : []
   const settleWhy = settling ? check(settleAction) : null
-  const money = myEmpire ? (t.g.empires[myEmpire]?.money ?? 0) : 0
+  const money = myEmpire && t.g.empires[myEmpire] ? giftLimit(t.ctx, t.g.empires[myEmpire], tr, st.noSwap || tr.noSwap) : 0
   return (
     <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto max-w-2xl rounded-xl border border-emerald-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label="Trade table">
       <div className="flex items-center border-b border-neutral-800 px-3 py-2">

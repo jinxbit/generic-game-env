@@ -13,6 +13,7 @@
 // often ended it for everyone, and one who left before bidding stopped it.
 
 import type { PlayerId } from '../types.ts'
+import { answerForLeaver, settleChoices } from './artefactChoices.ts'
 import { playerName, say, type Ctx } from './context.ts'
 import { answerNineLives } from './cardEventsReact.ts'
 import { leaveConflicts } from './conflict.ts'
@@ -52,7 +53,8 @@ function answerFor(ctx: Ctx, player: PlayerId, answers: LeaveAnswers): boolean {
     say(ctx, 'The plague dies out.')
     return true
   }
-  if (g.reaction || g.plague || g.nineLives) return false
+  if (answerForLeaver(ctx, player)) return true
+  if (g.reaction || g.plague || g.nineLives || g.choices?.length) return false
   // A trade already decided is completed, both sides taking what they won.
   if (g.step.kind === 'trade' && g.step.trade.result && g.step.trade.settling.length) {
     const t = g.step.trade
@@ -112,4 +114,6 @@ export function leaveGame(ctx: Ctx, player: PlayerId, before: PlayerId[], answer
   leaveConflicts(ctx, player)
   leaveSetup(ctx, player, before)
   leaveTurn(ctx, player, seat)
+  // Questions about an empire of theirs fall away.
+  settleChoices(ctx)
 }

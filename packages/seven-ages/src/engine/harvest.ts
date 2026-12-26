@@ -8,7 +8,7 @@ import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKi
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionPenalty, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire, held: AreaId[] = areasOf(ctx, e.id)): AreaId[] {
@@ -32,12 +32,32 @@ function inEurope(ctx: Ctx, area: AreaId): boolean {
   return Boolean(europe && inRegion(m, area, europe))
 }
 
+/** 04.008: a disordered area within the Range of the empire's Temple of Diana counts, its temple and holy site too from rules version 46. */
+function calmedByDiana(ctx: Ctx, e: Empire, area: AreaId): boolean {
+  if (!ctx.g.printedArtefacts || !hasEffect(ctx, e.id, 'templeOfDiana')) return false
+  const diana = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].artefacts.some((mk) => mk.id === 'templeOfDiana' && mk.empireId === e.id))
+  return Boolean(diana && inRangeFrom(ctx, e, diana, [area]))
+}
+
+/** Holy war artefacts add to an empire's total (06.071, rules version 46): those in areas it controls, and one it won onto its card. */
+function holyWarArtefacts(ctx: Ctx, e: Empire): number {
+  if (!ctx.g.printedArtefacts) return 0
+  const areas = areasOf(ctx, e.id)
+  return ctx.g.holyWars.filter((h) => areas.includes(h.area)).length + (e.holyWarOnCard ? 1 : 0)
+}
+
+/** Hinduism at a Harvest that brings `n` glory (11.021): +1 at 1 or less, −1 at 7 or more; from rules version 46 the penalty stays under Religious strife. */
+function hinduGlory(ctx: Ctx, e: Empire, n: number): number {
+  if (n <= 1) return hasEffect(ctx, e.id, 'hinduism') ? 1 : 0
+  return n >= 7 && (ctx.g.printedArtefacts ? religionPenalty(ctx, e.id, 'hinduism') : hasEffect(ctx, e.id, 'hinduism')) ? -1 : 0
+}
+
 /** Religious value under option 12 (11.016): income of undisordered temple areas of that religion; a Religious leader doubles its area. */
 export function religiousValue(ctx: Ctx, e: Empire, religion: Religion): number {
   let v = 0
   for (const a of areasOf(ctx, e.id)) {
     const st = ctx.g.areas[a]
-    if (st.disordered || st.temple?.religion !== religion) continue
+    if ((st.disordered && !calmedByDiana(ctx, e, a)) || st.temple?.religion !== religion) continue
     const income = areaIncome(ctx, e, a)
     v += hasLeaderIn(ctx, e.id, 'religious', a) ? income * 2 : income
   }
@@ -81,6 +101,7 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
         if (def?.colour === 'red') v -= 1
         else if (def?.colour === 'green') v += 1
       }
+      v += holyWarArtefacts(ctx, e)
       return g.artistCategory ? v : v + artistsOf(ctx, e).length
     }
     case 'progress':
@@ -176,6 +197,8 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
         if (def?.colour === 'red') out.push({ what: `${def.name} (red)`, n: -1 })
         else if (def?.colour === 'green') out.push({ what: `${def.name} (green)`, n: 1 })
       }
+      const holyWars = holyWarArtefacts(ctx, e)
+      if (holyWars) out.push({ what: 'Holy war', n: holyWars })
       if (!g.artistCategory) for (const what of artistsOf(ctx, e)) out.push({ what, n: 1 })
       return out
     }
@@ -198,7 +221,7 @@ function templeParts(ctx: Ctx, e: Empire, religion: Religion): ValuePart[] {
   const out: ValuePart[] = []
   for (const a of areasOf(ctx, e.id)) {
     const st = ctx.g.areas[a]
-    if (st.disordered || st.temple?.religion !== religion) continue
+    if ((st.disordered && !calmedByDiana(ctx, e, a)) || st.temple?.religion !== religion) continue
     const income = areaIncome(ctx, e, a)
     const doubled = hasLeaderIn(ctx, e.id, 'religious', a)
     out.push({ what: `${m.area.get(a)?.name ?? a} temple${doubled ? ' (Religious leader ×2)' : ''}`, n: doubled ? income * 2 : income })
@@ -325,12 +348,12 @@ export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
   const cats = [...gloryIconsOf(ctx, gloryCardOf(ctx, e))]
   // Heimat (c157): its new homeland scores even if homeland isn't a category.
   if (e.heimat && !cats.some((c) => c.kind === 'homeland')) cats.push({ kind: 'homeland' })
-  // 11.020: +1 glory categories (value 1 if none).
+  // 11.020: +1 glory categories (value 1 if none), up to 4 from rules version 46.
   if (ctx.opts.artefactEffects) {
     for (const [kind, art] of Object.entries(BONUS)) {
       if (!hasEffect(ctx, e.id, art!)) continue
       const i = cats.findIndex((c) => c.kind === kind)
-      if (i >= 0) cats[i] = { ...cats[i], n: Math.min(3, (cats[i].n ?? 1) + 1) as 1 | 2 | 3 }
+      if (i >= 0) cats[i] = { ...cats[i], n: Math.min(ctx.g.printedArtefacts ? 4 : 3, (cats[i].n ?? 1) + 1) }
       else cats.push({ kind: kind as GloryKind, n: 1 })
     }
   }
@@ -533,9 +556,9 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
     return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), ...ties, rows }
   })
   const out = [...scored, ...unscored]
-  if (hasEffect(ctx, e.id, 'hinduism')) {
+  if (religionsOf(e)[0] === 'hinduism') {
     const n = [...scoreEmpire(ctx, e), ...rel].reduce((sum, l) => sum + l.glory, 0)
-    const adj = n <= 1 ? 1 : n >= 7 ? -1 : 0
+    const adj = hinduGlory(ctx, e, n)
     if (adj) out.push({ what: 'Hinduism', glory: adj, value: n, rows: [] })
   }
   return out
@@ -614,7 +637,7 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
     for (const e of faithful) {
       if (!sitesCountFor(ctx, e, r)) continue
       if (ctx.opts.deusVult && !g.sitesWithoutTemple && religiousValue(ctx, e, r) === 0) continue
-      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && isSiteOf(ctx, a, r)).length
+      const sites = areasOf(ctx, e.id).filter((a) => (!g.areas[a].disordered || calmedByDiana(ctx, e, a)) && isSiteOf(ctx, a, r)).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }
   }
@@ -631,9 +654,8 @@ function scoreAll(ctx: Ctx, sink?: ContestSink): { lines: HarvestLine[]; perEmpi
   for (const l of lines) perEmpire.set(l.empireId, (perEmpire.get(l.empireId) ?? 0) + l.glory)
   // 11.021 Hinduism: ≤1 → +1, ≥7 → −1.
   for (const e of Object.values(g.empires)) {
-    if (!hasEffect(ctx, e.id, 'hinduism')) continue
     const n = perEmpire.get(e.id) ?? 0
-    const adj = n <= 1 ? 1 : n >= 7 ? -1 : 0
+    const adj = hinduGlory(ctx, e, n)
     if (adj) {
       lines.push({ empireId: e.id, what: 'Hinduism', glory: adj })
       perEmpire.set(e.id, n + adj)

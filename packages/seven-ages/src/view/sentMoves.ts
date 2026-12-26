@@ -17,7 +17,7 @@ export interface SentMove {
 }
 
 /** What may be logged in the middle of a pass of movement without ending it. HIDDEN_ACTION is someone's secret note or answer. */
-const WITHIN_PASS = new Set<string>(['PLAY_EVENT', 'REACT', 'PASS_WINDOW', 'ASK_REACTION', 'PLACE_RESERVE', 'REMOVE_DISORDER', 'NOTE', 'STANCE', 'SET_ADMIN_MODE', 'CHANGE_RULES', 'HIDDEN_ACTION'])
+const WITHIN_PASS = new Set<string>(['PLAY_EVENT', 'REACT', 'PASS_WINDOW', 'ASK_REACTION', 'PLACE_RESERVE', 'ANSWER_ARTEFACT', 'SET_CANAL', 'REMOVE_DISORDER', 'NOTE', 'STANCE', 'SET_ADMIN_MODE', 'CHANGE_RULES', 'HIDDEN_ACTION'])
 
 /** The moves sent in this pass, in order; `undoable`: the next Undo takes back the last ones sent. */
 export function sentMoves(state: GameState, me: PlayerId | null): { moves: SentMove[]; submissions: number; undoable: boolean } {

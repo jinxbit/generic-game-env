@@ -24,6 +24,7 @@
 
 import { settleCoasts } from './coasts.ts'
 import type { Ctx } from './context.ts'
+import { endWorldWar } from './query.ts'
 import { withLateBorders } from './map.ts'
 import { passZeroHeresy } from './turn.ts'
 import { discardSpentArtefacts, trimKingdoms } from './upkeep.ts'
@@ -96,6 +97,19 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 43, note: 'The Cape Basin borders the West African Coast, Tristan de Cunha and Namibia; The Cape no longer borders the West African Coast or Tristan de Cunha.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 43, 43)) },
   { version: 44, note: 'An empire that gains Christianity has its capital disordered: by its card, by adopting it or by a Religious leader starting it.', takeOn: ({ g }) => void (g.christianityUnrest = true) },
   { version: 45, note: 'In a new empire’s set-up battles the defender no longer gets a river or invasion bonus left over from the last Manoeuvre into that area.', takeOn: ({ g }) => void (g.noStartInvasion = true) },
+  {
+    version: 46,
+    note: 'Artefacts do all that the rulebook prints: among others Just rule ends disorder, Revolution costs 3 levels, Irrigation waters its whole river, the owner of a Great Canal sets its price, any empire may halve its income for the climate, and the United Nations may censure. The wonders raise a glory category up to 4.',
+    // Nothing an artefact does as it arrives is made up for; only what the old rules left behind is tidied.
+    takeOn: (ctx) => {
+      const g = ctx.g
+      g.printedArtefacts = true
+      g.irrigatedRivers = []
+      g.canals = g.canals.filter((c) => g.areas[c.area]?.artefacts.some((mk) => mk.id === 'greatCanal'))
+      if (g.unitedNations) endWorldWar(ctx, null)
+      discardSpentArtefacts(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

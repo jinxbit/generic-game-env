@@ -13,6 +13,7 @@
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
 import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, Step, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
+import { waitForAnswers } from './artefactChoices.ts'
 import { beginCivilise } from './civilise.ts'
 import { beginDestiny } from './destiny.ts'
 import { harvestScoring } from './harvest.ts'
@@ -472,6 +473,8 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
 /** A marker's action is over: end-of-action checks, then back to flipping. */
 export function finishMarker(ctx: Ctx, marker: ActionMarker, windowDone = false): void {
   const g = ctx.g
+  // What an artefact asks in this action is answered before it ends (rules version 46).
+  if (waitForAnswers(ctx, { kind: 'finish', marker: marker.id })) return
   // Rules version 12 (hotseat): cards played on an empire finishing its action (Rare Conjunction, Vitesse!).
   const acted = marker.empireId ? g.empires[marker.empireId] : null
   if (!windowDone && acted && ACTIONS.includes(marker.usedAs as ActionKind) && marker.usedAs !== 'discard' && openWindow(ctx, 'actionEnd', marker, acted, involvedInAction(ctx, acted))) return
@@ -667,6 +670,11 @@ export function cadenceBonus(ctx: Ctx, player: PlayerId, empireId: EmpireId): vo
   progressThenHarvest(ctx, g.cadenceBonus)
 }
 
+/** The marker of a Forum's +1 go (takePlusGo): not one the player placed, so Cadenced progress doesn't count it (rules version 46). */
+function plusGoMarker(m: ActionMarker): boolean {
+  return /^go\d/.test(m.id)
+}
+
 /** Free progress (10.001-10.005). */
 function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
   const g = ctx.g
@@ -696,7 +704,7 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     }
     // Option 9 (10.004).
     const c = g.cadence
-    const chose = g.markers.filter((m) => m.empireId === e.id && m.flipped).map((m) => m.usedAs)
+    const chose = g.markers.filter((m) => m.empireId === e.id && m.flipped && !(g.printedArtefacts && plusGoMarker(m))).map((m) => m.usedAs)
     const tn = tradeNumber(ctx, e)
     let n = 1
     if (tn >= 2 && chose.includes(c.extraIfTradeHigh as ActionKind)) n += 1
@@ -891,6 +899,8 @@ export function abandonAction(ctx: Ctx, next: PlayerId): void {
   delete g.reaction
   delete g.plague
   delete g.nineLives
+  delete g.choices
+  delete g.choiceThen
   if (step.kind === 'trade') {
     takeTradeCardsBack(ctx, step.trade)
     closePrompt(ctx, step.trade.prompt)

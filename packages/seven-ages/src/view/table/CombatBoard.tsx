@@ -88,7 +88,7 @@ export function CombatBoard({ t }: { t: Table }) {
   const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
   // A card asked for first (a window before a round or a retreat, a reaction): it is answered in the Orders, so the board offers no
   // decision meanwhile and leaves the keys to the Orders, where the cards are.
-  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
+  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
   const ref = useRef<HTMLDivElement>(null)
   useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted), 1)
   if (result) return <BattleResult t={t} event={result} />

@@ -71,7 +71,7 @@ describe('what a trade partner brings beyond its trade number', () => {
 
   it('lists the other artefacts, but not one the number already counts whole', () => {
     const { ctx, e, x, give, names } = trading(41)
-    for (const id of ['printing', 'computing', 'universalSuffrage', 'greatUniversity']) give(id)
+    for (const id of ['printing', 'computing', 'renaissance', 'universalSuffrage', 'greatUniversity']) give(id)
     x.cardArtefacts = ['democracy']
     expect(names()).toEqual(expect.arrayContaining(['Printing', 'Computing', 'Universal suffrage']))
     expect(names()).not.toContain('Great University')

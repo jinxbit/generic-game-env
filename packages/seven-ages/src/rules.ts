@@ -27,6 +27,8 @@
 // `.ts` extensions on relative imports and never import React here.
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
+import { answerArtefact } from './engine/artefactChoices.ts'
+import { setCanal } from './engine/coasts.ts'
 import { askReaction, react } from './engine/reactions.ts'
 import { answerNineLives, placeReserve } from './engine/cardEventsReact.ts'
 import { passWindow } from './engine/windows.ts'
@@ -243,6 +245,8 @@ export function pendingOf(g: GameData): PlayerId[] {
   if (g.reaction) return g.reaction.asked.slice(0, 1)
   if (g.plague) return [g.plague.chooser]
   if (g.nineLives) return [g.nineLives.player]
+  // What an artefact asks (rules version 46).
+  if (g.choices?.length) return [g.choices[0].player]
   if (g.window) return g.window.asked.slice(0, 1)
   const s = g.step
   switch (s.kind) {
@@ -435,19 +439,20 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
 }
 
 /** What may be sent while a card waits for someone (a reaction, Plague's next area): their answer, and the story actions that never touch the rules. */
-const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'NINE_LIVES', 'ASK_REACTION', 'NOTE', 'STANCE', 'NOTEBOOK'])
+const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'NINE_LIVES', 'ANSWER_ARTEFACT', 'SET_CANAL', 'ASK_REACTION', 'NOTE', 'STANCE', 'NOTEBOOK'])
 
 function dispatch(ctx: Ctx, a: GameAction): void {
   const p = a.playerId
   const g = ctx.g
   // A window (rules version 12): the asked player may play events, or pass.
-  if (g.window && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && a.type !== 'PLACE_RESERVE' && !a.type.startsWith('CHRONICLE')) {
+  if (g.window && !g.choices?.length && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && a.type !== 'PLACE_RESERVE' && !a.type.startsWith('CHRONICLE')) {
     fail(`Waiting for ${ctx.names[g.window.asked[0]] ?? g.window.asked[0]} to play a card or pass.`)
   }
   if ((g.reaction || g.plague || g.nineLives) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
     if (g.nineLives && !g.reaction && !g.plague) fail(`Waiting for ${ctx.names[g.nineLives.player] ?? g.nineLives.player} to keep or throw back their card (Nine Lives).`)
     fail(g.reaction ? `Waiting for ${ctx.names[g.reaction.asked[0]] ?? g.reaction.asked[0]} to answer ${cardById(g.reaction.plays[g.reaction.plays.length - 1].cardId).event.name}.` : `Waiting for ${ctx.names[g.plague!.chooser] ?? g.plague!.chooser} to choose where the plague goes.`)
   }
+  if (g.choices?.length && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) fail(`Waiting for ${ctx.names[g.choices[0].player] ?? g.choices[0].player} to answer what an artefact asks.`)
   switch (a.type) {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null, a.plan, a.ahead === true)
@@ -506,7 +511,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PASS_ACTION':
       return passAction(ctx, p)
     case 'PRE_ACTION':
-      return preAction(ctx, p, a.power, { area: a.area, unitId: a.unitId, target: a.target, cards: a.cards })
+      return preAction(ctx, p, a.power, { area: a.area, unitId: a.unitId, target: a.target, cards: a.cards, stacks: a.stacks })
     case 'HERESY_PROPOSE':
       return heresyPropose(ctx, p, a.removeWithLeader, a.proposal)
     case 'HERESY_VOTE':
@@ -560,7 +565,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PURSUIT_LOSSES':
       return fail('Pursuit losses are taken automatically (weakest units first).')
     case 'CENSURE':
-      return fail('United Nations censure is not supported yet (RULES.md).')
+      return fail('A censure is put to the vote when the units or the card would act: answer it then.')
+    case 'ANSWER_ARTEFACT':
+      return answerArtefact(ctx, p, a.pick)
+    case 'SET_CANAL':
+      return setCanal(ctx, p, a.canal, a.price)
     case 'DESTINY':
       return destiny(ctx, p, a.discard)
     case 'DESTINY_DISCARD':
@@ -655,7 +664,7 @@ export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined
 
 /** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
 function waitingOnOthers(g: GameData): boolean {
-  return Boolean(g.reaction || g.plague || g.window || g.nineLives)
+  return Boolean(g.reaction || g.plague || g.window || g.nineLives || g.choices?.length)
 }
 
 /** A Civilise planned on the table: every part in order, as if each were sent alone, then (optionally) the end of Civilise. */
@@ -1453,12 +1462,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.christianityUnrest`, RULES.md AMBIG-53).
  * Version 45 gives the defender of a set-up battle no river or invasion bonus
  * left over from an earlier Manoeuvre (`GameData.noStartInvasion`, AMBIG-54).
+ * Version 46 gives every option 16 artefact the effects the living rules of
+ * 13 May 2026 print (`GameData.printedArtefacts`, RULES.md AMBIG-55).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V44`), so a game replays exactly as it was played.
+ * `V6`-`V45`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 45,
+  rulesVersion: 46,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1523,6 +1534,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 41) game.shipsKeepCoast = true
     if (lobby.rulesVersion >= 44) game.christianityUnrest = true
     if (lobby.rulesVersion >= 45) game.noStartInvasion = true
+    if (lobby.rulesVersion >= 46) game.printedArtefacts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1709,3 +1721,6 @@ export const gameDefinitionV43: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 44 — a set-up battle could give the defender the river or invasion bonus of an earlier Manoeuvre into the same area. Kept registered so games started under it still replay. */
 export const gameDefinitionV44: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 44 }
+
+/** Rules version 45 — many option 16 artefacts lacked some of their printed effects (RULES.md AMBIG-55). Kept registered so games started under it still replay. */
+export const gameDefinitionV45: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 45 }

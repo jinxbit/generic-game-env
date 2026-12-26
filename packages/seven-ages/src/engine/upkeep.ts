@@ -8,7 +8,7 @@ import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, EmpireId, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areasOf, controller, hasLeaderIn, holds, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -77,6 +77,8 @@ export function endOfAction(ctx: Ctx): void {
  */
 export function discardSpentArtefacts(ctx: Ctx): void {
   const g = ctx.g
+  // Saved +1 goes are lost with the Forum (rules version 46).
+  if (g.printedArtefacts) for (const e of Object.values(g.empires)) if (e.plusGo > 0 && !holds(ctx, e.id, 'forum')) e.plusGo = 0
   if (!g.spentArtefacts || !ctx.opts.artefactEffects) return
   if (g.printedTreaty) {
     const signed = (area: AreaId, e: EmpireId) => g.areas[area].artefacts.some((mk) => mk.id === 'peaceTreaty' && mk.empireId === e)
@@ -196,6 +198,8 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   }
   ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => t.a !== e.id && t.b !== e.id)
   if (ctx.g.unitedNations === e.id) ctx.g.unitedNations = null
+  // Its holy war ends with the Defender (rules version 46).
+  if (ctx.g.printedArtefacts && e.defenderOfFaith) ctx.g.holyWars = ctx.g.holyWars.filter((h) => h.religion !== e.defenderOfFaith)
   delete ctx.g.empires[e.id]
   ctx.g.fallen.push({ ...e })
   chronicle(ctx, { kind: 'empireFalls', text: `The ${e.name} of ${playerName(ctx, e.owner)} pass from history (${why}).`, players: [e.owner], empires: [e.id], areas: [...areas] })

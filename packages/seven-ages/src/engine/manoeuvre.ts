@@ -12,10 +12,12 @@ import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
-import { CANAL_NAMES, canalOpen, coastOf, coastStep, setCoast } from './coasts.ts'
+import { buddhistsAnswer, censuredNow, censureMovement, othersArea, rememberDeparture } from './artefactChoices.ts'
+import { CANAL_NAMES, canalOpen, canalOwned, coastOf, coastStep, payCanals, setCoast } from './coasts.ts'
+import { canalBetween } from './rivers.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
+import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, fortifiedFor, hasEffect, hasLeaderIn, ix, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { marriageMove } from './marriage.ts'
 
@@ -149,6 +151,8 @@ interface CheckedMove {
   /** Celts (c14): the unit riding with a chariot, and that chariot. */
   /** The sea whose coast each ship ends on, where that is known (./coasts.ts). */
   coasts: Map<UnitId, AreaId | undefined>
+  /** The canals its ships pass, whose tolls it pays (rules version 46). */
+  canals: string[]
   riding: { rider: Unit; mount: Unit } | null
   through: AreaId[]
   builder: boolean
@@ -210,7 +214,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
 
   const used = new Map<UnitId, number>(units.map((u) => [u.id, u.mp]))
   // Star Wars: unlimited movement, anywhere (06.005).
-  if (starwars.length) return { used, coasts: new Map(), riding: null, through: [], builder, touchesWater, perShip: 1 }
+  if (starwars.length) return { used, coasts: new Map(), canals: [], riding: null, through: [], builder, touchesWater, perShip: 1 }
   const perShip = shipCapacity(ctx, e)
   if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
@@ -222,6 +226,7 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   // The coast each ship lies on, as it goes (rules version 41, ./coasts.ts).
   const coasts = new Map<UnitId, AreaId | undefined>(ships.map((u) => [u.id, coastOf(u, from)]))
   const through: AreaId[] = []
+  const canals: string[] = []
   for (let i = 0; i < path.length; i++) {
     const to = path[i]
     const last = i === path.length - 1
@@ -230,14 +235,18 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
     if (!border) {
       fail(`${m.area.get(prev)!.name} and ${m.area.get(to)!.name} are not adjacent.`)
     }
-    if (border.canal && !border.strait && ships.length && !canalOpen(ctx, e, border.canal)) fail(`The ${border.canal} canal is closed to ${e.name}.`)
+    if (border.canal && !border.strait && ships.length) {
+      if (!canalOpen(ctx, e, border.canal, true)) fail(`The ${CANAL_NAMES[border.canal] ?? border.canal} canal is closed to ${e.name}${canalAsks(ctx, border.canal)}.`)
+      canals.push(border.canal)
+    }
     if (ships.length && isLand(m, prev) && isLand(m, to) && !hop) fail('Ships can’t move from land area to land area unless both face the same sea (06.012, AMBIG-27).')
     if (ships.length && isLand(m, to) && !m.coastal.has(to)) fail('Ships enter only coastal land areas.')
     if (isLand(m, prev) && i > 0 && ships.length && !last) fail('Ships can’t pass through a land area (06.012).')
     for (const u of ships) {
-      const step = coastStep(ctx, e, prev, to, coasts.get(u.id), galleys)
-      if ('closed' in step) fail(`Ships can’t cross ${m.area.get(prev)!.name} from sea to sea: the ${CANAL_NAMES[step.closed] ?? step.closed} canal ${step.beside ? 'is closed to' : 'doesn’t run there for'} ${e.name}.`)
+      const step = coastStep(ctx, e, prev, to, coasts.get(u.id), galleys, true)
+      if ('closed' in step) fail(`Ships can’t cross ${m.area.get(prev)!.name} from sea to sea: the ${CANAL_NAMES[step.closed] ?? step.closed} canal ${step.beside ? 'is closed to' : 'doesn’t run there for'} ${e.name}${step.beside ? canalAsks(ctx, step.closed) : ''}.`)
       coasts.set(u.id, step.sea)
+      if (step.canal) canals.push(step.canal)
     }
     if (water && cargo.length && !ships.length) fail('Land units need ships to cross the sea (06.015).')
     if (isOcean(m, to)) {
@@ -305,11 +314,19 @@ export function checkMove(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderI
   }
   // Celts (c14): the rider and its chariot end their move.
   if (riding) for (const u of [riding.rider, riding.mount]) used.set(u.id, Math.max(used.get(u.id) ?? 0, statsOf(u).move + (explorer ? 1 : 0)))
-  return { used, coasts, riding, through, builder, touchesWater, perShip }
+  // The United Nations' censure, accepted in this action: no more units may end in another empire's area.
+  if (censuredNow(ctx, player, step.marker) && othersArea(ctx, e, path[path.length - 1])) fail('You accepted the United Nations’ censure: no more of your units may end in another empire’s area this action.')
+  return { used, coasts, canals, riding, through, builder, touchesWater, perShip }
+}
+
+/** What a canal asks, for a refusal's words. */
+function canalAsks(ctx: Ctx, canal: string): string {
+  const price = ctx.g.printedArtefacts ? canalOwned(ctx, canal)?.price : null
+  return price ? ` (it asks ${price} money)` : ''
 }
 
 export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): MoveRecord {
-  const { used, coasts, riding, through, builder, touchesWater, perShip } = checkMove(ctx, player, unitIds, leaderIds, path)
+  const { used, coasts, canals, riding, through, builder, touchesWater, perShip } = checkMove(ctx, player, unitIds, leaderIds, path)
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move') fail('You are not manoeuvring.')
@@ -322,12 +339,15 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   if (units.some((u) => cls(u) === 'starwars')) {
     // Star Wars go anywhere (06.005).
     const to = path[path.length - 1]
+    rememberDeparture(ctx, e, unitIds, [from, to], () => false)
     for (const u of units) u.area = to
     finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
     return { empireId: e.id, from, to, types: units.map((u) => u.type), unitIds: units.map((u) => u.id), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
   }
+  payCanals(ctx, e, canals, step.marker)
   const ships = units.filter((u) => cls(u) === 'ship')
   const cargo = units.filter((u) => isCargo(u))
+  rememberDeparture(ctx, e, [...unitIds, ...leaderIds], [from, ...path], (id) => Boolean(g.units[id] && isCargo(g.units[id]) && !g.units[id].aboard))
   // Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
   const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
@@ -358,7 +378,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const lastFrom = path.length > 1 ? path[path.length - 2] : from
   if (isLand(m, to) && isWater(m, lastFrom) && cargo.length) step.invaded = [...new Set([...step.invaded, to])]
   const lastBorder = borderBetween(m, lastFrom, to)
-  if (lastBorder && (lastBorder.river || lastBorder.arrow) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
+  if (lastBorder && (lastBorder.river || lastBorder.arrow || (g.printedArtefacts && canalBetween(ctx, lastFrom, to))) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
   finishMove(ctx, e, from, to, units, leaderIds)
   // Hapsburgs (c46): a married empire moving into their lands loses glory.
   if (g.lateSpecials) marriageMove(ctx, e, step.marker, path, heldBefore)
@@ -499,8 +519,13 @@ export function unitsToCalm(ctx: Ctx, e: Empire, area: AreaId, invaded: AreaId[]
 
 /** The unit that policing an area costs (06.031): the weakest there; none with a Populist or a fort. */
 export function policingUnit(ctx: Ctx, e: Empire, area: AreaId): Unit | null {
-  if (hasLeaderIn(ctx, e.id, 'populist', area) || ctx.g.areas[area].fort) return null
+  if (hasLeaderIn(ctx, e.id, 'populist', area) || countsAsFort(ctx, e, area)) return null
   return unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)[0] ?? null
+}
+
+/** A fort counts as a unit when removing disorder (06.030); the Great Wall is one, from rules version 46. */
+export function countsAsFort(ctx: Ctx, e: Empire, area: AreaId): boolean {
+  return ctx.g.printedArtefacts ? fortifiedFor(ctx, area, e.id) : ctx.g.areas[area].fort
 }
 
 export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
@@ -513,7 +538,7 @@ export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
   if (!st.disordered) fail('That area isn’t disordered.')
   const populist = hasLeaderIn(ctx, e.id, 'populist', area)
   if (!populist) {
-    const have = unitsIn(ctx, area, e.id).length + (st.fort ? 1 : 0)
+    const have = unitsIn(ctx, area, e.id).length + (countsAsFort(ctx, e, area) ? 1 : 0)
     const need = unitsToCalm(ctx, e, area, step.invaded, step.crossed)
     if (have < need) fail(`You need ${need} units there (a fort counts 1); you have ${have}.`)
   }
@@ -538,6 +563,9 @@ export function endMovement(ctx: Ctx, player: PlayerId): void {
   const step = g.step
   if (step.kind !== 'move' || step.player !== player) fail('You are not manoeuvring.')
   const e = g.empires[step.empireId]
+  // The United Nations may censure units that end in another empire's area, before any battle (rules version 46).
+  if (censureMovement(ctx, step.marker, e)) return
+  delete g.leftFrom
   const contested = areasWithConflict(ctx, e)
   g.moveMemory = { pass: step.pass, strategistOnly: step.strategistOnly, specialLeft: step.specialLeft, invaded: step.invaded, crossed: step.crossed, startControl: step.startControl }
   if (contested.length) return startConflicts(ctx, step.marker, player, e, contested, 'move')
@@ -594,6 +622,8 @@ function wrapUp(ctx: Ctx, marker: ActionMarker): void {
     e.elites += 1
     power(ctx, 'eliteFromLiberation', { text: `The ${e.name} gain an elite marker for the land they liberated.`, empires: [e.id], players: [e.owner] })
   }
+  // Buddhists answer for the land they lost, before the action ends (rules version 46).
+  if (e) buddhistsAnswer(ctx, marker.id, e.id)
   finishMarker(ctx, marker)
 }
 

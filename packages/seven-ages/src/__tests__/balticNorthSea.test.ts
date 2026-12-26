@@ -35,7 +35,7 @@ describe('the Baltic and the North Sea (AMBIG-28)', () => {
 
   it('Suez is still closed before age 5', () => {
     const { s, me } = withGalleys()
-    expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: ['g2'], leaderIds: [], path: ['redSea'] } as GameAction)).toMatch(/suez canal is closed/)
+    expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: ['g2'], leaderIds: [], path: ['redSea'] } as GameAction)).toMatch(/Suez canal is closed/)
   })
 })
 

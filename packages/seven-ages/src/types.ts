@@ -1396,6 +1396,25 @@ export interface StanceEntry {
   private: boolean
 }
 
+/**
+ * A question an artefact asks one player (rules version 46,
+ * engine/artefactChoices.ts), with the empire it is about:
+ * - `confucianism`: having taken `area` from a Confucian empire, adopt its religion or see the area disordered;
+ * - `buddhism`: disorder one area of `against`, which took land from it;
+ * - `penance`: which area a Christian empire disorders for a fertile one lost, when it isn't the capital;
+ * - `monument`: keep or destroy the canal or Great Temple in the `area` it took;
+ * - `climate`: halve its income for the climate, or not;
+ * - `censure`: the United Nations. `ask` goes from its owner (`call`) to the others (`vote`, `waiting`, `voted`) to the empire censured (`accept`).
+ *   `event`: the card played, waiting for the outcome; absent when units moved into another empire's area.
+ */
+export type ArtefactChoice =
+  | { kind: 'confucianism'; player: PlayerId; empireId: EmpireId; area: AreaId }
+  | { kind: 'buddhism'; player: PlayerId; empireId: EmpireId; against: EmpireId }
+  | { kind: 'penance'; player: PlayerId; empireId: EmpireId }
+  | { kind: 'monument'; player: PlayerId; empireId: EmpireId; area: AreaId; artefact: 'greatCanal' | 'greatTemple' }
+  | { kind: 'climate'; player: PlayerId; empireId: EmpireId; marker: string }
+  | { kind: 'censure'; player: PlayerId; empireId: EmpireId | null; mover: PlayerId; marker: string; ask: 'call' | 'vote' | 'accept'; waiting: PlayerId[]; voted: PlayerId[]; event?: ReactionPlay }
+
 export interface GameData {
   map: MapData
   /** Empire specials are in force (rules version 2, data/cards/ce/specials.ts). Absent on games started under version 1. */
@@ -1576,6 +1595,27 @@ export interface GameData {
    */
   noStartInvasion?: boolean
   /**
+   * Rules version 46: the option 16 artefacts do all that the living rules of
+   * 13 May 2026 print for them (RULES.md AMBIG-55). Before, their one-time
+   * effects and many of the lasting ones were missing or different.
+   */
+  printedArtefacts?: boolean
+  /**
+   * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
+   * answered in this order before anything else goes on; `choiceThen` is what
+   * waits for them, when something does.
+   */
+  choices?: ArtefactChoice[]
+  choiceThen?: { kind: 'finish'; marker: string } | { kind: 'movementEnds'; marker: string }
+  /** The United Nations this action (rules version 46): its marker, once they were asked in it, whom they were asked about, and whether that player took the censure. */
+  censure?: { marker: string; player: PlayerId; accepted: boolean }
+  /** Where the units and leaders that moved this pass would go back to if censured: the last area of their empire each left (rules version 46, kept only while the United Nations are in play). */
+  leftFrom?: Record<UnitId | LeaderId, AreaId>
+  /** Buddhist empires that lost land to the empire manoeuvring, who may answer at the end of its action (rules version 46). */
+  buddhistsWronged?: { marker: string; empires: EmpireId[] }
+  /** The canals whose toll the empire acting has paid this action (rules version 46). */
+  canalPaid?: { marker: string; canals: string[] }
+  /**
    * Rules version 37: every colour has the unit counters of the CE counter
    * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light
    * horse/Tank (RULES.md AMBIG-47).
@@ -1615,7 +1655,7 @@ export interface GameData {
   /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */
   winnerOverride: PlayerId[] | null
   /** Private looks at other players' cards (Oracle, Satellites, events), visible only to the looker. */
-  peeks: { player: PlayerId; target: PlayerId; cards: number[]; turn: number; source: string }[]
+  peeks: { player: PlayerId; target: PlayerId; cards: number[]; turn: number; source: string; /** Stacks of units looked at by Satellites (rules version 46), as they were then. */ stacks?: { area: AreaId; empireId: EmpireId; types: string[] }[] }[]
   /** Manoeuvre bookkeeping: no more moves once disorder removal starts; who manoeuvred this action (holy war, 06.076); the pass to resume after conflicts. */
   disorderRemovedThisPass: boolean
   manoeuvred: Record<EmpireId, boolean> | null
@@ -1656,7 +1696,8 @@ export interface GameData {
   irrigatedRivers: { a: AreaId; b: AreaId }[]
   peaceTreaties: { a: EmpireId; b: EmpireId; areaA: AreaId; areaB: AreaId }[]
   holyWars: { religion: Religion; area: AreaId }[]
-  canals: { canal: string; area: AreaId; empireId: EmpireId }[]
+  /** `price` (rules version 46): what its owner asks other players' ships for each action; absent = free, null = closed. It is `empireId`'s price: another owner's canal starts free again. */
+  canals: { canal: string; area: AreaId; empireId: EmpireId; price?: number | null }[]
   unitedNations: EmpireId | null
   step: Step
   /** Ids for secret prompts (see redaction in rules.ts). */
@@ -1757,7 +1798,7 @@ export type GameAction =
   // every action
   | (Base & { type: 'FLIP'; markerId: string; as?: ActionKind; forumPass?: boolean })
   | (Base & { type: 'PASS_ACTION' })
-  | (Base & { type: 'PRE_ACTION'; power: 'christianityConvert' | 'christianityDisorder' | 'buddhismCalm' | 'populistCalm' | 'oracle' | 'satellites' | 'none'; area?: AreaId; unitId?: UnitId; target?: PlayerId; cards?: number })
+  | (Base & { type: 'PRE_ACTION'; power: 'christianityConvert' | 'christianityDisorder' | 'buddhismCalm' | 'populistCalm' | 'oracle' | 'satellites' | 'none'; area?: AreaId; unitId?: UnitId; target?: PlayerId; cards?: number; /** Satellites (rules version 46): the target's stacks to look at, 1 money each like a card. */ stacks?: { area: AreaId; empireId: EmpireId }[] })
   | (Base & { type: 'HERESY_PROPOSE'; removeWithLeader: boolean; proposal?: Record<EmpireId, number> })
   | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
   | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
@@ -1791,6 +1832,10 @@ export type GameAction =
   | (Base & { type: 'BRIBE'; /** Phoenicians (c9): pay the other side 1 money per unit to make it retreat before the conflict is resolved, or not. */ pay: boolean })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })
+  /** Answer the question an artefact asks you (GameData.choices): the `id` of one of its options (engine/artefactChoices.ts choiceOptions). */
+  | (Base & { type: 'ANSWER_ARTEFACT'; pick: string })
+  /** What other players' ships pay to use your canal, each action (Great Canal, rules version 46): 0 = free, null = closed. Any time. */
+  | (Base & { type: 'SET_CANAL'; canal: string; price: number | null })
   // 5 destiny
   | (Base & { type: 'DESTINY'; discard: number[] })
   | (Base & { type: 'DESTINY_DISCARD'; discard: number[] })

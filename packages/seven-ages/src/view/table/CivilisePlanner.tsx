@@ -955,7 +955,8 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const land = pe ? landAreasOf(ctx, pe.id).filter((a) => !g.areas[a].disordered) : []
   const religions: Religion[] = pe ? religionsOf(pe) : []
   const temples = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].temple) : []
-  const holyWarTargets = pe?.defenderOfFaith ? Object.entries(g.areas).filter(([, a]) => a.heldBy && a.heldBy !== 'kingdom' && a.heldBy !== pe.id && religionsOf(g.empires[a.heldBy] ?? ({ cardArtefacts: [] } as unknown as Empire))[0] && religionsOf(g.empires[a.heldBy])[0] !== pe.defenderOfFaith).map(([id]) => id) : []
+  const faithsBefore = pe ? pe.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion') : []
+  const holyWarTargets = pe?.defenderOfFaith ? Object.entries(g.areas).filter(([, a]) => a.heldBy && a.heldBy !== 'kingdom' && a.heldBy !== pe.id && religionsOf(g.empires[a.heldBy] ?? ({ cardArtefacts: [] } as unknown as Empire))[0] && religionsOf(g.empires[a.heldBy])[0] !== pe.defenderOfFaith && !(g.printedArtefacts && religionsOf(g.empires[a.heldBy]).includes(pe.defenderOfFaith!))).map(([id]) => id) : []
   const handCards = t.me ? (g.players[t.me]?.hand ?? []) : []
   const submit = plan.action(true)
   // Gods' Favourite (c108): a Destiny playing cards as if Civilising — only the cards part, then back to the Destiny.
@@ -1026,6 +1027,13 @@ export function CivilisePlanner({ t }: { t: Table }) {
               {adoptable.map((part) => part.type === 'ADOPT' && (
                 <Add key={part.artefact} t={t} part={part} artefact={part.artefact}>
                   Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
+                  <PartDisorder t={t} part={part} />
+                </Add>
+              ))}
+              {/* 08.033: the adopted religion may go first, as the dominant one (its powers are the empire's); without this it goes last. */}
+              {ctx.opts.artefactEffects && adoptable.map((part) => part.type === 'ADOPT' && faithsBefore.length > 0 && ARTEFACT_BY_ID[part.artefact]?.kind === 'religion' && (
+                <Add key={`first-${part.artefact}`} t={t} part={{ ...part, order: [part.artefact, ...faithsBefore] }} artefact={part.artefact}>
+                  Adopt {ARTEFACT_BY_ID[part.artefact]?.name} as the dominant religion
                   <PartDisorder t={t} part={part} />
                 </Add>
               ))}

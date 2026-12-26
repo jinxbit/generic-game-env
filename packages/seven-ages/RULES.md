@@ -821,6 +821,48 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   neither (`GameData.noStartInvasion`). Until version 44 the
   engine still counted the crossings and landings of the last Manoeuvre there,
   whoever made it.
+- **AMBIG-55 (artefacts as printed, rules version 46).** Every artefact was
+  checked against the 13 May 2026 living rules, and what was missing or
+  different was made to match (`GameData.printedArtefacts`, option 16; Lior
+  2026-12-26). What an artefact asks of a player outside its own action is in
+  `GameData.choices`, answered with ANSWER_ARTEFACT
+  (`engine/artefactChoices.ts`). Where the print leaves room:
+  - *Climate.* While the climate clock is on its track any empire may choose to
+    halve its income at each of its Productions (Lior). The holder of
+    Environmental sustainability always does. Two halved in a row move the
+    clock back up; an Autocracy's own halving doesn't count.
+  - *Wonders.* The five +1 categories (11.020) raise a 3 to 4 (Lior).
+  - *Just rule, the landings, the United Nations* stay on the empire's card,
+    and *Machu Pichu* helps only its owner's units (Lior).
+  - *Great Canal.* It is played only on one of the two areas its canal runs
+    between (Egypt or Palestine; Central America or Llanos; Denmark or
+    Schleswig), and is open only while its marker is on the map. Its owner sets
+    a standing price for other players' empires, or closes it (SET_CANAL, any
+    time); a price is paid once an action, by moving through, and not by
+    retreating, which takes a free or paid canal. A new owner starts with it
+    free. The border along the canal counts as a river in conflicts.
+  - *Irrigation* waters every land area along its river. Which borders are one
+    river is read off the printed map (`data/rivers.ts`): the Rhine and the
+    Danube, drawn as one line, are one.
+  - *Confucianism.* The conqueror adopts it at once, whatever its Range or
+    disorder, or has the area disordered; one with no room for another
+    religion gives one up, without unrest. One that can't have it (its age,
+    Confucian already) has the area disordered.
+  - *Buddhism.* Each Buddhist empire that lost land in a Manoeuvre may disorder
+    one area of the empire that took it, when the action ends.
+  - *Christianity.* The penance for a lost fertile area falls on the capital,
+    else on a city, else on any area, of its player's choice; one for each
+    area lost.
+  - *United Nations.* The censure is asked for once in each action of another
+    player: when movement ends with units in another empire's area, before any
+    battle, or when New Dynasty, Shooting Star, Uprising or Urban Riots is
+    played. Units sent back go to the last area of their empire they left.
+  - *Universal suffrage* works only for an empire with Renaissance and
+    Capitalism, Democracy or Socialism.
+  - Penalties of a religion hold under Religious strife (Islam's and
+    Hinduism's −1 too); its powers don't.
+  A running game that takes on these rules isn't given what its artefacts would
+  have brought as they arrived.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

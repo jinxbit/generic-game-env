@@ -11,6 +11,7 @@ import type { PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import type { Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 import { swatch } from '../counterStripes.tsx'
 
 /** The player's lines, for a card of its own or the foot of another. */
@@ -37,7 +38,7 @@ export function PlayerTipBody({ t, p }: { t: Table; p: PlayerId }) {
       {empires.length ? (
         <ul className="text-neutral-400">
           {empires.map((e) => (
-            <li key={e.id} className="flex items-center gap-1">
+            <li key={e.id} className="flex items-center gap-1" {...empireHover(t, e.id)}>
               <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: swatch(unitColour(e.counterSet)) }} />
               {e.name} · Age {ageOf(e.level)} · Level {e.level} · <span className="text-amber-300">${e.money}</span>
             </li>

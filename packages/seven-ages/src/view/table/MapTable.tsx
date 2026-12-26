@@ -56,13 +56,14 @@ import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, EmpiresPreview, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
-import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
-import { CardTipCard, type CardPeek } from './CardTip.tsx'
-import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
+import { type EmpirePeek } from './EmpireTip.tsx'
+import { type CardPeek } from './CardTip.tsx'
+import { type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandPreview, HandTray, handPickMode } from './HandTray.tsx'
 import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
+import { AreaDetails, PeekTips } from './PeekTips.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
@@ -736,7 +737,7 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
 /** A panel as its header's preview shows it over the whole screen (./PanelPreview.tsx): the hand, the empires and the progress laid out for that, the rest as they are. `area`: one held on the map, read from `shown` (the past table on the History map). */
 function panelPreview(t: Table, render: RenderPanel, compact: boolean, shown: Table): (id: PanelId, area?: AreaId) => ReactNode {
   return (id, area) => {
-    if (area) return <HoverCard t={shown} area={area} inline />
+    if (area) return <AreaDetails t={shown} area={area} />
     switch (id) {
       // The hand and the track are sized for a dock: bigger where there is a whole desktop for them.
       case 'cards':
@@ -1016,26 +1017,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
             <HoverCard t={past ?? t} area={hover} />
           </PointerTooltip>
         )}
-        {!hover && t.peek && (
-          <Tooltip x={t.peek.x} y={t.peek.y} anchor={t.peek.anchor} onGone={() => t.setPeek(null)}>
-            <HoverCard t={t} area={t.peek.area} />
-          </Tooltip>
-        )}
-        {!hover && !t.peek && t.empirePeek && (
-          <Tooltip x={t.empirePeek.x} y={t.empirePeek.y} anchor={t.empirePeek.anchor} onGone={() => t.setEmpirePeek(null)}>
-            <EmpireTipCard t={t} peek={t.empirePeek} />
-          </Tooltip>
-        )}
-        {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
-          <Tooltip x={t.cardPeek.x} y={t.cardPeek.y} anchor={t.cardPeek.anchor} onGone={() => t.setCardPeek(null)}>
-            <CardTipCard t={t} id={t.cardPeek.card} />
-          </Tooltip>
-        )}
-        {!hover && !t.peek && !t.empirePeek && !t.cardPeek && t.ambitionPeek && (
-          <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y} anchor={t.ambitionPeek.anchor} onGone={() => t.setAmbitionPeek(null)}>
-            <AmbitionTipCard t={t} peek={t.ambitionPeek} />
-          </Tooltip>
-        )}
+        {!hover && <PeekTips t={t} />}
         {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
         <CombatBoard t={t} />
         <TradeTable t={t} />
@@ -1527,7 +1509,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
         )}
         {open === 'area' && area && (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-            <HoverCard t={history.past ?? t} area={area} inline />
+            <AreaDetails t={history.past ?? t} area={area} />
           </div>
         )}
         {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible (and, during a swipe, the one beside it), it scrolls, and a sideways swipe turns to the next.

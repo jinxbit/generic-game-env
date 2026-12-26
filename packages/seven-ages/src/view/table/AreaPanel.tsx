@@ -9,7 +9,7 @@
 // another panel (`Table.lastArea`, set in ./MapTable.tsx).
 
 import type { Table } from './context.ts'
-import { HoverCard } from './HoverCard.tsx'
+import { AreaDetails } from './PeekTips.tsx'
 
 /** `shown`: the table whose areas are read, the past one on the History map. */
 export function AreaPanel({ t, shown = t }: { t: Table; shown?: Table }) {
@@ -17,7 +17,7 @@ export function AreaPanel({ t, shown = t }: { t: Table; shown?: Table }) {
   if (!area) return <p className="text-xs text-neutral-500">No area selected.</p>
   return (
     <section aria-label="Area details" className="flex flex-col gap-2 text-xs">
-      <HoverCard t={shown} area={area} inline />
+      <AreaDetails t={shown} area={area} />
       <button type="button" data-key-role="info" onClick={() => t.showAreas([area])} className="self-start rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800" title={`Move the map to ${t.areaName(area)}`}>
         Show on the map
       </button>

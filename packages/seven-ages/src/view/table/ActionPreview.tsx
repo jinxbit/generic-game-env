@@ -13,7 +13,9 @@ import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import type { Empire } from '../../types.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { civiliseOutlook, OUTLOOK_TITLE } from './civiliseOutlook.ts'
+import { cardHover } from './CardTip.tsx'
 import type { Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 
 const card = 'flex w-80 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl'
 const FORECAST = 'As things stand now: it may change before the marker flips.'
@@ -64,7 +66,7 @@ function TradeCard({ t, e }: { t: Table; e: Empire }) {
   const inRange = Object.values(t.g.empires).filter((x) => x.owner !== e.owner && partners.includes(x.id))
   const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((c): c is number => Boolean(c)).map(cardById).sort((x, y) => y.value - x.value || x.id - y.id)
   const row = (x: Empire, own: boolean) => (
-    <tr key={x.id} className={own ? 'text-neutral-50' : ''}>
+    <tr key={x.id} {...empireHover(t, x.id)} className={own ? 'text-neutral-50' : ''}>
       <td className={`pr-2 ${own ? 'font-semibold' : 'text-emerald-300'}`}>
         {x.name}
         {!own && x.tradedTurn === t.g.turn && <span className="text-[10px] text-neutral-500"> traded</span>}
@@ -92,7 +94,7 @@ function TradeCard({ t, e }: { t: Table; e: Empire }) {
       <div className="flex flex-wrap items-center gap-1 border-t border-neutral-800 pt-1">
         <span className="text-neutral-500">Cards</span>
         {hand.length === 0 ? <span className="text-neutral-400">none</span> : hand.map((c) => (
-          <span key={c.id} className="rounded bg-neutral-800 px-1 font-bold text-amber-200" title={c.empire.name}>
+          <span key={c.id} {...cardHover(t, c.id)} className="rounded bg-neutral-800 px-1 font-bold text-amber-200">
             {c.value}
           </span>
         ))}

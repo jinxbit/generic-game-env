@@ -18,6 +18,7 @@ import { ambitionContest, ambitionExtras, ambitionStanding, gloryCategoriesOf, g
 import type { EmpireId, GloryCategory } from '../../types.ts'
 import { ambitionOf, Dots, ExtraDots, extraAmbitionOf, standingText } from '../Ambitions.tsx'
 import type { Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 
 export interface AmbitionPeek {
   empire: EmpireId
@@ -58,7 +59,7 @@ function Rows({ t, empire, rows }: { t: Table; empire: EmpireId; rows: { empireI
   return (
     <ul className="flex flex-col gap-0.5" aria-label="Standings">
       {rows.map((r) => (
-        <li key={r.empireId} className={`flex gap-2 ${r.empireId === empire ? 'font-semibold text-amber-100' : 'text-neutral-300'}`}>
+        <li key={r.empireId} {...empireHover(t, r.empireId)} className={`flex gap-2 ${r.empireId === empire ? 'font-semibold text-amber-100' : 'text-neutral-300'}`}>
           <span className="w-8 shrink-0 text-neutral-500">{r.rank ? ordinal(r.rank) : '—'}</span>
           <span className="min-w-0 flex-1 truncate">{t.empireName(r.empireId)}</span>
           <span className="tabular-nums">{r.value}</span>

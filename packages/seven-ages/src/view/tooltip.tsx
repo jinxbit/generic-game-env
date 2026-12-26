@@ -10,7 +10,10 @@
 //  - on a touch screen, a popup opened by a long press (./longPress.tsx)
 //    goes where the finger doesn't cover it: above the bottom panel when the
 //    press was in it (Lior, 13 Dec 2026), else just above the finger (below
-//    it when there is no room) — setTouchPlacement.
+//    it when there is no room) — setTouchPlacement. Such a popup takes touches:
+//    a drag scrolls one taller than the screen, a tap closes it, and holding
+//    something in it opens that thing's popup over it, ringed in amber
+//    (Lior, 26 Dec 2026).
 //  - a popup shown for a button or row (its `anchor`) closes when that
 //    element leaves the page or is hidden: a pressed button that
 //    goes away sends no mouseleave, so without this the popup stayed until
@@ -18,7 +21,7 @@
 // A popup pinned by a click (an own stack fanned out) is not a tooltip and
 // stays.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 // ---------------------------------------------------------------- Shift
@@ -79,20 +82,14 @@ export function useShiftHeld(): boolean {
 
 // ---------------------------------------------------------------- touch placement
 
-/** While a long press shows a popup: the finger, and the line the popup's bottom stays above (the panel's top, or the finger). */
-export type TouchPlacement = { x: number; y: number; above: number }
+/** While a long press shows a popup: the finger, and the line the popup's bottom stays above (the panel's top, or the finger). `level`: how deep it is, 1 for one opened from the table. */
+export type TouchPlacement = { x: number; y: number; above: number; level: number }
 let touch: TouchPlacement | null = null
-const touchListeners = new Set<() => void>()
 export function setTouchPlacement(p: TouchPlacement | null) {
   touch = p
-  for (const l of touchListeners) l()
 }
 /** The long press showing a popup now, if any: tells its hover from a mouse's. */
 export const touchPlacementNow = () => touch
-function subscribeTouch(l: () => void): () => void {
-  touchListeners.add(l)
-  return () => touchListeners.delete(l)
-}
 
 // ---------------------------------------------------------------- anchor
 
@@ -136,6 +133,10 @@ export function useAnchorGone(anchor: Element | null | undefined, onGone?: () =>
 
 // ---------------------------------------------------------------- Tooltip
 
+/** React hands a popup's events on to what it was opened from, as if they happened there: a drag would swipe the panel's tabs, a hover would move the popup. */
+const stop = (e: SyntheticEvent) => e.stopPropagation()
+const OWN_EVENTS = { onTouchStart: stop, onTouchMove: stop, onTouchEnd: stop, onTouchCancel: stop, onPointerDown: stop, onMouseMove: stop, onMouseOver: stop, onMouseOut: stop, onMouseDown: stop, onClick: stop, onContextMenu: stop }
+
 const GAP = 14
 const EDGE = 4
 
@@ -146,7 +147,8 @@ const EDGE = 4
 export function Tooltip({ x, y, anchor, onGone, children }: { x: number; y: number; anchor?: Element | null; onGone?: () => void; children: ReactNode }) {
   const held = useShiftHeld()
   const gone = useAnchorGone(anchor, onGone)
-  const place = useSyncExternalStore(subscribeTouch, () => touch, () => null)
+  // The long press that opened it: kept, as one inside it has a place of its own.
+  const [place] = useState(() => touch)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   // Measured after every render, as its contents can change size; it settles because an unchanged size sets nothing.
@@ -177,7 +179,13 @@ export function Tooltip({ x, y, anchor, onGone, children }: { x: number; y: numb
   top = Math.max(EDGE, Math.min(top, vh - h - EDGE))
   // Above a full-screen panel too (./table/PanelPreview.tsx), whose empire names have tooltips.
   return createPortal(
-    <div ref={box} className="pointer-events-none fixed z-[70]" style={{ left, top, visibility: size ? 'visible' : 'hidden' }}>
+    <div
+      ref={box}
+      data-press-level={place?.level}
+      {...(place ? OWN_EVENTS : {})}
+      className={`fixed z-[70] ${place ? 'touch-pan-y overflow-y-auto overscroll-contain select-none [-webkit-touch-callout:none]' : 'pointer-events-none'} ${place && place.level > 1 ? 'rounded-lg bg-neutral-950 ring-2 ring-amber-400/70' : ''}`}
+      style={{ left, top, maxHeight: place ? vh - 2 * EDGE : undefined, visibility: size ? 'visible' : 'hidden' }}
+    >
       {children}
     </div>,
     document.body,

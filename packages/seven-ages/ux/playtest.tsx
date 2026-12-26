@@ -159,7 +159,9 @@ function PlayTest() {
   const built = useMemo<{ genesis: GameState; problem?: string | null } | null>(() => (c.room ? null : watched ? { genesis: watched.frames[0].state } : buildCase(c)), [c, run])
   const [state, setState] = useState<GameState | null>(built?.genesis ?? null)
   /** The effect test's frame on the board; null once someone has made a move of their own. */
-  const [at, setAt] = useState<number | null>(0)
+  const [atFrame, setAt] = useState<number | null>(0)
+  // Another case may be shorter: until the effect below starts it at 0, this render must not look past its end.
+  const at = atFrame !== null && watched ? Math.min(atFrame, watched.frames.length - 1) : atFrame
   const watchFrame = useCallback((n: number) => {
     if (!watched) return
     setAt(n)

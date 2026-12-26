@@ -9,13 +9,17 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { MONEY_CAP } from '../data/progress.ts'
 import type { ActionMarker, Empire, EmpireId, LevelPart, PlayerId, TradeState, UnitId } from '../types.ts'
 import { chronicle, fail, laterDid, list, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
   actionEffect,
   actionEffectArg,
+  commonElephants,
   drawCheck,
+  elephantsOver,
+  hasElephantArea,
   eventLeaders,
   addMoney,
   areasOf,
@@ -429,6 +433,12 @@ function reveal(ctx: Ctx): void {
   t.settling = sidesOf(ctx, t).map((s) => s.player)
 }
 
+/** The most a side may gift: what it has and, from rules version 60, what this trade pays it (05.013: the gift comes last). */
+export function giftLimit(ctx: Ctx, me: Empire, t: TradeState, noSwap = t.noSwap): number {
+  const paid = ctx.g.printedProduction && !noSwap ? t.result?.income[me.id] ?? 0 : 0
+  return Math.min(MONEY_CAP, me.money + paid)
+}
+
 /** Each side: levels to take (if it won), the Scientist card to keep, and any gift (05.008-05.013). */
 export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined, cavalrySwap?: UnitId[], noSwap?: boolean): void {
   const g = ctx.g
@@ -438,7 +448,8 @@ export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: numb
   const r = t.result!
   const me = sideEmpire(ctx, t, player)
   const other = t.partner === 'deck' ? null : me.id === t.empireId ? g.empires[t.partner] : g.empires[t.empireId]
-  if (!Number.isInteger(gift) || gift < 0 || gift > me.money) fail(`Gift between 0 and ${me.money}.`)
+  const most = giftLimit(ctx, me, t, noSwap)
+  if (!Number.isInteger(gift) || gift < 0 || gift > most) fail(`Gift between 0 and ${most}.`)
   if (gift > 0 && !other) fail('There is no one to gift money to.')
   if (r.advanced[me.id] !== undefined && advance !== undefined) {
     if (!Number.isInteger(advance) || advance < 1 || advance > r.advanced[me.id]) fail(`Advance between 1 and ${r.advanced[me.id]} levels.`)
@@ -460,7 +471,8 @@ export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: numb
     r.income = {}
     say(ctx, `${me.name} keep the cards where they are: no cards change hands in this trade.`)
   }
-  if (gift > 0 && other) {
+  if (gift > 0 && other && g.printedProduction) t.gifts = { ...t.gifts, [me.id]: gift }
+  else if (gift > 0 && other) {
     addMoney(me, -gift)
     addMoney(other, gift)
     say(ctx, `${me.name} gift ${gift} money to the ${other.name}.`)
@@ -557,6 +569,14 @@ function completeTrade(ctx: Ctx): void {
       immediateGlory(ctx, x, 'tradeProgress', n)
     }
   }
+  // Progressing in a trade with an empire that controls an elephant area brings one from the common pool (04.031, rules version 60).
+  if (g.printedProduction && ctx.opts.kingdomsUnits && partner && !elephantsOver(ctx)) {
+    for (const [x, other] of [[e, partner], [partner, e]]) {
+      if (!((r.advanced[x.id] ?? 0) > 0) || x.level < 10 || !hasElephantArea(ctx, other) || commonElephants(ctx) < 1) continue
+      x.elephants = (x.elephants ?? 0) + 1
+      say(ctx, `${x.name} gain an Elephant for their Unit pool from the trade with the ${other.name}.`)
+    }
+  }
   for (const [id, inc] of Object.entries(r.income)) {
     const x = g.empires[id]
     if (x && inc > 0) {
@@ -610,6 +630,14 @@ function completeTrade(ctx: Ctx): void {
       addMoney(e, n)
       addMoney(partner, n)
     }
+  }
+  // Last of all the gifts (rules version 60), never more than the giver now has.
+  for (const [from, to] of partner ? [[e, partner], [partner, e]] : []) {
+    const gift = Math.min(t.gifts?.[from.id] ?? 0, from.money)
+    if (gift <= 0) continue
+    addMoney(from, -gift)
+    addMoney(to, gift)
+    say(ctx, `${from.name} gift ${gift} money to the ${to.name}.`)
   }
   // Cyberthief (c10, rules version 12): its player steals the best card that empire took in this trade.
   for (const x of [e, partner]) {

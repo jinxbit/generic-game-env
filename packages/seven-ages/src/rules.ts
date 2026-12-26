@@ -1496,12 +1496,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * (`GameData.printedMovement`, AMBIG-140).
  * Version 59 removes and causes disorder as the rulebook prints it
  * (`GameData.printedDisorder`, AMBIG-160).
+ * Version 60 makes Production and Trade follow the rulebook where they still
+ * differed (`GameData.printedProduction` and LATE_TERRAIN, engine/map.ts,
+ * AMBIG-180).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V58`), so a game replays exactly as it was played.
+ * `V6`-`V59`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 59,
+  rulesVersion: 60,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1576,6 +1579,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 57) game.printedGlory = true
     if (lobby.rulesVersion >= 58) game.printedMovement = true
     if (lobby.rulesVersion >= 59) game.printedDisorder = true
+    if (lobby.rulesVersion >= 60) game.printedProduction = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1804,3 +1808,6 @@ export const gameDefinitionV57: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 58 — removing disorder could leave land to aircraft alone, and nobody could destroy a temple in land they took. Kept registered so games started under it still replay. */
 export const gameDefinitionV58: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 58 }
+
+/** Rules version 59 — a gift couldn’t use what the trade paid, Elephants, Nukes and Star Wars were priced apart from cavalry and aircraft, and five areas had the wrong terrain. Kept registered so games started under it still replay. */
+export const gameDefinitionV59: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 59 }

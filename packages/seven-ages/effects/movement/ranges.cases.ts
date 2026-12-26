@@ -33,7 +33,7 @@ interface Land { land: string; cost: number; from: string; to: string; next: str
 const LANDS: Land[] = [
   { land: 'Fertile land', cost: 1, from: 'mesopotamia', to: 'assyria', next: 'syria', then: 'palestine' },
   { land: 'Forest', cost: 1, from: 'karelia', to: 'smolensk', next: 'muscovy', then: 'gorky' },
-  { land: 'Jungle', cost: 2, from: 'siam', to: 'cambodia', next: 'champa' },
+  { land: 'Jungle', cost: 2, from: 'siam', to: 'champa', next: 'cambodia' },
   { land: 'Mountains', cost: 2, from: 'cisalpine', to: 'alps', next: 'austria' },
   { land: 'Steppe', cost: 1, from: 'volga', to: 'mordovia', next: 'bashkir', then: 'kalmyk' },
   { land: 'Tundra', cost: 2, from: 'finland', to: 'lapland', next: 'sweden' },

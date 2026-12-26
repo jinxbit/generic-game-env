@@ -8,8 +8,8 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { TYPED_LATER } from '../data/leaders.ts'
 import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
-import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
+import { COMMON_POOL, COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
+import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitClass, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
@@ -710,6 +710,24 @@ export interface Problems {
   blocked: string[]
 }
 
+/** The class the printed unit chart counts a type in: Elephants are cavalry, Nukes and Star Wars aircraft (from rules version 60, AMBIG-180). */
+export function chartClass(ctx: Ctx, type: UnitType): UnitClass {
+  if (!ctx.g.printedProduction) return type.cls
+  return type.cls === 'elephant' ? 'cavalry' : type.cls === 'nuke' || type.cls === 'starwars' ? 'aircraft' : type.cls
+}
+
+/** The kinds of unit an empire can't build for now: its card's icons until a trade lifts them (04.028), and specials in its starting age. */
+export function bannedKind(ctx: Ctx, e: Empire, type: UnitType): string[] {
+  const out: string[] = []
+  const cls = chartClass(ctx, type)
+  // Mercenaries (c3): any empire in Range may lend its cavalry and ships.
+  const models = mercenaryModels(ctx, e)
+  if (specialsOf(ctx, e).noInitial?.includes(cls) && inStartingAge(e)) out.push(`${e.name} can't build ${cls} in their starting age (special).`)
+  if (cls === 'cavalry' && models.every((x) => x.noCavalry)) out.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
+  if (cls === 'ship' && models.every((x) => x.noShips)) out.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
+  return out
+}
+
 export function typeProblems(ctx: Ctx, e: Empire, type: UnitType): Problems {
   const out: Problems = { never: null, blocked: [] }
   if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return out // common units: see production.ts
@@ -717,13 +735,11 @@ export function typeProblems(ctx: Ctx, e: Empire, type: UnitType): Problems {
   const sp = specialsOf(ctx, e)
   // Specials: some units from a lower level, some not in the starting age.
   const level = Math.min(type.level, ...(sp.buildFrom ?? []).filter((b) => unitMatches(b.units, type)).map((b) => b.level))
-  // Mercenaries (c3): any empire in Range may lend its reach (its progress level, its cavalry and ships).
+  // Mercenaries (c3): any empire in Range may lend its reach (its progress level; bannedKind for its cavalry and ships).
   const models = mercenaryModels(ctx, e)
   const reach = Math.max(buildLevel(ctx, e), ...models.slice(1).map((x) => buildLevel(ctx, x)))
   if (level > reach && !sotlByRutters) out.never = `${type.name} needs progress level ${level}.`
-  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) out.blocked.push(`${e.name} can't build ${type.cls} in their starting age (special).`)
-  if (type.cls === 'cavalry' && models.every((x) => x.noCavalry)) out.blocked.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
-  if (type.cls === 'ship' && models.every((x) => x.noShips)) out.blocked.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
+  out.blocked.push(...bannedKind(ctx, e, type))
   if (poolLeft(ctx, e, type.line) < 1) out.blocked.push(`No ${type.name} counters left in the ${e.counterSet} unit pool.`)
   return out
 }
@@ -1001,13 +1017,33 @@ export function setLevel(ctx: Ctx, e: Empire, target: number, why: string): void
   level = e.level
 }
 
+/** All Elephants leave the map (04.031); from rules version 60 for good, those waiting in a Unit pool too. */
+export function elephantsLeave(ctx: Ctx, why: string): void {
+  const gone = Object.values(ctx.g.units).filter((u) => u.type === 'elephant')
+  for (const u of gone) delete ctx.g.units[u.id]
+  if (ctx.g.printedProduction) {
+    ctx.g.elephantsGone = true
+    for (const e of Object.values(ctx.g.empires)) delete e.elephants
+  }
+  if (gone.length) chronicle(ctx, { kind: 'unitsLost', text: `The age of elephants is over: ${gone.length === 1 ? 'an Elephant leaves' : `${gone.length} Elephants leave`} the map (${why}).`, areas: [...new Set(gone.map((u) => u.area))], data: { units: gone.length, types: gone.map((u) => u.type), why: 'age 7' } })
+}
+
+/** Whether the time of Elephants is over: an empire is in age 7 or, from rules version 60, any ever was. */
+export const elephantsOver = (ctx: Ctx): boolean => Boolean(ctx.g.elephantsGone) || Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)
+
+/** Whether the empire controls an area with an elephant symbol: its elephants are then in the empire's Unit pool, from level 10. */
+export const hasElephantArea = (ctx: Ctx, e: Empire): boolean => areasOf(ctx, e.id).some((a) => ix(ctx).area.get(a)!.resources?.includes('elephant'))
+
+/** Elephants nobody has on the map or, from rules version 60, in their own Unit pool from a trade. */
+export function commonElephants(ctx: Ctx): number {
+  return COMMON_POOL.elephant - Object.values(ctx.g.units).filter((u) => u.type === 'elephant').length - Object.values(ctx.g.empires).reduce((n, x) => n + (x.elephants ?? 0), 0)
+}
+
 function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void {
   chronicle(ctx, { kind: 'newAge', text: `${e.name} enter age ${newAge}.`, empires: [e.id], data: { from: oldAge, to: newAge } })
   for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`, false)
   if (newAge >= 7 && ctx.opts.kingdomsUnits) {
-    const gone = Object.values(ctx.g.units).filter((u) => u.type === 'elephant')
-    for (const u of gone) delete ctx.g.units[u.id]
-    if (gone.length) chronicle(ctx, { kind: 'unitsLost', text: `The age of elephants is over: ${gone.length === 1 ? 'an Elephant leaves' : `${gone.length} Elephants leave`} the map (${e.name} enter age ${newAge}).`, areas: [...new Set(gone.map((u) => u.area))], data: { units: gone.length, types: gone.map((u) => u.type), why: 'age 7' } })
+    elephantsLeave(ctx, `${e.name} enter age ${newAge}`)
   }
   // Artefacts that end with the age (those on the map tell their own loss below; the world war's end too).
   const held = [...e.cardArtefacts]

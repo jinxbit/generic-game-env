@@ -741,6 +741,8 @@ export interface Empire {
   plusGoUsedTurn: number
   noCavalry: boolean
   noShips: boolean
+  /** Elephants in its own Unit pool from trades with empires controlling an elephant area, not yet built (rules version 60). */
+  elephants?: number
   usedWildTurn: number
   tradedTurn: number
   startedTurn: number
@@ -976,6 +978,8 @@ export interface TradeState {
   /** Players who still may gift/settle. */
   settling: PlayerId[]
   computingDeck: Record<string, boolean>
+  /** What each side gifts the other once the trade has paid (rules version 60; before that a gift changed hands at once). */
+  gifts?: Record<EmpireId, number>
   /** The second trade of an empire whose special lets it trade twice. */
   second?: boolean
   /** The partner's own Trade marker this trade flipped (05.005), so TRADE_BACK can unflip it. */
@@ -1693,6 +1697,17 @@ export interface GameData {
   printedDisorder?: boolean
   /** The areas whose temple the empire of this action marker was already asked about (`printedDisorder`). */
   templesAsked?: { marker: string; areas: AreaId[] }
+  /**
+   * Rules version 60 (RULES.md AMBIG-180): Production and Trade as printed. A
+   * gift may use what the trade pays; Elephants are cavalry, Nukes and Star Wars
+   * aircraft, in what they cost and who may build them; a trade with an empire
+   * controlling an elephant area can bring an Elephant (Empire.elephants);
+   * Elephants stay gone after age 7 (elephantsGone); a Populist at sea doubles
+   * that sea's income; a capital that becomes a neutral kingdom is lost.
+   */
+  printedProduction?: boolean
+  /** An empire has entered age 7, so no Elephant may be built again, even if no empire is in age 7 any more (rules version 60). */
+  elephantsGone?: boolean
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

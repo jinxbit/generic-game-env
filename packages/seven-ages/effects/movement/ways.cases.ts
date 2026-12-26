@@ -209,11 +209,11 @@ export const cases: EffectCase[] = [
   },
   {
     id: 'EXP-3a', title: 'Unknown jungle costs 1, somebody’s jungle 2', covers: ['EXP-3', 'EXP-4'],
-    start: () => quiet({ areas: ['burma', 'siam'], units: { burma: [['spear', 3]] }, leaders: { burma: ['explorer'] } }, { blue: { areas: ['honshu', 'champa'] } }),
+    start: () => quiet({ areas: ['burma', 'siam'], units: { burma: [['spear', 3]] }, leaders: { burma: ['explorer'] } }, { blue: { areas: ['honshu', 'tongKing'] } }),
     script: [
       red,
-      cantLead('Siam, Red’s own jungle, costs 2, and Cambodia 1: together 3. Champa, Blue’s, would cost 2 more.', 'burma', ['siam', 'cambodia', 'champa'], [['spear', 1]], /enter Champa/),
-      lead('Three points take a Spear and the Explorer through Siam to Cambodia.', 'burma', ['siam', 'cambodia'], [['spear', 1]], unitsIn('red', 'cambodia', 1), check('That Spear has used 3 points', (s) => Object.values(s.game.units).find((u) => u.area === 'cambodia')?.mp, 3)),
+      cantLead('Siam, Red’s own jungle, costs 2, and Champa 1: together 3. Tong King, Blue’s, would cost 2 more.', 'burma', ['siam', 'champa', 'tongKing'], [['spear', 1]], /enter Tong King/),
+      lead('Three points take a Spear and the Explorer through Siam to Champa.', 'burma', ['siam', 'champa'], [['spear', 1]], unitsIn('red', 'champa', 1), check('That Spear has used 3 points', (s) => Object.values(s.game.units).find((u) => u.area === 'champa')?.mp, 3)),
     ],
   },
   {

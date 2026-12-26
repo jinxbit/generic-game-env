@@ -81,6 +81,7 @@ In the game (`cavalry`): “Most cavalry: 1st +2 · 2nd +1”
 | --- | --- | --- |
 | CAV-1 | Each cavalry unit counts as one. | CAV-1a |
 | CAV-2 | Other land units don’t count. | CAV-1a |
+| CAV-3 | An Elephant is cavalry too: the cost chart on the map lists it there (AMBIG-120). | CAV-3a |
 
 ### Land units
 
@@ -89,8 +90,8 @@ In the game (`landUnits`): “Most land units: 1st +2 · 2nd +1”
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | LND-1 | Infantry, cavalry and missile units count. | LND-1a |
-| LND-2 | Ships and aircraft don’t. | LND-1a, LND-2a |
-| LND-3 | Nor do elephants, nukes and Star Wars units, which the rulebook doesn’t call Land units (AMBIG-120). | LND-3a |
+| LND-2 | Ships and aircraft don’t, nukes and Star Wars units among them. | LND-1a, LND-2a |
+| LND-3 | Elephants do, as cavalry. | LND-3a |
 
 ### Artefacts
 

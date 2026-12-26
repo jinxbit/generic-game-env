@@ -1623,7 +1623,7 @@ export interface GameData {
    * Rules version 57 (RULES.md AMBIG-120): Harvest glory as printed. Sea and
    * ocean areas count for religion, every religious empire scores its holy
    * sites, nothing in a disordered area counts, one leader of a type works in
-   * each area, the glory cards work on bought glory and Glory? on each player's
+   * each area, Elephants are cavalry, the glory cards work on bought glory and Glory? on each player's
    * total, and the best paid of a player's own level empires goes first.
    */
   printedGlory?: boolean

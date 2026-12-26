@@ -12,7 +12,7 @@ import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { contextFor } from '../rules.ts'
 import { arrange } from '../testing.ts'
 
-for (const id of ['HRV-10a', 'HRV-11a', 'TIE-6a', 'LND-3a', 'ARF-11a', 'RLG-1a', 'RLG-9a', 'SIT-1a', 'GLC-4a', 'GLC-5a', 'SCV-2a']) {
+for (const id of ['HRV-10a', 'HRV-11a', 'TIE-6a', 'CAV-3a', 'ARF-11a', 'RLG-1a', 'RLG-9a', 'SIT-1a', 'GLC-4a', 'GLC-5a', 'SCV-2a']) {
   const found = [...general, ...categories, ...faith, ...ending].find((c) => c.id === id)!
   const older = () => arrange(found.start(), (g) => void delete g.printedGlory)
 

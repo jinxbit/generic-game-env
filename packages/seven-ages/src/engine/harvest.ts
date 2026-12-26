@@ -117,10 +117,11 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
     case 'ships':
       return units('ship')
     case 'cavalry':
-      return units('cavalry')
+      // The cost chart on the map lists Elephants under cavalry; they count from rules version 57.
+      return g.printedGlory ? units('cavalry', 'elephant') : units('cavalry')
     case 'landUnits':
-      // Infantry, cavalry and missile units (glossary, "Land units"); before rules version 57 elephants too.
-      return g.printedGlory ? units('infantry', 'cavalry', 'missile') : units('infantry', 'cavalry', 'missile', 'elephant')
+      // Infantry, cavalry (Elephants among them) and missile units (glossary, "Land units").
+      return units('infantry', 'cavalry', 'missile', 'elephant')
     case 'artefacts': {
       // 11.009: green − red; double blue with a Scientist / other green with an Artist there; before
       // rules version 39 also +1 per Artist, which now raises the category instead (gloryCategoriesOf).

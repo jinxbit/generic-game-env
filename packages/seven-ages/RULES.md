@@ -938,8 +938,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Palestine).
   - *Leaders:* two Artists or two Religious leaders in one area count once for
     glory (p.12), as Philosophers did already.
-  - *Land units* are infantry, cavalry and missile units (glossary):
-    elephants aren't.
+  - *Elephants* are cavalry, as the cost chart on the map lists them, and count
+    for that category. They counted as Land units already.
   - *Ties between a player's own empires* are the player's choice (11.005). The
     game chooses for them: the empire whose card pays most for the category goes
     first, which never brings less glory.

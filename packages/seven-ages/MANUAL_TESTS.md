@@ -23,6 +23,11 @@ Each scenario is tagged **R** (representative: what a normal game does all
 the time) or **E** (edge case: rare, tricky, or where bugs like to hide).
 Rule ids are the rules index ids (`grep -rn 06.036 src/` finds the code).
 
+**Effect tests.** The play-test page also has cases that play themselves:
+every effect of an area of the rules (artefacts first), written down in
+`effects/<area>/EFFECTS.md` and shown step by step. They run with the tests, so
+there is nothing to pass or fail by hand; see `effects/README.md`.
+
 ## How to run them
 
 **Fastest: the play-test page.** With the dev server running, open

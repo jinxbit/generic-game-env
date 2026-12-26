@@ -745,7 +745,7 @@ function panelPreview(t: Table, render: RenderPanel, compact: boolean, shown: Ta
       case 'empires':
         return <EmpiresPreview t={t} compact={compact} />
       case 'progress':
-        return <div style={compact ? undefined : { zoom: 1.5 }}><ProgressTrack t={t} /></div>
+        return <div style={compact ? undefined : { zoom: 1.5 }}><ProgressTrack t={t} full /></div>
       case 'treasury':
         return <TreasuryPanel t={t} compact={compact} />
       default:

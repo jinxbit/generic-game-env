@@ -521,7 +521,11 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   if (step.kind === 'build') {
     if (placedToLimit(step, area) + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
   }
-  const cost = halve(unitCost(ctx, e, type, area, inSetup), costHalvings(ctx, e))
+  const full = unitCost(ctx, e, type, area, inSetup)
+  const halvings = costHalvings(ctx, e)
+  // The total is halved, not each unit's price (rules version 52, AMBIG-61): one more costs what it adds to the halved total.
+  const before = g.halvedTotals && step.kind === 'build' ? step.fullCost ?? 0 : 0
+  const cost = halve(before + full, halvings) - halve(before, halvings)
   if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
   return { ...out, cost }
 }
@@ -542,6 +546,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if ('problem' in next) fail(next.problem)
     addMoney(e, -next.cost)
     spent += next.cost
+    if (g.halvedTotals && step.kind === 'build' && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area)
     const id = newId(ctx, 'u')
     made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }

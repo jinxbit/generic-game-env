@@ -88,4 +88,7 @@ What we learned from the artefacts:
 - **A refusal can be right for the wrong reason.** Too little money, no counters left (there are only 4 Galleys in a set) or a Dark age refuse a move before the rule in question does; match the reason's words.
 - **Some levels are Dark ages** (7, 13, 15, 18, 19, 21, 33, 37, 41, 43, 45, 49). `age: 4` picks the first level of the age that isn't.
 - **At the end of a turn** every empire not in a Dark age gains a level by free progress, and entering an age takes its leaders. Count both.
+- **The last marker ends the turn**, with its Free progress and Harvest, in the same step. A case about glory or levels puts one more marker on the table after the action it is about (`['green', 'civilise']`; the order of play is Start, Production, Trade, Manoeuvre, Destiny, Civilise).
+- **Some empires are asked something first.** Christians next to other empires, and the holders of the Oracle or Satellites, may use a power before their action: `noPower(seat)`. A card with a reaction asks its holder too, so choose plain cards for a trade.
+- **An army leaves one unit behind** in every area it comes from or goes through: 8 units send 7.
 - **Where a family has the same effect** (each artefact's ages and place), write one function that makes the case (`artefacts/parts.ts`).

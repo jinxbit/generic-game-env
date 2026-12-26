@@ -908,6 +908,12 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   still used up that area's limit for other units, so a unit could be built
   before the ships and not after them. They no longer do (`placedToLimit`). No
   version bump: it only allows builds that were refused.
+- **AMBIG-61 (half the total cost, rules version 52).** World war and a
+  Democracy that lost an area halve "the total cost" of a Production's units,
+  and Modifiers say that the total is halved and rounded, not each value. The
+  engine halved and rounded each unit's price, so two Fighters cost 8 instead
+  of 7. From version 52 one more unit costs what it adds to the halved total
+  (`GameData.halvedTotals`, `fullCost` on the build step).
   - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
     the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
   - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.

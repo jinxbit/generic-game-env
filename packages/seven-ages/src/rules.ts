@@ -49,7 +49,7 @@ import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
 import { discardEmpire, discardSpentArtefacts } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
-import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
+import { finishSetupStage, setupCapital, setupFort, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { keepLateral } from './engine/cardEventsReact.ts'
@@ -519,7 +519,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'USE_PLUS_GO':
       return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
-      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts, a.startsWith)
+      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts, a.startsWith, a.beside)
     case 'SETUP_LEADER':
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
@@ -533,7 +533,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'BUILD':
       return build(ctx, p, a.unitType, a.area, a.count ?? 1)
     case 'BUILD_FORT':
-      return buildFort(ctx, p, a.area)
+      return ctx.g.step.kind === 'setup' && ctx.g.step.stage === 'forts' ? setupFort(ctx, p, a.area) : buildFort(ctx, p, a.area)
     case 'BUILD_ELITE':
       return buildElite(ctx, p)
     case 'TRADE_WITH':
@@ -1482,12 +1482,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 53 gives an empire whose card has two religious glory categories room
  * for two religions, and lets the units Socialists leave unpaid pay for others
  * (`GameData.printedFaiths`, AMBIG-62).
+ * Version 61 starts empires as their cards and the rulebook print it, and puts a
+ * discarded empire's card on the discard pile (`GameData.printedStarts`,
+ * AMBIG-200). 54 to 60 were kept for changes made at the same time.
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V52`), so a game replays exactly as it was played.
+ * `V6`-`V53`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 53,
+  rulesVersion: 61,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1556,6 +1559,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 48) game.swapUnrest = true
     if (lobby.rulesVersion >= 52) game.halvedTotals = true
     if (lobby.rulesVersion >= 53) game.printedFaiths = true
+    if (lobby.rulesVersion >= 61) game.printedStarts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1764,5 +1768,7 @@ export const gameDefinitionV50: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 51 — a World war and Democracy halved each unit's price, not the total. Kept registered so games started under it still replay. */
 export const gameDefinitionV51: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 51 }
 
+/** Rules version 53 — some empires started differently from what their cards print. Kept registered so games started under it still replay. */
+export const gameDefinitionV53: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 53 }
 /** Rules version 52 — no card gave room for two religions, and the units a Socialist empire left unpaid didn’t pay for others. Kept registered so games started under it still replay. */
 export const gameDefinitionV52: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 52 }

@@ -27,7 +27,8 @@ import { policingUnit } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
-import { allowedCounterSets, artefactLabel, nativesAreas, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, nativesAreas, picksStart, setupSpecialChoices, startAge, startBeside, startOptions } from '../../engine/start.ts'
+import { FORT_COST } from '../../data/progress.ts'
 import { CE_ID_BASE } from '../../data/cards/ce/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
 import { marriageTargets } from '../../engine/marriage.ts'
@@ -288,7 +289,7 @@ function OrdersFlow({ t }: { t: Table }) {
     case 'startEmpire':
       return <StartFlow t={t} />
     case 'setup':
-      return s.stage === 'capital' ? <CapitalFlow t={t} /> : s.stage === 'special' ? <SetupSpecialFlow t={t} /> : s.stage === 'build' ? <BuildFlow t={t} /> : <MoveFlow t={t} />
+      return s.stage === 'capital' ? <CapitalFlow t={t} /> : s.stage === 'forts' ? <SetupFortsFlow t={t} /> : s.stage === 'special' ? <SetupSpecialFlow t={t} /> : s.stage === 'build' ? <BuildFlow t={t} /> : <MoveFlow t={t} />
     case 'build':
       return <BuildFlow t={t} />
     case 'maintain':
@@ -1213,7 +1214,7 @@ const FRIENDLY_NATIVES = CE_ID_BASE + 141
 function nativesNote(t: Table, card: Card): string | null {
   if (!t.me || !t.g.chosenStart || !t.g.players[t.me]?.hand.includes(FRIENDLY_NATIVES) || !ceEventEffect(t.g, FRIENDLY_NATIVES)) return null
   if (specialsOfCard(t.g, card).convert === true) return null
-  const starts = [...new Set(card.empire.startRule ? startOptions(t.ctx, card).flat() : card.empire.starts)]
+  const starts = [...new Set(startOptions(t.ctx, card).flat())]
   const areas = nativesAreas(t.ctx, starts)
   if (!areas.length) return null
   const whose = (a: AreaId) => {
@@ -1233,18 +1234,36 @@ function nativesNote(t: Table, card: Card): string | null {
  * start or what Friendly Natives could win over.
  */
 export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; inHand?: boolean }) {
+  const [beside, setBeside] = useState<EmpireId | null>(null)
   const age = startAge(t.ctx, card)
   if (!('age' in age)) return inHand ? <p className="text-[11px] text-rose-300">{age.problem}</p> : null
   const sets = allowedCounterSets(t.ctx, t.me!)
   const counterSet = t.startColour && sets.includes(t.startColour) ? t.startColour : sets[0]
+  // "-2 or Goths" (rules version 61): level with that empire, or by the set-up number.
+  const besides = startBeside(t.ctx, card)
+  const level = besides.find((x) => x.empireId === beside)
+  const at = level ?? age
+  const extra = level ? { beside: level.empireId } : {}
   // Hellenes, Novgorod (c5, c159): may start with democracy, with its glory (rules version 8).
   const startWith = specialsOfCard(t.g, card).mayStartWith
   return (
     <div role="group" aria-label={`Start ${card.empire.name}`} className="rounded border border-emerald-800 bg-emerald-950/30 p-2">
       <div className="text-xs text-neutral-300">
-        <span className="mr-1.5 rounded bg-emerald-700 px-1.5 py-0.5 font-bold text-white">Age {age.age}</span>
-        enters at level {age.level}
+        <span className="mr-1.5 rounded bg-emerald-700 px-1.5 py-0.5 font-bold text-white">Age {at.age}</span>
+        enters at level {at.level}
       </div>
+      {besides.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1">
+          <button type="button" className={chip(!level)} aria-pressed={!level} onClick={() => setBeside(null)}>
+            Set-up {card.empire.setup}: level {age.level}
+          </button>
+          {besides.map((x) => (
+            <button key={x.empireId} type="button" className={chip(x === level)} aria-pressed={x === level} onClick={() => setBeside(x.empireId)}>
+              Level with the {x.name}: {x.level}
+            </button>
+          ))}
+        </div>
+      )}
       {inHand && nativesNote(t, card) && <p className="mt-1 text-xs text-sky-300">{nativesNote(t, card)}</p>}
       <div className="mt-2 text-xs text-neutral-400">Counters</div>
       <div className="mt-1 flex flex-wrap gap-1">
@@ -1255,11 +1274,13 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
           </button>
         ))}
       </div>
-      {card.empire.startRule ? (
+      {!card.empire.startRule && picksStart(t.ctx, card) ? (
+        <StartAreasPicker t={t} card={card} counterSet={counterSet} extra={extra} />
+      ) : card.empire.startRule ? (
         <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
       ) : (
         <div className="mt-2 flex flex-wrap gap-1">
-          <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
+          <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, ...extra }}>
             Start {card.empire.name}
           </Act>
           {startWith && (!startWith.ages || startWith.ages.includes(age.age)) && (
@@ -1269,6 +1290,22 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Named start areas that leave a choice (rules version 61): one of two joined by "or", or with which areas of another empire. One button starts it there. */
+function StartAreasPicker({ t, card, counterSet, extra }: { t: Table; card: Card; counterSet: string; extra: { beside?: EmpireId } }) {
+  return (
+    <div className="mt-2">
+      <div className="text-xs text-neutral-400">Where do the {card.empire.name} start?</div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {startOptions(t.ctx, card).map((o) => (
+          <Act key={o.join('+')} t={t} area={o[0]} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts: o, ...extra }}>
+            Start in {o.map(t.areaName).join(', ')}
+          </Act>
+        ))}
+      </div>
     </div>
   )
 }
@@ -1367,6 +1404,34 @@ function CapitalFlow({ t }: { t: Table }) {
         ))}
       </div>
       <AllOptions t={t} />
+    </div>
+  )
+}
+
+/** Forts once the capital stands (rules version 61): where free ones go when there are more areas, and paid ones after a battle over the start areas. */
+function SetupFortsFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'setup') return null
+  const free = s.freeForts ?? 0
+  const areas = areasOf(t.ctx, s.empireId).filter((a) => !why(t, { type: 'BUILD_FORT', area: a }))
+  return (
+    <div>
+      <Question>{free ? `Where does ${t.empireName(s.empireId)}’s free fort go?` : 'Build forts in the start areas?'}</Question>
+      <div className="flex flex-wrap gap-1">
+        {areas.map((a) => (
+          <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'BUILD_FORT', area: a }}>
+            {t.areaName(a)}
+            {free ? '' : ` · $${FORT_COST}`}
+          </Act>
+        ))}
+      </div>
+      {!free && (
+        <div className="mt-3">
+          <Act t={t} action={{ type: 'END_ACTION' }}>
+            No more forts
+          </Act>
+        </div>
+      )}
     </div>
   )
 }

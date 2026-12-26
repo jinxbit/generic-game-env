@@ -204,6 +204,8 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   ctx.g.fallen.push({ ...e })
   chronicle(ctx, { kind: 'empireFalls', text: `The ${e.name} of ${playerName(ctx, e.owner)} pass from history (${why}).`, players: [e.owner], empires: [e.id], areas: [...areas] })
   if (ctx.g.moreSpecials) successorsTakeOver(ctx, e)
+  // Rules version 61: its card goes to the discard pile, unless a Successor State carries on under it.
+  if (ctx.g.printedStarts && !Object.values(ctx.g.empires).some((x) => x.cardId === e.cardId) && !ctx.g.discard.includes(e.cardId)) ctx.g.discard.push(e.cardId)
   clearVacantAreas(ctx)
 }
 

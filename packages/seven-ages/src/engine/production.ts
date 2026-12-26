@@ -521,7 +521,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const where = buildAreaProblem(ctx, e, type, area, inSetup ? startsOf(e) : undefined)
   if (where) return { never: where, blocked: [], cost: null }
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
-  const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
+  const out = common ? commonProblems(ctx, e, type, step.kind === 'build' || g.printedStarts ? step.commonBuilt ?? 0 : 0) : typeProblems(ctx, e, type)
   if (out.never) return { ...out, cost: null }
   if (step.kind === 'build') {
     if (placedToLimit(step, area) + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
@@ -529,7 +529,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   const full = unitCost(ctx, e, type, area, inSetup)
   const halvings = costHalvings(ctx, e)
   // The total is halved, not each unit's price (rules version 52, AMBIG-61): one more costs what it adds to the halved total.
-  const before = g.halvedTotals && step.kind === 'build' ? step.fullCost ?? 0 : 0
+  const before = g.halvedTotals && (step.kind === 'build' || g.printedStarts) ? step.fullCost ?? 0 : 0
   const cost = halve(before + full, halvings) - halve(before, halvings)
   if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
   return { ...out, cost }
@@ -551,7 +551,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     if ('problem' in next) fail(next.problem)
     addMoney(e, -next.cost)
     spent += next.cost
-    if (g.halvedTotals && step.kind === 'build' && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area)
+    if (g.halvedTotals && (step.kind === 'build' || g.printedStarts) && costHalvings(ctx, e)) step.fullCost = (step.fullCost ?? 0) + unitCost(ctx, e, type, area, inSetup)
     const id = newId(ctx, 'u')
     made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
@@ -570,7 +570,7 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       step.placed[area] = (step.placed[area] ?? 0) + 1
       if (type.cls === 'ship' && atShipyard(ctx, e, area)) step.shipyard = { ...step.shipyard, [area]: (step.shipyard?.[area] ?? 0) + 1 }
       if (common) step.commonBuilt += 1
-    }
+    } else if (common && g.printedStarts) step.commonBuilt = (step.commonBuilt ?? 0) + 1
   }
   if (step.kind === 'build') noteBuilt(step, type.id, area, count, made)
   say(ctx, `${e.name} build ${count} ${type.name}${count === 1 ? '' : 's'} in ${ix(ctx).area.get(area)!.name} for ${spent} (treasury ${e.money}).`)
@@ -626,8 +626,11 @@ function chronicleBuilt(ctx: Ctx, step: BuildStep): void {
 export function nextFort(ctx: Ctx, area: AreaId): { cost: number } | { problem: string } {
   const check = fortCheck(ctx, area)
   const problem = check.never ?? check.blocked[0]
-  return problem ? { problem } : { cost: FORT_COST }
+  return problem ? { problem } : { cost: freeFort(ctx) ? 0 : FORT_COST }
 }
+
+/** The next fort is one of the empire's free ones (rules version 61: placed once the capital stands). */
+const freeFort = (ctx: Ctx): boolean => ctx.g.step.kind === 'setup' && ctx.g.step.stage === 'forts' && Boolean(ctx.g.step.freeForts)
 
 /** Every reason a fort can't go in `area` now, split as buildCheck does (a fort there already: `never`). */
 export function fortCheck(ctx: Ctx, area: AreaId): Problems {
@@ -639,6 +642,7 @@ export function fortCheck(ctx: Ctx, area: AreaId): Problems {
   if (inSetup && !startsOf(e).includes(area)) return { never: 'Fortify only start areas during set-up.', blocked: [] }
   if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { never: 'Build forts only in your land areas.', blocked: [] }
   if (g.areas[area].fort) return { never: 'There is already a fort there.', blocked: [] }
+  if (freeFort(ctx)) return { never: null, blocked: [] }
   const blocked: string[] = []
   if (isBarbarian(ctx, e)) blocked.push('Barbarians can’t build forts (13.009).')
   if (e.money < FORT_COST) blocked.push(`A fort costs ${FORT_COST}; ${e.name} have ${e.money}.`)

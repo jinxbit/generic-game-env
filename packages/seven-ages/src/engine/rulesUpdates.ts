@@ -117,6 +117,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 51, note: 'The map’s last wrong borders follow the printed map: England and Wales border the Faeroes and Scotland not the Bay of Biscay; Norway borders the Baltic Sea and Sweden not the North Sea; and nine more, most of them at sea.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 51, 51)) },
   { version: 52, note: 'When units cost half (World war, a Democracy that lost an area), the total is halved and rounded once, not each unit’s price.', takeOn: ({ g }) => void (g.halvedTotals = true) },
   { version: 53, note: 'An empire whose card has two religious glory categories has room for two religions. A Socialist empire pays its units with the 1 money each unit it leaves unpaid brings.', takeOn: ({ g }) => void (g.printedFaiths = true) },
+  { version: 61, note: 'Empires start as their cards print it: the Egyptians, Ottomans and Australians with the set-up number of the age; “or Goths” as a choice to start level with them; one area where the card says “or”; the Byzantines, French, Germans, Abbasid, Ostrogoths and Soviet Union also in the areas of the empires they grow out of, and the Byzantines and Soviets with some of their money. Forts can be bought after the battles of a set-up. A discarded empire’s card goes to the discard pile.', takeOn: ({ g }) => void (g.printedStarts = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

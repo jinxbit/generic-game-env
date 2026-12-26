@@ -18,6 +18,7 @@
 import { ARTEFACT_BY_ID, GREEN_COUNTERS, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { CANAL_BANKS } from '../data/rivers.ts'
 import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
@@ -646,6 +647,10 @@ export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | nu
     if ((e.specialsUsed ?? []).includes(repromoteKey(e, name))) return `${name} may be promoted only once per age (special).`
     return null
   }
+  // Alaric is the Goths' only while the Visigoths aren't on the map (rules version 61).
+  const l = ctx.g.printedStarts ? cardOf(e).empire.namedLeaders?.find((x) => x.name === name && x.unlessOnMap) : undefined
+  const other = l && Object.values(ctx.g.empires).find((x) => l.unlessOnMap!.includes(x.cardId - CE_ID_BASE))
+  if (other) return `${name} belongs to the ${other.name} while they are on the map.`
   return ctx.g.namedUsed.includes(name) ? `${name} has already appeared in this game (08.026).` : null
 }
 

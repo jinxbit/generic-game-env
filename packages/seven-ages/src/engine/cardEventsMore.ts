@@ -13,7 +13,7 @@ import { LEADER_CUP } from '../data/leaders.ts'
 import { CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../types.ts'
-import { countersProblem, cupContents, promoteRoom } from './civilise.ts'
+import { countersProblem, cupContents, namedUnavailable, promoteRoom } from './civilise.ts'
 import {
   addActionEffect,
   areaEmpire,
@@ -613,7 +613,7 @@ function maestroChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
     out.push({ id: `cup:${id}`, label: c.name })
   }
   const age = ageOfEmpire(e)
-  for (const l of cardOf(e).empire.namedLeaders ?? []) if (Math.abs(l.age - age) === 1 && !ctx.g.namedUsed.includes(l.name)) out.push({ id: `named:${l.name}`, label: `${l.name} (age ${l.age})` })
+  for (const l of cardOf(e).empire.namedLeaders ?? []) if (Math.abs(l.age - age) === 1 && !ctx.g.namedUsed.includes(l.name) && !(ctx.g.printedStarts && namedUnavailable(ctx, e, l.name))) out.push({ id: `named:${l.name}`, label: `${l.name} (age ${l.age})` })
   return out
 }
 

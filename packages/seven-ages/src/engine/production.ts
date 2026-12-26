@@ -345,6 +345,9 @@ function suffrageSavings(ctx: Ctx, e: Empire, without: Set<string> = new Set()):
   })
 }
 
+/** What an empire has to pay its upkeep with if it leaves these units unpaid: its money, and for Socialists 1 for each of them (04.022, from rules version 53). */
+export const moneyForUpkeep = (ctx: Ctx, e: Empire, unpaid: number): number => e.money + (ctx.g.printedFaiths && hasEffect(ctx, e.id, 'socialism') ? unpaid : 0)
+
 /** Choose units not to maintain (04.016-04.018). They go back to the pool and disorder their land areas. */
 export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
   const g = ctx.g
@@ -354,12 +357,13 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
   const drop = new Set(unitIds)
   for (const id of drop) if (g.units[id]?.empireId !== e.id) fail('Disband only your own units.')
   const cost = maintenanceCost(ctx, e, drop)
-  if (cost > e.money) fail(`Maintaining the rest still costs ${cost}; ${e.name} have ${e.money}.`)
+  const money = moneyForUpkeep(ctx, e, drop.size)
+  if (cost > money) fail(`Maintaining the rest still costs ${cost}; ${e.name} have ${money}.`)
   // If you can maintain them, you must (04.016): no disbanding more than needed.
   for (const id of drop) {
     const fewer = new Set(drop)
     fewer.delete(id)
-    if (maintenanceCost(ctx, e, fewer) <= e.money) fail('You can afford to maintain more of those units; you must.')
+    if (maintenanceCost(ctx, e, fewer) <= moneyForUpkeep(ctx, e, fewer.size)) fail('You can afford to maintain more of those units; you must.')
   }
   const m = ix(ctx)
   const touched = new Map<AreaId, number>()
@@ -367,13 +371,14 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
     const u = g.units[id]
     touched.set(u.area, (touched.get(u.area) ?? 0) + 1)
   }
-  addMoney(e, -cost)
   const removedTypes = new Map<AreaId, string[]>()
   for (const id of drop) {
     const u = g.units[id]
     removedTypes.set(u.area, [...(removedTypes.get(u.area) ?? []), u.type])
     removeUnit(ctx, id)
   }
+  // After the units are gone: a Socialist empire pays with what they bring.
+  addMoney(e, -cost)
   unitsLost(ctx, { empireId: e.id, area: [...removedTypes.keys()], types: [...removedTypes.values()].flat(), why: 'they can’t pay their upkeep, so the troops are disbanded (04.016)', kind: 'unitsDisbanded' })
   for (const [area, types] of removedTypes) {
     if (!isLand(m, area)) continue

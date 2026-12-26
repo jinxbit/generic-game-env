@@ -301,7 +301,7 @@ export interface EmpireSide {
   galleysInOcean?: boolean
   /** Desert and tundra count for area glory (11.012). */
   countDesertTundra?: boolean
-  /** Two religious glory categories → up to two religions (08.014). */
+  /** Room for two religions, on an invented card without the two religious glory categories that give it (08.014). */
   twoReligions?: boolean
   /** Initial unit cost changes (03.020), by unit class. */
   initialCostModifier?: Partial<Record<UnitClass, number>>
@@ -1623,6 +1623,13 @@ export interface GameData {
    * unit's price was halved and rounded by itself.
    */
   halvedTotals?: boolean
+  /**
+   * Rules version 53 (RULES.md AMBIG-62): an empire whose card has two religious
+   * glory categories has room for two religions; a unit a Socialist empire
+   * leaves unpaid pays it 1 money towards the others; a kingdom that resists
+   * conversion doesn't hold up the action.
+   */
+  printedFaiths?: boolean
   /**
    * Rules version 54: battles as the living rules and the charts on the map
    * print them (RULES.md AMBIG-63): elephants are cavalry, nukes and Star Wars

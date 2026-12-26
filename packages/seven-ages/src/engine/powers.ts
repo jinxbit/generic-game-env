@@ -96,6 +96,8 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
         if (pick < kingdoms.length) {
           chroniclePower(ctx, 'christianityConvert', { text: `Christianity: the ${e.name} send missionaries to ${m.area.get(t.area)!.name}, but its kingdom resists conversion (picked ${pick}, needed ${kingdoms.length}).`, players: [player], empires: [e.id], areas: [t.area], data: { outcome: 'resisted', pick, kingdomUnits: kingdoms.length } })
           step.used.push('christianity')
+          // Nothing is left to do before the action (from rules version 53): it goes on.
+          if (g.printedFaiths) break
           return
         }
         for (const k of kingdoms) delete g.units[k.id]

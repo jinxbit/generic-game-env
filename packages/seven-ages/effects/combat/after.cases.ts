@@ -76,7 +76,7 @@ export const cases: EffectCase[] = [
   },
   {
     id: 'RET-9a', title: 'Ships get away to a sea of their own, land units don’t go with them', covers: ['RET-9', 'RET-12'],
-    start: () => field([['sword', 2]], [['spear', 1], ['sword', 1], ['galley', 1]], { blue: { areas: ['carthage', 'rome'], units: { westernMediterranean: [['galley', 1]] }, leaders: { rome: ['artist'] } } }),
+    start: () => field([['sword', 2]], [['spear', 1], ['galley', 1], ['sword', 1]], { blue: { areas: ['carthage', 'rome'], units: { westernMediterranean: [['galley', 1]] }, leaders: { rome: ['artist'] } } }),
     script: [
       ...attack([['sword', 2]]),
       ...redSpent(),

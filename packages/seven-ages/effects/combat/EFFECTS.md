@@ -188,7 +188,7 @@ In the game (`nuke`): “front+support 0+0”
 | --- | --- | --- |
 | NUK-1 | A Nuke committed, with no Star Wars committed against it in that round, destroys every unit of both sides in the area, committed or not. | NUK-1a, NUK-4b |
 | NUK-2 | The empire that controlled the area then goes back 1 Progress level. | NUK-1a |
-| NUK-3 | Each Nuke committed costs its player 7 glory, whether it goes off or is shot down (AMBIG-63). | NUK-1a, NUK-3a, NUK-4a |
+| NUK-3 | Each Nuke committed costs its player 7 glory, whether it goes off or is shot down (AMBIG-63). | NUK-1a, NUK-3a, NUK-3b, NUK-4a |
 | NUK-4 | Star Wars committed in the same round destroy it before the totals: it is a lost unit, and the round is fought without it. Star Wars held back do nothing. | NUK-4a, NUK-4b |
 | NUK-5 | An empire whose only uncommitted unit is a Nuke may destroy it before the round. It gains a conflict disorder marker, its other units are free again, and no glory is lost. | NUK-5a |
 | NUK-6 | Units of a third empire in the area aren't touched (AMBIG-63). | NUK-6a |

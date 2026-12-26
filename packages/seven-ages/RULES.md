@@ -903,6 +903,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fuji) and Shikoku & Kyushu.
   - The Java Sea borders the Bay of Bengal and the North West Cape: the sea lines
     run behind the crossing arrows of Srivijaya.
+  - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
+    the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
+  - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
+  - The arrow from Alaska to the Aleutians crosses only the Bering Sea, those of
+    the Bismarck Archipelago only The Solomons.
+
+  Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
+  Canal's label covers it.
 - **AMBIG-60 (what the Great Shipyard's ships count toward, every rules
   version).** Any number of ships may be built in the Shipyard's area, but they
   still used up that area's limit for other units, so a unit could be built
@@ -914,14 +922,53 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   engine halved and rounded each unit's price, so two Fighters cost 8 instead
   of 7. From version 52 one more unit costs what it adds to the halved total
   (`GameData.halvedTotals`, `fullCost` on the build step).
-  - The Solomons border the Coral Sea, along the line from Papua to the Solomons;
-    the Bismarck Archipelago lies north of it and doesn't border the Coral Sea.
-  - The Roaring Forties border the Great Southern Ocean, beside the Glory Track.
-  - The arrow from Alaska to the Aleutians crosses only the Bering Sea, those of
-    the Bismarck Archipelago only The Solomons.
+- **AMBIG-62 (religions and governments as printed, rules version 53).** Their
+  effect tests (`effects/faiths/`) found three things missing
+  (`GameData.printedFaiths`): the Shogunate, Khmers, Srivijayans, Nigeria and
+  Khazars have two religious glory categories and so room for two religions; a
+  Socialist empire that can't pay its units gains 1 money for each it leaves
+  unpaid, which may pay for others; and after a kingdom resisted conversion
+  the Christians were asked once more about a power they had used.
+- **AMBIG-63 (battles as printed, rules version 54).** The effect tests of
+  combat (`effects/combat/`) compared battles with the living rules and with the
+  charts printed on the map (`GameData.printedCombat`). What changed:
+  - The cost chart lists Elephants under cavalry, and Nukes and Star Wars under
+    aircraft. In battle they now are: −1 in rough land, foot units' front
+    halved against them, pursuit.
+  - Some units over a river and some over a crossing arrow give the defender +2
+    (Terrain Effects Chart, note 6), also when removing disorder. Without option
+    16 the canals are rivers while any empire is in ages 5-7 (note 7).
+  - Any unit that enters land from the sea invades, a ship or an aircraft alone
+    too ("Invade: Enter a Land area directly from an adjacent sea"), not only
+    units landed from ships.
+  - A Nuke that is shot down, or destroyed by its owner, is a lost unit; each
+    Nuke committed costs 7 glory, whichever goes off; a third empire's units in
+    the area are spared ("all units in the area from both sides"). After its
+    owner destroys it, that side commits its other units in the same round.
+  - Both sides losing an Elephant in a tie both retreat, without pursuit, and
+    the area is vacant.
+  - Units retreat only where they could go in a movement: not into an ocean
+    without Rutters (option 16), nor over a crossing arrow the enemy's ships
+    block. Leaders leave with those who can, before the others are lost.
+  - Kingdom units are of the active empire's age for the land too, and pursue.
+  - In a pursuit the forest is fertile land when the empire that retreats is of
+    age 6 or 7. The rules don't say whose age counts; terrain modifiers "are
+    based on the age of the defender", here the one that is chased.
+  - A quick conflict's loser loses the Tactician it committed, and with Pursuit
+    the losses to the reserves and to the pursuers are added up first.
+  - Half a treasury is rounded up at .5 like every half. A capital whose
+    defenders and attackers are all lost costs its empire its money, to nobody's
+    gain. An empire without a capital that loses a battle and a leader in it
+    loses its treasury, half to the winner. A leader left in the area without
+    units is lost, and counts as that leader.
+  - A Barbarian empire is asked whether it destroys a city it takes; it keeps
+    it, reduced, unless it says so.
+  - Marines (option 14): a ship can't be committed without the land units aboard.
 
-  Where Denmark, Schleswig and the Low Countries meet can't be read: the Kiel
-  Canal's label covers it.
+  Not changed: with two other empires in the area the one that holds it is
+  fought first (the rules only say in any order by area); a forced retreat picks
+  the first area open to each unit (AMBIG-6); and Elephants have one strength
+  (the data gap in `data/units.ts`).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -98,6 +98,11 @@ export const cases: EffectCase[] = [
     script: [...launch([['rifle', 2]], 'Star Wars join them'), play('Red commits Star Wars.', commit('red', [['starwars', 1]])), play('Blue commits both Nukes and a Rifle; both are shot down.', commit('blue', [['nuke', 2], ['rifle', 1]]), gainsGlory('blue', -14), loses('blue', 3))],
   },
   {
+    id: 'NUK-3b', title: 'Both sides commit one: both pay', covers: ['NUK-3'],
+    start: () => field([['rifle', 1], ['nuke', 1]], [['nuke', 1], ['rifle', 1]], { ...nuclear, world: { markers: [['red', 'manoeuvre'], ['blue', 'destiny']] } }),
+    script: [...launch([['rifle', 1]]), play('Red commits its Nuke.', commit('red', [['nuke', 1]])), play('So does Blue. Nobody is left, and each player loses 7 glory.', commit('blue', [['nuke', 1]]), gainsGlory('red', -7), gainsGlory('blue', -7), loses('red', 2), loses('blue', 2))],
+  },
+  {
     id: 'NUK-6a', title: 'Only the two sides are hit, not a third empire there', covers: ['NUK-6'],
     start: () => field([['rifle', 1], ['nuke', 1]], [['rifle', 2]], { ...nuclear, world: { green: { areas: ['java'], age: 7, level: 49, units: { rome: [['rifle', 1]] } }, edit: (g) => void (g.areas.rome.heldBy = 'blue') } }),
     script: [...launch([['rifle', 1]]), play('Red commits the Nuke.', commit('red', [['nuke', 1]])), play('Blue commits a Rifle. Red’s and Blue’s units are destroyed; Green’s Rifle still stands.', commit('blue', [['rifle', 1]]), has('red', 'rome', []), has('blue', 'rome', []), has('green', 'rome', ['rifle']))],
@@ -168,11 +173,11 @@ export const cases: EffectCase[] = [
   },
   {
     id: 'QUI-9a', title: 'With Pursuit only the reserves pursue, and all losses are added up first', covers: ['QUI-9'],
-    start: () => field([['fighter', 2], ['tank', 1]], [['spear', 1], ['chariot', 4]], { red: { age: 7 }, blue: { age: 7, areas: ['honshu', 'rome', 'apulia'] }, world: { options: { quickConflict: true, pursuit: true } } }),
+    start: () => field([['tank', 2], ['rifle', 1]], [['spear', 1], ['chariot', 4]], { red: { age: 7 }, blue: { age: 7, areas: ['honshu', 'rome', 'apulia'] }, world: { options: { quickConflict: true, pursuit: true } } }),
     script: [
-      ...attack([['fighter', 2], ['tank', 1]]),
-      play('Red commits a Tank and keeps two Fighters in reserve.', commit('red', [['tank', 1]])),
-      play('Blue commits its Spear and loses it: 12 against 5. It owes one unit to the two reserves and four to the Fighters: five, or three Chariots at two each.', commit('blue', [['spear', 1]]), totals(12, 5), loses('red', 1), loses('blue', 4), has('blue', 'apulia', ['chariot', 'rifle'])),
+      ...attack([['tank', 2], ['rifle', 1]]),
+      play('Red commits a Tank and keeps the other and a Rifle in reserve.', commit('red', [['tank', 1]])),
+      play('Blue commits its Spear and loses it: 12 against 5. It owes one unit to the two reserves and one to the Tank among them: two together, which is a single Chariot.', commit('blue', [['spear', 1]]), totals(12, 5), loses('red', 1), loses('blue', 2), has('blue', 'apulia', ['chariot', 'chariot', 'chariot', 'rifle'])),
     ],
   },
   {

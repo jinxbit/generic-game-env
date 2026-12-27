@@ -14,7 +14,7 @@ import { areasOf, ix, isBarbarian, landAreasOf } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, PlayerId } from '../../types.ts'
 import { edge, type Evaluator } from '../evaluate.ts'
-import { tradeOutlook } from '../trades.ts'
+import { tradeOdds } from '../trades.ts'
 import { WEIGHTS } from '../weights.ts'
 import type { Change } from './life.ts'
 import { Trial } from './prize.ts'
@@ -51,7 +51,7 @@ export function chancesOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
     .filter((e) => e.owner === me)
     .flatMap((e) => {
       const more = () => effectOf(ctx, me, ev, e, rates, ev.harvest(trial.ctx))
-      return [...land(ctx, me, ev, e, stacks.get(e.id) ?? new Map(), trial, more, now), ...cities(ctx, e, trial, more), ...order(ctx, e, trial, more), ...trades(ev, e, trial, more)]
+      return [...land(ctx, me, ev, e, stacks.get(e.id) ?? new Map(), trial, more, now), ...cities(ctx, e, trial, more), ...order(ctx, e, trial, more), ...trades(e, trial, more)]
     })
 }
 
@@ -169,11 +169,11 @@ function order(ctx: Ctx, e: Empire, trial: Trial, more: () => Effect): Chance[] 
 }
 
 /** The trade most likely to bring it forward, with an average card on both sides: everybody at the table sees this, and the player's hand is its own. */
-function trades(ev: Evaluator, e: Empire, trial: Trial, more: () => Effect): Chance[] {
+function trades(e: Empire, trial: Trial, more: () => Effect): Chance[] {
   const { ctx } = trial
   const own = ctx.g.empires[e.id]
   return rankedTradePartners(ctx, own)
-    .map((id) => ({ id, ...tradeOutlook(ctx, ev, e.id, id, WEIGHTS.averageCard) }))
+    .map((id) => ({ id, ...tradeOdds(ctx, e.id, id, WEIGHTS.averageCard) }))
     .sort((a, b) => b.win * b.levels - a.win * a.levels)
     .slice(0, 1)
     .map((x) => {

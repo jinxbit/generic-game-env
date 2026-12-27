@@ -27,7 +27,7 @@ import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unit
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
+import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit, WindowMoment } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
@@ -39,6 +39,10 @@ const TRIES = 5
 /** How many plays of one card are looked at, and how many areas: a world map has 341. */
 const MOST_PLAYS = 90
 const MOST_AREAS = 45
+
+/** A card that can be played at nearly any moment (Golden Age, at this many) lasts the turn, so it needn't be weighed at each: only at those below, and in the player's own actions. */
+const ANYWHEN = 8
+const ANYWHEN_AT: WindowMoment[] = ['turnStart', 'markersPlaced', 'harvest', 'conflict', 'discard', 'retreat', 'lastStand']
 
 /** What only the player (./player.ts) knows how to judge. */
 export interface Judges {
@@ -69,7 +73,7 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
   if (!at) return null
   const hand = [...new Set(g.players[me].hand)]
   const cards = g.window
-    ? windowCards(ctx, me, g.window.moment, at.acting)
+    ? windowCards(ctx, me, g.window.moment, at.acting).filter((id) => ANYWHEN_AT.includes(g.window!.moment) || (ceEventEffect(g, id)?.at.length ?? 0) < ANYWHEN)
     : hand.filter((id) => {
         const effect = ceEventEffect(g, id)
         const timing = cardById(id).event.timing

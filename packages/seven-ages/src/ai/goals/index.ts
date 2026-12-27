@@ -19,9 +19,7 @@ export const GOALS: Goal[] = [security, opportunities]
 /** The judge of a decision: what positions are worth to the player, the goals counted. */
 export function judge(ctx: Ctx, me: PlayerId, goals: Goal[] = GOALS): Evaluator {
   const ev = new Evaluator(ctx, me)
-  // Each assessed before any of them counts.
-  const assessed = goals.map((goal) => ({ id: goal.id, ...goal.assess(ctx, me, ev) }))
-  ev.goals = assessed
+  ev.goals = () => goals.map((goal) => ({ id: goal.id, ...goal.assess(ctx, me, ev) }))
   return ev
 }
 

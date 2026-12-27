@@ -15,6 +15,8 @@ export const ui: GameUi<GameData, GameOptions, GameAction> = {
   View: GameView,
   // The map table wants the whole window (view/table/MapTable.tsx).
   layout: 'fullWindow',
+  // "What happened" (view/table/Recap.tsx).
+  ownReview: true,
   OptionsEditor,
   assetKinds: { map: { Preview: MapPreview, Editor: MapEditor } },
 }

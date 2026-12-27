@@ -103,7 +103,9 @@ owns `game`, and keeps these envelope fields accurate:
   pieces instead as `GameViewProps.platform` (menu, history buttons, review
   banner, notices, chat, log), for the view to place itself. 7 Ages' map
   table (`packages/seven-ages/src/view/table/MapTable.tsx`) is the example;
-  keep the view working without `platform` too.
+  keep the view working without `platform` too. `GameUi.ownReview` leaves the
+  platform's "Review history" button out, for a game that steps through its
+  past itself (`PlatformSlots.stateAfter`).
 
 Every game action must carry `playerId: string`; the framework reserves the
 action types `CONCEDE`, `UNDO_ACTION`, `REDO_ACTION`, `SET_ADMIN_MODE`,

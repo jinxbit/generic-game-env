@@ -13,7 +13,7 @@
 
 import '../../../src/index.css'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
-import { buildGameLogFrom, createRandom } from '@game-platform/sdk'
+import { buildGameLogFrom, createGameLogBuilder, createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -556,6 +556,15 @@ if (params.get('gridZoom')) localStorage.setItem('seven-ages:gridZoomX', params.
 const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout:v2') ?? '{}')
 localStorage.setItem('seven-ages:tableLayout:v2', JSON.stringify({ ...layout, openStacks: scene === 'stacks' || scene === 'leaders', mapView: params.get('view') ?? undefined }))
 
+const reader = createGameLogBuilder(genesis)
+reader.build(state.actionHistory)
+const stateAfter = async (index: number) => {
+  const steps = reader.stateAfter(index)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
 const chip = 'rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200'
 const platform: PlatformSlots = {
   title: `Harness · ${scene}`,
@@ -575,6 +584,7 @@ const platform: PlatformSlots = {
   computerPlayers: scene === 'goals' ? state.players.filter((p) => p.id !== seat).map((p) => p.id) : [],
   pastStates: async () => replayedPast(genesis, state.actionHistory),
   logEvents: buildGameLogFrom(genesis, state.actionHistory),
+  stateAfter,
   reviewAt: (i) => console.info('review after', i),
   undoFrom: (i) => console.info('undo from', i),
   log: (

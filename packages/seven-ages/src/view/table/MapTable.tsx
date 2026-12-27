@@ -17,6 +17,8 @@
 // ../globe/GlobeMap.tsx);
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
+// "What happened" (./Recap.tsx), at the map's bottom left, turns the map back to
+// the end of your last turn and steps through what the others did since.
 // The mode bar folds away to one button (▸) to clear the map, and the map has
 // no zoom buttons: the wheel or a trackpad pinch zooms (Lior, 19 Dec 2026).
 //
@@ -86,6 +88,8 @@ import { MapIcon, PencilIcon, ScrollIcon, SwapSidesIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
+import { eventNumbers } from './recap.ts'
+import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
 import { withVacantCleared } from '../vacantAreas.ts'
@@ -390,6 +394,12 @@ function momentMarks(h: History): ReturnType<typeof stepMarks> {
   return { highlight: m.changed, choosable: [], mergeHighlight: m.changed, dimmed: [], badges: Object.fromEntries(m.battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
 }
 
+/** What "What happened" marks: the areas the step changed, outlined together, and the events' numbers. */
+function recapMarks(r: Recap): ReturnType<typeof stepMarks> {
+  const { changed, at } = r.shown!
+  return { highlight: changed, choosable: [], mergeHighlight: changed, dimmed: [], badges: eventNumbers(r.steps, r.start, at, changed), focusAreas: [] }
+}
+
 /** Range mode: areas in the empire's range darker, the rest lighter: tone, not a colour wash (Lior, 20 Dec 2026). */
 function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
   if (t.mode !== 'range' || !t.rangeFrom) return undefined
@@ -686,7 +696,7 @@ function KeyedOrders({ t }: { t: Table }) {
   )
 }
 
-function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History): RenderPanel {
+function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History, recap: Recap): RenderPanel {
   // Held here, so the empire and topic are still there after looking at another tab.
   const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
   const acting = actingOwnEmpire(t)
@@ -729,13 +739,13 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
       case 'reference':
         return <ReferencePanel t={t} />
       case 'area':
-        return <AreaPanel t={t} shown={history.past ?? t} />
+        return <AreaPanel t={t} shown={recap.past ?? history.past ?? t} />
       case 'past':
         return <EmpireHistoryPanel t={t} history={history} pick={past} setPick={setPast} />
       case 'goals':
         return <GoalsPanel t={t} computers={platform?.computerPlayers ?? NO_COMPUTERS} />
       case 'log':
-        return platform?.logEvents || typeof platform?.logReading === 'number' ? <GameLog t={t} platform={platform} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        return platform?.logEvents || typeof platform?.logReading === 'number' ? <GameLog t={t} platform={platform} recap={recap} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
         return <CombatTab t={t} />
       case 'chat':
@@ -775,7 +785,7 @@ function StripButton({ id, badge, open }: { id: PanelId; badge?: number; open: (
   const peek = usePanelPeek()(id)
   return (
     <button type="button" title={peek.onMouseEnter ? undefined : PANEL_TITLE[id]} aria-label={`Open ${PANEL_TITLE[id]}`} {...peek} className="relative h-7 w-7 rounded text-sm text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100" onClick={open}>
-      {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'goals' ? <GoalsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+      {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <EmpirePastIcon /> : id === 'goals' ? <GoalsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
       {badge ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badge}</span> : null}
     </button>
   )
@@ -841,7 +851,7 @@ function AreaIcon() {
 }
 
 /** Columns rising along a line, drawn in the text colour: the Empire history panel's icon on the folded dock's strip. */
-function PastIcon() {
+function EmpirePastIcon() {
   return (
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
       <path d="M1.5 14h13" />
@@ -891,30 +901,33 @@ function PointerTooltip({ stage, start, children }: { stage: RefObject<HTMLDivEl
 
 /** The map and everything drawn over it. */
 /** `onAreaPick`: a tap that only selects an area (or clears it), not one a plan or a step takes — the phone shows the area in its sheet. */
-function MapStage({ t, history, api, platform, render, focus, compact = false, onAreaPick }: { t: Table; history: History; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
+function MapStage({ t, history, recap, api, platform, render, focus, compact = false, onAreaPick }: { t: Table; history: History; recap: Recap; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
   const [hover, setHover] = useState<AreaId | null>(null)
   // The pointer lives in a ref and in the tooltip, not in this state: a mouse move must not redraw the map.
   const pointer = useRef({ x: 0, y: 0 })
   const stage = useRef<HTMLDivElement>(null)
   // Rebuilt on every render; kept by identity while the same, so the memoised drawing skips renders that change nothing on it.
-  // On the History map the marks are the moment's: what changed hands outlined, where it was fought.
-  const past = history.past
-  const marks = past ? momentMarks(history) : stepMarks(t, focus)
+  // On the History map the marks are the moment's: what changed hands outlined, where it was fought. In "What happened", the step's.
+  const past = recap.past ?? history.past
+  // The map is only looked at: nothing planned or asked shows on it.
+  const looking = t.mode === 'history' || recap.on
+  const drawn = past ?? t
+  const marks = recap.past ? recapMarks(recap) : past ? momentMarks(history) : stepMarks(t, focus)
   const highlight = useStable(marks.highlight)
   const mergeHighlight = useStable(marks.mergeHighlight)
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
-  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target || (t.moving?.source === 'christianity' && t.moving.plan.length) ? undefined : t.moving?.starts.map((x) => x.area))
+  const rings = useStable(looking ? undefined : t.moving?.target || (t.moving?.source === 'christianity' && t.moving.plan.length) ? undefined : t.moving?.starts.map((x) => x.area))
   // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from (where they are sent has its own colour: `destination`).
-  const picked = useStable(t.mode === 'history' ? undefined : t.building ? t.buildPicks : t.moving?.origins)
-  const arrows = useStable(t.mode === 'history' || !t.moving ? undefined : mapArrows(t.moving))
+  const picked = useStable(looking ? undefined : t.building ? t.buildPicks : t.moving?.origins)
+  const arrows = useStable(recap.past ? recap.shown!.arrows : looking || !t.moving ? undefined : mapArrows(t.moving))
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   // The map's zones never change in a game, so they are not worked out again with each move.
   const zones = useMemo(() => (t.mode === 'zones' ? zoneTint(t.g.map) : null), [t.mode, t.g.map.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
-  const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tintNames = useMemo(() => modeTintNames(t), [t.mode, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tint = useMemo(() => modeTint(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shade = useMemo(() => modeShade(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tintNames = useMemo(() => modeTintNames(drawn), [t.mode, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const mapView = mapViewOf(t, api)
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode, mapView), [api.layout.layers, t.mode, mapView])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
@@ -927,23 +940,30 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const acting = focusEmpire(t)
   useEffect(() => {
     const e = acting ? t.g.empires[acting] : null
-    const areas = e && t.mode !== 'history' ? empireFocusAreas(t, e) : []
+    const areas = e && !looking ? empireFocusAreas(t, e) : []
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   // Sending units to an area: once the first origin is picked the panel comes up over half of a phone's map, so the map fits the destination and every area that can still be added
   // into what is left (after the panel has opened: hence the wait).
-  const sending = t.mode !== 'history' && t.moving?.origins.length ? t.moving.target : null
+  const sending = !looking && t.moving?.origins.length ? t.moving.target : null
   useEffect(() => {
     if (!sending) return
     const timer = setTimeout(() => setGlide((x) => ({ areas: [sending, ...new Set(t.moving?.reaching.map((r) => r.start))], key: x.key + 1 })), 350)
     return () => clearTimeout(timer)
   }, [sending]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A step of "What happened": to where it happened; its opening page: to the first number, not to all of them, which would zoom a phone's map out past reading.
+  const stepShown = recap.shown?.n
+  useEffect(() => {
+    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? (recap.steps.slice(recap.start).flatMap((x) => x.beat.bits).find((x) => x.areas.length)?.areas ?? []) : recap.shown.changed
+    if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
+  }, [stepShown]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
   const press = (a: AreaId) => {
-    // The History map is only looked at: a click never plays, plans or picks anything.
-    if (t.mode === 'history') {
-      const next = a === history.area ? null : a
-      history.setArea(next)
+    // The past is only looked at: a click never plays, plans or picks anything.
+    if (looking) {
+      const of = recap.on ? recap : history
+      const next = a === of.area ? null : a
+      of.setArea(next)
       onAreaPick?.(next)
       return
     }
@@ -1019,7 +1039,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           highlight={highlight}
           mergeHighlight={mergeHighlight}
           picked={picked}
-          destination={t.mode === 'history' ? undefined : (t.moving?.target ?? undefined)}
+          destination={looking ? undefined : (t.moving?.target ?? undefined)}
           rings={rings}
           dimmed={dimmed}
           badges={badges}
@@ -1027,15 +1047,15 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           focusKey={glide.key}
           reach={history.reach}
           arrows={arrows}
-          onArrowClick={t.moving ? onArrowClick : undefined}
-          onArrowDrop={t.moving ? onArrowDrop : undefined}
-          selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
+          onArrowClick={t.moving && !looking ? onArrowClick : undefined}
+          onArrowDrop={t.moving && !looking ? onArrowDrop : undefined}
+          selected={recap.on ? recap.area : t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
           onSelect={onSelect}
           onHover={compact ? onHold : setHover}
         />
         <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
-          {t.mode === 'religion' && <ReligionKey t={t} compact={compact} />}
+          {t.mode === 'religion' && <ReligionKey t={drawn} compact={compact} />}
           {t.mode === 'zones' && <ZoneKey t={t} compact={compact} />}
           {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
@@ -1048,13 +1068,21 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         )}
         {!hover && <PeekTips t={t} />}
         {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
-        <CombatBoard t={t} />
-        <TradeTable t={t} />
+        {/* A phone's button is beside the panel's, while that is shut (MobileTable). */}
+        {!compact && (
+          <div className="pointer-events-none absolute bottom-3 left-3 z-20">
+            <RecapButton recap={recap} />
+          </div>
+        )}
+        {/* What is being decided now would cover the map as it was: back with the present. */}
+        {!recap.on && <CombatBoard t={t} />}
+        {!recap.on && <TradeTable t={t} />}
         <FloatingPanels api={api} render={render} />
-        <HarvestOverlay t={t} />
+        {!recap.on && <HarvestOverlay t={t} />}
       </div>
       {/* A phone's is under the whole map, out of the corner button's way (MobileTable). */}
       {t.mode === 'history' && !compact && <HistoryTimeline h={history} />}
+      {!compact && <RecapPanel t={t} recap={recap} />}
     </div>
   )
 }
@@ -1077,7 +1105,8 @@ export function MapTable(props: Props) {
   const platform = props.platform && { ...props.platform, askClaude }
   useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
   const history = useWorldHistory(t, platform)
-  const render = usePanelRenderer(t, platform, history)
+  const recap = useRecap(t, platform)
+  const render = usePanelRenderer(t, platform, history, recap)
   // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
   const harvestNew = harvestJustHappened(t)?.seq ?? null
   const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0, events: playsThisTurn(t.g) }
@@ -1099,8 +1128,8 @@ export function MapTable(props: Props) {
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   if (narrow)
     return (
-      <PanelPreviewProvider render={panelPreview(t, render, true, history.past ?? t)}>
-        <MobileTable t={t} history={history} api={api} platform={platform} render={render} />
+      <PanelPreviewProvider render={panelPreview(t, render, true, recap.past ?? history.past ?? t)}>
+        <MobileTable t={t} history={history} recap={recap} api={api} platform={platform} render={render} />
       </PanelPreviewProvider>
     )
   const sizes = PRESET_SIZES[api.layout.preset]
@@ -1115,7 +1144,7 @@ export function MapTable(props: Props) {
   const key = `v2:${api.layout.preset}:${showLeft ? 'L' : ''}${showRight ? 'R' : ''}`
   const bottomKey = `${api.layout.preset}:bottom`
   return (
-    <PanelPreviewProvider render={panelPreview(t, render, false, history.past ?? t)}>
+    <PanelPreviewProvider render={panelPreview(t, render, false, recap.past ?? history.past ?? t)}>
       <div className="flex h-full min-h-0 flex-col">
         <TopBar t={t} platform={platform} treasury={treasury} />
         <Group key={`${key}:${api.generation}`} orientation="horizontal" id="seven-ages-table" defaultLayout={savedSizes(GAME_TYPE, key)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, key, l)} className="min-h-0 flex-1">
@@ -1164,7 +1193,7 @@ export function MapTable(props: Props) {
             {showBottom ? (
               <Group key={`${bottomKey}:${api.generation}`} orientation="vertical" id="seven-ages-centre" defaultLayout={savedSizes(GAME_TYPE, bottomKey)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, bottomKey, l)}>
                 <Panel id="map" minSize="30">
-                  <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+                  <MapStage t={t} history={history} recap={recap} api={api} platform={platform} render={render} focus={t.focus} />
                 </Panel>
                 <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
                 <Panel id="bottom" defaultSize={String(sizes.bottom)} minSize="10" collapsible collapsedSize="0" className="bg-neutral-950">
@@ -1172,7 +1201,7 @@ export function MapTable(props: Props) {
                 </Panel>
               </Group>
             ) : (
-              <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} />
+              <MapStage t={t} history={history} recap={recap} api={api} platform={platform} render={render} focus={t.focus} />
             )}
           </Panel>
           {showRight && (
@@ -1237,7 +1266,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
- *    minimised;
+ *    minimised, and beside it, only while the panel is shut (Lior, 27 Dec 2026),
+ *    "What happened" (./Recap.tsx);
  *  - the plan's send button is mirrored small at the foot of the tab column (Lior,
  *    25 Dec 2026: "smaller and only on the panel header side"), or, with the tabs
  *    shut, on a slim bar under the map on that side, off the map. While an
@@ -1272,7 +1302,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
-function MobileTable({ t, history, api, platform, render }: { history: History; t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
+function MobileTable({ t, history, recap, api, platform, render }: { history: History; recap: Recap; t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
   // What the panel shows: an area, the tabs, or nothing.
   const [open, setOpen] = useState<'tabs' | 'area' | null>(null)
   const [area, setArea] = useState<AreaId | null>(null)
@@ -1324,8 +1354,12 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     handoverDone()
     setNotesOver(null)
     setCurrent('orders')
-    if (!boardUp && t.mode !== 'history') setOpen('tabs')
-  }, [handover, handoverDone, resultUp, boardUp, t.mode])
+    if (!boardUp && t.mode !== 'history' && !recap.on) setOpen('tabs')
+  }, [handover, handoverDone, resultUp, boardUp, t.mode, recap.on])
+  // "What happened" takes the panel's place, wherever it was opened from.
+  useEffect(() => {
+    if (recap.on) setOpen(null)
+  }, [recap.on])
   // An empire's last move, held for its stances, brings the Rate empires tab up, again on each press of the move while it waits: from another tab the press did nothing (Lior, 25 Dec 2026).
   const { holder, opened } = t.stances
   useEffect(() => {
@@ -1429,7 +1463,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const pager = usePager(track, current, tabs[at - 1]?.id, at < 0 ? undefined : tabs[at + 1]?.id, setCurrent)
   // Turning a tab or opening the panel changes only what this component holds itself, so what the map and the tabs draw is kept: every tab is mounted,
   // and drawing them all again on a turn made swiping choppy (Lior, 25 Dec 2026). `t` and the rest are new whenever anything they show changed.
-  const contents = useMemo(() => new Map(tabs.map((x) => [x.id, x.render()])), [t, history, api, platform, render, planTarget]) // eslint-disable-line react-hooks/exhaustive-deps
+  const contents = useMemo(() => new Map(tabs.map((x) => [x.id, x.render()])), [t, history, recap, api, platform, render, planTarget]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The corner button: open the tabs on the Orders (the Hand while the step asks for a card), or close them. */
   const press = (start: string) => {
     setNotesOver(null)
@@ -1444,7 +1478,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
-    if (a && t.mode !== 'history' && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
+    if (a && t.mode !== 'history' && !recap.on && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
       setNotesOver(null)
       setCurrent('orders')
       setOpen('tabs')
@@ -1457,11 +1491,11 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const map = useMemo(
     () => (
       <>
-        <MapStage t={t} history={history} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
-        {choosing && t.mode !== 'history' && <HarvestOnMap t={t} />}
+        <MapStage t={t} history={history} recap={recap} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
+        {choosing && t.mode !== 'history' && !recap.on && <HarvestOnMap t={t} />}
       </>
     ),
-    [t, history, api, platform, render, choosing, pickArea],
+    [t, history, recap, api, platform, render, choosing, pickArea],
   )
   const topBar = useMemo(() => <TopBar t={t} platform={platform} />, [t, platform])
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
@@ -1483,7 +1517,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       <PencilIcon className="h-4 w-4" />
     </button>
   )
-  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history'
+  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history' && !recap.on
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
@@ -1491,21 +1525,27 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {map}
         <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
-          {conflict && !boardUp && (
+          {conflict && !boardUp && !recap.on && (
             <button type="button" onClick={() => t.setCombatOpen(true)} className="max-w-[60vw] truncate rounded-lg border border-rose-500 bg-rose-800 px-3 py-2 text-sm font-semibold text-white shadow-xl">
               Battle in {t.areaName(conflict.area)}
             </button>
           )}
-          <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', ordersAsk)}>
-            <span aria-hidden>{PANEL_ICON.orders}</span>
-            {ordersAsk && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
-            {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
-          </button>
+          {(!recap.on || open === 'tabs') && (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', ordersAsk)}>
+                <span aria-hidden>{PANEL_ICON.orders}</span>
+                {ordersAsk && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+                {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
+              </button>
+              {!open && <RecapButton recap={recap} />}
+            </div>
+          )}
         </div>
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
       {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
+      <RecapPanel t={t} recap={recap} compact hidden={open === 'tabs'} />
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' || recap.on ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
         {open === 'tabs' ? (
           <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>
             <div className="flex shrink-0 border-b border-neutral-800 text-sm text-neutral-400">
@@ -1547,7 +1587,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
         )}
         {open === 'area' && area && (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-            <AreaDetails t={history.past ?? t} area={area} />
+            <AreaDetails t={recap.past ?? history.past ?? t} area={area} />
           </div>
         )}
         {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible (and, during a swipe, the one beside it), it scrolls, and a sideways swipe turns to the next.

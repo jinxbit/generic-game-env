@@ -43,7 +43,7 @@ export const PANELS: { id: PanelId; title: string }[] = [
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>
 
-/** Icons for the folded left dock's strip, which opens a panel with one click; the Harvest's, the Events', the Religions', the Reference's and the Chronicle's are drawn (HarvestIcon, EventsIcon, ReligionsIcon, ReferenceIcon, ./MapTable.tsx, like the Area's AreaIcon, the Empire history's PastIcon and the Goals' GoalsIcon; ScrollIcon, ../icons.tsx), no emoji (Lior, 17 Dec 2026). */
+/** Icons for the folded left dock's strip, which opens a panel with one click; the Harvest's, the Events', the Religions', the Reference's and the Chronicle's are drawn (HarvestIcon, EventsIcon, ReligionsIcon, ReferenceIcon, ./MapTable.tsx, like the Area's AreaIcon, the Empire history's EmpirePastIcon and the Goals' GoalsIcon; ScrollIcon, ../icons.tsx), no emoji (Lior, 17 Dec 2026). */
 export const PANEL_ICON: Record<Exclude<PanelId, 'harvest' | 'events' | 'religions' | 'reference' | 'chronicle' | 'area' | 'past' | 'goals'>, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', cards: '🂠', progress: '▦', treasury: '$' }
 
 /** The panel a dock shows on top, with the rest as tabs under it: Orders, else the Empires. */

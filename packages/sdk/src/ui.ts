@@ -140,6 +140,14 @@ export interface PlatformSlots {
   logEvents?: { events: GameEvent[]; state: GameState; ok: boolean } | null
   /** How far a long game's log has been read, 0 to 1, while there is none to show yet. */
   logReading?: number | null
+  /**
+   * The state right after a log entry (-1: before the first), for a view of
+   * its own that steps through part of the past (7 Ages' "What happened").
+   * Quick near the end of a long game, where `pastStates` would walk all of
+   * it. A hidden-information viewer gets their own view of it. Resolves to
+   * null when it can't be had; the slot is absent from older platforms.
+   */
+  stateAfter?: ((entryIndex: number) => Promise<GameState | null>) | null
   /** Open history review at the point right after a log entry. */
   reviewAt?: ((entryIndex: number) => void) | null
   /**
@@ -242,6 +250,12 @@ export interface GameUi<TData = unknown, TOptions = unknown, TAction extends Gam
    * every pixel (a world map with docks around it).
    */
   layout?: 'page' | 'fullWindow'
+  /**
+   * The game has its own way to step through what happened, so the platform
+   * leaves its "Review history" button out. The review itself stays: the
+   * log's lines and PlatformSlots.reviewAt still open it.
+   */
+  ownReview?: boolean
   OptionsEditor: ComponentType<GameOptionsEditorProps<TOptions>>
   /** Views for the game's asset kinds, keyed like GameDefinition.assetKinds. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

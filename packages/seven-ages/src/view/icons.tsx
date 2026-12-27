@@ -83,3 +83,12 @@ export function PlayerIcon({ kind, className }: { kind: 'play' | 'pause' | 'firs
     </Icon>
   )
 }
+
+/** A clock turning back: what happened. */
+export function PastIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M2.2 9.5a6 6 0 1 0 1-5M2 2v3.2h3.2M8 5v3.3l2.2 1.4" />
+    </Icon>
+  )
+}

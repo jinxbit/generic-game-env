@@ -80,7 +80,7 @@ export interface History {
 }
 
 /** The table at a past moment: the game as it was then, and nothing being planned or asked. */
-export function pastTable(t: Table, m: WorldMoment): Table {
+export function pastTable(t: Table, m: Pick<WorldMoment, 'game'>): Table {
   const state = { ...t.state, game: m.game }
   const q = makeQueries(state, t.players)
   return { ...t, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null }

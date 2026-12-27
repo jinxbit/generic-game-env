@@ -120,7 +120,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
     node: (
       <div data-area={area.id} className="flex flex-col items-center" style={{ opacity: p.fade?.includes(area.id) ? 0.35 : undefined }}>
         {badge && (
-          <span className={`mb-0.5 rounded-full border px-2 text-[17px] font-extrabold whitespace-nowrap ${badge.tone === 'off' ? 'border-white/30 bg-gray-700 text-gray-400' : badge.tone === 'danger' ? 'border-white/80 bg-red-700 text-white' : badge.tone === 'info' ? 'border-white/80 bg-sky-900 text-white' : 'border-white/80 bg-pink-800 text-white'}`}>
+          <span className={`mb-0.5 rounded-full border px-2 text-[17px] font-extrabold whitespace-nowrap ${badge.number && badge.tone === 'ok' ? 'border-black/60 bg-amber-300 text-neutral-950' : badge.tone === 'off' ? 'border-white/30 bg-gray-700 text-gray-400' : badge.tone === 'danger' ? 'border-white/80 bg-red-700 text-white' : badge.tone === 'info' ? 'border-white/80 bg-sky-900 text-white' : 'border-white/80 bg-pink-800 text-white'}`}>
             {badge.fertile && <FertileIcon />}
             {badge.text}
           </span>

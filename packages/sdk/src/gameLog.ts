@@ -99,6 +99,8 @@ const KEPT_EVERY = 20
 const KEPT_SPARSE = 16
 /** How many of these GameLogBuilder.save takes along. */
 const SAVED_SPARSE = 4
+/** How many states `stateAfter` keeps of a stretch it had to replay, KEPT_EVERY entries apart, so stepping on from there is quick. */
+const KEPT_VISITED = 16
 
 interface LogSnapshot {
   /** The state after this entry. */
@@ -152,6 +154,12 @@ export interface GameLogBuilder {
    * May be dropped at any point; the next build or walk goes on from there.
    */
   walk(actionHistory: LoggedAction[]): Generator<number, BuiltGameLog>
+  /**
+   * The state right after entry `index` of the history last built (-1: the
+   * genesis), reached from the nearest kept state; a move at a time, like
+   * `walk`. Null when that entry hasn't been read or can't be reached.
+   */
+  stateAfter(index: number): Generator<number, GameState | null>
   /** The work so far, to `restore` in another builder of the same genesis. Null before anything was built. */
   save(): SavedGameLog | null
   /** Takes over saved work if `actionHistory` begins with the entries it covers; false if it doesn't. */
@@ -170,6 +178,8 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
   let last: BuiltGameLog | null = null
   /** By raw entry index; insertion order is index order. */
   const kept = new Map<number, LogSnapshot>()
+  /** States `stateAfter` came by, by raw entry index. */
+  const visited = new Map<number, GameState>()
 
   function keep(index: number, snapshot: LogSnapshot) {
     kept.set(index, snapshot)
@@ -179,19 +189,27 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
     }
   }
 
-  /** The state an UNDO_ACTION/REDO_ACTION at `index` lands on, or the move left in effect that can't be replayed. */
-  function* landing(actionHistory: LoggedAction[], index: number): Generator<number, { state: GameState } | { stuck: LoggedAction }> {
+  function visit(index: number, state: GameState) {
+    visited.delete(index)
+    visited.set(index, state)
+    if (visited.size > KEPT_VISITED) visited.delete(visited.keys().next().value!)
+  }
+
+  /** The state after entry `index`, which an UNDO_ACTION/REDO_ACTION there lands on, or the move left in effect that can't be replayed. `passed` hears of each state on the way. */
+  function* landing(actionHistory: LoggedAction[], index: number, passed?: (index: number, state: GameState) => void): Generator<number, { state: GameState } | { stuck: LoggedAction }> {
     const prefix = actionHistory.slice(0, index + 1)
     const { effective } = resolveHistory(prefix)
     const rawIndex = new Map(prefix.map((entry, i) => [entry, i]))
     let k = effective.length - 1
     // Never from a SET_ADMIN_MODE entry: it stays in effect when the moves before it are undone, so its state may still hold them.
-    while (k >= 0 && (effective[k].action.type === 'SET_ADMIN_MODE' || !kept.has(rawIndex.get(effective[k])!))) k--
-    let state = k >= 0 ? kept.get(rawIndex.get(effective[k])!)!.state : genesis
+    const held = (entry: LoggedAction) => kept.get(rawIndex.get(entry)!)?.state ?? visited.get(rawIndex.get(entry)!)
+    while (k >= 0 && (effective[k].action.type === 'SET_ADMIN_MODE' || !held(effective[k]))) k--
+    let state = k >= 0 ? held(effective[k])! : genesis
     for (const entry of effective.slice(k + 1)) {
       const result = applyLoggedAction(state, entry)
       if (!result.ok) return { stuck: entry }
       state = result.state
+      passed?.(rawIndex.get(entry)!, state)
       yield index
     }
     return { state }
@@ -206,6 +224,7 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
     let resumeAt = -1
     for (const index of kept.keys()) if (index < common && index > resumeAt) resumeAt = index
     for (const index of [...kept.keys()]) if (index > resumeAt) kept.delete(index)
+    for (const index of [...visited.keys()]) if (index >= common) visited.delete(index)
     const snapshot = resumeAt >= 0 ? kept.get(resumeAt)! : null
     let state = snapshot ? snapshot.state : genesis
     let id = snapshot ? snapshot.nextId : 1
@@ -287,6 +306,17 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
       while (!step.done) step = steps.next()
       return step.value
     },
+    *stateAfter(index) {
+      if (index < 0) return genesis
+      if (index >= read) return null
+      const history = built
+      let steps = 0
+      const landed = yield* landing(history, index, (at, state) => {
+        // A history that has since taken another course has no use for these.
+        if (++steps % KEPT_EVERY === 0 && built[at] === history[at]) visit(at, state)
+      })
+      return 'stuck' in landed ? null : { ...landed.state, actionHistory: history.slice(0, index + 1) }
+    },
     save() {
       const tip = [...kept.keys()].at(-1)
       if (tip === undefined) return null
@@ -305,6 +335,7 @@ export function createGameLogBuilder(genesis: GameState): GameLogBuilder {
       events = saved.events.slice()
       last = null
       kept.clear()
+      visited.clear()
       for (const { index, ...snapshot } of saved.snapshots) kept.set(index, { ...snapshot, state: { ...snapshot.state, actionHistory: actionHistory.slice(0, index + 1) } })
       return true
     },

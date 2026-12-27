@@ -151,6 +151,10 @@ returns an action the rules accept.
   it; the actions chosen stay hidden until the turn is over, and cards in hand
   stay unnamed, unless the Goals tab's "Show the computer's cards and coming
   plans" is on (off at first, kept per device).
+- "Bad move" beside "Why" (`src/view/table/BadMove.tsx`) keeps a move with the
+  position it was made in and a person's comment (the platform's
+  `move_reports`). `npm run lab -- reports` writes them to files, each a
+  ready test case for `explain`.
 
 Nearly all of a computer game's time is its looking ahead. What only asks about
 a position uses `readingContext` (`rules.ts`), which doesn't copy the game; what

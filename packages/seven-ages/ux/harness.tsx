@@ -585,6 +585,10 @@ const platform: PlatformSlots = {
   chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
   chatUnread: 2,
   computerPlayers: scene === 'goals' || scene === 'why' ? state.players.filter((p) => p.id !== seat).map((p) => p.id) : [],
+  reportMove: async (report) => {
+    console.info('bad move', JSON.stringify(report))
+    return { ok: true }
+  },
   pastStates: async () => replayedPast(genesis, state.actionHistory),
   logEvents: buildGameLogFrom(genesis, state.actionHistory),
   stateAfter,

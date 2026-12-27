@@ -15,7 +15,8 @@ import { findRun, forkRun, readText, rebuildIndex, runConfig, setMarks, turnKey 
 import { parseApiSetting, type ApiSettings } from './commands.ts'
 import { parseStepOption } from './transforms.ts'
 import type { Writer, WriterName } from './writers.ts'
-import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
+import { importLocalGame, listLocalGames, localSupabase, pushRunToGame } from './localGames.ts'
+import { readMoveReports, writeMoveReports } from './moveReports.ts'
 import { wordingReport } from './wording.ts'
 import { listenable } from './items.ts'
 import { listenBook } from './listen.ts'
@@ -74,6 +75,9 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
   npm run lab -- games
       The 7 Ages games on this machine's own Supabase (supabase start; refuses any other): id, turn, where
       their annals reach. A run can start from one: npm run lab -- run local:<game id> (its state as it is now).
+  npm run lab -- reports [<folder>]
+      The computer player's moves reported with "Bad move" in this machine's own games, a file each in
+      <runs>/bad-moves/ (or <folder>): the position, the moves, the comment. A file already there is kept.
   npm run lab -- push <run> <game id>
       Write a run's kept annals into that local game, through the game's own annals action, from where the
       game's annals stop (a game with hidden information is refused). Open the game to read them there.
@@ -138,6 +142,18 @@ async function main(): Promise<void> {
     const games = await listLocalGames()
     if (!games.length) console.log('No 7 Ages games on the local Supabase.')
     for (const g of games) console.log(`${g.id}  ${g.name || g.code || ''}  ${g.status}, ${g.playMode}, turn ${g.turn ?? '-'}; annals through #${g.annalsThrough} of #${g.lastEvent} (${g.annals} entries)${g.hiddenInformation ? '; hidden information' : ''}`)
+    return
+  }
+  if (command === 'reports') {
+    const local = localSupabase()
+    if (!local.ok) throw new Error(local.error)
+    const written = writeMoveReports(await readMoveReports(local.client), rest[0] ?? join(runs, 'bad-moves'))
+    if (!written.length) console.log('No moves have been reported on the local Supabase.')
+    for (const { file, report, isNew } of written) {
+      const { playerId } = report.moves[0].action
+      const who = report.position.players.find((p) => p.id === playerId)?.displayName ?? playerId
+      console.log(`${isNew ? 'new ' : '    '}${file}\n      turn ${report.position.turn}, ${who}, ${report.moves.map((m) => m.action.type).join(' + ')}: ${report.comment || '(no comment)'}`)
+    }
     return
   }
   if (command === 'push') {

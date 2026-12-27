@@ -23,7 +23,7 @@ import type { StoredGameState } from '../../lib/gameStateCompression.ts'
 export type Row = Record<string, unknown>
 
 /** Only the tables the game write path touches, plus chat (0001_baseline.sql section 10) — anything else is a loud 404 from ./httpServer.ts. */
-export type TableName = 'profiles' | 'games' | 'players' | 'game_state' | 'game_state_meta' | 'app_config' | 'chat_messages' | 'chat_read_status' | 'game_secrets' | 'game_assets' | 'chronicle_batches' | 'game_replay_checkpoints' | 'game_history_entries'
+export type TableName = 'profiles' | 'games' | 'players' | 'game_state' | 'game_state_meta' | 'app_config' | 'chat_messages' | 'chat_read_status' | 'game_secrets' | 'game_assets' | 'chronicle_batches' | 'game_replay_checkpoints' | 'game_history_entries' | 'move_reports'
 
 /**
  * Who a request runs as. `service_role` bypasses RLS entirely (Supabase's
@@ -92,6 +92,7 @@ const PRIMARY_KEY: Record<TableName, string> = {
   chronicle_batches: 'id',
   game_replay_checkpoints: 'game_id',
   game_history_entries: 'id',
+  move_reports: 'id',
 }
 
 /** Tables that carry a `set_updated_at` BEFORE UPDATE trigger (0001_baseline.sql section 1, and game_assets in 0003_game_assets.sql). */
@@ -129,6 +130,7 @@ export class Database {
     chronicle_batches: [],
     game_replay_checkpoints: [],
     game_history_entries: [],
+    move_reports: [],
   }
 
   /** `generated always as identity` on chat_messages.id (0001_baseline.sql section 10). */
@@ -281,6 +283,11 @@ export class Database {
       // 0009_game_history_entries.sql: the same — server-only.
       case 'game_history_entries':
         return false
+
+      // 0010_move_reports.sql: "seated players can report a move"; no
+      // select, update or delete policy, so nobody reads one back.
+      case 'move_reports':
+        return command === 'insert' && row.reporter_id === uid && typeof row.game_id === 'string' && this.isSeated(uid, row.game_id)
 
       // 0003_game_assets.sql: read public ones and your own (any, as an
       // admin); create/update your own, and only an admin may make one
@@ -603,6 +610,8 @@ export class Database {
     for (const table of ['players', 'game_state', 'game_state_meta', 'chat_messages', 'chat_read_status', 'game_secrets', 'chronicle_batches', 'game_replay_checkpoints', 'game_history_entries'] as const) {
       this.rows[table] = this.rows[table].filter((row) => row.game_id !== gameId)
     }
+    // `on delete set null`: a report outlives its room (0010_move_reports.sql).
+    this.rows.move_reports = this.rows.move_reports.map((row) => (row.game_id === gameId ? { ...row, game_id: null } : row))
   }
 
   /** `on delete cascade` from `auth.users` to `profiles` (0001_baseline.sql section 2) and `game_assets` (0003_game_assets.sql). */
@@ -649,6 +658,8 @@ export class Database {
         return { checkpoints: [], updated_at: now }
       case 'game_history_entries':
         return { created_at: now }
+      case 'move_reports':
+        return { id: globalThis.crypto.randomUUID(), comment: '', notes: null, build: '', created_at: now }
       case 'chronicle_batches':
         return { id: globalThis.crypto.randomUUID(), context: null, fixed: false, status: 'pending', claims: 0, outcome: null, created_at: now, claimed_at: null, ended_at: null }
       // `created_by uuid not null default auth.uid()` isn't modeled — every

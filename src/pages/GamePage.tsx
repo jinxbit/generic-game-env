@@ -6,7 +6,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
 import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
-import type { PlatformSlots } from '@game-platform/sdk/ui'
+import type { MoveReport, PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useGameLog } from '../hooks/useGameLog'
@@ -20,6 +20,7 @@ import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
 import { lastPersonToMove, undoPastComputers } from '../lib/computerPlayers'
+import { saveMoveReport } from '../lib/moveReports'
 import { buildDeltaReplayContextFromState } from '../lib/deltaReplayContext'
 import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
@@ -696,6 +697,13 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     if (!viewLog) return logStateAfter(index)
     const held = await loadViewLogHistory()
     return held && gameState && held.entries.length > index ? viewLogReviewState(held, gameState, index + 1) : null
+  }
+  /** Keeps a computer player's move the viewer calls bad (PlatformSlots.reportMove). */
+  const reportMove = async (report: MoveReport): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!game || !gameState || !ownSeat?.user_id) return { ok: false, error: 'Only a player in this game can report a move.' }
+    const before = await stateAfterEntry(report.from - 1)
+    if (!before) return { ok: false, error: 'The position before this move could not be read.' }
+    return saveMoveReport(game.id, ownSeat.user_id, report, before, gameState)
   }
   const visibleGameLog = gameLog?.events ?? NO_EVENTS
 
@@ -1717,6 +1725,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       notices: hasNotices ? <div className="flex flex-col gap-2">{noticesNode}</div> : null,
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
       computerPlayers,
+      reportMove: ownSeat && computerPlayers.length ? reportMove : null,
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
       // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.

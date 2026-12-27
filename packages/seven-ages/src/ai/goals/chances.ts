@@ -7,7 +7,7 @@
 // force no stronger than the defence has no chance, and a defender with a full
 // hand counts as a little stronger. Moves the rules refuse are left out.
 
-import type { Ctx } from '../../engine/context.ts'
+import { sorted, type Ctx } from '../../engine/context.ts'
 import { disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import { checkMove } from '../../engine/manoeuvre.ts'
 import { areasOf, ix, isBarbarian, landAreasOf } from '../../engine/query.ts'
@@ -124,7 +124,7 @@ function land(ctx: Ctx, me: PlayerId, ev: Evaluator, e: Empire, own: Stacks, tri
 function mayGo(ctx: Ctx, me: PlayerId, e: Empire, own: Stacks): (p: Party, area: AreaId) => boolean {
   const units = { ...ctx.g.units }
   for (const stack of own.values()) for (const u of stack) units[u.id] = { ...u, mp: 0, landed: undefined }
-  const at: Ctx = { ...ctx, unitsByArea: undefined, g: { ...ctx.g, units, disorderRemovedThisPass: false, step: { kind: 'move', marker: 'ai-now', player: me, empireId: e.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [...own.keys()], invaded: [], crossed: [], censured: false } } }
+  const at = sorted({ ...ctx, unitsByArea: undefined, g: { ...ctx.g, units, disorderRemovedThisPass: false, step: { kind: 'move', marker: 'ai-now', player: me, empireId: e.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [...own.keys()], invaded: [], crossed: [], censured: false } } })
   return (p, area) => {
     if (p.over === 'sea') return true
     try {
@@ -172,8 +172,9 @@ function order(ctx: Ctx, e: Empire, trial: Trial, more: () => Effect): Chance[] 
 function trades(e: Empire, trial: Trial, more: () => Effect): Chance[] {
   const { ctx } = trial
   const own = ctx.g.empires[e.id]
-  return rankedTradePartners(ctx, own)
-    .map((id) => ({ id, ...tradeOdds(ctx, e.id, id, WEIGHTS.averageCard) }))
+  const at = sorted(ctx)
+  return rankedTradePartners(at, own)
+    .map((id) => ({ id, ...tradeOdds(at, e.id, id, WEIGHTS.averageCard) }))
     .sort((a, b) => b.win * b.levels - a.win * a.levels)
     .slice(0, 1)
     .map((x) => {

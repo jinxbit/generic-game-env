@@ -326,6 +326,37 @@ function sidesOf(ctx: Ctx, t: TradeState): Side[] {
   return sides
 }
 
+const sumOf = (parts: LevelPart[]) => parts.reduce((n, p) => n + p.n, 0)
+const crackTraderPart = (levels: number): LevelPart => ({ n: Math.min(3, levels), why: 'Crack Trader doubles it (3 more at most)' })
+const JOINT_VENTURE: LevelPart = { n: 1, why: 'Joint Venture' }
+
+/** The levels side `x` gains for winning trade `t` by `margin`, part by part, before Crack Trader and Joint Venture. */
+function wonParts(ctx: Ctx, t: TradeState, x: Empire, other: Empire | null, margin: number): LevelPart[] {
+  const initiator = x.id === t.empireId
+  const parts: LevelPart[] = [{ n: 1, why: 'won the trade' }]
+  if (initiator || t.partnerChoseTrade) parts.push({ n: 1, why: initiator ? 'started the trade' : 'had chosen to trade too' })
+  if (other && other.level > x.level) parts.push({ n: 1, why: `${other.name} are more advanced` })
+  if (hasEffect(ctx, x.id, 'printing') && margin >= 7) parts.push({ n: 1, why: 'Printing: won by 7 or more' })
+  if (initiator && hasEffect(ctx, x.id, 'autocracy')) parts.push({ n: -1, why: 'Autocracy: a trade it starts gains 1 less' })
+  const n = sumOf(parts)
+  if (ctx.opts.artefactEffects && ctx.g.worldWar !== null && n > 1) parts.push({ n: 1 - n, why: 'World War: 1 level at most' })
+  return parts
+}
+
+/**
+ * What side `x` of a trade not yet revealed would advance by winning it, part
+ * by part, for the trade window (Lior, 27 Dec 2026). The same parts as the
+ * reveal's, without what hangs on the margin (Printing's 7 or more).
+ */
+export function levelsIfWon(ctx: Ctx, t: TradeState, x: Empire): { total: number; parts: LevelPart[] } {
+  const e = ctx.g.empires[t.empireId]
+  const other = t.partner === 'deck' ? null : ctx.g.empires[x.id === t.empireId ? t.partner : t.empireId]
+  const parts = wonParts(ctx, t, x, other, 0)
+  if (sumOf(parts) > 0 && actionEffect(ctx, e, 'crackTrader')) parts.push(crackTraderPart(sumOf(parts)))
+  if (sumOf(parts) < 3 && actionEffect(ctx, e, 'jointVenture')) parts.push(JOINT_VENTURE)
+  return { total: Math.max(0, sumOf(parts)), parts }
+}
+
 function reveal(ctx: Ctx): void {
   const g = ctx.g
   const step = g.step
@@ -355,23 +386,12 @@ function reveal(ctx: Ctx): void {
   const advanced: Record<string, number> = {}
   // Why each side gains its levels, part by part (shown in the trade window, Lior 20 Dec 2026).
   const why: Record<string, LevelPart[]> = {}
-  const max = (x: Empire, initiator: boolean, other: Empire | null, margin: number) => {
-    const parts: LevelPart[] = [{ n: 1, why: 'won the trade' }]
-    const chose = initiator || t.partnerChoseTrade
-    if (chose) parts.push({ n: 1, why: initiator ? 'started the trade' : 'had chosen to trade too' })
-    if (other && other.level > x.level) parts.push({ n: 1, why: `${other.name} are more advanced` })
-    if (hasEffect(ctx, x.id, 'printing') && margin >= 7) parts.push({ n: 1, why: 'Printing: won by 7 or more' })
-    if (initiator && hasEffect(ctx, x.id, 'autocracy')) parts.push({ n: -1, why: 'Autocracy: a trade it starts gains 1 less' })
-    let n = parts.reduce((a, p) => a + p.n, 0)
-    if (ctx.opts.artefactEffects && g.worldWar !== null && n > 1) {
-      parts.push({ n: 1 - n, why: 'World War: 1 level at most' })
-      n = 1
-    }
-    why[x.id] = parts
-    return Math.max(0, n)
+  const max = (x: Empire, other: Empire | null, margin: number) => {
+    why[x.id] = wonParts(ctx, t, x, other, margin)
+    return Math.max(0, sumOf(why[x.id]))
   }
-  if (winner === e.id) advanced[e.id] = max(e, true, partner, values[e.id] - values[partnerKey])
-  else if (winner && partner && winner === partner.id) advanced[partner.id] = max(partner, false, e, values[partner.id] - values[e.id])
+  if (winner === e.id) advanced[e.id] = max(e, partner, values[e.id] - values[partnerKey])
+  else if (winner && partner && winner === partner.id) advanced[partner.id] = max(partner, e, values[partner.id] - values[e.id])
   else if (winner === null) {
     // Tie (05.010).
     if (partner && t.partnerChoseTrade) {
@@ -388,9 +408,10 @@ function reveal(ctx: Ctx): void {
   }
   // Crack Trader (c98, rules version 12): the winner doubles its progress (+3 at most).
   if (winner && winner !== 'deck' && advanced[winner] && actionEffect(ctx, e, 'crackTrader')) {
-    const more = Math.min(3, advanced[winner])
+    const part = crackTraderPart(advanced[winner])
+    const more = part.n
     advanced[winner] += more
-    why[winner] = [...(why[winner] ?? []), { n: more, why: 'Crack Trader doubles it (3 more at most)' }]
+    why[winner] = [...(why[winner] ?? []), part]
     laterDid(ctx, 'Crack Trader:', [`The ${g.empires[winner].name} win the trade and advance ${more} more level${more === 1 ? '' : 's'}.`])
   }
   // Rules version 22: played on one trade, so a second trade (Venetians, Minoans) doesn't double too.
@@ -400,7 +421,7 @@ function reveal(ctx: Ctx): void {
     for (const x of [e, partner])
       if (x && (advanced[x.id] ?? 0) < 3) {
         advanced[x.id] = (advanced[x.id] ?? 0) + 1
-        why[x.id] = [...(why[x.id] ?? []), { n: 1, why: 'Joint Venture' }]
+        why[x.id] = [...(why[x.id] ?? []), JOINT_VENTURE]
         laterDid(ctx, 'Joint Venture:', [`The ${x.name} advance 1 more level.`])
       }
   const income: Record<string, number> = {}

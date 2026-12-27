@@ -8,7 +8,7 @@ import { WEIGHT_INFO, WEIGHTS } from '@game-platform/seven-ages/training'
 import { describe, expect, it } from 'vitest'
 import { playGame } from '../training/play.ts'
 import { candidateSeats, jobOf, numbers } from '../training/rounds.ts'
-import { effects, estimate, lessons, testResult } from '../training/stats.ts'
+import { effects, estimate, lessons, proposal, testResult } from '../training/stats.ts'
 import { addGame, listRounds, readGames, saveRound } from '../training/store.ts'
 import type { GameResult, Round } from '../training/types.ts'
 import { trainingGames, trainingView } from '../training/view.ts'
@@ -81,6 +81,10 @@ describe('what a round says', () => {
     expect(unit.value).toBeLessThan(15)
     expect(land.value).toBeLessThan(-5)
     expect(Math.abs(income.value)).toBeLessThan(4)
+    const next = proposal(learn, [unit, land, { ...income, value: 0 }])
+    expect(next.unit).toBeCloseTo(WEIGHTS.unit * 2)
+    expect(next.land).toBeLessThan(WEIGHTS.land)
+    expect(next).not.toHaveProperty('income')
   })
 
   it('reads what followed from what empires had', () => {

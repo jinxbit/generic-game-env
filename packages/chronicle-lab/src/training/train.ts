@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { WEIGHT_INFO, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { Job } from './play.ts'
 import { jobOf } from './rounds.ts'
-import { effects, lessons, testResult } from './stats.ts'
+import { effects, lessons, proposal, testResult } from './stats.ts'
 import { addGame, listRounds, readGames, readRound, saveRound, trainingDir } from './store.ts'
 import type { GameResult, Round } from './types.ts'
 import { MEANS } from './look.ts'
@@ -140,6 +140,7 @@ function show(round: Round): void {
   }
   console.log('  Doubling against halving, in glory a seat a game:')
   for (const e of effects(round, games).sort((a, b) => b.value - a.value)) console.log(`    ${e.weight.padEnd(14)}${pm(e)}`)
+  console.log(`  It proposes: --change ${Object.entries(proposal(round, effects(round, games))).map(([k, v]) => `${k}=${v}`).join(',')}`)
   const ahead = number('ahead', 5)
   console.log(`  What the next ${ahead} Harvests paid for each:`)
   for (const l of lessons(games, ahead, [...MEANS, 'money'])) console.log(`    ${l.weight.padEnd(14)}${pm(l, 3)}   today ${round.base[l.weight]}`)

@@ -138,6 +138,25 @@ export function effects(round: Round, games: GameResult[]): Effect[] {
   return names.map((weight, i) => ({ weight, value: b[i], give: tail(df) * Math.sqrt(rest * inverse[i][i]), n: games.length }))
 }
 
+/**
+ * The candidate a learning round proposes: each number moved the way its games
+ * point, all the way to what was tried where that stands clear of luck, part
+ * of the way where it only leans. Moving many by a little is worth more than
+ * waiting for each to be proven alone; a test round judges them together.
+ */
+export function proposal(round: Round, found: Effect[], least = 0.5): Partial<Weights> {
+  const spread = round.spread ?? 2
+  const out: Partial<Weights> = {}
+  for (const e of found) {
+    if (!e.give) continue
+    const z = (1.96 * e.value) / e.give
+    if (Math.abs(z) < least) continue
+    const k = e.weight as keyof Weights
+    out[k] = Number((round.base[k] * spread ** Math.max(-1, Math.min(1, z / 2))).toPrecision(2))
+  }
+  return out
+}
+
 export interface Lesson {
   weight: keyof Weights & string
   /** Glory it was followed by, each. */

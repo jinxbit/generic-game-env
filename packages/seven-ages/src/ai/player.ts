@@ -97,7 +97,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
       yield placeMarkers(state, me, ev)
       return
     case 'preAction':
-      yield usePower(state, me, ev)
+      yield powerFirst(state, me, ev)
       return
     case 'flip': {
       for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
@@ -246,7 +246,7 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
 }
 
 /** What its religion or an artefact lets an empire do right before it acts (engine/powers.ts), if that brings anything: a neutral area converted, a rival's put into disorder, order restored, a look at a hand. */
-function usePower(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+function powerFirst(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'preAction') return null
   const ctx = readingContext(state)

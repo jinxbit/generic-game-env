@@ -275,5 +275,10 @@
     "leader": 0.9,
     "unit": 0.7,
     "elite": 0.2
+  },
+  "verdict": {
+    "kept": true,
+    "text": "About 6 glory more a seat than the first trained AI, give or take 4, on 70 fresh deals.",
+    "at": "2026-12-27T17:43:59.703Z"
   }
 }

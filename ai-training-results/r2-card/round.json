@@ -59,12 +59,12 @@
     "horizon": {
       "label": "Harvests ahead",
       "group": "Glory",
-      "means": "How many Harvests ahead an empire\u2019s present standing is trusted."
+      "means": "How many Harvests ahead an empire’s present standing is trusted."
     },
     "rivals": {
-      "label": "Rivals\u2019 glory",
+      "label": "Rivals’ glory",
       "group": "Glory",
-      "means": "What all the other players\u2019 glory together counts against its own: 0 is indifferent to them, more holds them back."
+      "means": "What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back."
     },
     "leading": {
       "label": "Holding rivals back when ahead",
@@ -138,32 +138,32 @@
     },
     "lasting": {
       "label": "How long an advantage lasts",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "What each Harvest to come counts against the one before it: 1 never fades."
     },
     "progress": {
       "label": "Glory a level leads to",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "Glory each level brings at every Harvest to come."
     },
     "slipping": {
       "label": "Harvests left when slipping",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "How many Harvests an empire about to rank low has left."
     },
     "comeback": {
       "label": "Coming back, each turn",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner."
     },
     "comebackTurns": {
       "label": "Turns to come back in",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "For how many turns coming back is counted."
     },
     "soon": {
       "label": "Chances and threats counted",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "How many of its best opportunities, and of its worst threats, decide where an empire is heading."
     },
     "threat": {
@@ -177,9 +177,9 @@
       "means": "How much a rival has to want an area before it is called a threat."
     },
     "nextTarget": {
-      "label": "A rival\u2019s next target",
+      "label": "A rival’s next target",
       "group": "Security",
-      "means": "What a rival\u2019s second-best target counts for, its third for that share again, \u2026"
+      "means": "What a rival’s second-best target counts for, its third for that share again, …"
     },
     "tempting": {
       "label": "A tempting prize",
@@ -187,9 +187,9 @@
       "means": "Glory (with income) a rival would gain at which it wants an area badly. Less sees more desire."
     },
     "desireIncome": {
-      "label": "Income in a rival\u2019s desire",
+      "label": "Income in a rival’s desire",
       "group": "Security",
-      "means": "What each $1 of an area\u2019s income adds to a rival\u2019s desire for it."
+      "means": "What each $1 of an area’s income adds to a rival’s desire for it."
     },
     "ordinary": {
       "label": "An ordinary defence",
@@ -209,17 +209,17 @@
     "opportunity": {
       "label": "Weight of open chances",
       "group": "Opportunities",
-      "means": "What the glory an open chance to take land promises counts for until it is taken: 0 doesn\u2019t gather units for it."
+      "means": "What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it."
     },
     "worthwhile": {
       "label": "What makes an opportunity",
       "group": "Opportunities",
-      "means": "Glory over the empire\u2019s life, by its chance, from which it is called an opportunity."
+      "means": "Glory over the empire’s life, by its chance, from which it is called an opportunity."
     },
     "nextChance": {
-      "label": "An empire\u2019s next chance",
+      "label": "An empire’s next chance",
       "group": "Opportunities",
-      "means": "What an empire\u2019s second-best chance counts for, its third for that share again, \u2026"
+      "means": "What an empire’s second-best chance counts for, its third for that share again, …"
     },
     "card": {
       "label": "A card in hand",
@@ -244,7 +244,7 @@
     "averageCard": {
       "label": "An unknown card",
       "group": "Cards",
-      "means": "The value a card it can\u2019t see is taken to have in a trade."
+      "means": "The value a card it can’t see is taken to have in a trade."
     },
     "tradeDoubt": {
       "label": "Doubt about a trade",
@@ -270,5 +270,10 @@
   "candidate": {
     "approach": 1,
     "leading": 0.5
+  },
+  "verdict": {
+    "kept": false,
+    "text": "No difference that can be seen: 0.5 glory more a seat, give or take 5. The feature stays in the AI, because it was asked for and costs nothing; round 2 learned how strongly it should count.",
+    "at": "2026-12-27T17:44:00.710Z"
   }
 }

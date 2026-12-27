@@ -8,6 +8,7 @@ import { MapEditor, MapPreview } from './view/MapAsset.tsx'
 import { OptionsEditor } from './view/OptionsEditor.tsx'
 
 export { GameView, OptionsEditor }
+export { thinkWith } from './view/table/thinking.ts'
 
 export const ui: GameUi<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',

@@ -6,15 +6,21 @@
 import { resolveHistory } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { explain, type Thought } from '../../ai/player.ts'
+import { explain, tuned, type Thought, type Weights } from '../../ai/player.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 
 let worker: Worker | null = null
 let requests = 0
 
+/** What a computer player went by, where that isn't today's numbers: a training game watched in the lab, whose seats each had their own. */
+let numbersOf: (player: PlayerId) => Weights = () => ({})
+export function thinkWith(numbers: typeof numbersOf): void {
+  numbersOf = numbers
+}
+
 async function ask(state: GameState, playerId: PlayerId, made: GameAction): Promise<Thought> {
-  if (typeof Worker === 'undefined') return explain(state, playerId, made)
+  if (typeof Worker === 'undefined') return tuned(numbersOf(playerId), () => explain(state, playerId, made))
   const w = (worker ??= new Worker(new URL('../thoughts.worker.ts', import.meta.url), { type: 'module' }))
   const id = ++requests
   return new Promise((resolve, reject) => {
@@ -36,7 +42,7 @@ async function ask(state: GameState, playerId: PlayerId, made: GameAction): Prom
     }
     w.addEventListener('message', onMessage)
     w.addEventListener('error', onError)
-    w.postMessage({ id, state, playerId, made })
+    w.postMessage({ id, state, playerId, made, numbers: numbersOf(playerId) })
   })
 }
 

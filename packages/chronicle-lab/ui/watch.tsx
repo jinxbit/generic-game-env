@@ -1,16 +1,23 @@
 // Watching a training game (`/watch.html?round=r1&game=5`): the real 7 Ages
-// board, played back move by move from the moves the game kept. The board is
-// the package's own GameView, so everything on it can be opened as in a game;
-// nothing here plays on or changes anything.
+// screen, played back move by move from the moves the game kept. It is the
+// package's own GameView with everything the site gives it (the log, "What
+// happened", the History map, why the computer players did what they did), as
+// it stood after the move shown (Lior, 27 Dec 2026: "I would be happy to watch
+// the lab games with the full ux"). It looks on as the player who acts next,
+// like a shared screen, so their hand and orders are there too; nothing here
+// plays on or changes anything.
 import './watch.css'
-import { applyLoggedAction, findGameDefinition, registerGame, type LoggedAction } from '@game-platform/sdk'
+import { applyLoggedAction, buildGameLogFrom, findGameDefinition, registerGame, type GameEvent, type LoggedAction } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { newGame } from '@game-platform/seven-ages/testing'
 import * as rules from '@game-platform/seven-ages/rules'
 import { NEW_ROOM_OPTIONS, type GameState } from '@game-platform/seven-ages/rules'
-import { GameView as Board } from '@game-platform/seven-ages/view'
-import { StrictMode, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { GameView as Board, thinkWith } from '@game-platform/seven-ages/view'
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { GameLogPanel } from '../../../src/components/GameLogPanel.tsx'
+import type { PlayerRow } from '../../../src/lib/dbTypes.ts'
+import { replayedPast } from '../../../src/lib/pastStates.ts'
 import type { WatchData } from '../src/training/view.ts'
 
 // A game kept from before a change of the rules is played back by the rules it was played with.
@@ -64,6 +71,10 @@ function Watch() {
   const [error, setError] = useState('')
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(false)
+  /** The whole game's log; the board gets the part up to the move shown. */
+  const [events, setEvents] = useState<GameEvent[] | null>(null)
+  // On a phone the Orders would open over the map each time another player acts, so there it starts by looking on from outside.
+  const [asActor, setAsActor] = useState(() => innerWidth >= 768)
 
   useEffect(() => {
     let stopped = false
@@ -74,6 +85,7 @@ function Watch() {
       const log = await ungzip(d.log)
       if (stopped) return
       setData(d)
+      thinkWith((player) => d.numbers[Number(player.slice(1)) - 1] ?? {})
       let state = genesisOf(d)
       let list: Frame[] = [{ state, by: null, told: ['The game begins.'] }]
       setFrames(list)
@@ -92,6 +104,8 @@ function Watch() {
       }
       setFrames(list)
       setReady(true)
+      await new Promise((go) => setTimeout(go, 50))
+      if (!stopped) setEvents(buildGameLogFrom(list[0].state, log).events)
     }
     load().catch((e: Error) => { if (!stopped) { setError(e.message); setReady(true) } })
     return () => { stopped = true }
@@ -129,6 +143,12 @@ function Watch() {
 
   const frame = frames[at]
   const names = useMemo(() => Object.fromEntries((frames[0]?.state.players ?? []).map((p, i) => [p.id, `${p.displayName}${data?.candidate.includes(i) ? ' (changed AI)' : ''}`])), [frames, data])
+  const logEvents = useMemo(() => events && frame && { events: events.filter((e) => e.entryIndex < at), state: frame.state, ok: true }, [events, frame, at])
+  const seats = useMemo(() => (frames[0]?.state.players ?? []).map((p, i) => ({ id: p.id, display_name: names[p.id], color: COLOURS[i] })), [frames, names])
+  // Kept the same from move to move: the board loads the past through them.
+  const all = useRef(frames)
+  all.current = frames
+  const stateAfter = useCallback(async (i: number) => all.current[i + 1]?.state ?? null, [])
   if (!frame || !data) return <div className="flex h-dvh bg-neutral-950">{say(error || 'Fetching the game…')}</div>
 
   const turn = frame.state.game.turn
@@ -136,20 +156,31 @@ function Watch() {
   const turnStart = (t: number) => frames.findIndex((f) => f.state.game.turn >= t)
   const platform: PlatformSlots = {
     title: `Game ${data.n + 1}`,
-    menu: <a href={`/#/training/${encodeURIComponent(ROUND)}`} className="rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200">‹ Training</a>,
+    menu: (
+      <>
+        <a href={`/#/training/${encodeURIComponent(ROUND)}`} className="rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200">‹ Training</a>
+        <button type="button" aria-pressed={asActor} title={asActor ? 'You see the hand and orders of whoever acts next. Press to look on from outside.' : 'You look on from outside. Press to see the hand and orders of whoever acts next.'} onClick={() => setAsActor(!asActor)} className={`rounded px-2 py-1 text-xs ${asActor ? 'bg-amber-800 text-amber-50' : 'bg-neutral-800 text-neutral-200'}`}>Hands</button>
+      </>
+    ),
     nextGame: null,
     history: null,
     reviewBanner: null,
     notices: error ? <span className="rounded bg-rose-900 px-2 py-1 text-xs text-rose-100">{error}</span> : null,
     chat: null,
     chatUnread: 0,
-    log: null,
+    log: <GameLogPanel events={logEvents?.events ?? []} players={seats as PlayerRow[]} reading={logEvents ? null : 0} onSelectEntry={(i) => stop(i + 1)} fill />,
+    logEvents,
+    logReading: logEvents ? null : ready ? 0.99 : 0,
+    stateAfter,
+    reviewAt: (i) => stop(i + 1),
+    pastStates: async () => replayedPast(frames[0].state, frame.state.actionHistory),
     computerPlayers: frame.state.players.map((p) => p.id),
   }
+  const actor = asActor && frame.state.status === 'active' ? frame.state.pendingPlayerIds[0] ?? null : null
   return (
     <div className="flex h-dvh flex-col bg-neutral-950 text-neutral-100">
       <main className="relative flex min-h-0 flex-1 flex-col">
-        <Board state={frame.state} players={frame.state.players.map((p, i) => ({ id: p.id, display_name: names[p.id], color: COLOURS[i] }))} myPlayerId={null} submitting onAction={() => {}} platform={platform} />
+        <Board state={frame.state} players={seats} myPlayerId={actor} submitting onAction={() => {}} platform={platform} />
       </main>
       <footer className="flex items-start gap-2 border-t border-neutral-800 bg-neutral-900 p-2">
         <div className="flex shrink-0 flex-col gap-1">

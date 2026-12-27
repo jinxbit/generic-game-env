@@ -112,9 +112,9 @@ function wayIn(ctx: Ctx, from: AreaId, to: AreaId): Party['over'] {
   return border?.arrow ? 'arrow' : border?.river || canalBetween(ctx, from, to) ? 'river' : 'land'
 }
 
-/** The best an empire could make of the parties in reach: all of them, or only those that don't help the defence by landing or crossing. */
+/** The best an empire could make of the parties in reach, of which there is at least one: all of them, or only those that don't help the defence by landing or crossing. */
 export function bestStrike(ctx: Ctx, parties: Party[], rival: Empire, defender: Empire | undefined): Strike {
-  const strikes = [parties, parties.filter((p) => p.over !== 'sea'), parties.filter((p) => p.over === 'land')].map((some) => {
+  const strikes = [parties, parties.filter((p) => p.over !== 'sea'), parties.filter((p) => p.over === 'land')].filter((some) => some.length).map((some) => {
     const entry = (some.some((p) => p.over === 'sea') ? 2 : 0) + (some.some((p) => p.over === 'river') ? 1 : 0) + (some.some((p) => p.over === 'arrow') ? 1 : 0)
     return { parties: some, attack: some.reduce((n, p) => n + p.strength, 0), entry, siege: some.some((p) => p.siege), edge: edgeOf(ctx, rival, defender) }
   })

@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { judge, rankedGoals } from '../ai/goals/index.ts'
 import type { Goal } from '../ai/goals/goal.ts'
+import { bestStrike, type Party } from '../ai/goals/strike.ts'
 import { planBuilds } from '../ai/plans.ts'
 import { simplestMove } from '../bots.ts'
 import { ix } from '../engine/query.ts'
@@ -170,6 +171,15 @@ describe('capacity and desire', () => {
     expect(parts(cards(4, 1001)).Capacity).toBe(0)
     expect(parts(cards(5, 1001)).Capacity).toBeGreaterThan(0)
     expect(parts(cards(5, 1050))).toEqual(parts(cards(5, 1001)))
+  })
+
+  it('sends somebody, and leaves out those whose landing helps the defence more than they add', () => {
+    const { s, rival, empireId } = border(2)
+    const party = (over: Party['over'], strength: number): Party => ({ from: over, units: 1, strength, over, siege: false })
+    const best = (...parties: Party[]) => bestStrike(contextFor(s, null), parties, rival, s.game.empires[empireId])
+    expect(best(party('sea', 1))).toMatchObject({ parties: [{ from: 'sea' }], attack: 1, entry: 2 })
+    expect(best(party('land', 4), party('sea', 1))).toMatchObject({ parties: [{ from: 'land' }], attack: 4, entry: 0 })
+    expect(best(party('land', 4), party('sea', 5))).toMatchObject({ attack: 9, entry: 2 })
   })
 
   it('never fears the player’s own other empires', () => {

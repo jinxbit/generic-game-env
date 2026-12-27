@@ -271,5 +271,10 @@
     "newEmpire": 4,
     "money": 0.015,
     "opportunity": 0.05
+  },
+  "verdict": {
+    "kept": true,
+    "text": "The gain holds in long games: about 28 glory more a seat, give or take 20, after 14 turns.",
+    "at": "2026-12-27T16:00:17.582Z"
   }
 }

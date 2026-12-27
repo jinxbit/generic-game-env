@@ -292,5 +292,10 @@
     "tradeDoubt": 1,
     "worthwhile": 0.8,
     "ordinary": 5.5
+  },
+  "verdict": {
+    "kept": false,
+    "text": "No difference: +0.1 glory a game, give or take 5.6 (50 deals, 300 games). The numbers stay as they were.",
+    "at": "2026-12-27T21:13:37.977Z"
   }
 }

@@ -19,7 +19,7 @@
 import type { Ctx } from '../../engine/context.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId } from '../../types.ts'
-import { winOdds } from '../evaluate.ts'
+import { winChance, winOdds } from '../evaluate.ts'
 import type { Danger } from './dangers.ts'
 import type { Desire } from './desire.ts'
 import type { Finding, Goal, Reason } from './goal.ts'
@@ -100,15 +100,15 @@ export const security: Goal = {
         .map((e) => findingOf(ctx, e, dangers.filter((d) => d.empireId === e.id))),
       worth(next) {
         if (!watched.length) return 0
-        // What is left of each party: fewer where units fell, less likely to come where the player's own have moved in on them.
+        // What is left of each party: fewer where units fell, and those the player's own have moved in on only if they win that battle: a lone unit sent against an army stops nobody.
         raiders.count(next)
         own.count(next)
-        const invaded = (a: AreaId) => mine.some((e) => own.at(e, a).length)
+        const standing = (rival: EmpireId, a: AreaId) => mine.reduce((n, e) => (own.at(e, a).length ? n * (1 - winChance(next, a, e, rival, me)) : n), 1)
         const left = watched.flatMap((d) => {
           const [rival, holder] = [next.g.empires[d.rival], next.g.empires[d.empireId]]
           // An area given up is no longer there to lose: its worth went with it.
           if (!rival || !holder || !own.at(holder.id, d.area).length) return []
-          const attack = d.strike.parties.reduce((n, p) => n + (invaded(p.from) ? 0.5 : 1) * p.strength * Math.min(1, Math.max(0, raiders.at(d.rival, p.from).length - 1) / p.units), 0)
+          const attack = d.strike.parties.reduce((n, p) => n + standing(d.rival, p.from) * p.strength * Math.min(1, Math.max(0, raiders.at(d.rival, p.from).length - 1) / p.units), 0)
           return attack ? [{ rival: d.rival, capacity: capacityOf(attack + edgeOf(next, rival, holder) - defenceAgainst(next, d.area, holder.id, d.strike, rival, me)), desire: d.desire, loss: d.loss }] : []
         })
         return -expectedLoss(left)

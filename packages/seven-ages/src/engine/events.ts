@@ -48,6 +48,8 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   // A window other players are asked in (rules version 12, hotseat: ./windows.ts).
   if (g.window) return g.window.asked[0] === player ? { moment: g.window.moment, acting: g.window.empireId ? g.empires[g.window.empireId] ?? null : null, marker: g.window.marker } : null
   const step = g.step
+  // Rules version 62 (hotseat): either side of a trade may play its trade cards until it has put its card up (RULES.md AMBIG-220).
+  if (step.kind === 'trade' && g.tradeCardsOnTrade && g.moreReactions && step.trade.round === 1 && step.trade.waiting.includes(player)) return { moment: 'tradeBegun', acting: g.empires[step.trade.empireId] ?? null, marker: step.marker }
   if (!('player' in step) || step.player !== player) return null
   if (step.kind === 'civilise') return { moment: 'civilise', acting: step.empireId ? g.empires[step.empireId] ?? null : null, marker: step.marker }
   if (step.kind === 'destiny') {

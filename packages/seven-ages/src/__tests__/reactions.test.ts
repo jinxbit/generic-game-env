@@ -652,6 +652,8 @@ describe('Trade cards (rules version 12)', () => {
     ctx.g.players[holder].hand.push(card(cardNo))
     ctx.g.players.p1.hand.push(card(1), card(2))
     ctx.g.players.p2.hand.push(card(3), card(4))
+    // Played before the partner is chosen up to rules version 61; after it, see tradeCardsOnTrade.test.tsx.
+    delete ctx.g.tradeCardsOnTrade
     runAction(ctx, marker, 'trade')
     return { ctx, e, x }
   }

@@ -44,6 +44,8 @@ export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment, ac
     // The card of the empire being started isn't one to play as an event too: the English carry Shooting Star (rules version 56).
     if (ctx.g.printedSpecials && ctx.g.step.kind === 'startEmpire' && ctx.g.step.picked?.cardId === id) return false
     const effect = ceEventEffect(ctx.g, id)
+    // The two sides of a trade play these while choosing the card they put up (rules version 62): no question before that.
+    if (effect?.onTrade && moment === 'tradeBegun' && ctx.g.step.kind === 'trade' && ctx.g.step.trade.waiting.includes(player)) return false
     return Boolean(effect?.at.includes(moment)) && !onlyHelpsMover(ctx, effect!, player, moment, acting) && (!effect!.can || effect!.can(ctx, player, moment, acting))
   })
 }

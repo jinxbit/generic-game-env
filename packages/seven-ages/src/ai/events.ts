@@ -46,7 +46,7 @@ const KEEP = 0.2
 export interface Judges {
   /** Glory an action would bring one of its empires now. */
   outlook: (state: GameState, empireId: EmpireId, action: ActionKind) => number
-  /** Glory the best trade open to it promises. */
+  /** Glory the best trade open to it promises, or the trade it is making. */
   trade: (state: GameState) => number
 }
 
@@ -258,7 +258,7 @@ class Table {
     else if (building(on.game.step) && (window || through)) value = valued(ev, state, planBuilds(on, me, ev).state)
     else if (window || !through) value = valued(ev, state, on)
     else if (step.kind === 'move') value = valued(ev, state, planMoves(on, me, ev, true).state)
-    else if (step.kind === 'tradePartner') value = valued(ev, state, on) + this.judges.trade(on)
+    else if (step.kind === 'tradePartner' || step.kind === 'trade') value = valued(ev, state, on) + this.judges.trade(on)
     else if (step.kind === 'startEmpire') value = Math.max(valued(ev, state, on), rankStarts(on, me, ev, true)[0]?.value ?? -Infinity)
     else value = valued(ev, state, on)
     return value + this.harvestCards(next)

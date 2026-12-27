@@ -999,6 +999,8 @@ export interface TradeState {
   gifts?: Record<EmpireId, number>
   /** The second trade of an empire whose special lets it trade twice. */
   second?: boolean
+  /** A card was played on this trade (rules version 62): its partner stays. */
+  eventPlayed?: boolean
   /** The partner's own Trade marker this trade flipped (05.005), so TRADE_BACK can unflip it. */
   flippedMarker?: string
 }
@@ -1731,6 +1733,14 @@ export interface GameData {
    * and a discarded empire's card goes to the discard pile (RULES.md AMBIG-200).
    */
   printedStarts?: boolean
+  /**
+   * Rules version 62 (RULES.md AMBIG-220): the trade cards printed "before the
+   * cards are revealed" (Gazumped!, Grifter, Multilateralism, Joint Venture,
+   * Rare Commodity) are played on the trade itself, once its partner is chosen:
+   * by the two sides while they choose the card they put up, by the others
+   * involved in the 'tradeBegun' window.
+   */
+  tradeCardsOnTrade?: boolean
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

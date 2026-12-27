@@ -903,6 +903,7 @@ In the game (`c85`): “Cancel Grifter or Rare Commodity. Alternatively, play on
 | C85-2 | An empire that progresses 3 doesn't. | C85-2a |
 | C85-3 | It cancels Grifter. | C85-3a |
 | C85-4 | It cancels Rare Commodity. | C85-4a |
+| C85-5 | It is played once the trade partner is chosen: by the two sides until they put up their card, by others nearby before that (AMBIG-220). | C85-1a |
 
 ### Grifter (card 36)
 
@@ -912,6 +913,7 @@ In the game (`c36`): “Play on an empire before trade cards are revealed in a t
 | --- | --- | --- |
 | C36-1 | Once both cards are shown, the empire may change its card before the winner is settled. | C36-1a |
 | C36-2 | It may also leave it. | C36-2a |
+| C36-3 | It is played once the trade partner is chosen: by the two sides until they put up their card, by others nearby before that (AMBIG-220). | C36-1a |
 
 ### Multilateralism (card 125)
 
@@ -922,6 +924,7 @@ In the game (`c125`): “Play on an empire trading before trade cards are reveal
 | C125-1 | The empire draws a card and may trade that instead; the other stays in hand. | C125-1a |
 | C125-2 | If it wins the trade its player gains 1 glory. | C125-1a |
 | C125-3 | If it doesn't, no glory. | C125-3a |
+| C125-4 | It is played once the trade partner is chosen: by the two sides until they put up their card, by others nearby before that (AMBIG-220). | C125-1a |
 
 ### Rare Commodity (card 42)
 
@@ -934,6 +937,7 @@ In the game (`c42`): “Cancel Crack Trader, Gazumped! or Sweet Deal. Alternativ
 | C42-3 | It cancels Crack Trader. | C42-3a |
 | C42-4 | It cancels Gazumped!. | C42-4a |
 | C42-5 | It cancels Sweet Deal. | C42-5a |
+| C42-6 | It is played once the trade partner is chosen: by the two sides until they put up their card, by others nearby before that (AMBIG-220). | C42-1a |
 
 ### Gazumped! (card 132)
 
@@ -941,10 +945,12 @@ In the game (`c132`): “Cancel Rare Commodity or Joint Venture. Alternatively, 
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| C132-1 | The empire's card counts double in this trade. | C132-1a |
+| C132-1 | The empire's card counts double in this trade. | C132-1a, C132-5b |
 | C132-2 | The card's own value is what the other gets, not double. | none: a card's value as money or glory isn't part of who wins; what each side is paid is in the trade cases of the production and trade area. |
 | C132-3 | It cancels Rare Commodity. | C132-3a |
 | C132-4 | It cancels Joint Venture. | C132-4a |
+| C132-5 | It is played once the trade partner is chosen: by the two sides until they put up their card, by others nearby before that (AMBIG-220). | C132-1a, C132-5a, C132-5b |
+| C132-6 | Once such a card is played on a trade, its partner stays, and it counts for this trade alone. | C132-6a |
 
 ### Blind Alley (card 17)
 

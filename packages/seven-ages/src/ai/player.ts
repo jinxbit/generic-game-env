@@ -253,14 +253,14 @@ function powerFirst(state: GameState, me: PlayerId, ev: Evaluator): GameAction |
   const e = ctx.g.empires[ctx.g.markers.find((m) => m.id === step.marker)?.empireId ?? '']
   if (!e) return null
   const powers = availablePreActions(ctx, e, step.used)
-  const use = (power: PrePower, more: { area?: AreaId; unitId?: UnitId; target?: PlayerId } = {}): GameAction => ({ type: 'PRE_ACTION', playerId: me, power, ...more })
-  const calm = (power: PrePower) => (powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => use(power, { area })) : [])
+  const using = (power: PrePower, more: { area?: AreaId; unitId?: UnitId; target?: PlayerId } = {}): GameAction => ({ type: 'PRE_ACTION', playerId: me, power, ...more })
+  const calm = (power: PrePower) => (powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => using(power, { area })) : [])
   const faith = powers.some((p) => p.startsWith('christianity')) ? christianityTargets(ctx, e) : null
   const ideas = [
     ...calm('buddhismCalm'),
     ...calm('populistCalm'),
-    ...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => use('christianityConvert', { area, unitId }))),
-    ...(faith?.disorder ?? []).map((area) => use('christianityDisorder', { area })),
+    ...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => using('christianityConvert', { area, unitId }))),
+    ...(faith?.disorder ?? []).map((area) => using('christianityDisorder', { area })),
   ]
   const now = ev.value(ctx)
   let best: { action: GameAction; gain: number } | null = null
@@ -272,7 +272,7 @@ function powerFirst(state: GameState, me: PlayerId, ev: Evaluator): GameAction |
     if (gain > 0.02 && gain > (best?.gain ?? 0)) best = { action, gain }
   }
   // The Oracle costs nothing, and may bring a card.
-  if (!best && powers.includes('oracle')) return use('oracle', { target: oracleTargets(ctx, e)[0] })
+  if (!best && powers.includes('oracle')) return using('oracle', { target: oracleTargets(ctx, e)[0] })
   return best?.action ?? null
 }
 

@@ -23,6 +23,7 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
+import { wayIn } from './goals/strike.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
 
 /** A step must be worth at least this much glory to be taken. */
@@ -286,13 +287,30 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
   const empireId = step.empireId
   let ctx = contextFor(state, null)
   let now = ev.value(ctx)
+  /** What a position is with units come in this way, from where they start: a landing or a river helps the defender. */
+  const entering = (way: AreaId[], judge: () => number): number => {
+    const { step } = ctx.g
+    if (step.kind !== 'move') return judge()
+    const { invaded, crossed, crossedBy } = step
+    const [last, to] = way.slice(-2)
+    const over = wayIn(ctx, last, to)
+    if (over === 'sea') step.invaded = [...step.invaded, to]
+    else if (over !== 'land') {
+      step.crossed = [...step.crossed, to]
+      step.crossedBy = { ...step.crossedBy, [to]: [...new Set([...(step.crossedBy?.[to] ?? []), over])] }
+    }
+    const v = judge()
+    Object.assign(step, { invaded, crossed, crossedBy })
+    return v
+  }
   /** What a move would be worth: the units are put where they'd go, without asking the rules. */
-  const worth = (unitIds: UnitId[], leaderIds: LeaderId[], to: AreaId): number => {
+  const worth = (unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): number => {
+    const to = path[path.length - 1]
     const pieces = [...unitIds.map((id) => ctx.g.units[id]), ...leaderIds.map((id) => ctx.g.leaders[id])]
     if (pieces.some((u) => !u)) return -Infinity
     const from = pieces.map((u) => u.area)
     for (const u of pieces) u.area = to
-    const v = ev.value(ctx) - now
+    const v = entering([from[0], ...path], () => ev.value(ctx) - now)
     pieces.forEach((u, i) => (u.area = from[i]))
     return v
   }
@@ -313,7 +331,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
           for (const n of new Set(sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)
-            ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, to) })
+            ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, path) })
           }
         }
       }
@@ -343,8 +361,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       if (spare.length < unitIds.length) continue
       unitIds = spare.slice(0, unitIds.length)
     }
-    const to = idea.path[idea.path.length - 1]
-    const gain = worth(unitIds, leaderIds, to)
+    const gain = worth(unitIds, leaderIds, idea.path)
     if (gain <= WORTHWHILE) continue
     if (left.length && gain < left[0].gain - 1e-9) {
       left = [...left, { ...idea, unitIds, gain }].sort((a, b) => b.gain - a.gain)

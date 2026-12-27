@@ -28,7 +28,7 @@ import { commitChoices } from '../engine/conflict.ts'
 import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
-import { contextFor, pendingOf, type GameState } from '../rules.ts'
+import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
 import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
@@ -194,7 +194,7 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
   return bestEvent(state, me, ev, {
     outlook: (s, empireId, action) => outlook(s, me, ev, empireId, action),
     trade: (s) => {
-      const ctx = contextFor(s, null)
+      const ctx = readingContext(s)
       if (s.game.step.kind !== 'tradePartner') return 0
       const e = empire(ctx, s.game.step.empireId)
       return Math.max(0, ...rankedTradePartners(ctx, e).map((id) => tradeGain(s, me, ev, e.id, id)))
@@ -207,7 +207,7 @@ function best(state: GameState, ev: Evaluator, actions: GameAction[], fresh?: Em
   return actions
     .map((action) => ({ action, next: after(state, action) }))
     .filter((x) => x.next)
-    .map(({ action, next }) => ({ action, value: ev.value(contextFor(next!, null), new Set(fresh ? [fresh] : [])) }))
+    .map(({ action, next }) => ({ action, value: ev.value(readingContext(next!), new Set(fresh ? [fresh] : [])) }))
     .sort((a, b) => b.value - a.value)
     .map((x) => x.action)
 }
@@ -238,7 +238,7 @@ function tradeGain(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empi
 
 /** The cards to offer, best first: the least valuable that should still win, else the lowest, since the other side is paid its value. */
 function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId; partner: EmpireId | 'deck' }): number[] {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const hand = [...ctx.g.players[me].hand].sort((a, b) => cardById(a).value - cardById(b).value || cardWorth(state, me, a) - cardWorth(state, me, b))
   const mine = ctx.g.empires[trade.empireId].owner === me ? trade.empireId : trade.partner
   const other = mine === trade.empireId ? trade.partner : trade.empireId
@@ -254,7 +254,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
 // ---------------------------------------------------------------- battles
 
 function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const s = ctx.g.step
   if (s.kind !== 'conflicts') return
   const c = s.conflict
@@ -302,7 +302,7 @@ const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'c
 function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'markers') return null
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const faces = markerFaces(ctx, me)
   const seats: (EmpireId | null)[] = [...empiresOf(ctx, me).map((e) => e.id), ...Array<null>(nonEmpireAllowance(ctx, me)).fill(null)]
   const worth = seats.map((empireId, i) => {
@@ -336,7 +336,7 @@ const WILD_COST = 0.25
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const step = state.game.step
   if (step.kind !== 'destiny') return 0
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const { hand } = ctx.g.players[me]
   const drawn = Math.max(0, step.limit - hand.length) + step.extra
   const early = ev.early()
@@ -348,19 +348,20 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
 
 /** What an action would bring, in glory: the position after it, played out as the player would, less the one now. */
 function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId | null, action: ActionKind): number {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const now = ev.value(ctx)
   const marker = (id: string, face: MarkerFace, on: EmpireId | null): ActionMarker => ({ id, owner: me, face, empireId: on, flipped: false, usedAs: null })
   if (action === 'discard') {
     if (!empireId) return 0
-    const g = ctx.g
+    const without = contextFor(state, null)
+    const { g } = without
     for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
-    for (const l of leadersOf(ctx, empireId)) delete g.leaders[l.id]
+    for (const l of leadersOf(without, empireId)) delete g.leaders[l.id]
     delete g.empires[empireId]
-    const alone = ev.value(ctx)
+    const alone = ev.value(without)
     // An empire is only a means to glory: with no room for another, one that has had its day is worth giving
     // up for a better one next turn, though the start has to wait that long.
-    if (empiresOf(contextFor(state, null), me).length < maxEmpires(ctx)) return alone - now
+    if (empiresOf(ctx, me).length < maxEmpires(without)) return alone - now
     const next: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker('ai-now', 'start', null)], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
     const [heir] = rankStarts(next, me, ev, true)
     return alone - now + (heir ? 0.7 * Math.max(0, heir.value - alone) : 0)
@@ -374,7 +375,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   const begun = pastWindows(after(trial, { type: 'FLIP', playerId: me, markerId: 'ai-now' }))
   if (!begun || !pendingOf(begun.game).includes(me)) return 0
   const s = begun.game.step
-  const gain = (next: GameState | null, fresh: EmpireId | null = null) => (next ? ev.value(contextFor(next, null), new Set(fresh ? [fresh] : [])) - now : 0)
+  const gain = (next: GameState | null, fresh: EmpireId | null = null) => (next ? ev.value(readingContext(next), new Set(fresh ? [fresh] : [])) - now : 0)
   // The best card that needs this action counts towards it.
   const card = s.kind === 'startEmpire' || s.kind === 'tradePartner' ? 0 : (eventNow(begun, me, ev, true)?.gain ?? 0)
   switch (s.kind) {
@@ -396,7 +397,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     case 'destiny':
       return destinyWorth(begun, me, ev) + card
     case 'tradePartner': {
-      const partners = empireId ? rankedTradePartners(contextFor(begun, null), begun.game.empires[empireId]) : []
+      const partners = empireId ? rankedTradePartners(readingContext(begun), begun.game.empires[empireId]) : []
       if (!empireId || !partners.length) return 0.1
       return Math.max(...partners.map((id) => tradeGain(begun, me, ev, empireId, id)))
     }

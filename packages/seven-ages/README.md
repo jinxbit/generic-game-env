@@ -122,6 +122,12 @@ returns an action the rules accept.
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).
 
+Nearly all of a computer game's time is its looking ahead. What only asks about
+a position uses `readingContext` (`rules.ts`), which doesn't copy the game; what
+changes one, even to put it back, needs `contextFor`. `copies.test.ts` holds it
+to that. Anything that goes through all areas takes them from `areaEntries`
+(`engine/query.ts`).
+
 It doesn't look at other players' hands, face-down markers or hidden units. It
 doesn't yet make deals, attempt assassinations, play cards about other
 players' markers, or settle leaders where they would earn most. A hotseat

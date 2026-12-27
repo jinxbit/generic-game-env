@@ -35,7 +35,7 @@ export interface Ctx {
 /**
  * A deep copy, exactly as a JSON round trip would make it (keys in the same
  * order, `undefined` object keys dropped, `undefined` array items and
- * non-finite numbers turned into null) — but about five times faster, which
+ * non-finite numbers turned into null) — but many times faster, which
  * matters: every action copies the game once (cloneGame) and every
  * hidden-information view copies it again per viewer (redact), so on a long
  * game with its chronicle this copy was most of an undo's replay and of a
@@ -58,23 +58,23 @@ function copyJson(value: unknown): unknown {
   }
   const record = value as Record<string, unknown>
   const keys = Object.keys(record)
-  // Objects come out the way JSON.parse makes them, which the engine's code
-  // is tuned to (V8): a mid-sized record (units, empires by id) as one fast
-  // object, built in one go, since added a key at a time it would turn into a
-  // dictionary and every Object.values scan over it would slow down; a big
-  // one (areas by id) by JSON.parse itself, as the dictionary it makes is the
-  // quickest to look keys up in (measured: a copy made any other way made
-  // the engine's area lookups several times slower).
-  if (keys.length >= DICTIONARY_KEYS) return JSON.parse(JSON.stringify(record))
-  if (keys.length > FAST_KEYS) {
-    const entries: [string, unknown][] = []
-    for (const key of keys) {
-      const item = record[key]
-      if (item !== undefined && typeof item !== 'function') entries.push([key, copyJson(item)])
-    }
-    return Object.fromEntries(entries)
+  // Objects come out in the shape the engine's code is tuned to (V8): a big
+  // record (areas by id) as a dictionary, the quickest to look keys up in (a
+  // copy of it made any other way made the engine's area lookups several
+  // times slower), anything smaller (units, empires by id) as one fast
+  // object, which every Object.values scan is quicker over.
+  if (keys.length >= DICTIONARY_KEYS) return fill(emptyDictionary(), record, keys)
+  // The shape in one go, then the values that need copying themselves.
+  const out = { ...record }
+  for (const key of keys) {
+    const item = record[key]
+    if (item === undefined || typeof item === 'function') return fill({}, record, keys)
+    if (typeof item === 'object' ? item !== null : typeof item === 'number') out[key] = copyJson(item)
   }
-  const out: Record<string, unknown> = {}
+  return out
+}
+
+function fill(out: Record<string, unknown>, record: Record<string, unknown>, keys: string[]): Record<string, unknown> {
   for (const key of keys) {
     const item = record[key]
     if (item !== undefined && typeof item !== 'function') out[key] = copyJson(item)
@@ -82,9 +82,15 @@ function copyJson(value: unknown): unknown {
   return out
 }
 
-/** Up to this many keys, an object copied a key at a time stays a fast V8 object. */
-const FAST_KEYS = 12
-/** From this many keys on, JSON.parse makes a dictionary object. */
+/** An empty object V8 keeps as a dictionary: deleting a key other than the last one added turns it into one, and it stays one. */
+function emptyDictionary(): Record<string, unknown> {
+  const out: Record<string, unknown> = { a: 0, b: 0 }
+  delete out.a
+  delete out.b
+  return out
+}
+
+/** From this many keys on, a copy is a dictionary. */
 const DICTIONARY_KEYS = 128
 
 /**

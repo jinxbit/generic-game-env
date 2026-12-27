@@ -8,7 +8,7 @@ import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, EmpireId, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { ageOfEmpire, areasOf, controller, elephantsLeave, hasLeaderIn, holds, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areaEntries, ageOfEmpire, areasOf, controller, elephantsLeave, hasLeaderIn, holds, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -92,7 +92,7 @@ export function discardSpentArtefacts(ctx: Ctx): void {
   }
   // Where the markers of the treaties in force are.
   const treaties = g.peaceTreaties.flatMap((t) => [{ area: t.areaA, e: t.a }, ...(g.printedTreaty ? [{ area: t.areaB, e: t.b }] : [])])
-  for (const [id, a] of Object.entries(g.areas)) {
+  for (const [id, a] of areaEntries(g)) {
     if (!a.artefacts.length) continue
     a.artefacts = a.artefacts.filter((mk) => {
       let why: string

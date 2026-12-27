@@ -9,7 +9,7 @@ import { cardById } from '../data/cards/index.ts'
 import { TYPED_LATER } from '../data/leaders.ts'
 import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COMMON_POOL, COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitClass, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
+import type { AreaId, AreaState, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitClass, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
@@ -366,17 +366,31 @@ export function eventLeaders(ctx: Ctx, empireId: EmpireId): number {
 
 // ---------------------------------------------------------------- artefacts (option 16)
 
+const AREA_ENTRIES = new WeakMap<GameData['areas'], [AreaId, AreaState][]>()
+
+/**
+ * Every area with its state, listed once for each copy of the game, for
+ * whatever asks about the artefacts on the map: those checks (holds,
+ * hasEffect) go through all areas thousands of times a move, and walking the
+ * record itself was most of their time. The list holds the states themselves,
+ * so changes made to one show. A game never gains or loses an area, and the
+ * rules never replace a state; the computer player does in a trial copy
+ * (ai/goals/desire.ts), with one that keeps the same artefacts. So take
+ * anything but artefacts from `g.areas`.
+ */
+export function areaEntries(g: GameData): readonly [AreaId, AreaState][] {
+  let list = AREA_ENTRIES.get(g.areas)
+  if (!list) AREA_ENTRIES.set(g.areas, (list = Object.entries(g.areas)))
+  return list
+}
+
 /** The artefact markers an empire holds (card + its map areas), whatever option 16 says. */
 export function artefactMarkers(ctx: Ctx, empireId: EmpireId): string[] {
   const e = ctx.g.empires[empireId]
   if (!e) return []
   const out = [...e.cardArtefacts]
-  // A plain key loop, not Object.entries: this runs for every artefact
-  // check (holds, hasEffect), and building the entry pairs of every area
-  // each time was most of a move's rules time on the CE map.
-  const areas = ctx.g.areas
-  for (const k in areas) {
-    const markers = areas[k].artefacts
+  for (const [, st] of areaEntries(ctx.g)) {
+    const markers = st.artefacts
     for (let i = 0; i < markers.length; i++) if (markers[i].empireId === empireId) out.push(markers[i].id)
   }
   return out
@@ -385,9 +399,9 @@ export function artefactMarkers(ctx: Ctx, empireId: EmpireId): string[] {
 /** Whether `artefactMarkers(ctx, e.id)` includes `id`, without building the list. */
 function holdsMarker(ctx: Ctx, e: Empire, id: string): boolean {
   if (e.cardArtefacts.includes(id)) return true
-  const areas = ctx.g.areas
-  for (const k in areas) {
-    const markers = areas[k].artefacts
+  const areas = areaEntries(ctx.g)
+  for (let k = 0; k < areas.length; k++) {
+    const markers = areas[k][1].artefacts
     for (let i = 0; i < markers.length; i++) if (markers[i].id === id && markers[i].empireId === e.id) return true
   }
   return false
@@ -486,7 +500,7 @@ export function tradeNumber(ctx: Ctx, e: Empire): number {
 export function universities(ctx: Ctx, empireId: EmpireId): number {
   if (!ctx.opts.artefactEffects) return 0
   let n = 0
-  for (const a of Object.values(ctx.g.areas)) for (const m of a.artefacts) if (m.id === 'greatUniversity' && m.empireId === empireId) n++
+  for (const [, a] of areaEntries(ctx.g)) for (const m of a.artefacts) if (m.id === 'greatUniversity' && m.empireId === empireId) n++
   return n
 }
 

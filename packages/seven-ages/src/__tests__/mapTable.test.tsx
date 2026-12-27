@@ -297,8 +297,9 @@ describe('map table', () => {
       act(() => vi.advanceTimersByTime(1000))
       const whole = within(screen.getByRole('dialog', { name: 'Progress preview' })).getByLabelText('Progress track')
       expect(within(whole).getByText('Renaissance').closest('div')!.textContent).toMatch(/^25/)
-      // The empires there by name, with whose they are.
-      for (const e of Object.values(s.game.empires)) expect(within(whole).getAllByText(e.name).length).toBeGreaterThan(0)
+      // The empires there are the panel's counters, bigger.
+      const codes = markerCodes(Object.values(s.game.empires).map((e) => e.name))
+      for (const e of Object.values(s.game.empires)) expect(within(whole).getAllByText(codes.get(e.name)!).length).toBeGreaterThan(0)
     } finally {
       vi.useRealTimers()
     }

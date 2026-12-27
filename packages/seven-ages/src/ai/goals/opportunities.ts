@@ -12,16 +12,13 @@
 
 import { ix } from '../../engine/query.ts'
 import type { AreaId, EmpireId } from '../../types.ts'
-import { edge, WEIGHTS } from '../evaluate.ts'
+import { edge } from '../evaluate.ts'
 import type { Chance } from './chances.ts'
 import type { Finding, Goal, Reason, ReasonPart } from './goal.ts'
 import { prospectsOf } from './life.ts'
 import { best, bestStrike, capacityOf, defenceAgainst, forceOf, Muster, surprise, wayIn, type Party } from './strike.ts'
+import { WEIGHTS } from '../tuning.ts'
 
-/** What an opportunity has to promise, by its chance, in glory over the empire's life. */
-const WORTHWHILE = 0.5
-/** An empire has one action at a time: its second-best chance counts for half, its third for a quarter, … */
-const NEXT_CHANCE = 0.5
 /** How many a decision keeps in view. */
 const WATCHED = 8
 
@@ -35,7 +32,7 @@ const tenth = (x: number) => String(Math.round(10 * x) / 10)
 const promise = (c: Chance) => c.chance * c.worth
 
 /** The sum of a list where each next one counts for half. */
-const inTurn = (list: number[]) => [...list].sort((a, b) => b - a).reduce((n, x, i) => n + x * NEXT_CHANCE ** i, 0)
+const inTurn = (list: number[]) => [...list].sort((a, b) => b - a).reduce((n, x, i) => n + x * WEIGHTS.nextChance ** i, 0)
 
 function reasonOf(c: Chance, kinds: string[], nearest: boolean): Reason {
   const { glory = 0, income = 0, levels = 0 } = c.change
@@ -60,7 +57,7 @@ function findingOf(empireId: EmpireId, chances: Chance[]): Finding {
     if (top) picked.set(top, [...(picked.get(top) ?? []), kind.name])
   }
   const all = [...picked].sort(([a], [b]) => promise(b) - promise(a))
-  const good = all.filter(([c]) => promise(c) >= WORTHWHILE)
+  const good = all.filter(([c]) => promise(c) >= WEIGHTS.worthwhile)
   return {
     empireId,
     verdict: good.length ? 'opportunity' : 'none',
@@ -75,7 +72,7 @@ export const opportunities: Goal = {
   question: 'What could this empire do next to increase its glory, its income or its progress?',
   stake: 'glory to win',
   verdicts: [
-    { id: 'opportunity', label: 'Opportunity', tone: 'chance', means: `Something it could do promises ${WORTHWHILE} glory or more over the empire’s life, its chance counted.` },
+    { id: 'opportunity', label: 'Opportunity', tone: 'chance', means: `Something it could do promises ${WEIGHTS.worthwhile} glory or more over the empire’s life, its chance counted.` },
     { id: 'none', label: 'No opportunity', tone: 'calm', means: 'Nothing in reach promises that much.' },
   ],
   assess(ctx, me, ev) {

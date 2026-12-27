@@ -1,0 +1,91 @@
+// Every judgement of the computer player that is a number, in one place: what
+// it plays with, and what the lab's Computer player page (packages/chronicle-lab)
+// lists, changes and compares (Lior, 27 Dec 2026: "What is also needed is a ux
+// to explore improvements", "Perhaps outside of the game").
+//
+// The game always plays with the values written here. Only the lab plays with
+// others, through `tuned`. Limits on how much it looks at (how many cards,
+// areas or targets) are not judgements: they stay where they are used.
+//
+// A number added here appears in the lab by itself.
+
+export interface Setting {
+  group: Group
+  label: string
+  /** What it decides, in a sentence. */
+  means: string
+  value: number
+  /** What is worth trying, and by which steps. */
+  min: number
+  max: number
+  step: number
+}
+
+export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Opportunities' | 'Cards'
+
+const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): Setting => ({ group, label, means, value, min, max, step })
+
+/** The settings by their names in the code. Glory unless it says otherwise. */
+export const SETTINGS = {
+  horizon: s('Glory', 'Harvests ahead', 3, [1, 8, 1], 'How many Harvests ahead an empire’s present standing is trusted.'),
+  rivals: s('Glory', 'Rivals’ glory', 0.5, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
+
+  land: s('Means of later glory', 'An area held', 0.05, [0, 0.5, 0.01], 'Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game.'),
+  income: s('Means of later glory', 'Income', 0.035, [0, 0.3, 0.005], 'Each $1 of income a turn.'),
+  unit: s('Means of later glory', 'A unit', 0.18, [0, 1, 0.02], 'Each unit on the map, by its strength and movement.'),
+  level: s('Means of later glory', 'A Progress level', 0.14, [0, 1, 0.02], 'Each level on the Progress track.'),
+  leader: s('Means of later glory', 'A leader', 0.45, [0, 2, 0.05], 'Each leader an empire has.'),
+  artefact: s('Means of later glory', 'An artefact', 0.35, [0, 2, 0.05], 'Each artefact an empire has.'),
+  elite: s('Means of later glory', 'An elite marker', 0.3, [0, 2, 0.05], 'Each elite marker: +1 in every battle to come.'),
+  capital: s('Means of later glory', 'A capital', 0.6, [0, 3, 0.1], 'Having a capital.'),
+  disorder: s('Means of later glory', 'Disorder', 0.15, [0, 1, 0.05], 'What each disordered area takes away.'),
+  money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
+  newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
+  freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
+
+  lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),
+  progress: s('Empires’ lives', 'Glory a level leads to', 0.03, [0, 0.3, 0.01], 'Glory each level brings at every Harvest to come.'),
+  slipping: s('Empires’ lives', 'Harvests left when slipping', 3, [1, 8, 1], 'How many Harvests an empire about to rank low has left.'),
+  // In seven of its own games, low empires gained about 1.3 in five turns, and one 1.6 or more short of a good rank came back in about a quarter of the cases.
+  comeback: s('Empires’ lives', 'Coming back, each turn', 0.3, [0, 1.5, 0.05], 'Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner.'),
+  comebackTurns: s('Empires’ lives', 'Turns to come back in', 5, [0, 10, 1], 'For how many turns coming back is counted.'),
+  soon: s('Empires’ lives', 'Chances and threats counted', 3, [0, 8, 1], 'How many of its best opportunities, and of its worst threats, decide where an empire is heading.'),
+
+  threat: s('Security', 'Weight of threats', 1, [0, 3, 0.1], 'What the glory a threat could cost counts for in its moves: 0 ignores threats.'),
+  likely: s('Security', 'Desire that makes a threat', 0.25, [0, 1, 0.05], 'How much a rival has to want an area before it is called a threat.'),
+  nextTarget: s('Security', 'A rival’s next target', 0.5, [0, 1, 0.1], 'What a rival’s second-best target counts for, its third for that share again, …'),
+  tempting: s('Security', 'A tempting prize', 2.5, [0.5, 10, 0.5], 'Glory (with income) a rival would gain at which it wants an area badly. Less sees more desire.'),
+  desireIncome: s('Security', 'Income in a rival’s desire', 0.25, [0, 1, 0.05], 'What each $1 of an area’s income adds to a rival’s desire for it.'),
+  ordinary: s('Security', 'An ordinary defence', 4, [1, 12, 0.5], 'The defence at which an area is neither inviting nor forbidding (battle strength).'),
+  fullHand: s('Security', 'Cards that make a full hand', 5, [1, 10, 1], 'From how many cards on a rival is taken to be stronger than it looks.'),
+  surprise: s('Security', 'Strength of a full hand', 1, [0, 4, 0.5], 'How much stronger (battle strength).'),
+
+  opportunity: s('Opportunities', 'Weight of open chances', 0.3, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
+  worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),
+  nextChance: s('Opportunities', 'An empire’s next chance', 0.5, [0, 1, 0.1], 'What an empire’s second-best chance counts for, its third for that share again, …'),
+
+  card: s('Cards', 'A card in hand', 0.12, [0, 1, 0.02], 'Each card in hand, up to eight.'),
+  // On an empire without an Administrator it costs the turn's free progress.
+  wild: s('Cards', 'Spending a Wild marker', 0.25, [0, 2, 0.05], 'What using a Wild marker costs.'),
+  playAtLeast: s('Cards', 'Least gain from an event', 0.05, [0, 2, 0.05], 'What an event has to gain before it is played, whatever the card.'),
+  keepCard: s('Cards', 'Keeping a good card', 0.2, [0, 2, 0.05], 'What an event has to gain on top, for each point its card is worth.'),
+} as const satisfies Record<string, Setting>
+
+export type SettingId = keyof typeof SETTINGS
+export type Tuning = Partial<Record<SettingId, number>>
+
+const standard = () => Object.fromEntries(Object.entries(SETTINGS).map(([id, x]) => [id, x.value])) as Record<SettingId, number>
+
+/** What the computer player goes by now. Read when needed, never kept. */
+export const WEIGHTS: Record<SettingId, number> = standard()
+
+/** What `play` says with some of the numbers changed. For the lab; nothing outside `play` sees them, so it mustn't put work off. */
+export function tuned<T>(tuning: Tuning, play: () => T): T {
+  const before = { ...WEIGHTS }
+  Object.assign(WEIGHTS, tuning)
+  try {
+    return play()
+  } finally {
+    Object.assign(WEIGHTS, before)
+  }
+}

@@ -31,37 +31,8 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment } from './goals/goal.ts'
+import { WEIGHTS } from './tuning.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
-
-/** The judgements the player makes, in glory. The first place to look when it plays badly. */
-export const WEIGHTS = {
-  /** How many Harvests ahead an empire's present standing is trusted. */
-  horizon: 3,
-  /** What all the other players' glory together counts against one's own. */
-  rivals: 0.5,
-  /** Means of future glory, at the start of the game; they fade to nothing towards its end. */
-  land: 0.05,
-  income: 0.035,
-  unit: 0.18,
-  level: 0.14,
-  leader: 0.45,
-  artefact: 0.35,
-  card: 0.12,
-  disorder: 0.15,
-  capital: 0.6,
-  /** Money an empire can put to use next Production, each; the rest counts for the glory it buys. */
-  money: 0.03,
-  /** Each elite marker: +1 in every battle to come. */
-  elite: 0.3,
-  /** What the glory a threat could cost counts for, its capacity and desire already weighed in (./goals/security.ts). */
-  threat: 1,
-  /** What the glory an open opportunity promises counts for until it is taken (./goals/opportunities.ts). */
-  opportunity: 0.3,
-  /** Finding an empire that could be started next turn, where the hand has none. */
-  newEmpire: 2,
-  /** Room for one more empire. */
-  freeSlot: 1.2,
-}
 
 /** How many turns the game is likely to last, this one included. */
 export function turnsLeft(ctx: Ctx): number {

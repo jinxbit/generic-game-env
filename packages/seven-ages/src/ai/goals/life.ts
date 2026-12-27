@@ -11,7 +11,7 @@
 // (./dangers.ts) have struck, each by its chance:
 //
 //   - low now and low then: finished, if it is too far behind to make up for it
-//     in the turns left as empires usually do (COMEBACK); else behind;
+//     in the turns left as empires usually do (WEIGHTS.comeback, ../tuning.ts); else behind;
 //   - low then, but not yet: slipping, with a few Harvests left;
 //   - higher then: rising; else holding.
 //
@@ -26,18 +26,8 @@ import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import type { Evaluator } from '../evaluate.ts'
 import { chancesOf, type Chance } from './chances.ts'
 import { dangersOf, nearness, type Danger } from './dangers.ts'
+import { WEIGHTS } from '../tuning.ts'
 
-/** An advantage fades as others answer it: each Harvest counts this much of the one before. */
-const LASTING = 0.85
-/** Glory a level brings at each Harvest to come: better units, bigger cities, a later age. */
-const LEVEL = 0.03
-/** How many Harvests an empire about to rank low has left. */
-const SLIPPING = 3
-/** How much glory at a Harvest a low empire usually makes up in a turn, and for how many turns that is counted: in the computer player's own games, low empires gained about 1.3 in five turns, and one 1.6 or more short of a good rank came back in about a quarter of the cases. */
-const COMEBACK = 0.3
-const COMEBACK_TURNS = 5
-/** An empire carries out about this many of its opportunities before the ranking is settled. */
-const SOON = 3
 
 /** What something changes for an empire. Glory and income are for each turn to come. */
 export interface Change {
@@ -80,8 +70,8 @@ export const lastGoodRank = (empires: number): number => (empires < 3 ? empires 
 
 const rankOf = (rate: number, others: number[]) => 1 + others.filter((r) => r > rate + 1e-9).length
 
-/** What `n` Harvests are worth against one. */
-const lasting = (n: number) => (1 - LASTING ** n) / (1 - LASTING)
+/** What `n` Harvests are worth against one: an advantage fades as others answer it. */
+const lasting = (n: number) => (WEIGHTS.lasting === 1 ? n : (1 - WEIGHTS.lasting ** n) / (1 - WEIGHTS.lasting))
 
 function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chances: Chance[], dangers: Danger[], turns: number): Life {
   const rate = rates.get(e.id) ?? 0
@@ -89,23 +79,23 @@ function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chanc
   const hopes = chances
     .map((c) => c.chance * Math.max(0, c.change.glory ?? 0))
     .sort((a, b) => b - a)
-    .slice(0, SOON)
+    .slice(0, WEIGHTS.soon)
     .reduce((a, b) => a + b, 0)
   // An area is lost once, whoever takes it.
   const byArea = new Map<string, number>()
   for (const d of dangers) byArea.set(d.area, Math.max(byArea.get(d.area) ?? 0, d.capacity * d.desire.value * Math.max(0, -(d.change.glory ?? 0))))
-  const fears = [...byArea.values()].sort((a, b) => b - a).slice(0, SOON).reduce((a, b) => a + b, 0)
+  const fears = [...byArea.values()].sort((a, b) => b - a).slice(0, WEIGHTS.soon).reduce((a, b) => a + b, 0)
   const empires = others.length + 1
   const [rank, soon] = [rankOf(rate, others), rankOf(rate + hopes - fears, others)]
   const last = lastGoodRank(empires)
-  const best = rate + hopes - fears + COMEBACK * Math.min(COMEBACK_TURNS, turns - 1)
+  const best = rate + hopes - fears + WEIGHTS.comeback * Math.min(WEIGHTS.comebackTurns, turns - 1)
   const course: Course = soon > last ? (rank <= last ? 'slipping' : rankOf(best, others) > last ? 'finished' : 'behind') : soon < rank ? 'rising' : 'holding'
-  const harvests = Math.max(1, Math.min(turns, course === 'finished' ? 1 : course === 'slipping' ? SLIPPING : Infinity))
+  const harvests = Math.max(1, Math.min(turns, course === 'finished' ? 1 : course === 'slipping' ? WEIGHTS.slipping : Infinity))
   const span = lasting(harvests)
   const price = gloryPrice(ctx, e)
   return {
     course, rate, hopes, fears, rank, soon, empires, harvests,
-    worth: ({ glory = 0, income = 0, levels = 0, money = 0, means = 0 }) => span * (glory + income / price + LEVEL * levels) + money / price + means,
+    worth: ({ glory = 0, income = 0, levels = 0, money = 0, means = 0 }) => span * (glory + income / price + WEIGHTS.progress * levels) + money / price + means,
   }
 }
 

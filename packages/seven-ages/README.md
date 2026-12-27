@@ -99,7 +99,9 @@ returns an action the rules accept.
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
   what their empires would take at the Harvests to come, a little for the means
   of later glory, less a share of what rivals stand to take, and what its goals
-  make of it. `WEIGHTS` holds every judgement.
+  make of it.
+- `tuning.ts`: every judgement that is a number, with what it decides and its
+  range; the lab's Computer player page changes them, the game never does.
 - `plans.ts`: works out an action step by step on a copy, with the rules
   themselves: builds (units, forts, elites), moves with the leaders who help,
   Civilise parts, which empire to start, which cards to give up at a Destiny

@@ -18,6 +18,7 @@ import { canalBetween } from '../../engine/rivers.ts'
 import { ageOfEmpire, allied, ix, stackOf, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../../types.ts'
 import { defences, edge, hindered, stackStrength, strengthOf, winOdds } from '../evaluate.ts'
+import { WEIGHTS } from '../tuning.ts'
 
 /** Units standing in one area that could join a strike. */
 export interface Party {
@@ -37,17 +38,13 @@ export interface Party {
 export interface Strike {
   parties: Party[]
   attack: number
-  /** What the attacker's empire adds: elites, a later age, and SURPRISE for a full hand. */
+  /** What the attacker's empire adds: elites, a later age, and WEIGHTS.surprise for a full hand. */
   edge: number
   /** What the defence gains by the way they come: +2 for a landing, +1 for a river or a crossing. */
   entry: number
   siege: boolean
 }
 
-/** This many cards in a hand are likely to hold something for a battle, … */
-const FULL_HAND = 5
-/** … which counts for this much strength. Only the number of cards is looked at, which everybody sees. */
-const SURPRISE = 1
 
 /** An empire's stacks by area, the top counter first. */
 export type Stacks = Map<AreaId, Unit[]>
@@ -134,7 +131,7 @@ export function bestStrike(ctx: Ctx, parties: Party[], rival: Empire, defender: 
 export const edgeOf = (ctx: Ctx, rival: Empire, defender: Empire | undefined): number => edge(rival, defender) + surprise(ctx, rival)
 
 /** What a rival's cards might add to its battle. */
-export const surprise = (ctx: Ctx, rival: Empire): number => ((ctx.g.players[rival.owner]?.hand.length ?? 0) >= FULL_HAND ? SURPRISE : 0)
+export const surprise = (ctx: Ctx, rival: Empire): number => ((ctx.g.players[rival.owner]?.hand.length ?? 0) >= WEIGHTS.fullHand ? WEIGHTS.surprise : 0)
 
 /** What a strike would meet in an area, as `me` sees it. */
 export function defenceAgainst(ctx: Ctx, area: AreaId, holder: EmpireId | 'kingdom', strike: Strike, rival: Empire, me: PlayerId): number {

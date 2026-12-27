@@ -19,17 +19,14 @@
 import type { Ctx } from '../../engine/context.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId } from '../../types.ts'
-import { WEIGHTS, winOdds } from '../evaluate.ts'
+import { winOdds } from '../evaluate.ts'
 import type { Danger } from './dangers.ts'
 import type { Desire } from './desire.ts'
 import type { Finding, Goal, Reason } from './goal.ts'
 import { prospectsOf } from './life.ts'
 import { capacityOf, defenceAgainst, edgeOf, Muster, surprise } from './strike.ts'
+import { WEIGHTS } from '../tuning.ts'
 
-/** Desire is at least this in a threat. */
-const LIKELY = 0.25
-/** One rival has one Manoeuvre a turn: its second-best target counts for half, its third for a quarter, … */
-const NEXT_TARGET = 0.5
 /** How many dangers a decision keeps in view. */
 const WATCHED = 12
 
@@ -38,11 +35,11 @@ function expectedLoss(dangers: { rival: EmpireId; capacity: number; desire: Desi
   let total = 0
   const byRival = new Map<EmpireId, number[]>()
   for (const d of dangers) byRival.set(d.rival, [...(byRival.get(d.rival) ?? []), d.capacity * d.desire.value * d.loss])
-  for (const list of byRival.values()) list.sort((a, b) => b - a).forEach((x, i) => (total += x * NEXT_TARGET ** i))
+  for (const list of byRival.values()) list.sort((a, b) => b - a).forEach((x, i) => (total += x * WEIGHTS.nextTarget ** i))
   return total * WEIGHTS.threat
 }
 
-const isThreat = (d: Danger) => d.capacity > 0 && d.desire.value >= LIKELY
+const isThreat = (d: Danger) => d.capacity > 0 && d.desire.value >= WEIGHTS.likely
 const percent = (x: number) => `${Math.round(100 * x)}%`
 const tenth = (x: number) => String(Math.round(10 * x) / 10)
 
@@ -86,7 +83,7 @@ export const security: Goal = {
   question: 'Does another player have both the capacity and the desire to attack this empire?',
   stake: 'glory at stake',
   verdicts: [
-    { id: 'threat', label: 'Threat', tone: 'alarm', means: `A rival has both the capacity to take an area (a force stronger than its defence) and the desire (${percent(LIKELY)} or more, by the glory and income it would gain, how thin the defence is, and what else it could take).` },
+    { id: 'threat', label: 'Threat', tone: 'alarm', means: `A rival has both the capacity to take an area (a force stronger than its defence) and the desire (${percent(WEIGHTS.likely)} or more, by the glory and income it would gain, how thin the defence is, and what else it could take).` },
     { id: 'none', label: 'No threat', tone: 'calm', means: 'No rival has both.' },
   ],
   assess(ctx, me, ev) {

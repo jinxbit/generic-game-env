@@ -30,11 +30,12 @@ import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
-import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
+import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
 import { AVERAGE_CARD, tradeOutlook } from './trades.ts'
 import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
+import { WEIGHTS } from './tuning.ts'
 
 /**
  * The next action for `playerId`, who must be one of `pendingPlayerIds`.
@@ -303,7 +304,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
       const rest = [...left]
       rest.splice(rest.indexOf(face), 1)
       if (face === 'wild') {
-        for (const [plan, n] of worth[i]) share(i + 1, rest, [...picks, { face, plan }], total + n - WILD_COST)
+        for (const [plan, n] of worth[i]) share(i + 1, rest, [...picks, { face, plan }], total + n - WEIGHTS.wild)
         // A marker that does nothing costs nothing either.
       } else share(i + 1, rest, [...picks, { face }], total + (worth[i].get(face as ActionKind) ?? 0))
     }
@@ -312,8 +313,6 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
   return { type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...best.picks[i] })) }
 }
 
-/** A Wild card on an empire without an Administrator costs it the turn's free progress. */
-const WILD_COST = 0.25
 
 /** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {

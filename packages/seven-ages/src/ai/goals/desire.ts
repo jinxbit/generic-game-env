@@ -17,13 +17,8 @@ import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
 import { Evaluator } from '../evaluate.ts'
 import { Trial } from './prize.ts'
 import { bestStrike, bound, capacityOf, defenceAgainst, strikeOf, type Stacks } from './strike.ts'
+import { WEIGHTS } from '../tuning.ts'
 
-/** A pull of this much glory makes a desire of about two thirds; more brings it closer to 1. */
-const TEMPTING = 2.5
-/** What each dollar an area yields adds to its pull, in glory. */
-const INCOME = 0.25
-/** A defence of this strength neither invites nor puts off; a thinner one does the first, a thicker one the second. */
-const ORDINARY = 4
 
 export interface Desire {
   /** From none (0) to full (1). */
@@ -45,13 +40,13 @@ interface Target {
 }
 
 /** How much a target is wanted for itself, in glory. */
-const pullOf = (t: Target) => t.gain + INCOME * t.income
+const pullOf = (t: Target) => t.gain + WEIGHTS.desireIncome * t.income
 const promiseOf = (t: Target) => pullOf(t) * t.odds
 
 function desireFor(t: Target, best: number): number {
-  const wanted = 1 - Math.exp(-pullOf(t) / TEMPTING)
+  const wanted = 1 - Math.exp(-pullOf(t) / WEIGHTS.tempting)
   // 1.5 for an area with no defence at all, 1 for an ordinary one, down towards a half.
-  const inviting = 0.5 + ORDINARY / (ORDINARY + t.defence)
+  const inviting = 0.5 + WEIGHTS.ordinary / (WEIGHTS.ordinary + t.defence)
   // Down towards 0.4 where something else promises far more: it might still come here next.
   const chosen = best > promiseOf(t) ? 0.4 + (0.6 * promiseOf(t)) / best : 1
   return Math.min(1, wanted * inviting * chosen)

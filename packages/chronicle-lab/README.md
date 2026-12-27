@@ -658,12 +658,15 @@ npm run train -- decide r1-test --kept yes --text "…"
   times so that both sit in every seat equally often. Deals are what the uncertainty is counted by. A change is kept
   when its 95% range stays above nothing.
 - Games last `--turns` turns (12 unless said otherwise) and the AI knows it: like Lior's "3 ages can be treated as a full game".
+  `--cut 8 --carry 3` stops them after turn 8 and counts three times the last Harvest on top, which orders the seats
+  nearly as the whole game does for a fraction of the time. `--against name=number,…` starts from other numbers than today's.
 - A round is a folder in `$AI_TRAINING_DIR` (`<runs>/.ai-training` unless set): `round.json`, and `games*.jsonl`, one
   line per game as it ends. A game is a function of its round and number, so nothing is lost when the program stops,
   and two machines can play one round (`--machine <name> --from <n> --to <n>`), their files put side by side.
 - The page is **Computer player** (`#/training`), made for the phone too: what is being played, each round with its result and how sure it
-  is, the AI's numbers and what training made of them, any game up close. **Watch it on the board** (`/watch.html?round=r1&game=5`) plays a game back on the
-  real 7 Ages board, from the moves it kept. Both only read the folder.
+  is, the AI's numbers and what training made of them, any game up close. **Watch it on the board** (`/watch.html?round=r1&game=5`) shows a game on the
+  real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
+  History map. Both only read the folder.
 
 ## Metrics (always recorded)
 

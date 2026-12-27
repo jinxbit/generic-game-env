@@ -5,6 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildCase, CASES } from '../../ux/playtestCases.ts'
 import { Evaluator, winChance } from '../ai/evaluate.ts'
+import { judge } from '../ai/goals/index.ts'
 import { planBuilds, planMoves, promising, startable, unwanted } from '../ai/plans.ts'
 import { chooseMove } from '../ai/player.ts'
 import { simplestMove } from '../bots.ts'
@@ -152,11 +153,20 @@ describe('forts and elites', () => {
     const rival = Object.values(g.empires).find((e) => e.owner !== me)!
     // Nobody but its own units near.
     for (const u of Object.values(g.units)) if (u.empireId !== empireId) delete g.units[u.id]
-    expect(new Evaluator(ctx, me).fortWorth(ctx, empireId, area)).toBe(0)
-    const [from] = ix(ctx).neighbours.get(area)!
+    const saved = () => {
+      const ev = judge(ctx, me)
+      const now = ev.value(ctx)
+      g.areas[area].fort = true
+      const gain = ev.value(ctx) - now
+      g.areas[area].fort = false
+      return gain
+    }
+    g.areas[area].fort = false
+    expect(saved()).toBe(0)
+    const from = ix(ctx).neighbours.get(area)!.find((a) => ix(ctx).area.get(a)!.kind === 'land')!
     for (const u of Object.values(g.units)) if (u.area === from) delete g.units[u.id]
-    for (let i = 0; i < 4; i++) g.units[`r${i}`] = { id: `r${i}`, empireId: rival.id, type: 'spear', set: rival.counterSet, area: from, mp: 0 }
-    expect(new Evaluator(ctx, me).fortWorth(ctx, empireId, area)).toBeGreaterThan(0)
+    for (let i = 0; i < 8; i++) g.units[`r${i}`] = { id: `r${i}`, empireId: rival.id, type: 'spear', set: rival.counterSet, area: from, mp: 0 }
+    expect(saved()).toBeGreaterThan(0)
   })
 
   it('trains an elite with money to spare', () => {

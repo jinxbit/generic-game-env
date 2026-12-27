@@ -1702,6 +1702,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       reviewBanner: reviewBannerNode,
       notices: hasNotices ? <div className="flex flex-col gap-2">{noticesNode}</div> : null,
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
+      computerPlayers,
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
       // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.

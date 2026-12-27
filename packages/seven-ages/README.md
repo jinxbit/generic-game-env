@@ -98,8 +98,8 @@ returns an action the rules accept.
 
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
   what their empires would take at the Harvests to come, a little for the means
-  of later glory, less a share of what rivals stand to take. `WEIGHTS` holds
-  every judgement.
+  of later glory, less a share of what rivals stand to take, and what its goals
+  make of it. `WEIGHTS` holds every judgement.
 - `plans.ts`: works out an action step by step on a copy, with the rules
   themselves: builds (units, forts, elites), moves with the leaders who help,
   Civilise parts, which empire to start, which cards to give up at a Destiny
@@ -108,6 +108,16 @@ returns an action the rules accept.
   somebody else's. It has no list of cards: each is tried on a copy on all it
   could be played on, several times where it picks cards, and the position
   after it is judged. A card whose use doesn't show that way is kept.
+- `goals/`: what the player wants beyond the glory it can count, one file per
+  goal. A goal asks a question of each of the player's empires and answers with
+  a verdict, the glory at stake and the reasons; the same assessment is added to
+  what a position is worth, so it steers every choice. The first is `security.ts`
+  ("Threat" or "No threat": a threat takes both the capacity to attack and the
+  desire to, `desire.ts`, each judged by itself; a force no stronger than the
+  defence, `strike.ts`, is no capacity, since the defender wins ties). To define another, write its
+  file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal is.
+  The Goals tab (`src/view/table/GoalsPanel.tsx`) shows, for each computer
+  player, its verdicts in the order it puts them, also for past positions.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).

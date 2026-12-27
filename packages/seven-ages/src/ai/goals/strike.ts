@@ -1,0 +1,137 @@
+// What an empire could attack with its next Manoeuvre, and with how much, as
+// another player at the table would estimate it: the capacity half of a threat
+// (./security.ts), and what its desire chooses among (./desire.ts).
+//
+// A tie in battle leaves the defender in place, so a force no stronger than the
+// defence is no capacity at all (Lior, 27 Dec 2026: "an attack with a weak force
+// is not really a threat"). Weakening attacks and what cards could do are left
+// out, but for a rival with a full hand, who counts as a little stronger.
+//
+// It counts units next to the area, faster ones two areas away over open land,
+// and those a ship beside the area could carry, one staying behind in each area
+// they'd leave; not events or new builds. Stacks are seen as a player sees
+// them: the top counter and the height.
+
+import type { Ctx } from '../../engine/context.ts'
+import { borderBetween } from '../../engine/map.ts'
+import { canalBetween } from '../../engine/rivers.ts'
+import { ageOfEmpire, allied, ix, stackOf, statsOf, unitType } from '../../engine/query.ts'
+import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../../types.ts'
+import { defences, edge, hindered, stackStrength, strengthOf, winOdds } from '../evaluate.ts'
+
+/** Units standing in one area that could join a strike. */
+export interface Party {
+  from: AreaId
+  /** How many could go, one staying behind. */
+  units: number
+  strength: number
+  /** What it would have to cross to get in. */
+  over: 'land' | 'river' | 'arrow' | 'sea'
+  /** Siege units, whom a city doesn't stop. */
+  siege: boolean
+}
+
+/** A strike as the battle would count it. */
+export interface Strike {
+  parties: Party[]
+  attack: number
+  /** What the attacker's empire adds: elites, a later age, and SURPRISE for a full hand. */
+  edge: number
+  /** What the defence gains by the way they come: +2 for a landing, +1 for a river or a crossing. */
+  entry: number
+  siege: boolean
+}
+
+/** This many cards in a hand are likely to hold something for a battle, … */
+const FULL_HAND = 5
+/** … which counts for this much strength. Only the number of cards is looked at, which everybody sees. */
+const SURPRISE = 1
+
+/** An empire's stacks by area, the top counter first. */
+export type Stacks = Map<AreaId, Unit[]>
+
+const isShip = (u: Unit) => unitType(u.type).cls === 'ship'
+
+/** The stacks of each empire, counted once. */
+export function stacksOf(ctx: Ctx): Map<EmpireId, Stacks> {
+  const out = new Map<EmpireId, Stacks>()
+  for (const u of Object.values(ctx.g.units)) {
+    if (u.empireId === 'kingdom') continue
+    let areas = out.get(u.empireId)
+    if (!areas) out.set(u.empireId, (areas = new Map()))
+    if (!areas.has(u.area)) areas.set(u.area, stackOf(ctx.g, u.area, u.empireId))
+  }
+  return out
+}
+
+/** The units an empire could send into an area with one Manoeuvre. */
+export function strikeOf(ctx: Ctx, area: AreaId, stacks: Stacks): Party[] {
+  const m = ix(ctx)
+  const near = m.neighbours.get(area) ?? []
+  const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
+  const parties = new Map<AreaId, Party>()
+  // What stands under the top counter is taken to be like it, as another player would have to.
+  const join = (from: AreaId, via: AreaId, limit = Infinity) => {
+    const stack = stacks.get(from)
+    if (!stack || stack.length < 2 || from === area || parties.has(from)) return 0
+    const units = Math.min(stack.length - 1, limit)
+    if (units > 0) parties.set(from, { from, units, strength: strengthOf(Array<Unit>(units).fill(stack[0]), hindered(ctx, area, stack[0].empireId)), over: wayIn(ctx, via, area), siege: Boolean(unitType(stack[0].type).siege) })
+    return units
+  }
+  if (!land(area)) {
+    for (const a of near) if (!land(a) && stacks.has(a)) join(a, a)
+    return [...parties.values()]
+  }
+  const marches = (a: AreaId) => land(a) && Boolean(stacks.get(a)) && !isShip(stacks.get(a)![0])
+  for (const a of near) if (marches(a)) join(a, a)
+  // Two areas in a movement, over land nobody else holds.
+  for (const a of near) {
+    const holder = ctx.g.areas[a]?.heldBy
+    if (!land(a) || (holder && !stacks.has(a))) continue
+    for (const b of m.neighbours.get(a) ?? []) if (marches(b) && statsOf(stacks.get(b)![0]).move >= 2) join(b, a)
+  }
+  // Across the water, as many as there are ships to carry them.
+  for (const sea of near) {
+    if (land(sea)) continue
+    let ships = stacks.get(sea)?.length ?? 0
+    for (const b of m.neighbours.get(sea) ?? []) if (ships > 0 && marches(b)) ships -= join(b, sea, ships)
+  }
+  return [...parties.values()]
+}
+
+/** Whether a peace treaty or an alliance keeps two empires from attacking each other. */
+export function bound(ctx: Ctx, a: EmpireId, b: EmpireId): boolean {
+  return allied(ctx, a, b) || ctx.g.peaceTreaties.some((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a))
+}
+
+function wayIn(ctx: Ctx, from: AreaId, to: AreaId): Party['over'] {
+  const m = ix(ctx)
+  if (m.area.get(to)!.kind !== 'land') return 'land'
+  if (m.area.get(from)!.kind !== 'land') return 'sea'
+  const border = borderBetween(m, from, to)
+  return border?.arrow ? 'arrow' : border?.river || canalBetween(ctx, from, to) ? 'river' : 'land'
+}
+
+/** The best an empire could make of the parties in reach, of which there is at least one: all of them, or only those that don't help the defence by landing or crossing. */
+export function bestStrike(ctx: Ctx, parties: Party[], rival: Empire, defender: Empire | undefined): Strike {
+  const strikes = [parties, parties.filter((p) => p.over !== 'sea'), parties.filter((p) => p.over === 'land')].filter((some) => some.length).map((some) => {
+    const entry = (some.some((p) => p.over === 'sea') ? 2 : 0) + (some.some((p) => p.over === 'river') ? 1 : 0) + (some.some((p) => p.over === 'arrow') ? 1 : 0)
+    return { parties: some, attack: some.reduce((n, p) => n + p.strength, 0), entry, siege: some.some((p) => p.siege), edge: edgeOf(ctx, rival, defender) }
+  })
+  return strikes.reduce((a, b) => (b.attack - b.entry > a.attack - a.entry ? b : a))
+}
+
+/** What a rival has in battle beyond its units. */
+export const edgeOf = (ctx: Ctx, rival: Empire, defender: Empire | undefined): number => edge(rival, defender) + surprise(ctx, rival)
+
+/** What a rival's cards might add to its battle. */
+export const surprise = (ctx: Ctx, rival: Empire): number => ((ctx.g.players[rival.owner]?.hand.length ?? 0) >= FULL_HAND ? SURPRISE : 0)
+
+/** What a strike would meet in an area, as `me` sees it. */
+export function defenceAgainst(ctx: Ctx, area: AreaId, holder: EmpireId | 'kingdom', strike: Strike, rival: Empire, me: PlayerId): number {
+  const own = holder === 'kingdom' ? rival : ctx.g.empires[holder]
+  return stackStrength(ctx, area, holder, me) + defences(ctx, area, holder, ageOfEmpire(own)) - (strike.siege ? (ctx.g.areas[area]?.city ?? 0) : 0) + strike.entry
+}
+
+/** The chance that a force this much stronger than the defence wins: none if it isn't stronger. */
+export const capacityOf = (lead: number): number => (lead > 0 ? winOdds(lead) : 0)

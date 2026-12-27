@@ -3,7 +3,7 @@
 // It plays by rules of thumb and arithmetic only: no language model, no
 // network, nothing learned. Whenever its player may act, `chooseMove` gives an
 // action the rules accept. It looks one action ahead, for whatever is worth
-// most in glory (./evaluate.ts), working out what an action would bring by
+// most in glory (./evaluate.ts), its goals counted (./goals), working out what an action would bring by
 // carrying it out on a copy with the rules themselves (./plans.ts, and
 // ./events.ts for the event cards).
 //
@@ -30,8 +30,9 @@ import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
-import { Evaluator, WEIGHTS, winChance } from './evaluate.ts'
+import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
+import { judge } from './goals/index.ts'
 import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 
 /**
@@ -50,9 +51,9 @@ function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAct
     try {
       if (g.plague) {
         const ctx = contextFor(state, null)
-        yield* best(state, new Evaluator(ctx, me), plagueOptions(ctx, g.plague.last, g.plague.chosen).map((area) => ({ type: 'PLAGUE_AREA', playerId: me, area })))
-      } else if (g.reaction) yield bestReaction(state, me, new Evaluator(contextFor(state, null), me))
-      else if (g.window) yield playEvent(state, me, new Evaluator(contextFor(state, null), me))
+        yield* best(state, judge(ctx, me), plagueOptions(ctx, g.plague.last, g.plague.chosen).map((area) => ({ type: 'PLAGUE_AREA', playerId: me, area })))
+      } else if (g.reaction) yield bestReaction(state, me, judge(contextFor(state, null), me))
+      else if (g.window) yield playEvent(state, me, judge(contextFor(state, null), me))
       else yield* wishes(state, me)
     } catch (error) {
       // A position it can't think about is still one it can move in.
@@ -67,7 +68,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   const g = ctx.g
   const s = g.step
   const hand = g.players[me].hand
-  const ev = new Evaluator(ctx, me)
+  const ev = judge(ctx, me)
   const worst = () => [...hand].sort((a, b) => cardWorth(state, me, a) - cardWorth(state, me, b))
   // A card worth playing is played by itself, and the action planned again with what it brought.
   yield playEvent(state, me, ev)

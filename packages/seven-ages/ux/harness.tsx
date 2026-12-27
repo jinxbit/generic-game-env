@@ -104,6 +104,7 @@ function startableCards(s: GameState): number {
 
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
+  goals: (s) => s.game.turn >= 6 && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   'half-price': (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   start: (s) => startableCards(s) >= 2,
@@ -571,6 +572,7 @@ const platform: PlatformSlots = {
   notices: null,
   chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
   chatUnread: 2,
+  computerPlayers: scene === 'goals' ? state.players.filter((p) => p.id !== seat).map((p) => p.id) : [],
   pastStates: async () => replayedPast(genesis, state.actionHistory),
   logEvents: buildGameLogFrom(genesis, state.actionHistory),
   reviewAt: (i) => console.info('review after', i),
@@ -695,6 +697,11 @@ async function script() {
     if (!button('History')?.hasAttribute('aria-pressed')) click(document.querySelector('[title="Map view, mode and layers"]'))
     await wait(200)
     click([...document.querySelectorAll('[aria-label="Map mode"] button')].find((b) => b.textContent === 'History'))
+  }
+  if (scene === 'goals') {
+    click(document.querySelector('button[aria-label^="Open the orders"]'))
+    await wait(300)
+    click([...document.querySelectorAll('[role="tab"]')].find((b) => b.textContent === 'Goals'))
   }
   if (scene === 'past') {
     // A phone's tabs are folded away at first.

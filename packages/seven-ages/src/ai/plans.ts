@@ -105,9 +105,6 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
   const refused = new Set<string>()
   // How many of a kind an area could still be given, once the rules have refused more.
   const room = new Map<string, number>()
-  // Each thing's worth for money when it was last looked at. What is built only makes the rest worth less, so the best is
-  // found by going down that list till nothing further on was worth more: a large empire has a hundred things to build.
-  const last = new Map<string, number>()
   for (let i = 0; i < 40; i++) {
     const step = state.game.step
     if (step.kind !== 'build' && !(step.kind === 'setup' && step.stage === 'build')) break
@@ -124,48 +121,40 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     let best: BuildIdea | null = null
     // The best there is, worth it or not: an empire that ends its set-up without a unit is gone.
     let army: BuildIdea | null = null
-    // Tried by hand on the copy: the rules are asked only about the one chosen.
-    const things: { key: string; look: () => BuildIdea[] }[] = []
     for (const area of options.areas) {
       const contested = step.kind === 'setup' && Object.values(ctx.g.units).some((u) => u.area === area.id && u.empireId !== e.id)
       for (const c of area.choices) {
         const key = `${c.id}|${area.id}`
         if (c.kind !== 'unit' || refused.has(key) || unitType(c.id).cls === 'nuke') continue
+        // Tried by hand on the copy: the rules are asked only about the one chosen.
+        ctx.g.units.ai = { id: 'ai', empireId: e.id, type: c.id, set: e.counterSet, area: area.id, mp: 0 }
+        e.money -= c.cost
+        const gain = ev.value(ctx) - now
+        e.money += c.cost
+        delete ctx.g.units.ai
+        const score = gain / Math.max(1, c.cost)
         const text = `${unitType(c.id).name} in ${area.name}`
-        const some = (count: number): BuildIdea => {
-          const gain = withArmy(ctx, ev, e, c.id, area.id, count, c.cost) - now
-          return { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score: gain / Math.max(1, count * c.cost), count, text: count === 1 ? text : `${count} ${text}`, gain, kind: text }
+        if (listening()) others.push({ text, worth: gain })
+        if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score, text, gain }
+        if (step.kind !== 'setup') continue
+        for (const count of contested ? [1, ...ARMIES] : [1]) {
+          if (count * c.cost > e.money || count > (room.get(key) ?? Infinity)) break
+          const raised = count === 1 ? gain : withArmy(ctx, ev, e, c.id, area.id, count, c.cost) - now
+          const idea = { part: { type: 'BUILD' as const, unitType: c.id, area: area.id }, key, score: raised / Math.max(1, count * c.cost), count, text: count === 1 ? text : `${count} ${text}`, gain: raised }
+          if (listening() && count > 1) others.push({ text: idea.text, worth: raised, key: text })
+          if (raised > WORTHWHILE && (!best || idea.score > best.score)) best = idea
+          if (!army || raised > army.score) army = { ...idea, score: raised }
         }
-        const armies = contested ? ARMIES.filter((n) => n * c.cost <= e.money && n <= (room.get(key) ?? Infinity)) : []
-        things.push({ key, look: () => [1, ...armies].map(some) })
       }
       const fort = area.choices.find((c) => c.kind === 'fort')
-      const key = `fort|${area.id}`
-      if (!fort || refused.has(key)) continue
-      things.push({
-        key,
-        look: () => {
-          ctx.g.areas[area.id].fort = true
-          e.money -= fort.cost
-          const gain = ev.value(ctx) - now
-          e.money += fort.cost
-          ctx.g.areas[area.id].fort = false
-          return [{ part: { type: 'BUILD_FORT', area: area.id }, key, score: gain / fort.cost, text: `A fort in ${area.name}`, gain }]
-        },
-      })
-    }
-    // A new empire's first units depend on each other too much to go by the last look: all of them are looked at each time.
-    const was = (key: string) => (step.kind === 'setup' ? Infinity : (last.get(key) ?? Infinity))
-    things.sort((a, b) => (was(a.key) === was(b.key) ? 0 : was(b.key) - was(a.key)))
-    for (const { key, look } of things) {
-      const top: BuildIdea | null = best
-      if (was(key) <= (top?.score ?? 0)) break
-      for (const idea of look()) {
-        if ((idea.count ?? 1) === 1) last.set(key, idea.score)
-        if (listening()) others.push({ text: idea.text, worth: idea.gain, ...(idea.kind ? { key: idea.kind } : {}) })
-        if (idea.gain > WORTHWHILE && (!best || idea.score > best.score)) best = idea
-        if (step.kind === 'setup' && idea.count && (!army || idea.gain > army.gain)) army = idea
-      }
+      if (!fort || refused.has(`fort|${area.id}`)) continue
+      ctx.g.areas[area.id].fort = true
+      e.money -= fort.cost
+      const gain = ev.value(ctx) - now
+      e.money += fort.cost
+      ctx.g.areas[area.id].fort = false
+      if (listening()) others.push({ text: `A fort in ${area.name}`, worth: gain })
+      if (gain > WORTHWHILE && (!best || gain / fort.cost > best.score)) best = { part: { type: 'BUILD_FORT', area: area.id }, key: `fort|${area.id}`, score: gain / fort.cost, text: `A fort in ${area.name}`, gain }
     }
     if (step.kind === 'build' && !step.eliteBuilt && e.elites < 3 && !refused.has('elite')) {
       const price = eliteCost(ctx, e)
@@ -217,8 +206,6 @@ interface BuildIdea {
   /** What it is, and the glory it brings. */
   text: string
   gain: number
-  /** The kind of unit and where, whatever the number. */
-  kind?: string
 }
 
 /** The position's worth with `count` more units of a kind in an area, paid for. */

@@ -27,7 +27,7 @@ import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unit
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit, WindowMoment } from '../types.ts'
+import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
@@ -40,9 +40,8 @@ const TRIES = 5
 const MOST_PLAYS = 90
 const MOST_AREAS = 45
 
-/** A card that can be played at nearly any moment (Golden Age, at this many) lasts the turn, so it needn't be weighed at each: only at those below, and in the player's own actions. */
+/** A card that can be played at nearly any moment (Golden Age, at this many) comes up in window after window, and helps the empire it is on: only one's own areas are tried. */
 const ANYWHEN = 8
-const ANYWHEN_AT: WindowMoment[] = ['turnStart', 'markersPlaced', 'harvest', 'conflict', 'discard', 'retreat', 'lastStand']
 
 /** What only the player (./player.ts) knows how to judge. */
 export interface Judges {
@@ -73,7 +72,7 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
   if (!at) return null
   const hand = [...new Set(g.players[me].hand)]
   const cards = g.window
-    ? windowCards(ctx, me, g.window.moment, at.acting).filter((id) => ANYWHEN_AT.includes(g.window!.moment) || (ceEventEffect(g, id)?.at.length ?? 0) < ANYWHEN)
+    ? windowCards(ctx, me, g.window.moment, at.acting)
     : hand.filter((id) => {
         const effect = ceEventEffect(g, id)
         const timing = cardById(id).event.timing
@@ -224,7 +223,7 @@ class Table {
     const kinds: [string[], string][] = [
       [Object.keys(g.empires), WRONG_TARGET.empire],
       [Object.keys(g.players), WRONG_TARGET.player],
-      [this.areas(), WRONG_TARGET.area],
+      [this.areas((effect?.at.length ?? 0) >= ANYWHEN), WRONG_TARGET.area],
     ]
     // The refusal of one kind of target names the kind it takes (engine/cardEvents.ts WRONG_TARGET).
     const wanted = kinds.find(([, says]) => bare === says)
@@ -233,7 +232,7 @@ class Table {
   }
 
   /** The areas an event is most likely to matter in: the battle's, then other players' and one's own, the largest cities and stacks first. */
-  private areas(): AreaId[] {
+  private areas(mineOnly: boolean): AreaId[] {
     const g = this.state.game
     if (g.step.kind === 'conflicts' && g.step.conflict) return [g.step.conflict.area]
     const crowd = new Map<AreaId, number>()
@@ -242,7 +241,7 @@ class Table {
     const held = Object.keys(g.areas).filter((a) => g.areas[a].heldBy && g.empires[g.areas[a].heldBy as string]).sort((a, b) => weight(b) - weight(a) || a.localeCompare(b))
     const mine = held.filter((a) => g.empires[g.areas[a].heldBy as string].owner === this.me)
     const theirs = held.filter((a) => g.empires[g.areas[a].heldBy as string].owner !== this.me)
-    return [...theirs.slice(0, MOST_AREAS - 15), ...mine.slice(0, 15)]
+    return [...(mineOnly ? [] : theirs.slice(0, MOST_AREAS - 15)), ...mine.slice(0, 15)]
   }
 
   /** A position's worth, judged where a card played now would show; `through`: with the action it is played in carried out. */

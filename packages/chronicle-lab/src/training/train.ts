@@ -15,7 +15,7 @@ import { MEANS } from './look.ts'
 
 const HELP = `Training the 7 Ages computer player.
 
-  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--note <text>]
+  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--note <text>]
       A round to learn from: every seat plays with its own weights, each half or double today's.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
@@ -28,7 +28,7 @@ const HELP = `Training the 7 Ages computer player.
 
 const { positionals, values: o } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead'].map((k) => [k, { type: 'string' as const }])),
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry'].map((k) => [k, { type: 'string' as const }])),
 })
 const text = (k: string) => o[k] as string | undefined
 const number = (k: string, fallback: number) => {
@@ -59,6 +59,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     ...(text('note') ? { note: text('note') } : {}),
     created: new Date().toISOString(),
     turns: number('turns', 12),
+    ...(text('cut') ? { cut: number('cut', 0), carry: number('carry', 3) } : {}),
     players: number('players', 3),
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
@@ -73,7 +74,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     round.candidate = candidate
   }
   saveRound(round)
-  console.log(`Round "${id}" is ready: ${round.games} games of ${round.turns} turns.`)
+  console.log(`Round "${id}" is ready: ${round.games} games of ${round.cut ?? round.turns} turns.`)
 }
 
 async function playRound(round: Round, atOnce: number): Promise<void> {

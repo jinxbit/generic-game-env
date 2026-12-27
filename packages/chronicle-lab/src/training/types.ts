@@ -13,6 +13,13 @@ export interface Round {
   created: string
   /** Turns each game lasts, and seats at the table. */
   turns: number
+  /**
+   * Stop a game after this many of its turns, though the AI plays as if it went on to the last: late turns take most
+   * of the time, and the standing by then tells most of the end. A seat's glory then counts its last Harvest
+   * `carry` times more, for the Harvests that were left (stats.ts `scoreOf`).
+   */
+  cut?: number
+  carry?: number
   players: number
   /** Games it wants, and the seed the first one is played with. */
   games: number

@@ -4,6 +4,12 @@ import type { Weights } from '@game-platform/seven-ages/training'
 import { candidateSeats, dealOf } from './rounds.ts'
 import type { GameResult, Round, TurnRow } from './types.ts'
 
+/** What a seat made of a game: its glory, and in a game cut short what its last Harvests promise for the ones left. */
+export function scoreOf(round: Pick<Round, 'cut' | 'carry'>, g: GameResult, seat: number): number {
+  const before = g.curve.at(-2)
+  return g.glory[seat] + (round.cut && before ? (round.carry ?? 0) * (g.glory[seat] - before[seat]) : 0)
+}
+
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
 export interface Estimate {
@@ -70,7 +76,8 @@ export function testResult(round: Round, games: GameResult[]): TestResult {
     const own = g.empires.filter((e) => e.seat === seat)
     return own.reduce((n, e) => n + e.glory, 0) / Math.max(1, own.reduce((n, e) => n + e.harvests, 0))
   })
-  const glory = (g: GameResult) => split(g, (seat) => g.glory[seat])
+  const scores = (g: GameResult) => g.glory.map((_, i) => scoreOf(round, g, i))
+  const glory = (g: GameResult) => split(g, (seat) => scoreOf(round, g, seat))
   // Deals are what is independent, not games: six games share each deal.
   const margin = estimate(fold(games, round.players, (g) => glory(g).candidate - glory(g).today))
   return {
@@ -81,7 +88,7 @@ export function testResult(round: Round, games: GameResult[]): TestResult {
     todayGlory: mean(games.map((g) => glory(g).today)),
     sure: margin.give === null || margin.give === 0 ? null : below(margin.value / (margin.give / tail(margin.n - 1))),
     perHarvest: { candidate: mean(games.map((g) => rate(g).candidate)), today: mean(games.map((g) => rate(g).today)), margin: estimate(fold(games, round.players, (g) => rate(g).candidate - rate(g).today)) },
-    wins: games.filter((g) => mine(g).includes(g.glory.indexOf(Math.max(...g.glory)))).length,
+    wins: games.filter((g) => mine(g).includes(scores(g).indexOf(Math.max(...scores(g))))).length,
     fairWins: games.reduce((n, g) => n + mine(g).length / round.players, 0),
   }
 }
@@ -116,8 +123,9 @@ export function effects(round: Round, games: GameResult[]): Effect[] {
   for (const g of games) {
     const xs = g.seats.map((s) => names.map((k) => ((s[k] as number) > round.base[k] ? 0.5 : -0.5)))
     const at = names.map((_, j) => mean(xs.map((x) => x[j])))
-    const y = mean(g.glory)
-    g.glory.forEach((v, i) => rows.push({ x: xs[i].map((v2, j) => v2 - at[j]), y: v - y, game: g.n }))
+    const scores = g.glory.map((_, i) => scoreOf(round, g, i))
+    const y = mean(scores)
+    scores.forEach((v, i) => rows.push({ x: xs[i].map((v2, j) => v2 - at[j]), y: v - y, game: g.n }))
   }
   if (games.length * (round.players - 1) < names.length + 5) return names.map((weight) => ({ weight, value: 0, give: null, n: games.length }))
   const xx = names.map((_, i) => names.map((_, j) => rows.reduce((n, r) => n + r.x[i] * r.x[j], 0)))

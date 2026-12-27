@@ -17,6 +17,8 @@ export interface Job {
   n: number
   seed: number
   turns: number
+  /** Stop after this turn, the AI not knowing. */
+  cut?: number
   /** What each seat's weights differ in from today's. */
   seats: Partial<Weights>[]
   /** Also keep what each empire looked like at the start of each turn (the learning rounds). */
@@ -41,6 +43,7 @@ export function playGame(job: Job): GameResult {
       const g = s.game
       const me = pendingOf(g)[0]
       if (g.turn !== turn && g.step.kind === 'markers') {
+        if (job.cut && g.turn > job.cut) break
         turn = g.turn
         curve.push(ids.map((p) => g.players[p].glory))
         if (job.positions) {
@@ -82,9 +85,9 @@ export function playGame(job: Job): GameResult {
     glory,
     curve,
     empires,
-    turns: g.turn,
+    turns: turn,
     moves,
-    finished: s.status === 'completed',
+    finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),
     ...(job.positions ? { looks } : {}),

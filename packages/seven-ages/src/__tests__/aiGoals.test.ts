@@ -6,15 +6,16 @@ import { GOALS, judge, livesOf, rankedGoals } from '../ai/goals/index.ts'
 import type { Goal } from '../ai/goals/goal.ts'
 import { chancesOf } from '../ai/goals/chances.ts'
 import { lastGoodRank } from '../ai/goals/life.ts'
-import { Evaluator, expectedPlaces, nearPlaces } from '../ai/evaluate.ts'
+import { Evaluator, expectedPlaces, nearPlaces, winChance } from '../ai/evaluate.ts'
 import { bestStrike, type Party } from '../ai/goals/strike.ts'
 import { planBuilds } from '../ai/plans.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
-import { ix } from '../engine/query.ts'
+import { UNIT_TYPES } from '../data/units.ts'
+import { ix, statsOf } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
-import type { GameData, UnitId } from '../types.ts'
+import type { GameData, Unit, UnitId } from '../types.ts'
 
 let midGame: GameState
 beforeAll(() => {
@@ -97,6 +98,23 @@ describe('security', () => {
     expect(securityOf(hidden, me, empireId)).toEqual(top)
   })
 
+  it('is no safer for a lone unit sent into the army that threatens', () => {
+    const { s, me, empireId, beside } = border(6)
+    const goal = GOALS.find((g) => g.id === 'security')!
+    const ctx = contextFor(s, null)
+    const assessed = goal.assess(ctx, me, new Evaluator(ctx, me))
+    const sent = (units: number) =>
+      assessed.worth(
+        contextFor(arrange(s, (g) => {
+          g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [] }
+          for (let i = 0; i < units; i++) g.units[`x${i}` as UnitId] = { id: `x${i}` as UnitId, empireId, type: 'sword', set: g.empires[empireId].counterSet, area: beside, mp: 0 }
+        }), null),
+      )
+    expect(sent(0)).toBeLessThan(0)
+    expect(sent(1)).toBeCloseTo(sent(0), 1)
+    expect(sent(12)).toBeCloseTo(0, 1)
+  })
+
   it('builds first where the threat is', () => {
     const { s, me, front } = border(5)
     const built = (goals: Goal[]) => planBuilds(s, me, judge(contextFor(s, null), me, goals)).parts
@@ -104,6 +122,30 @@ describe('security', () => {
     expect(first).toMatchObject({ type: 'BUILD', area: front })
     // It is the goal that says so.
     expect(built([])[0]).not.toEqual(first)
+  })
+})
+
+describe('the odds of a battle', () => {
+  /** The chance of six units of a kind against four swords in a city, their way in as given. */
+  const odds = (type: string, way: { invaded?: boolean; crossed?: boolean } = {}) => {
+    const { s, me, empireId, rival, beside } = border(4)
+    const fought = arrange(s, (g) => {
+      g.areas[beside].city = 3
+      g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: way.invaded ? [beside] : [], crossed: way.crossed ? [beside] : [], censured: false, startControl: [] }
+      for (let i = 0; i < 6; i++) g.units[`x${i}` as UnitId] = { id: `x${i}` as UnitId, empireId, type: i ? 'sword' : type, set: g.empires[empireId].counterSet, area: beside, mp: 0 }
+    })
+    const ctx = contextFor(fought, null)
+    return { chance: winChance(ctx, beside, empireId, rival.id, me), ctx, me, empireId, rival, beside }
+  }
+
+  it('are worse for a landing or over a river, and better with a siege unit against a city', () => {
+    const plain = odds('sword').chance
+    expect(odds('sword', { crossed: true }).chance).toBeLessThan(plain)
+    expect(odds('sword', { invaded: true }).chance).toBeLessThan(odds('sword', { crossed: true }).chance)
+    const { set } = Object.values(midGame.game.units)[0]
+    const front = (type: string) => statsOf({ type, set } as Unit).front
+    const siege = UNIT_TYPES.find((t) => t.siege && front(t.id) <= front('sword'))!
+    expect(odds(siege.id).chance).toBeGreaterThan(plain)
   })
 })
 

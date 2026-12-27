@@ -21,6 +21,7 @@ vi.mock('../../hooks/useWarmGameFunctions', () => ({ useWarmGameFunctions: () =>
 vi.mock('../../hooks/useChronicleBatches', () => ({ useChronicleBatches: () => ({ sent: () => {} }) }))
 vi.mock('../../hooks/useTrafficStats', () => ({ useTrafficStats: () => '' }))
 vi.mock('../../components/ChatPanel', () => ({ ChatPanel: () => null }))
+vi.mock('../../lib/moveReports', () => ({ saveMoveReport: vi.fn() }))
 vi.mock('../../lib/chatApi', () => ({ CHAT_PAGE_SIZE: 50, isChatEnabled: async () => false, formatUnreadBadge: () => '', getChatDisplayNames: vi.fn(), listChatMessages: vi.fn(), listOlderChatMessages: vi.fn() }))
 vi.mock('../../lib/gameStateCache', () => ({
   loadCachedGameState: async () => null,

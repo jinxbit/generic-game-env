@@ -41,10 +41,21 @@ export function sinceTurnOf(steps: RecapStep[], me: PlayerId | null, end = steps
   return i
 }
 
-/** How many steps `me` has not been there for: none when the last thing that happened is theirs. */
+/** How many sub-steps `me` has not been there for: none when the last thing that happened is theirs. */
 export function newsFor(steps: RecapStep[], me: PlayerId | null): number {
   if (!me || steps[steps.length - 1]?.entry.player === me) return 0
-  return steps.length - sinceTurnOf(steps, me)
+  return bitCount(steps.slice(sinceTurnOf(steps, me)))
+}
+
+const bitCount = (steps: RecapStep[]) => steps.reduce((n, s) => n + s.beat.bits.length, 0)
+
+/**
+ * The number of a step's first sub-step (LogBit), counted from the first of
+ * step `start`: each march, build, battle or trade has its own (Lior, 27 Dec
+ * 2026). For the end of `steps`, one more than there are.
+ */
+export function numberOf(steps: RecapStep[], start: number, i: number): number {
+  return bitCount(steps.slice(start, i)) + 1
 }
 
 export interface EventBadge {
@@ -56,26 +67,35 @@ export interface EventBadge {
 
 /** Numbers written out on one area; more than this end in "+n". */
 const NUMBERS = 3
+const written = (ns: number[]) => ns.slice(0, NUMBERS).join(' · ') + (ns.length > NUMBERS ? ` +${ns.length - NUMBERS}` : '')
 
 /**
- * The numbers of the events since `start` (its own is 1, as in the list and
- * the "3 of 9" of ./Recap.tsx) on the areas each had to do with. On the opening
- * page (`at` before `start`) all alike; at a step its own number stands out,
- * alone on its areas, and the others are dim. `changed`: where the step
- * changed the map, marked when the log names no area for it.
+ * The numbers of the sub-steps since `start` (as in ./Recap.tsx's list) on the
+ * area each happened in. On the opening page (`at` before `start`) all alike;
+ * at a step its own stand out, alone on their areas, and the others are dim.
+ * `changed`: where the step changed the map, marked when it is one thing the
+ * log names no area for.
  */
 export function eventNumbers(steps: RecapStep[], start: number, at: number, changed: AreaId[] = []): Record<AreaId, EventBadge> {
   const on = new Map<AreaId, number[]>()
-  for (let i = start; i < steps.length; i++) for (const a of new Set([...steps[i].beat.areas, ...steps[i].beat.battles])) on.set(a, [...(on.get(a) ?? []), i - start + 1])
-  const out: Record<AreaId, EventBadge> = {}
-  for (const [a, ns] of on) out[a] = { text: ns.slice(0, NUMBERS).join(' · ') + (ns.length > NUMBERS ? ` +${ns.length - NUMBERS}` : ''), tone: at < start ? 'ok' : 'off', number: true }
-  const step = at >= start ? steps[at] : undefined
-  if (step) {
-    const { areas, battles } = step.beat
-    const n = at - start + 1
-    for (const a of areas.length || battles.length ? areas : changed) out[a] = { text: `${n}`, tone: 'ok', number: true }
-    for (const a of battles) out[a] = { text: `${n} ⚔`, tone: 'danger', number: true }
+  const own = new Map<AreaId, number[]>()
+  const fought = new Set<AreaId>()
+  let n = 0
+  for (let i = start; i < steps.length; i++) {
+    const { bits, areas } = steps[i].beat
+    for (const bit of bits) {
+      n++
+      const where = i === at && bits.length === 1 && !areas.length ? changed : bit.areas
+      for (const a of new Set(where)) {
+        const to = i === at ? own : on
+        to.set(a, [...(to.get(a) ?? []), n])
+        if (i === at && bit.battle) fought.add(a)
+      }
+    }
   }
+  const out: Record<AreaId, EventBadge> = {}
+  for (const [a, ns] of on) out[a] = { text: written(ns), tone: at < start ? 'ok' : 'off', number: true }
+  for (const [a, ns] of own) out[a] = { text: `${written(ns)}${fought.has(a) ? ' ⚔' : ''}`, tone: fought.has(a) ? 'danger' : 'ok', number: true }
   return out
 }
 

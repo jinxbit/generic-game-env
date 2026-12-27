@@ -25,6 +25,14 @@ import { UNIT_TYPE } from '../../engine/query.ts'
 import type { StepData } from '../../rules.ts'
 import type { ActionKind, AreaId, ChronicleEvent, ConflictRound, Empire, EmpireId, GameData, PlayerId } from '../../types.ts'
 
+/** One thing done within a beat, with a number of its own in "What happened" (Lior, 27 Dec 2026: "each sub step has its own number"): a march to one place, what was built in one area, a battle, a trade. */
+export interface LogBit {
+  text: string
+  /** Where its number goes on the map: where a march ends, not where it began. None for a trade or an income, which have no one place. */
+  areas: AreaId[]
+  battle: boolean
+}
+
 /**
  * A stretch of an entry with one thing to see on the map: an action that
  * marches and then fights is a beat for the marches and one for each battle
@@ -35,6 +43,8 @@ export interface LogBeat {
   from: number
   to: number
   parts: string[]
+  /** The same as `parts`, taken apart: never empty when the beat tells anything. */
+  bits: LogBit[]
   details: string[]
   areas: AreaId[]
   /** Where it was fought. */
@@ -172,6 +182,54 @@ function partOf(e: ChronicleEvent, own: EmpireId | null, n: Names): string | nul
   }
 }
 
+type MoveData = { from: AreaId; to: AreaId; by: string; units: number; carried: number; types?: string[]; cargo?: string[] }
+
+/** The marches of a movement event, one for each place reached and way of getting there (engine/manoeuvre.ts chronicleMoves tells them all in one sentence). */
+function marchBits(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
+  const groups = new Map<string, MoveData[]>()
+  for (const m of (e.data?.moves as MoveData[] | undefined) ?? []) {
+    const k = `${m.to}|${m.carried ? 'ship' : m.by}`
+    groups.set(k, [...(groups.get(k) ?? []), m])
+  }
+  if (groups.size < 2) return [{ text: whole, areas: groups.size ? [[...groups.values()][0][0].to] : (e.areas ?? []), battle: false }]
+  const bits = [...groups.values()].map((ms): LogBit => {
+    const { to, by } = ms[0]
+    const carried = ms[0].carried > 0
+    const of = (types: (string[] | undefined)[], many: number) => (types.every(Boolean) ? tally(types.flat() as string[], n) : count(many, 'unit'))
+    const what = of(ms.map((m) => (carried ? m.cargo : m.types)), ms.reduce((sum, m) => sum + (carried ? m.carried : m.units), 0))
+    const from = `from ${list([...new Set(ms.map((m) => n.area(m.from)))])}`
+    const text = carried
+      ? `ship ${what} ${from} to ${n.area(to)}`
+      : by === 'land' ? `march ${from} into ${n.area(to)} (${what})` : by === 'sea' ? `sail ${from} to ${n.area(to)} (${what})` : by === 'air' ? `fly ${from} to ${n.area(to)} (${what})` : `send Star Wars ${from} to ${n.area(to)}`
+    return { text, areas: [to], battle: false }
+  })
+  // "Arabia is entered empty, and its city is reduced." follows the marches.
+  const reduced = /\. (.* entered empty, .*)$/.exec(whole)?.[1]
+  if (reduced) bits.push({ text: reduced, areas: (e.areas ?? []).filter((a) => reduced.split(' entered empty')[0].includes(n.area(a))), battle: false })
+  return bits
+}
+
+/** What a Production raised, area by area (engine/production.ts chronicleBuilt). */
+function builtBits(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
+  const d = (e.data ?? {}) as { units?: { type: string; area: AreaId; count: number }[]; forts?: AreaId[]; elite?: unknown; left?: number }
+  const units = d.units ?? []
+  const forts = d.forts ?? []
+  const at = [...new Set([...forts, ...units.map((u) => u.area)])]
+  const bits = at.map((a): LogBit => ({ text: `build ${list([...(forts.includes(a) ? ['a fort'] : []), ...units.filter((u) => u.area === a).map((u) => count(u.count, n.unit(u.type).toLowerCase()))])} in ${n.area(a)}`, areas: [a], battle: false }))
+  if (d.elite) bits.push({ text: 'build an elite marker', areas: [], battle: false })
+  if (bits.length < 2) return [{ text: whole, areas: at, battle: false }]
+  if (typeof d.left === 'number') bits[bits.length - 1].text += ` ($${d.left} left)`
+  return bits
+}
+
+/** An event's part taken apart; `whole` is all of it as `partOf` tells it. */
+function bitsOf(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
+  if (e.kind === 'movement') return marchBits(e, whole, n)
+  if (e.kind === 'built') return builtBits(e, whole, n)
+  // An income comes from every land held: numbering them all would say nothing.
+  return [{ text: whole, areas: e.kind === 'income' ? [] : (e.areas ?? []), battle: e.kind === 'battle' }]
+}
+
 function harvestOf(g: GameData, e: ChronicleEvent): { player: PlayerId; n: number }[] {
   const by = new Map<PlayerId, number>()
   for (const l of (e.data?.lines as HarvestLine[] | undefined) ?? []) {
@@ -199,7 +257,7 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
   /** The entry whose next news is a beat of its own: a battle has begun, or is over. */
   let split: LogEntry | null = null
   let now = 0
-  const newBeat = (from: number): LogBeat => ({ from, to: from, parts: [], details: [], areas: [], battles: [], empires: [] })
+  const newBeat = (from: number): LogBeat => ({ from, to: from, parts: [], bits: [], details: [], areas: [], battles: [], empires: [] })
   /** The beat of an entry that news of the move being read belongs to. */
   const beatOf = (e: LogEntry): LogBeat => {
     const last = e.beats[e.beats.length - 1]
@@ -243,8 +301,19 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     to.details.push(...(e.kind === 'battle' ? battleDetails(e, n) : [e.text]))
     const part = partOf(e, entry.empireId, n)?.replace(/ \(\d\d\.\d{3}\)/, '')
     // The trade itself before what its levels brought, which the engine tells first.
-    if (part && e.kind === 'trade') to.parts.unshift(part)
-    else if (part) to.parts.push(part)
+    if (part && e.kind === 'trade') {
+      to.parts.unshift(part)
+      to.bits.unshift(...bitsOf(e, part, n))
+    } else if (part) {
+      to.parts.push(part)
+      to.bits.push(...bitsOf(e, part, n))
+    }
+  }
+
+  /** Something only the platform's line tells: it has no place on the map. */
+  const add = (to: LogBeat, text: string) => {
+    to.parts.push(text)
+    to.bits.push({ text, areas: [], battle: false })
   }
 
   const battleIn = ([first, last]: [number, number]) => {
@@ -271,19 +340,19 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     const ending = () => (end ??= open('end', here.turn, index))
     if (free >= 0) {
       const up = message.match(/\((?:free|cadenced) progress\)/g)?.length ?? 0
-      beatOf(ending()).parts.push(up ? `Free progress for ${count(up, 'empire')}` : 'No free progress')
+      add(beatOf(ending()), up ? `Free progress for ${count(up, 'empire')}` : 'No free progress')
     }
     for (const d of data) for (let seq = d.ev?.[0] ?? 1; seq <= (d.ev?.[1] ?? 0); seq++) {
       const e = bySeq.get(seq)
       if (!e || e.kind === 'turn') continue
       tell(AT_END.has(e.kind) || (free >= 0 && message.indexOf(e.text) > free) ? ending() : here, e)
-      if (e.kind === 'income' && upkeep) beatOf(here).parts.push(`pay $${upkeep} upkeep`)
+      if (e.kind === 'income' && upkeep) add(beatOf(here), `pay $${upkeep} upkeep`)
     }
     if (TOLD_BY_LINE.has(type) || (!data.length && said.length && !lineSaysNothing(message, type))) {
       // The first sentence is the move's own; a turn's end may follow it.
       const text = message.replaceAll('{player}', n.player(said[0].playerId ?? '')).replace(/(\.) .*$/, '$1')
       beatOf(here).details.push(text)
-      if (TOLD_BY_LINE.has(type)) beatOf(here).parts.push(without(text, n.player(here.player ?? '')) ?? text.replace(/\.$/, ''))
+      if (TOLD_BY_LINE.has(type)) add(beatOf(here), without(text, n.player(here.player ?? '')) ?? text.replace(/\.$/, ''))
     }
     if (/(^| )Conflict in /.test(message) || data.some((d) => d.ev && battleIn(d.ev))) split = here
   })
@@ -295,6 +364,8 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
       // Up to the move before the next one's: a move with nothing to tell belongs to what came before it.
       b.to = i + 1 < e.beats.length ? e.beats[i + 1].from - 1 : e.to
       b.parts = merged(b.parts, e.kind)
+      b.bits = e.kind === 'end' ? b.parts.map((text) => b.bits.find((x) => x.text === text) ?? { text, areas: [], battle: false }) : once(b.bits)
+      if (!b.bits.length && b.details.length) b.bits = [{ text: b.details[0].replace(/\.$/, ''), areas: b.areas, battle: false }]
       for (const k of ['areas', 'battles', 'empires'] as const) b[k] = [...new Set(b[k])]
     })
   }
@@ -324,6 +395,16 @@ function merged(parts: string[], kind: LogEntry['kind']): string[] {
   }
   for (const p of parts) if (!out.includes(p)) out.push(p)
   return out
+}
+
+/** Bits that say the same, once, on all their areas. */
+function once(bits: LogBit[]): LogBit[] {
+  const out = new Map<string, LogBit>()
+  for (const b of bits) {
+    const same = out.get(b.text)
+    out.set(b.text, same ? { ...same, areas: [...new Set([...same.areas, ...b.areas])] } : b)
+  }
+  return [...out.values()]
 }
 
 /** A part as the start of a sentence. */

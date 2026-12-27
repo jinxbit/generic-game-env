@@ -4,11 +4,13 @@
 // what in words, and the map as it stood right after it, with the areas that
 // changed outlined, the marches as arrows and the battles marked.
 //
-// It opens on the board as the viewer left it, with a numbered list of all that
-// came after, the same numbers on the map where each happened (Lior, 27 Dec
-// 2026); Next walks through it and a tap on the list goes straight there.
-// Back goes on past the end of the viewer's turn, step by step to the beginning
-// of the game, and "A turn earlier" starts a turn further back. The steps are the Log tab's entries
+// It opens on the board as the viewer left it, with a list of all that came
+// after. Every sub-step (a march, a build, a battle) has a number, the same on
+// the map where it happened (Lior, 27 Dec 2026). Next goes from one board to
+// the next, so sub-steps sent as one move show together; a tap on the list goes
+// straight there. Back goes on past the end of the viewer's turn, step by step
+// to the beginning of the game, and "A turn earlier" starts a turn further
+// back. The steps are the Log tab's entries
 // (./recap.ts), the boards come from the platform (PlatformSlots.stateAfter).
 //
 // Not the History map (./WorldHistory.tsx), which plays the whole game's
@@ -24,8 +26,8 @@ import { PastIcon, PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { defaultMode, type Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
-import { capital, gameLogOnce, signed, summary, type LogBeat, type LogEntry } from './gameLog.ts'
-import { marchArrows, newsFor, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
+import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
+import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
 import { pastTable } from './WorldHistory.tsx'
 
@@ -45,7 +47,7 @@ interface Shown {
 export interface Recap {
   /** False where the platform can't show the past, or nothing has happened yet. */
   available: boolean
-  /** Steps since the viewer's last action. */
+  /** Sub-steps since the viewer's last action. */
   news: number
   on: boolean
   steps: RecapStep[]
@@ -202,6 +204,13 @@ export function RecapButton({ recap }: { recap: Recap }) {
   )
 }
 
+/** "3 of 12", or "3–5 of 12" for a step of several. */
+function counted({ steps, start }: Recap, at: number): string {
+  const first = numberOf(steps, start, at)
+  const last = first + steps[at].beat.bits.length - 1
+  return `${first === last ? first : `${first}–${last}`} of ${numberOf(steps, start, steps.length) - 1}`
+}
+
 function band(t: Table, entry: LogEntry): CSSProperties {
   const set = entry.empireId ? (t.g.empires[entry.empireId] ?? t.g.fallen.find((e) => e.id === entry.empireId))?.counterSet : undefined
   return set ? empireBand(unitColour(set), 6) : { borderLeft: '6px solid transparent' }
@@ -252,7 +261,7 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
             </button>
           )
         )}
-        <span role="status" className="ml-auto text-xs text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? `${at - start + 1} of ${steps.length - start}` : ''}</span>
+        <span role="status" className="ml-auto text-xs text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''}</span>
         <button type="button" aria-label="Back to now" title="Back to now" className="h-11 px-2 text-neutral-400 hover:text-neutral-100" onClick={recap.close}>
           ✕
         </button>
@@ -261,34 +270,39 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
   )
 }
 
-/** An event's number, as on the map (./recap.ts eventNumbers). */
+/** A sub-step's number, as on the map (./recap.ts eventNumbers). */
 function EventNumber({ n }: { n: number }) {
-  return <span className="inline-block min-w-5 shrink-0 self-center rounded-full bg-amber-300 px-1.5 text-center text-xs leading-5 font-bold text-neutral-950">{n}</span>
+  return <span className="inline-block min-w-5 shrink-0 rounded-full bg-amber-300 px-1.5 text-center text-xs leading-5 font-bold text-neutral-950">{n}</span>
 }
 
-/** A step in one line; one the platform alone tells about, in its first words. */
-function told(beat: LogBeat): string {
-  return beat.parts.length ? summary(beat) : (beat.details[0] ?? '')
-}
-
-/** The opening page: the board before it all, and a numbered line for each event that followed. */
+/** The opening page: the board before it all, and every action that followed with its sub-steps, numbered as on the map. */
 function Opening({ t, recap }: { t: Table; recap: Recap }) {
   const { steps, start } = recap
+  const entries: { entry: LogEntry; first: number }[] = []
+  for (let i = start; i < steps.length; i++) if (entries[entries.length - 1]?.entry !== steps[i].entry) entries.push({ entry: steps[i].entry, first: i })
   return (
     <>
       <h3 className="font-semibold text-amber-200">{start === 0 ? 'The beginning of the game' : recap.sinceTurn ? 'The end of your turn' : `Turn ${steps[start].entry.turn}`}</h3>
       <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was then. This followed:</p>
       <ol className="flex flex-col gap-1">
-        {steps.slice(start).map(({ entry, beat }, k) => {
+        {entries.map(({ entry, first }, k) => {
           const { who, what } = entryHeading(t, entry)
+          const own = steps.slice(first, entries[k + 1]?.first)
+          let n = numberOf(steps, start, first)
           return (
-            <li key={k}>
-              <button type="button" onClick={() => recap.go(start + k)} style={band(t, entry)} className="flex w-full items-baseline gap-1.5 rounded border border-neutral-800 px-2 py-1.5 text-left hover:bg-neutral-800">
-                <EventNumber n={k + 1} />
-                <span className="shrink-0 font-semibold">{who}</span>
-                {what && <span className="shrink-0 text-xs text-neutral-400">{what}</span>}
-                <span className="min-w-0 truncate text-xs text-neutral-400">{told(beat)}</span>
-              </button>
+            <li key={first} style={band(t, entry)} className="rounded border border-neutral-800 py-0.5">
+              <p className="flex items-baseline gap-1.5 px-2 pt-0.5">
+                <span className="font-semibold">{who}</span>
+                {what && <span className="text-xs text-neutral-400">{what}</span>}
+              </p>
+              {own.flatMap(({ beat }, j) =>
+                beat.bits.map((bit) => (
+                  <button key={n} type="button" onClick={() => recap.go(first + j)} className="flex w-full items-start gap-1.5 px-2 py-1 text-left text-neutral-300 hover:bg-neutral-800">
+                    <EventNumber n={n++} />
+                    <span className="min-w-0">{capital(bit.text)}.</span>
+                  </button>
+                )),
+              )}
             </li>
           )
         })}
@@ -303,12 +317,12 @@ function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: 
   const yours = yoursIn(step, t.g, t.me)
   // Glory and the Harvest come with an entry's last beat.
   const closing = part === entry.beats.length - 1
-  // A beat told by the platform's line alone has nothing shorter to say.
-  const long = details || !beat.parts.length
+  const first = numberOf(recap.steps, recap.start, recap.at)
+  // The first of a beat told by the platform's line alone is its number's.
+  const more = beat.parts.length ? (details ? beat.details : []) : beat.details.slice(1)
   return (
     <div style={band(t, entry)} className="pl-2">
       <h3 className="flex flex-wrap items-baseline gap-x-1.5">
-        <EventNumber n={recap.at - recap.start + 1} />
         <span className="text-base font-semibold text-neutral-50">{who}</span>
         {what && <span className="text-neutral-300">{what}</span>}
         <span className="ml-auto text-xs text-neutral-500">
@@ -317,11 +331,21 @@ function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: 
         </span>
       </h3>
       {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
-      <ul className="mt-1 flex flex-col gap-1">
-        {(long ? beat.details : beat.parts).map((x, i) => (
-          <li key={i}>{long ? x : `${capital(x)}.`}</li>
+      <ol className="mt-1 flex flex-col gap-1">
+        {beat.bits.map((bit, i) => (
+          <li key={i} className="flex items-start gap-1.5">
+            <EventNumber n={first + i} />
+            <span className="min-w-0">{capital(bit.text)}.</span>
+          </li>
         ))}
-      </ul>
+      </ol>
+      {more.length > 0 && (
+        <ul aria-label="Details" className="mt-1.5 flex flex-col gap-1 border-t border-neutral-800 pt-1.5 text-neutral-400">
+          {more.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      )}
       {closing && entry.glory.length > 0 && (
         <p className="mt-1 text-amber-300">{entry.glory.map((g) => `${g.empireId ? t.empireName(g.empireId) : g.player ? t.name(g.player) : ''} ${signed(g.n)} glory`).join(', ')}</p>
       )}

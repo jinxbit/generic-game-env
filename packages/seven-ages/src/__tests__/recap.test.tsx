@@ -11,7 +11,7 @@ import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { gameLog } from '../view/table/gameLog.ts'
-import { eventNumbers, marchArrows, newsFor, recapSteps, sinceTurnOf, yoursIn } from '../view/table/recap.ts'
+import { eventNumbers, marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, yoursIn } from '../view/table/recap.ts'
 
 if (!('ResizeObserver' in globalThis)) {
   ;(globalThis as Record<string, unknown>).ResizeObserver = class {
@@ -124,21 +124,60 @@ describe('the steps', () => {
     }
   })
 
-  it('number the areas they happened in', () => {
+  it('give every sub-step a number, on the area it happened in', () => {
     const start = Math.max(0, steps.length - 12)
     const all = eventNumbers(steps, start, start - 1)
+    let n = 0
+    const by = new Map<string, number[]>()
     steps.slice(start).forEach(({ beat }, i) => {
-      for (const a of beat.areas) expect(all[a]).toMatchObject({ tone: 'ok', number: true })
-      const first = beat.areas.find((a) => !steps.slice(start, start + i).some((s) => s.beat.areas.includes(a)))
-      if (first) expect(all[first].text.split(' ')[0]).toBe(`${i + 1}`)
+      expect(numberOf(steps, start, start + i)).toBe(n + 1)
+      expect(beat.bits.length).toBeGreaterThan(0)
+      for (const bit of beat.bits) {
+        n++
+        for (const a of bit.areas) by.set(a, [...(by.get(a) ?? []), n])
+      }
     })
+    expect(Object.keys(all).sort()).toEqual([...by.keys()].sort())
+    for (const [a, ns] of by) expect(all[a]).toMatchObject({ text: expect.stringMatching(new RegExp(`^${ns.slice(0, 3).join(' · ')}`)), tone: 'ok', number: true })
     const fight = steps.findIndex((s) => s.beat.battles.length)
     const at = eventNumbers(steps, 0, fight)
-    expect(at[steps[fight].beat.battles[0]]).toEqual({ text: `${fight + 1} ⚔`, tone: 'danger', number: true })
-    expect(Object.entries(at).filter(([a, b]) => !steps[fight].beat.areas.includes(a) && b.tone !== 'off')).toEqual([])
+    const nth = numberOf(steps, 0, fight) + steps[fight].beat.bits.findIndex((b) => b.battle)
+    expect(at[steps[fight].beat.battles[0]]).toMatchObject({ text: expect.stringContaining(`${nth}`), tone: 'danger' })
+    expect(at[steps[fight].beat.battles[0]].text).toMatch(/ ⚔$/)
     // One the log names no area for goes where the map changed.
-    const nowhere = [{ ...steps[0], beat: { ...steps[0].beat, areas: [], battles: [] } }]
+    const nowhere = [{ ...steps[0], beat: { ...steps[0].beat, areas: [], battles: [], bits: [{ text: 'x', areas: [], battle: false }] } }]
     expect(eventNumbers(nowhere, 0, 0, ['egypt'])).toEqual({ egypt: { text: '1', tone: 'ok', number: true } })
+  })
+
+  it('take marches and builds told in one sentence apart', () => {
+    const at = live.actionHistory.length - 1
+    const last = live.game.chronicle[live.game.chronicle.length - 1]
+    const [me] = Object.values(live.game.empires)
+    const event = (seq: number, kind: string, text: string, areas: string[], data: Record<string, unknown>) => ({ ...last, seq, kind, text: `The ${me.name} ${text}`, empires: [me.id], areas, data })
+    const march = (from: string, to: string, by: string, types: string[], cargo: string[] = []) => ({ from, to, by, units: types.length, carried: cargo.length, types, cargo })
+    const state = {
+      ...told.state,
+      game: {
+        ...live.game,
+        chronicle: [
+          ...live.game.chronicle,
+          event(9001, 'movement', 'ship 1 Spear from Syria to Cyprus, carried by a Galley, and march from Syria and Egypt into Palestine (2 Spears), and march from Egypt into Nubia (a Spear). Nubia is entered empty, and its city is reduced.', ['syria', 'cyprus', 'egypt', 'palestine', 'nubia'], {
+            moves: [march('syria', 'cyprus', 'sea', ['spear'], ['spear']), march('syria', 'palestine', 'land', ['spear']), march('egypt', 'palestine', 'land', ['spear']), march('egypt', 'nubia', 'land', ['spear'])],
+          }),
+          event(9002, 'built', 'build a fort in Egypt; 2 spears in Egypt; 1 spear in Syria, keeping a little back.', ['egypt', 'syria'], { units: [{ type: 'spear', area: 'egypt', count: 2 }, { type: 'spear', area: 'syria', count: 1 }], forts: ['egypt'], elite: false, left: 3 }),
+        ],
+      },
+    } as unknown as GameState
+    const events = [...told.events.filter((e) => e.entryIndex !== at), { entryIndex: at, playerId: null, message: 'x', data: { act: { player: me.owner, empireId: me.id, action: 'manoeuvre' }, ev: [9001, 9002] } }] as typeof told.events
+    const beat = gameLog(events, state).at(-1)!.beats.at(-1)!
+    expect(beat.bits.map((b) => [b.text, b.areas])).toEqual([
+      ['ship 1 spear from Syria to Cyprus', ['cyprus']],
+      ['march from Syria and Egypt into Palestine (2 spears)', ['palestine']],
+      ['march from Egypt into Nubia (1 spear)', ['nubia']],
+      ['Nubia is entered empty, and its city is reduced', ['nubia']],
+      ['build a fort and 2 spears in Egypt', ['egypt']],
+      ['build 1 spear in Syria ($3 left)', ['syria']],
+    ])
   })
 
   it('say when my own empires were in it', () => {
@@ -199,11 +238,14 @@ describe('on the table', () => {
     fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
     const panel = screen.getByRole('region', { name: 'Since your turn' })
     expect(within(panel).getByText('The end of your turn')).toBeTruthy()
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(since.length)
-    expect(within(panel).getAllByRole('listitem').map((x) => x.textContent!.match(/^\d+/)![0])).toEqual(since.map((_, i) => `${i + 1}`))
+    const total = since.reduce((n, s) => n + s.beat.bits.length, 0)
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(new Set(since.map((s) => s.entry)).size)
+    const numbers = () => within(panel).getAllByRole('listitem').flatMap((x) => [...x.querySelectorAll('.bg-amber-300')].map((n) => Number(n.textContent)))
+    expect(numbers()).toEqual(Array.from({ length: total }, (_, i) => i + 1))
     for (let i = 0; i < since.length; i++) {
       fireEvent.click(within(panel).getByRole('button', { name: 'Next' }))
-      await waitFor(() => expect(within(panel).getByText(`${i + 1} of ${since.length}`)).toBeTruthy())
+      await waitFor(() => expect(within(panel).getByRole('status').textContent).toMatch(new RegExp(`^${numberOf(since, 0, i)}(–\\d+)? of ${total}$`)))
+      expect(numbers()).toHaveLength(since[i].beat.bits.length)
     }
     fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('region', { name: 'Since your turn' })).toBeNull()
@@ -228,11 +270,11 @@ describe('on the table', () => {
     const start = sinceTurnOf(steps, me)
     const before = sinceTurnOf(steps, me, start)
     fireEvent.click(back())
-    await waitFor(() => expect(within(panel).getByText(`${start - before} of ${steps.length - before}`)).toBeTruthy())
+    await waitFor(() => expect(within(panel).getByRole('status').textContent).toMatch(new RegExp(` of ${numberOf(steps, before, steps.length) - 1}$`)))
     for (let i = 0; i < 1000 && !back().disabled; i++) fireEvent.click(back())
     expect(back().disabled).toBe(true)
     expect(within(panel).getByText('The beginning of the game')).toBeTruthy()
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(steps.length)
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(new Set(steps.map((s) => s.entry)).size)
     expect(within(panel).queryByRole('button', { name: 'A turn earlier' })).toBeNull()
   }, 60_000)
 

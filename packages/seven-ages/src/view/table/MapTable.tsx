@@ -937,10 +937,10 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
     const timer = setTimeout(() => setGlide((x) => ({ areas: [sending, ...new Set(t.moving?.reaching.map((r) => r.start))], key: x.key + 1 })), 350)
     return () => clearTimeout(timer)
   }, [sending]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A step of "What happened": to where it happened; its opening page: to all the numbers.
+  // A step of "What happened": to where it happened; its opening page: to the first number, not to all of them, which would zoom a phone's map out past reading.
   const stepShown = recap.shown?.n
   useEffect(() => {
-    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? Object.keys(marks.badges) : recap.shown.changed
+    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? (recap.steps.slice(recap.start).flatMap((x) => x.beat.bits).find((x) => x.areas.length)?.areas ?? []) : recap.shown.changed
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [stepShown]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building

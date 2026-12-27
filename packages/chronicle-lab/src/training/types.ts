@@ -35,6 +35,9 @@ export interface Round {
   spread?: number
   /** test: what the candidate changes. */
   candidate?: Partial<Weights>
+  /** Who sits where, and the seats the AI didn't play, for a game someone else sat in (seat.ts). */
+  names?: string[]
+  outside?: number[]
   /** Set once decided. */
   verdict?: { kept: boolean; text: string; at: string }
 }
@@ -82,5 +85,7 @@ export interface GameResult {
   rulesVersion?: number
   /** Moves of the AI that the rules refused, and why: bugs of the AI. The plain test bot moved instead. */
   refused?: string[]
+  /** Why a seat that isn't the AI's made its moves, by their place in the log (seat.ts). */
+  reasons?: Record<number, string>
   looks?: TurnRow[]
 }

@@ -668,6 +668,17 @@ npm run train -- decide r1-test --kept yes --text "…"
   real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
   History map. Both only read the folder.
 
+### Playing a seat against it
+
+`src/training/seat.ts` lets somebody who isn't the computer player, such as
+Claude, sit at a table of trained ones, a command at a time (its top lists
+them). It prints only what that seat may see, tries moves on a copy with other
+random numbers, and wants a reason for every move. The game is kept in the
+folder it is given; beside it stands a round of its own (`claude-vs-ai`) for
+`AI_TRAINING_DIR`, written again after every move. The Watch page shows such a
+game with the names of its players, gives the seat's own reasons under "Why",
+and takes in new moves by itself while the game is on.
+
 ## Metrics (always recorded)
 
 - **Cost and time:** tokens in (with cache reads and writes) and out as the

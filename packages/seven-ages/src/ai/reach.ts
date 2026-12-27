@@ -13,7 +13,6 @@
 
 import type { Ctx } from '../engine/context.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { cardById } from '../data/cards/index.ts'
 import { artefactProblem } from '../engine/civilise.ts'
 import { checkMove } from '../engine/manoeuvre.ts'
 import { inRangeOfEmpire, ix, religionsOf, statsOf, unitType } from '../engine/query.ts'
@@ -55,7 +54,7 @@ export class Reach {
 
   private readonly faiths = new Map<string, boolean>()
 
-  /** How near an empire is to a religion: 1 if it follows it, half if it could with a Civilise, from one in Range that does or by a card in its player's hand; else 0. None of its areas may be in disorder to adopt one. */
+  /** How near an empire is to a religion: 1 if it follows it, half if it could adopt it with a Civilise, from one in Range that does and with none of its own areas in disorder; else 0. A card in its player's hand that would bring it stays out: what the opportunities say of a position is for the whole table to see. */
   faith(ctx: Ctx, e: Empire, religion: Religion, disordered: boolean): number {
     const own = religionsOf(e)
     if (own.includes(religion)) return 1
@@ -75,9 +74,7 @@ export class Reach {
 
 function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolean): boolean {
   const def = Object.values(ARTEFACT_BY_ID).find((x) => x.kind === 'religion' && x.religion === religion)
-  if (!def) return false
-  if (ctx.g.players[e.owner]?.hand.some((id) => cardById(id).artefact === def.id) && !artefactProblem(ctx, def, e)) return true
-  if (disordered || artefactProblem(ctx, def, e, { adopting: true })) return false
+  if (!def || disordered || artefactProblem(ctx, def, e, { adopting: true })) return false
   return Object.values(ctx.g.empires).some((x) => x.id !== e.id && religionsOf(x).includes(religion) && inRangeOfEmpire(ctx, e, x.id))
 }
 

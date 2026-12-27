@@ -137,6 +137,47 @@ describe('capacity and desire', () => {
 
   it('takes both for a threat', () => {
     const { reasons, verdict } = securityOf(border(5).s, border(5).me, border(5).empireId)
-    expect(verdict === 'threat').toBe(reasons[0].parts.every((p) => p.value >= 0.25))
+    expect(verdict === 'threat').toBe(reasons[0].parts[0].value > 0 && reasons[0].parts[1].value >= 0.25)
+  })
+
+  /** Open land, one spear of the player's own in front, a stack of spears beside it: `attackers` of them can go. */
+  const spears = (attackers: number, defenders: number, edit: (g: GameData) => void = () => {}) =>
+    border(attackers + 1, (g) => {
+      const front = Object.keys(g.areas).find((a) => g.areas[a].capitalOf)!
+      const own = g.areas[front].heldBy!
+      g.map = { ...g.map, areas: g.map.areas.map((a) => (a.id === front ? { ...a, terrain: 'fertile' as const } : a)), borders: g.map.borders.map(({ river: _river, arrow: _arrow, ...b }) => b) }
+      for (const e of Object.values(g.empires)) Object.assign(e, { elites: 0, level: g.empires[own].level })
+      for (const p of Object.values(g.players)) p.hand = p.hand.slice(0, 2)
+      for (const u of Object.values(g.units)) Object.assign(u, { type: 'spear', set: g.empires[own].counterSet })
+      Object.values(g.units).filter((u) => u.area === front).slice(defenders).forEach((u) => delete g.units[u.id])
+      edit(g)
+    })
+
+  it('a force no stronger than the defence has no capacity: the defender wins ties', () => {
+    const equal = spears(1, 1)
+    const found = securityOf(equal.s, equal.me, equal.empireId)
+    expect(found).toMatchObject({ verdict: 'none', stake: 0 })
+    expect(found.reasons[0].parts[0]).toMatchObject({ label: 'Capacity', value: 0 })
+    expect(found.reasons[0].parts[0].sum).toContain('the defender wins a tie')
+    expect(parts(spears(2, 1)).Capacity).toBeGreaterThan(0.5)
+  })
+
+  it('a rival with a full hand counts as a little stronger, whatever the cards are', () => {
+    const cards = (n: number, from: number) => spears(1, 1, (g) => {
+      const other = Object.values(g.empires).find((e) => Object.values(g.units).some((u) => u.empireId === e.id && u.id.endsWith('-0')) && e.owner !== (g.step as { player: string }).player)!
+      g.players[other.owner].hand = Array.from({ length: n }, (_, i) => from + i)
+    })
+    expect(parts(cards(4, 1001)).Capacity).toBe(0)
+    expect(parts(cards(5, 1001)).Capacity).toBeGreaterThan(0)
+    expect(parts(cards(5, 1050))).toEqual(parts(cards(5, 1001)))
+  })
+
+  it('never fears the player’s own other empires', () => {
+    const { s, me, empireId, rival } = border(6, (g) => {
+      const step = g.step as { player: string }
+      for (const e of Object.values(g.empires)) e.owner = step.player
+    })
+    expect(s.game.empires[rival.id].owner).toBe(me)
+    expect(securityOf(s, me, empireId)).toMatchObject({ verdict: 'none', stake: 0, reasons: [] })
   })
 })

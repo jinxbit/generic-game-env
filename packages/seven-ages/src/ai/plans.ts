@@ -207,7 +207,9 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       for (const leaderIds of quick ? escorts(state, area, empireId).slice(0, 1) : escorts(state, area, empireId)) {
         for (const [to, path] of destinations(state, state.game, me, [alike[0]], leaderIds)) {
           // Marching about in one's own land wins nothing.
-          if (state.game.areas[to]?.heldBy === empireId) continue
+          // Nor in the land of another empire of one's own, which it never attacks (Lior, 27 Dec 2026).
+          const holder = state.game.areas[to]?.heldBy
+          if (holder && state.game.empires[holder]?.owner === me) continue
           for (const n of new Set(sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)

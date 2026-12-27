@@ -113,7 +113,8 @@ returns an action the rules accept.
   a verdict, the glory at stake and the reasons; the same assessment is added to
   what a position is worth, so it steers every choice. The first is `security.ts`
   ("Threat" or "No threat": a threat takes both the capacity to attack and the
-  desire to, `desire.ts`, each judged by itself). To define another, write its
+  desire to, `desire.ts`, each judged by itself; a force no stronger than the
+  defence, `strike.ts`, is no capacity, since the defender wins ties). To define another, write its
   file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal is.
   The Goals tab (`src/view/table/GoalsPanel.tsx`) shows, for each computer
   player, its verdicts in the order it puts them, also for past positions.

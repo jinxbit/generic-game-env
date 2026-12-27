@@ -21,6 +21,8 @@ export interface Round {
   code?: string
   /** Today's weights as the round began: what the changes are counted from. */
   base: Weights
+  /** What each number is, in plain words, as the AI had it then (the page never loads the AI). */
+  info?: Record<string, { label: string; group: string; means: string }>
   /** learn: the weights shaken up, each by half to double (`spread` 2). */
   shaken?: (keyof Weights & string)[]
   spread?: number

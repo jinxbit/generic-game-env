@@ -5,7 +5,7 @@ import { execSync, fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import { WEIGHT_INFO, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { Job } from './play.ts'
 import { jobOf } from './rounds.ts'
 import { effects, lessons, testResult } from './stats.ts'
@@ -64,6 +64,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
     code: code(),
     base: { ...WEIGHTS },
+    info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
   if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
   else {

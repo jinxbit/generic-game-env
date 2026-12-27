@@ -24,6 +24,7 @@ import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.t
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
 import type { Prefill, TryChange } from '../src/overview.ts'
+import { TrainingScreen } from './TrainingScreen.tsx'
 import { OptionsScreen } from './OptionsScreen.tsx'
 import { readPrefill } from './prefill.ts'
 import { RunGroups } from './RunGroups.tsx'
@@ -68,6 +69,7 @@ export function App() {
         <a href="#/recipes">Recipes</a>
         <a href="#/options">Options</a>
         <a href="#/batches">Batches</a>
+        <a href="#/training">Computer player</a>
         {settings && (
           <span className="muted">
             Runs in {settings.runsDir} · {settings.model} · {settings.hasKey ? 'API key found' : 'no API key (manual and replay only)'}
@@ -80,6 +82,8 @@ export function App() {
         <CompareScreen a={route[1]} b={route[2]} settings={settings} />
       ) : route[0] === 'batches' ? (
         <BatchesScreen />
+      ) : route[0] === 'training' ? (
+        <TrainingScreen open={route[1]} />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
       ) : route[0] === 'options' ? (

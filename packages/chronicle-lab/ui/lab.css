@@ -154,3 +154,48 @@ input.narrow { width: 4em; }
 .dot.not-run { background: none; border-style: dashed; }
 table.coverage td { white-space: nowrap; }
 table.coverage th { white-space: normal; max-width: 180px; vertical-align: bottom; text-align: left; overflow-wrap: anywhere; }
+
+/* The Computer player page (#/training): one column, made for a phone first. */
+.lab header { flex-wrap: wrap; }
+.training { max-width: 760px; margin: 0 auto; font-size: 15px; line-height: 1.45; }
+.training .panel p { margin: 6px 0; }
+.training .panel { padding: 12px 14px; }
+.training .button { padding: 8px 12px; }
+.round-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.round-head .status { white-space: nowrap; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; }
+.tile { display: flex; flex-direction: column; max-width: 210px; }
+.tile strong { font-size: 22px; font-weight: 600; }
+.meter { height: 8px; border-radius: 4px; background: #e6e4de; overflow: hidden; margin-top: 8px; }
+.meter span { display: block; height: 100%; border-radius: 4px; background: #257de0; }
+.tone-up { color: #17672a; }
+.tone-down { color: #b3261e; }
+.training figure { margin: 12px 0; }
+.training figcaption { font-weight: 600; margin-bottom: 6px; }
+.training figcaption .muted { font-weight: 400; }
+.training svg { width: 100%; max-width: 560px; height: auto; display: block; touch-action: pan-y; }
+.training svg text { font-size: 11px; fill: #6b6b70; }
+.training svg .grid { stroke: #e6e4de; stroke-width: 1; }
+.training svg .axis { stroke: #8a877f; stroke-width: 1; }
+.training svg .band { fill: #257de0; opacity: 0.16; }
+.training svg .line { fill: none; stroke: #257de0; stroke-width: 2; }
+.training svg .point { fill: #257de0; stroke: #fff; stroke-width: 2; }
+.training svg .curve { fill: none; stroke-width: 2; stroke: #8a877f; }
+.training svg .s1 { stroke: #257de0; } .training svg .s2 { stroke: #f47230; } .training svg .s3 { stroke: #00b894; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #8a877f; }
+.key.s1 { background: #257de0; } .key.s2 { background: #f47230; } .key.s3 { background: #00b894; }
+.effect { display: grid; grid-template-columns: minmax(105px, 1fr) minmax(110px, 2fr) 62px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid #f1efe9; }
+.track { position: relative; height: 18px; }
+.track i { position: absolute; top: 50%; }
+.track .zero { left: 50%; top: 0; bottom: 0; width: 1px; background: #8a877f; }
+.track .range { height: 2px; margin-top: -1px; background: #a9a69d; }
+.track .knob { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #8a877f; box-shadow: 0 0 0 2px #fff; }
+.track .knob.up { background: #257de0; }
+.track .knob.down { background: #ec4647; }
+.training .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.training table.wide { width: 100%; }
+.training details > summary { cursor: pointer; padding: 8px 0; }
+.game { display: flex; gap: 14px; align-items: baseline; width: 100%; padding: 9px 10px; border: none; border-top: 1px solid #f1efe9; border-radius: 0; text-align: left; font-variant-numeric: tabular-nums; }
+.game span { min-width: 34px; }
+.game span:last-child { margin-left: auto; text-align: right; }
+.game .changed-seat { background: #dce8f7; border-radius: 4px; padding: 0 4px; }

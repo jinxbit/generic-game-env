@@ -36,7 +36,7 @@ export function playGame(job: Job): GameResult {
   const ids = Object.keys(s.game.players).sort()
   const curve: number[][] = []
   const looks: TurnRow[] = []
-  const owners = new Map<string, { seat: number; name: string; started: number }>()
+  const owners = new Map<string, { seat: number; name: string; card: number; age: number; started: number }>()
   const refused: string[] = []
   let turn = 0
   let moves = 0
@@ -63,7 +63,7 @@ export function playGame(job: Job): GameResult {
         refused.push(`${wish.type}: ${error instanceof Error ? error.message : String(error)}`)
         s = play(s, simplestMove(s, job.seed), random)
       }
-      for (const e of Object.values(s.game.empires)) if (!owners.has(e.id)) owners.set(e.id, { seat: ids.indexOf(e.owner), name: e.name, started: s.game.turn })
+      for (const e of Object.values(s.game.empires)) if (!owners.has(e.id)) owners.set(e.id, { seat: ids.indexOf(e.owner), name: e.name, card: e.cardId, age: e.startAge, started: s.game.turn })
     }
   } finally {
     Object.assign(WEIGHTS, today)
@@ -82,7 +82,7 @@ export function playGame(job: Job): GameResult {
   }
   const empires: EmpireRow[] = [...owners].map(([id, o]) => {
     const mine = [...(paid.get(id) ?? new Map<number, number>()).values()]
-    return { name: o.name, seat: o.seat, started: o.started, harvests: mine.length, glory: mine.reduce((a, b) => a + b, 0), alive: Boolean(g.empires[id]) }
+    return { name: o.name, card: o.card, age: o.age, seat: o.seat, started: o.started, harvests: mine.length, glory: mine.reduce((a, b) => a + b, 0), paid: mine, alive: Boolean(g.empires[id]) }
   })
   const glory = ids.map((p) => g.players[p].glory)
   curve.push(glory)

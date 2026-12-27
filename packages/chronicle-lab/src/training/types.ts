@@ -53,6 +53,10 @@ export interface TurnRow {
 
 export interface EmpireRow {
   name: string
+  /** Its card, the age it started in, and what each of its Harvests paid (games before 27 Dec 2026, 20:00 lack them). */
+  card?: number
+  age?: number
+  paid?: number[]
   seat: number
   started: number
   harvests: number

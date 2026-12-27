@@ -120,7 +120,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
       setShown((x) => ({
         game: after,
         changed: step ? [...new Set([...step.beat.areas, ...changedAreas(before, after)])] : [],
-        arrows: step ? marchArrows(history(), step.beat, before) : [],
+        arrows: step && step.entry.kind !== 'end' ? marchArrows(history(), step.beat, before) : [],
         at,
         n: (x?.n ?? 0) + 1,
       }))
@@ -136,9 +136,10 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     return () => {
       gone = true
     }
-    // The step's two positions say all: `steps` is a new list after every move.
+    // `at` as well as the positions: a move that ends the turn is two steps at one position, its own and the Harvest.
+    // Not `steps`: it is a new list after every move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, step === null, tries])
+  }, [from, to, at, tries])
 
   const close = () => {
     setWhere(null)

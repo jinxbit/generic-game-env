@@ -332,6 +332,7 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
         <text x={left} y={h - 5}>start</text>
         <text x={w - right} y={h - 5} textAnchor="end">end of turn {turns}</text>
       </svg>
+      {game.watchable && <p><a className="button" href={`/watch.html?round=${enc(round.id)}&game=${game.n}`}>Watch it on the board ›</a></p>}
       <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone)</th></tr></thead><tbody>{seats}</tbody></table>
     </figure>
   )

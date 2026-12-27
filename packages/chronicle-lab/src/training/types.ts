@@ -75,5 +75,6 @@ export interface GameResult {
   at: string
   /** Every move with the numbers drawn for it (the state's actionHistory), gzip and base64: the game can be watched whatever becomes of the AI. */
   log?: string
+  rulesVersion?: number
   looks?: TurnRow[]
 }

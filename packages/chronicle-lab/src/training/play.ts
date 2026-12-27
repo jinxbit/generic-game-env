@@ -91,6 +91,7 @@ export function playGame(job: Job): GameResult {
     finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),
+    rulesVersion: s.rulesVersion,
     log: gzipSync(JSON.stringify(s.actionHistory)).toString('base64'),
     ...(job.positions ? { looks } : {}),
   }

@@ -662,7 +662,8 @@ npm run train -- decide r1-test --kept yes --text "…"
   line per game as it ends. A game is a function of its round and number, so nothing is lost when the program stops,
   and two machines can play one round (`--machine <name> --from <n> --to <n>`), their files put side by side.
 - The page is **Computer player** (`#/training`), made for the phone too: what is being played, each round with its result and how sure it
-  is, the AI's numbers and what training made of them, any game up close. It only reads the folder.
+  is, the AI's numbers and what training made of them, any game up close. **Watch it on the board** (`/watch.html?round=r1&game=5`) plays a game back on the
+  real 7 Ages board, from the moves it kept. Both only read the folder.
 
 ## Metrics (always recorded)
 

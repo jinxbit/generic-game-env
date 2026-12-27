@@ -30,6 +30,8 @@ export interface GameLine {
   seconds: number
   at: string
   changes: GameResult['seats']
+  /** Whether its moves were kept, to watch it. */
+  watchable: boolean
 }
 
 const settled = (round: Round, games: GameResult[]): RoundLine['settling'] => {
@@ -72,11 +74,30 @@ export function trainingView(dir = trainingDir()): { rounds: RoundLine[]; now: s
   return { rounds: listRounds(dir).map((r) => lineOf(r, dir)).reverse(), now: new Date().toISOString() }
 }
 
+/** What the board needs to play a game back (ui/watch.tsx). */
+export interface WatchData {
+  n: number
+  seed: number
+  players: number
+  turns: number
+  rulesVersion?: number
+  candidate: number[]
+  log: string
+}
+
+export function trainingGame(id: string, n: number, dir = trainingDir()): WatchData {
+  const round = readRound(id, dir)
+  const game = readGames(id, dir).find((g) => g.n === n)
+  if (!game) throw new Error('There is no such game.')
+  if (!game.log) throw new Error('This game was played before the moves were kept, so it can’t be watched.')
+  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: round.kind === 'test' ? candidateSeats(n, round.players) : [], log: game.log }
+}
+
 /** The games of a round, the newest first. */
 export function trainingGames(id: string, dir = trainingDir()): GameLine[] {
   if (!existsSync(join(roundDir(id, dir), 'round.json'))) return []
   const round = readRound(id, dir)
   return readGames(id, dir)
     .sort((a, b) => b.at.localeCompare(a.at))
-    .map((g) => ({ n: g.n, glory: g.glory, curve: g.curve, candidate: round.kind === 'test' ? candidateSeats(g.n, round.players) : [], empires: g.empires, seconds: g.seconds, at: g.at, changes: g.seats }))
+    .map((g) => ({ n: g.n, glory: g.glory, curve: g.curve, candidate: round.kind === 'test' ? candidateSeats(g.n, round.players) : [], empires: g.empires, seconds: g.seconds, at: g.at, changes: g.seats, watchable: Boolean(g.log) }))
 }

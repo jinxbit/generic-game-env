@@ -5,6 +5,7 @@
 // answers to a Tailscale name (`tailscale serve`), the way to reach it over https.
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 
 const api = resolve(import.meta.dirname, 'src/api.ts')
@@ -31,6 +32,7 @@ export default defineConfig({
   // The game packages are workspace TypeScript: run them through Vite (and watch them) rather than load them as Node packages.
   ssr: { noExternal: [/^@game-platform\//] },
   root: resolve(import.meta.dirname, 'ui'),
-  plugins: [react(), labApi()],
+  // Tailwind only for watch.html, which shows the game's own board (ui/watch.css).
+  plugins: [react(), tailwindcss(), labApi()],
   server: { host: '127.0.0.1', port: 5190, open: true, allowedHosts: ['.ts.net'], fs: { allow: [resolve(import.meta.dirname, '../..')] } },
 })

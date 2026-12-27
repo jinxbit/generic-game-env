@@ -25,8 +25,8 @@ describe('a training game', () => {
     const before = { ...WEIGHTS }
     const a = playGame(job)
     const b = playGame(job)
-    const { seconds: _a, at: _b, ...one } = a
-    const { seconds: _c, at: _d, ...two } = b
+    const { seconds: _a, at: _b, log: _la, ...one } = a
+    const { seconds: _c, at: _d, log: _lb, ...two } = b
     expect(one).toEqual(two)
     expect(WEIGHTS).toEqual(before)
     expect(a.finished).toBe(true)

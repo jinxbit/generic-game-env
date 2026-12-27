@@ -7,6 +7,7 @@
 // talking to each other. The AI is untouched: its weights (`WEIGHTS`, one
 // plain object it reads as it thinks) are set before each move and put back
 // after the game.
+import { gzipSync } from 'node:zlib'
 import { newGame, play, testRandom } from '@game-platform/seven-ages/testing'
 import { chooseMove, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, TurnRow } from './types.ts'
@@ -90,6 +91,7 @@ export function playGame(job: Job): GameResult {
     finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),
+    log: gzipSync(JSON.stringify(s.actionHistory)).toString('base64'),
     ...(job.positions ? { looks } : {}),
   }
 }

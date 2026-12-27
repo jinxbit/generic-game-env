@@ -69,7 +69,7 @@ const running = (line: RoundLine, now: string) => !line.round.verdict && line.pl
 function Now({ rounds, now }: { rounds: RoundLine[]; now: string }) {
   const games = rounds.reduce((n, r) => n + r.played, 0)
   const line = rounds.find((r) => running(r, now))
-  const kept = rounds.filter((r) => r.round.verdict?.kept).length
+  const kept = rounds.filter((r) => r.round.kind === 'test' && r.round.verdict?.kept).length
   return (
     <section className="panel">
       <h1>Training the computer player</h1>

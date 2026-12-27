@@ -23,7 +23,7 @@ export interface WeightInfo {
   step: number
 }
 
-export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Opportunities' | 'Cards' | 'Battles'
+export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Runaway empires' | 'Opportunities' | 'Cards' | 'Battles'
 
 const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): WeightInfo => ({ group, label, means, value, min, max, step })
 
@@ -33,6 +33,7 @@ export const WEIGHT_INFO = {
   temples: s('Glory', 'Harvests ahead for temples', 3, [1, 10, 0.5], 'The same for what its temples and holy sites bring: they stay when places in the other categories change hands.'),
   rivals: s('Glory', 'Rivals’ glory', 0.5, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
   leading: s('Glory', 'Holding rivals back when ahead', 0.5, [0, 1, 0.1], 'How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing.'),
+  front: s('Glory', 'The leader’s glory', 0, [0, 2, 0.25], 'How much more the glory of the player in front counts among the rivals’, and that of one behind less: 0 counts them all alike.'),
   approach: s('Glory', 'Getting nearer to a place', 1, [0, 4, 0.25], 'What each step towards a scoring place still out of reach counts for, in the categories on the cards of its empires; and, against it, the same for its rivals.'),
   reach: s('Glory', 'Free areas within reach', 0.5, [0, 3, 0.1], 'What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it.'),
 
@@ -48,6 +49,7 @@ export const WEIGHT_INFO = {
   disorder: s('Means of later glory', 'Disorder', 0.15, [0, 1, 0.05], 'What each disordered area takes away.'),
   money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
   newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
+  firstAction: s('Means of later glory', 'A new empire’s first action', 0, [0, 1.5, 0.25], 'How much of what the best first action of a new empire would bring counts when one is chosen to start: 0 judges it by its first turn alone.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
   lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),
@@ -66,6 +68,11 @@ export const WEIGHT_INFO = {
   ordinary: s('Security', 'An ordinary defence', 4, [1, 12, 0.5], 'The defence at which an area is neither inviting nor forbidding (battle strength).'),
   fullHand: s('Security', 'Cards that make a full hand', 5, [1, 10, 1], 'From how many cards on a rival is taken to be stronger than it looks.'),
   surprise: s('Security', 'Strength of a full hand', 1, [0, 4, 0.5], 'How much stronger (battle strength).'),
+
+  counter: s('Runaway empires', 'Weight of holding one back', 1, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
+  runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
+  later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
+  hurry: s('Runaway empires', 'Starting empires sooner', 0.5, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
   opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),

@@ -24,11 +24,14 @@ import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
+import { WEIGHTS } from './weights.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
 
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
 /** How many units of one kind are tried at once where a new empire has to fight for its land. */
+/** For how many of the best starts the first action is looked at too. */
+const FOLLOWED = 4
 const ARMIES = [2, 3, 4, 5, 6, 8, 10, 12]
 
 /** Randomness for looking ahead: never the game's own, so the player can't foresee a draw. */
@@ -324,10 +327,10 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       const sizes = quick ? [1, all - 1] : [1, 2, 3, all - 1, all]
       for (const leaderIds of quick ? escorts(state, area, empireId).slice(0, 1) : escorts(state, area, empireId)) {
         for (const [to, path] of destinations(state, state.game, me, [alike[0]], leaderIds)) {
-          // Marching about in one's own land wins nothing.
+          // Marching about in one's own land wins nothing, but where a threat is to be met (./goals/security.ts), or on the way to somewhere (./goals/runaway.ts).
           // Nor in the land of another empire of one's own, which it never attacks (Lior, 27 Dec 2026).
           const holder = state.game.areas[to]?.heldBy
-          if (holder && state.game.empires[holder]?.owner === me) continue
+          if (holder && state.game.empires[holder]?.owner === me && !(holder === empireId && ev.onTheWay(to))) continue
           for (const n of new Set(sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)
@@ -587,8 +590,16 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     .map(({ action, next, id }) => ({ action, id, built: quietly(() => planBuilds(next, me, ev)).state }))
     // One that would end its set-up without a unit is wiped out at once.
     .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))
-    .map(({ action, built }) => ({ action, built, value: ev.value(readingContext(built)) }))
+    .map(({ action, id, built }) => ({ action, id, built, value: ev.value(readingContext(built)) }))
     .sort((a, b) => b.value - a.value)
+  // What a new empire is worth often shows only with its first action, such as the temple that its card scores. That decides which one it is
+  // to be, but not what starting one is worth against other actions, whose next ones nobody looks at either:
+  // for that it stands in for the one that looks best at once.
+  if (ev.nextAction && WEIGHTS.firstAction && ranked.length > 1) {
+    const soon = new Map(ranked.splice(0, FOLLOWED).map((x) => [x, x.value + WEIGHTS.firstAction * Math.max(0, ev.nextAction!(x.built, x.id!))]))
+    const [first, ...others] = [...soon.keys()].sort((a, b) => soon.get(b)! - soon.get(a)!)
+    ranked.splice(0, Infinity, { ...first, value: Math.max(...[...soon.keys()].map((x) => x.value)) }, ...others)
+  }
   compared(() => {
     const now = ev.value(ctx)
     const names = ranked.map(({ action, value }): Idea => {

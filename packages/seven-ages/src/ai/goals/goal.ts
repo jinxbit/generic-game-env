@@ -47,7 +47,7 @@ export interface Reason {
   rival?: EmpireId
 }
 
-/** What a goal found for one of the player's empires. */
+/** What a goal found for one of the player's empires, or about another player's. */
 export interface Finding {
   empireId: EmpireId
   /** One of the goal's `verdicts`, by id. */
@@ -64,8 +64,12 @@ export interface Assessment {
   /** The goal's. */
   id: GoalId
   findings: Finding[]
-  /** What the goal adds to (or, below 0, takes from) the worth of a position a move or a few away from the one assessed, in glory. Called thousands of times a turn. */
-  worth: (ctx: Ctx) => number
+  /** What the goal adds to (or, below 0, takes from) the worth of a position a move or a few away from the one assessed, in glory. Called thousands of times a turn. `rates`: the glory each empire would take at a Harvest there. */
+  worth: (ctx: Ctx, rates: ReadonlyMap<EmpireId, number>) => number
+  /** How much more than otherwise another empire of the player's own is wanted: 0.5 is half as much again. */
+  urgency?: number
+  /** Areas on the way to something it wants, worth marching through even in the player's own land. */
+  towards?: ReadonlySet<AreaId>
 }
 
 export interface Goal {

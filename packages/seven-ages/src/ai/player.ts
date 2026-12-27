@@ -89,6 +89,10 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   const s = g.step
   const hand = g.players[me].hand
   const ev = judge(ctx, me)
+  ev.nextAction = (then, empireId) => {
+    const at = judge(readingContext(then), me)
+    return quietly(() => Math.max(...FIRST_ACTIONS.map((action) => outlook(then, me, at, empireId, action))))
+  }
   const worst = () => [...hand].sort((a, b) => cardWorth(state, me, a) - cardWorth(state, me, b))
   // A card worth playing is played by itself, and the action planned again with what it brought.
   yield playEvent(state, me, ev)
@@ -305,9 +309,9 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const other = mine === trade.empireId ? trade.partner : trade.empireId
   if (mine === 'deck') return hand
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
-  // Beating a card of 5 wins most trades. Gazumped! doubles the card.
+  // Beating a card somewhat better than the average wins most trades. Gazumped! doubles the card.
   const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1
-  const enough = hand.filter((c) => lead + times * cardById(c).value > 5)
+  const enough = hand.filter((c) => lead + times * cardById(c).value > WEIGHTS.averageCard + 2)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
   return lead + times * top >= WEIGHTS.averageCard ? [...hand].reverse() : hand
@@ -360,6 +364,9 @@ const ACTION_NAMES: Record<ActionKind, string> = { start: 'Start an empire', pro
 
 /** What a marker counts for that can do nothing where it lies, such as Start an empire on an empire: any action that at least does no harm is better. */
 const USELESS = -0.01
+
+/** What a new empire may do first that shows what it is good for. */
+const FIRST_ACTIONS: ActionKind[] = ['production', 'manoeuvre', 'civilise']
 
 /** The actions an empire's marker is chosen among. Destiny is the player's, whichever empire does it. */
 const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
@@ -424,7 +431,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const cards = WEIGHTS.card * early * drawn
   if (empiresOf(ctx, me).length >= maxEmpires(ctx) || promising(state, me, ev).size) return cards
   const found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length)
-  return cards + WEIGHTS.newEmpire * early * found
+  return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)
 }
 
 /** The position once a Manoeuvre has also brought order where that pays, area by area. */
@@ -482,7 +489,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   switch (s.kind) {
     case 'startEmpire': {
       const [idea] = rankStarts(begun, me, ev, true)
-      return idea ? Math.max(0, idea.value - now) : 0
+      return idea ? Math.max(0, idea.value - now) * (1 + ev.urgency) : 0
     }
     case 'maintain':
     case 'build':

@@ -123,16 +123,21 @@ returns an action the rules accept.
   a verdict, the glory at stake and the reasons; the same assessment is added to
   what a position is worth, so it steers every choice. To define another, write
   its file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal
-  is. There are two:
+  is. There are three:
   - `security.ts`, "Threat" or "No threat" (`dangers.ts`): a threat takes both
     the capacity to attack and the desire to (`desire.ts`), each judged by
     itself; a force no stronger than the defence (`strike.ts`) is no capacity,
     since the defender wins ties;
   - `opportunities.ts`, what would bring the empire more glory, income or
     progress (`chances.ts`): an area to take, a city to build, order to restore,
-    a trade to win; also what would keep a rival's empire from scoring.
+    a trade to win; also what would keep a rival's empire from scoring;
+  - `runaway.ts`, about other players' empires: one that earns far more at each
+    Harvest than is usual, what that rests on, and the answers weighed against
+    each other: an attack, now or some Manoeuvres ahead, by its chance; a card
+    that makes it earn less; an empire more for the player. A plan needn't be
+    sure to work.
 
-  Both are weighed over the empire's life (`life.ts`): the glory it would earn
+  The first two are weighed over the empire's life (`life.ts`): the glory it would earn
   at the Harvests left to it. An empire is over when it ranks low by glory at a
   Harvest and can't come back, not when its ages end, so each is also told to be
   rising, holding, behind, slipping or finished. The Goals tab

@@ -98,6 +98,8 @@ export const security: Goal = {
       findings: Object.values(ctx.g.empires)
         .filter((e) => e.owner === me)
         .map((e) => findingOf(ctx, e, dangers.filter((d) => d.empireId === e.id))),
+      // A stack may march to where a threat is, in the empire's own land too.
+      towards: new Set(watched.map((d) => d.area)),
       worth(next) {
         if (!watched.length) return 0
         // What is left of each party: fewer where units fell, and those the player's own have moved in on only if they win that battle: a lone unit sent against an army stops nobody.

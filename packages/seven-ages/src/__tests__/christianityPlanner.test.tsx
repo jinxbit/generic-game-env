@@ -108,7 +108,7 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     pickUnit(s, unit)
     expect(screen.getByRole('heading', { name: 'Which area does it convert?' })).toBeTruthy()
     const dest = within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button')
-    const sendsTo = (b: HTMLElement) => b.getAttribute('aria-label')!.replace('Send to ', '').replace(' (its kingdom may resist)', '')
+    const sendsTo = (b: HTMLElement) => b.getAttribute('aria-label')!.replace('Send to ', '').replace(' (its kingdom may resist)', '').replace(/, .*$/, '') // then who holds it and its terrain
     expect(dest.map(sendsTo).sort()).toEqual(areas.map(name).sort())
     fireEvent.click(dest[0])
     const to = areas.find((a) => sendsTo(dest[0]) === name(a))!

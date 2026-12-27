@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
 // leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -129,6 +129,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'blocked-artefact': civilisingNear,
   'hidden-treasure': civilisingNear,
   urbanise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
+  place: (s) => busy(s) && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   'holy-war': (s) => busy(s) && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId),
   realms: busy,
@@ -397,6 +398,13 @@ if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {
   Object.values(state.game.empires)
     .sort((a, b) => Number(b.id === empireId) - Number(a.id === empireId))
     .forEach((e, i) => (e.level = i % 2 === 0 ? 13 : 10))
+}
+// Place scene: an artefact for the map in hand (the Forum), the civilising empire on several areas with cities, for its area buttons.
+if (scene === 'place' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
+  const { player, empireId } = state.game.step
+  state.options = { ...state.options, artefactEffects: true, takeThat: 'off' }
+  state.game.players[player].hand = [ALL_CARDS.find((c) => c.artefact === 'forum')!.id]
+  for (const a of landAreasOf(contextFor(state, null), empireId)) Object.assign(state.game.areas[a], { city: 1, disordered: false })
 }
 // Hidden Treasure scene: the event in hand, the artefact on one empire's card with its counters all on the map.
 if (scene === 'hidden-treasure' && state.game.step.kind === 'civilise') {

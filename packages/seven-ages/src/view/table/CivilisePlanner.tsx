@@ -27,7 +27,7 @@ import { IncomeChange } from './IncomeChange.tsx'
 import { ReligionStandings } from './Religions.tsx'
 import { FertileIcon } from '../landMarks.tsx'
 import { groupAreasByRegion } from '../areaGroups.ts'
-import { AreaButton } from './AreaButton.tsx'
+import { AreaButton, AreaTag } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
 import { holyWarAreas } from './holyWarAreas.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -194,8 +194,9 @@ function FaithCard({ t, part, artefact }: { t: Table; part: CivilisePart; artefa
  * `artefact`: the religion or government it adopts, plays or discards — hovering it (a long
  * press on a phone) shows what that faith does and how it changes the empire's income (FaithCard), in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
  * religion, show in the buttons pop-up the religion's effects").
+ * `place`: it puts something in an area — the standard area button (./AreaButton.tsx), `children` its tags.
  */
-function Add({ t, part, artefact, down = false, children }: { t: Table; part: CivilisePart; artefact?: string; down?: boolean; children: ReactNode }) {
+function Add({ t, part, artefact, down = false, place, children }: { t: Table; part: CivilisePart; artefact?: string; down?: boolean; place?: { area: AreaId; label: string }; children?: ReactNode }) {
   const plan = t.civilising!
   const faith = useFaithTip(artefact && <FaithCard t={t} part={part} artefact={artefact} />)
   if (plan.check(part)) return null
@@ -204,15 +205,17 @@ function Add({ t, part, artefact, down = false, children }: { t: Table; part: Ci
   // General AI and Internet end the game: never a step of a plan to go on with.
   const ends = part.type === 'PLAY_ARTEFACT' && artefactEndsGame({ g: plan.preview.game, opts: plan.preview.options }, cardById(part.cardId).artefact)
   const sends = answerable || ends
+  const title = ends ? 'This ends the game: it sends your plan so far with it' : answerable ? 'Another player could cancel it: this sends your plan so far with it' : down ? 'A downgrade: the older side of the counter' : undefined
+  const add = () => (sends ? t.onAction(plan.action(false, part)) : plan.add(part))
+  if (place)
+    return (
+      <AreaButton t={t} area={place.area} label={`${place.label}${sends ? ' (sends the plan so far)' : ''}`} title={title} onClick={add}>
+        {children}
+        {sends && <AreaTag>sends the plan so far</AreaTag>}
+      </AreaButton>
+    )
   return (
-    <button
-      type="button"
-      {...areaHover(t, partArea(part, t))}
-      {...faith.on}
-      className={down ? btnDown : btn}
-      title={ends ? 'This ends the game: it sends your plan so far with it' : answerable ? 'Another player could cancel it: this sends your plan so far with it' : down ? 'A downgrade: the older side of the counter' : undefined}
-      onClick={() => (sends ? t.onAction(plan.action(false, part)) : plan.add(part))}
-    >
+    <button type="button" {...areaHover(t, partArea(part, t))} {...faith.on} className={down ? btnDown : btn} title={title} onClick={add}>
       {children}
       {ends ? ' (ends the game)' : answerable ? ' (sends the plan so far)' : ''}
       {faith.tip}
@@ -476,11 +479,9 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         </PickStep>
       )}
       {card && target && onMap && !treaty && (
-        <PickStep key={`in-${card.id}-${target.id}`} n={3} question={`In which ${target.name} area?`}>
+        <PickStep key={`in-${card.id}-${target.id}`} n={3} question={`${def?.name}: in which ${target.name} area?`}>
           {where.map((a) => (
-            <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => placeAt(t, a)}>
-              + {def?.name} in {t.areaName(a)}
-            </button>
+            <AreaButton key={a} t={t} area={a} label={`${def?.name} in ${t.areaName(a)}`} onClick={() => placeAt(t, a)} />
           ))}
           {where.length === 0 && <span className="text-[11px] text-rose-300">no area of the {target.name} takes {def?.name} now</span>}
           <span className="text-[11px] text-neutral-400">· or click a lit area on the map</span>
@@ -490,9 +491,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         <>
           <PickStep key={`area-${target.id}`} n={3} question={`Which ${target.name} area?`} answer={pick.area ? t.areaName(pick.area) : undefined} onChange={() => setPick({ ...pick, area: null, second: null })}>
             {treatyAreas.ok.map((a) => (
-              <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => setPick({ ...pick, area: a })}>
-                {t.areaName(a)}
-              </button>
+              <AreaButton key={a} t={t} area={a} label={`${def?.name} in ${t.areaName(a)}`} onClick={() => setPick({ ...pick, area: a })} />
             ))}
             <Refused t={t} refused={treatyAreas.refused} />
           </PickStep>
@@ -514,9 +513,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           {pick.area && pick.second && (
             <PickStep key={`theirs-${pick.second}`} n={5} question={`In which ${g.empires[pick.second]?.name} area?`}>
               {theirAreas.ok.map((a) => (
-                <Add key={a} t={t} part={part(pick.area!, pick.second!, a)}>
-                  {t.areaName(a)}
-                </Add>
+                <Add key={a} t={t} part={part(pick.area!, pick.second!, a)} place={{ area: a, label: `${def?.name} in ${t.areaName(a)}` }} />
               ))}
               <Refused t={t} refused={theirAreas.refused} />
             </PickStep>
@@ -730,13 +727,20 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
             {cap(religion)} score now {standing} (income of your undisordered temple areas of it).
           </p>
           <PickStep key={`area-${religion}`} n={2} question={`In which area? (temple of ${cap(religion)})`}>
-            {areas.map(({ a }) => (
-              <Add key={a} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }}>
-                {t.areaName(a)}
-                <TempleGain t={t} e={e} religion={religion} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
-                <PartDisorder t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
-              </Add>
-            ))}
+            {areas.map(({ a, c }) => {
+              const part: CivilisePart = { type: 'BUILD_TEMPLE', area: a, religion }
+              const disorders = partDisorder(t, part).map((x) => t.areaName(x)).join(', ')
+              return (
+                <Add key={a} t={t} part={part} place={{ area: a, label: `Temple of ${cap(religion)} in ${t.areaName(a)}: score ${signed(c)}${disorders ? `, disorders ${disorders}` : ''}` }}>
+                  <AreaTag className={c > 0 ? 'text-emerald-300' : c < 0 ? 'text-red-300' : 'text-neutral-400'}>score {signed(c)}</AreaTag>
+                  {disorders && (
+                    <AreaTag className="text-amber-300" title={`This throws ${disorders} into disorder`}>
+                      disorders {disorders}
+                    </AreaTag>
+                  )}
+                </Add>
+              )
+            })}
           </PickStep>
         </>
       )}
@@ -820,24 +824,22 @@ function UrbanisePicker({ t }: { t: Table }) {
         </p>
       )}
       {options.map((o) => (
-        <button
+        <AreaButton
           key={`${o.area}-${o.kind}`}
-          type="button"
-          {...areaHover(t, o.area)}
-          className={`${btn} inline-flex items-center gap-1`}
+          t={t}
+          area={o.area}
           onClick={() => (o.kind === 'pair' && planned ? plan.swap(planned, o.part) : plan.add(o.part))}
-          aria-label={`Urbanise ${t.areaName(o.area)}: ${optionText(o, t)}${o.oneOfTwo ? ', fertile' : ''}${o.tags.length ? ` (${o.tags.map((x) => x.text).join(', ')})` : ''}`}
+          label={`Urbanise ${t.areaName(o.area)}: ${optionText(o, t)}${o.oneOfTwo ? ', fertile' : ''}${o.tags.length ? ` (${o.tags.map((x) => x.text).join(', ')})` : ''}`}
         >
-          {o.oneOfTwo && <FertileIcon />}
-          <span>{t.areaName(o.area)}</span>
-          <span className="text-neutral-400">· {optionText(o, t)}</span>
+          {o.oneOfTwo && <span className="ml-1"><FertileIcon /></span>}
+          <AreaTag>{optionText(o, t)}</AreaTag>
           {o.tags.map((x) => (
-            <span key={x.text} title={x.title} className="inline-flex items-center gap-0.5 rounded bg-violet-900/70 px-1 text-[10px] text-violet-100">
+            <span key={x.text} title={x.title} className="ml-1 inline-flex items-center gap-0.5 rounded bg-violet-900 px-1 text-[10px] font-normal text-violet-100">
               {x.leader && <LeaderChip named={x.leader.named} types={x.leader.types} name={x.leader.name} />}
               {x.text}
             </span>
           ))}
-        </button>
+        </AreaButton>
       ))}
       {why}
     </div>
@@ -935,9 +937,7 @@ function LeaderPicker({ t, leaders, named, max }: { t: Table; leaders: Leader[];
         <div className="flex flex-wrap items-center gap-1 pl-2">
           <span className="text-[11px] text-neutral-500">{picking.name} to</span>
           {where.map((a) => (
-            <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => placeAt(t, a)}>
-              {t.areaName(a)}
-            </button>
+            <AreaButton key={a} t={t} area={a} label={`${picking.name} to ${t.areaName(a)}`} onClick={() => placeAt(t, a)} />
           ))}
           {where.length === 0 && <span className="text-[11px] text-rose-300">no area takes {picking.name} now</span>}
           <span className="text-[11px] text-neutral-500">· or click a lit area on the map</span>
@@ -982,12 +982,14 @@ export function CivilisePlanner({ t }: { t: Table }) {
           </h3>
         </PlanHeading>
         <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units, or return it.' : 'A “no leader” marker goes back to the cup.'}</p>
+        {where.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Keep it in">
+            {where.map((a) => (
+              <AreaButton key={a} t={t} area={a} label={`Keep in ${t.areaName(a)}`} disabled={t.submitting} onClick={() => placeAt(t, a)} />
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-1">
-          {where.map((a) => (
-            <button key={a} type="button" {...areaHover(t, a)} className={btn} disabled={t.submitting} onClick={() => placeAt(t, a)}>
-              ♛ Keep in {t.areaName(a)}
-            </button>
-          ))}
           <button type="button" className={btn} disabled={t.submitting} onClick={() => t.act({ type: 'KEEP_LEADER', keep: false })}>
             Return it
           </button>

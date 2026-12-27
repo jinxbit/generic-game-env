@@ -52,6 +52,7 @@ import { convertAction, convertMoves } from '../christianityPlan.ts'
 import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
+import { AreaButton, AreaTag } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot, WhyNotButton } from './WhyNot.tsx'
@@ -114,6 +115,19 @@ function Act({ t, action, children, kind = 'secondary', className, area, empire,
     <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${base} ${className ?? ''}`} style={look?.style} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} aria-label={label} onClick={() => t.act(action)}>
       {children}
     </button>
+  )
+}
+
+/**
+ * An action that places something in an area (or picks one to start in): the standard area button (./AreaButton.tsx), its
+ * children the tags. `label` says it in full, `on`: the area is the one selected on the map.
+ */
+function PlaceIn({ t, action, area, label, on, children }: { t: Table; action: ActionBody; area: AreaId; label: string; on?: boolean; children?: ReactNode }) {
+  const refused = why(t, action)
+  return (
+    <AreaButton t={t} area={area} label={label} on={on} disabled={t.submitting || Boolean(refused)} title={refused ?? undefined} onClick={() => t.act(action)}>
+      {children}
+    </AreaButton>
   )
 }
 
@@ -525,9 +539,7 @@ function ReserveButtons({ t }: { t: Table }) {
           </p>
           <div className="flex flex-wrap gap-1">
             {areas.map((a) => (
-              <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLACE_RESERVE', empireId: e.id, area: a }}>
-                {t.areaName(a)}
-              </Act>
+              <PlaceIn key={a} t={t} area={a} label={`Place the reserve in ${t.areaName(a)}`} action={{ type: 'PLACE_RESERVE', empireId: e.id, area: a }} />
             ))}
           </div>
         </div>
@@ -1420,9 +1432,9 @@ function StartAreasPicker({ t, card, counterSet, extra }: { t: Table; card: Card
       <div className="text-xs text-neutral-400">Where do the {card.empire.name} start?</div>
       <div className="mt-1 flex flex-wrap gap-1">
         {startOptions(t.ctx, card).map((o) => (
-          <Act key={o.join('+')} t={t} area={o[0]} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts: o, ...extra }}>
-            Start in {o.map(t.areaName).join(', ')}
-          </Act>
+          <PlaceIn key={o.join('+')} t={t} area={o[0]} label={`Start in ${o.map(t.areaName).join(', ')}`} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts: o, ...extra }}>
+            {o.length > 1 && <AreaTag>+ {o.slice(1).map(t.areaName).join(', ')}</AreaTag>}
+          </PlaceIn>
         ))}
       </div>
     </div>
@@ -1491,17 +1503,19 @@ function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counte
   return (
     <div className="mt-2">
       <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start?`}</div>
-      <div className="mt-1 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+      {/* The padding keeps the picked one's ring inside the scrolling box. */}
+      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto p-1">
         {singles.map((a) => (
-          <button key={a} type="button" className={chip(a === chosen)} onClick={() => setFirst(a === chosen ? null : a)} {...areaHover(t, a)}>
-            {t.areaName(a)}
-          </button>
+          <AreaButton key={a} t={t} area={a} label={`Start in ${t.areaName(a)}`} on={a === chosen} onClick={() => setFirst(a === chosen ? null : a)} />
         ))}
       </div>
       {chosen && (
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {start([chosen], `Start ${name} in ${t.areaName(chosen)}`, true)}
-          {partners.map((b) => start([chosen, b], `…and ${t.areaName(b)}`))}
+          {partners.length > 0 && <span className="text-xs text-neutral-400">or there and in</span>}
+          {partners.map((b) => (
+            <PlaceIn key={b} t={t} area={b} label={`Start ${name} in ${t.areaName(chosen)} and ${t.areaName(b)}`} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts: [chosen, b] }} />
+          ))}
         </div>
       )}
     </div>
@@ -1515,11 +1529,9 @@ function CapitalFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question>Where is {t.empireName(s.empireId)}’s capital?</Question>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         {areas.map((a) => (
-          <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'SETUP_CAPITAL', area: a }}>
-            {t.areaName(a)}
-          </Act>
+          <PlaceIn key={a} t={t} area={a} label={`Capital in ${t.areaName(a)}`} on={t.selected === a} action={{ type: 'SETUP_CAPITAL', area: a }} />
         ))}
       </div>
       <AllOptions t={t} />
@@ -1535,12 +1547,11 @@ function SetupFortsFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question>Build forts in the start areas?</Question>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         {areas.map((a) => (
-          <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'BUILD_FORT', area: a }}>
-            {t.areaName(a)}
-            {' · '}${FORT_COST}
-          </Act>
+          <PlaceIn key={a} t={t} area={a} label={`Fort in ${t.areaName(a)}, $${FORT_COST}`} on={t.selected === a} action={{ type: 'BUILD_FORT', area: a }}>
+            <AreaTag>${FORT_COST}</AreaTag>
+          </PlaceIn>
         ))}
       </div>
       <div className="mt-3">
@@ -1752,7 +1763,7 @@ function BuildPicker({ t }: { t: Table }) {
   return (
     <>
       {picks.length === 0 && <div className="mb-1">{moneyLeft}</div>}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         {byMapPosition(t.g.map, b.areas).map((a) => {
           // Nothing at all: struck through. No more units now, though a fort may still go there: greyed, but open,
           // to see why or to take a build back (Lior, 26 Dec 2026).
@@ -1765,20 +1776,20 @@ function BuildPicker({ t }: { t: Table }) {
           const notThis = on && !spent && pointedAt !== null && pointedAt.can.length > 0 && !pointedAt.can.some((x) => x.area.id === a.id)
           const mark = spent ? (full ? 'full' : 'none now') : notThis ? `no ${pointedAt!.choice.name}` : null
           return (
-            <button
+            <AreaButton
               key={a.id}
-              type="button"
-              {...areaHover(t, a.id)}
+              t={t}
+              area={a.id}
+              label={`Build in ${a.name}${s.kind === 'build' && s.placed[a.id] ? `: ${s.placed[a.id]} built` : ''}${mark ? `, ${mark}` : ''}`}
               disabled={full && !on}
-              aria-pressed={on}
+              on={on}
               onClick={() => toggle(a.id)}
-              className={`${chip(on)} ${full ? 'line-through' : ''} ${blocked && !mark ? 'opacity-50' : ''} ${mark ? 'border-dashed border-rose-400! bg-rose-950/60! text-rose-200!' : ''}`}
+              className={`${full ? 'line-through' : ''} ${blocked && !mark ? 'opacity-50' : ''} ${mark ? 'border-dashed border-rose-400! ring-rose-400!' : ''}`}
               title={spent ? 'Nothing more can be built here now; the other picked areas still take builds' : notThis ? `${pointedAt!.choice.name} can't be built here` : full ? 'Nothing more can be built here' : blocked ? blockedTitle : on ? 'Picked: click to drop it' : 'Click to pick it too'}
             >
-              {a.name}
-              {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
-              {mark && <span className="ml-1 rounded bg-rose-900/80 px-1 text-[10px] text-rose-100 no-underline">{mark}</span>}
-            </button>
+              {s.kind === 'build' && s.placed[a.id] ? <AreaTag>{s.placed[a.id]} built</AreaTag> : null}
+              {mark && <span className="ml-1 inline-block rounded bg-rose-900 px-1 text-[10px] font-normal text-rose-100 no-underline">{mark}</span>}
+            </AreaButton>
           )
         })}
         {picks.length > 1 && (
@@ -2627,10 +2638,9 @@ function ConvertSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
           <div className="mb-1 text-[11px] text-neutral-400">Convert</div>
           <div className="flex flex-wrap gap-1.5">
             {targets.map((area) => (
-              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${resists(area) ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)}${resists(area) ? ' (its kingdom may resist)' : ''}`}>
-                {resists(area) && <span className="mr-0.5 text-rose-300">⚔</span>}
-                {t.areaName(area)}
-              </button>
+              <AreaButton key={area} t={t} area={area} onClick={() => p.clickArea(area)} label={`Send to ${t.areaName(area)}${resists(area) ? ' (its kingdom may resist)' : ''}`}>
+                {resists(area) && <AreaTag className="text-rose-300">⚔</AreaTag>}
+              </AreaButton>
             ))}
           </div>
         </div>

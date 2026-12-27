@@ -63,7 +63,7 @@ describe('Peace treaty areas in the Civilise planner', () => {
     expect(buttons(3)).toEqual(free.map(name))
     expect(step(3).textContent).toContain(`not ${name(blocked)}: `)
     expect(step(3).textContent).toContain('08.019')
-    fireEvent.click(within(step(3)).getByRole('button', { name: name(free[0]) }))
+    fireEvent.click(within(step(3)).getByRole('button', { name: new RegExp(`^Peace treaty in ${name(free[0])},`) }))
     const other = Object.values(s.game.empires).find((x) => x.id !== e.id)!
     fireEvent.click(within(step(4)).getByRole('button', { name: other.name }))
     // The second marker needs a free area too (rules version 37).

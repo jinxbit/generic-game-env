@@ -73,7 +73,7 @@ describe('Temples in the Civilise planner', () => {
       expect(label).toContain(`score ${gain > 0 ? '+' : gain < 0 ? '−' : '±'}${Math.abs(gain)}`)
       expect(label).not.toContain('glory')
     }
-    fireEvent.click(within(areaStep).getByRole('button', { name: new RegExp(`^${name(areas[0])}`) }))
+    fireEvent.click(within(areaStep).getByRole('button', { name: new RegExp(`^Temple of Islam in ${name(areas[0])}:`) }))
     // The plan now holds that temple.
     expect(document.body.textContent).toContain(`Temple of Islam in ${name(areas[0])}`)
   }, 120000)

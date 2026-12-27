@@ -23,10 +23,10 @@ import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, eventMoment, MOMENT_TIMING, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { actionEffect, ageOfEmpire, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
+import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
 import { windowCards } from '../engine/windows.ts'
-import { contextFor, gameDefinition, type GameState } from '../rules.ts'
+import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
@@ -65,7 +65,7 @@ const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) =>
 
 /** The event most worth playing now, at the player's own moment or in a window they are asked in, with the glory it brings beyond the card's own worth; null for none. `tied`: only among the cards that this kind of action is needed for. */
 export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges: Judges, tied = false): { play: EventPlay; gain: number } | null {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const g = ctx.g
   const at = eventMoment(ctx, me)
   if (!at) return null
@@ -91,7 +91,7 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
 
 /** The answer to an event somebody plays: a card that stops or turns it, if that is worth the card; null to let it stand. */
 export function bestReaction(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const r = ctx.g.reaction
   if (!r) return null
   const top = r.plays[r.plays.length - 1]
@@ -129,10 +129,12 @@ export function bestReaction(state: GameState, me: PlayerId, ev: Evaluator): Gam
 function valued(ev: Evaluator, before: GameState, after: GameState): number {
   const things = (s: GameState, id: EmpireId) => {
     const g = s.game
-    return JSON.stringify([g.empires[id]?.cardArtefacts, Object.entries(g.areas).flatMap(([a, st]) => st.artefacts.filter((m) => m.empireId === id).map((m) => [a, m.id])), Object.values(g.leaders).filter((l) => l.empireId === id).map((l) => l.id)])
+    const markers: string[] = []
+    for (const [a, st] of areaEntries(g)) for (const m of st.artefacts) if (m.empireId === id) markers.push(a, m.id)
+    return JSON.stringify([g.empires[id]?.cardArtefacts, markers, Object.values(g.leaders).filter((l) => l.empireId === id).map((l) => l.id)])
   }
   const fresh = Object.keys(after.game.empires).filter((id) => things(before, id) !== things(after, id))
-  return ev.value(contextFor(after, null), new Set(fresh))
+  return ev.value(readingContext(after), new Set(fresh))
 }
 
 /** One moment a card could be played at, and what the position is worth without one. */
@@ -150,7 +152,7 @@ class Table {
     this.me = me
     this.ev = ev
     this.judges = judges
-    this.ctx = contextFor(state, null)
+    this.ctx = readingContext(state)
   }
 
   /** The best way to play a card, by the glory it brings, or null when it brings none. */
@@ -285,7 +287,7 @@ class Table {
     const { area, active, defender } = before.conflict
     const mine = (id: EmpireId | 'kingdom') => id !== 'kingdom' && next.game.empires[id]?.owner === this.me
     if (mine(active.empireId) === mine(defender.empireId)) return 0
-    const change = battleOdds(contextFor(next, null), after.conflict, this.me) - battleOdds(this.ctx, before.conflict, this.me)
+    const change = battleOdds(readingContext(next), after.conflict, this.me) - battleOdds(this.ctx, before.conflict, this.me)
     if (Math.abs(change) < 0.01) return 0
     const without = (side: ConflictSide) => {
       const then = contextFor(next, null)

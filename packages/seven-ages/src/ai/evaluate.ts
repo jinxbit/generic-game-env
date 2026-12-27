@@ -26,7 +26,7 @@ import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, resourc
 import { inRegion } from '../engine/map.ts'
 import { terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
-import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
+import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
 
@@ -323,7 +323,7 @@ export class Evaluator {
     }
     // One in a battle lives or falls with its side.
     const leaders = Object.values(ctx.g.leaders).reduce((n, l) => n + (l.empireId === e.id ? held.get(l.area) ?? 0 : 0), 0)
-    const markers = Object.entries(ctx.g.areas).reduce((n, [a, st]) => n + (st.artefacts.length && held.has(a) ? st.artefacts.filter((m) => m.empireId === e.id).length : 0), 0)
+    const markers = areaEntries(ctx.g).reduce((n, [a, st]) => n + (st.artefacts.length && held.has(a) ? st.artefacts.filter((m) => m.empireId === e.id).length : 0), 0)
     // Units past what the empire can use or feed are only a cost.
     const useful = Math.min(units, 1.7 * lands + 3)
     // Half the income is the next Production's to spend; what is over buys glory at the end.

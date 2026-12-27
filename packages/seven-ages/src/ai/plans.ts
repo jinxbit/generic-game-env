@@ -17,7 +17,7 @@ import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production
 import { areasOf, empiresOf, gameAge, isDowngrade, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
-import { contextFor, gameDefinition, pendingOf, type GameState } from '../rules.ts'
+import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
@@ -274,21 +274,21 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
     if (stage === 'leaders' && empireId && !quick) {
       // A Philosopher or an Artist is worth having whoever they are; the cup's are free.
       const s = state.game.step
-      const ctx = contextFor(state, null)
+      const ctx = readingContext(state)
       if (s.kind === 'civilise' && !s.used.includes('promote') && leaderNumber(ctx, ctx.g.empires[empireId]) > s.leaderDraws && after(state, { type: 'DRAW_LEADER', playerId: me })) {
         parts.push({ type: 'DRAW_LEADER' })
         return { parts, draw: true, state }
       }
     }
     for (let i = 0; i < 6; i++) {
-      const ctx = contextFor(state, null)
+      const ctx = readingContext(state)
       const now = ev.value(ctx, new Set(empireId ? [empireId] : []))
       let best: { part: CivilisePart; next: GameState; gain: number } | null = null
       for (const part of civiliseIdeas(state, me, empireId, stage, quick)) {
         const next = after(state, { ...part, playerId: me } as GameAction)
         if (!next || next.game.step.kind !== 'civilise') continue
         const fresh = new Set([...(empireId ? [empireId] : []), ...('empireId' in part ? [part.empireId] : []), ...('secondEmpireId' in part && part.secondEmpireId ? [part.secondEmpireId] : [])])
-        const gain = ev.value(contextFor(next, null), fresh) - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
+        const gain = ev.value(readingContext(next), fresh) - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
         if (gain > WORTHWHILE && (!best || gain > best.gain)) best = { part, next, gain }
       }
       if (!best) break
@@ -302,7 +302,7 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
 
 /** What could be done at one stage; the rules sort out what may. */
 function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null, stage: (typeof STAGES)[number], quick: boolean): CivilisePart[] {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const g = ctx.g
   const e = empireId ? g.empires[empireId] : null
   const lands = e ? landAreasOf(ctx, e.id).sort((a, b) => g.areas[b].city - g.areas[a].city) : []
@@ -353,7 +353,7 @@ export interface StartIdea {
 
 /** The empires that could be started from the hand, the one with the most glory in it first, each judged with its units on the map. */
 export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick = false): StartIdea[] {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const ideas: { action: StartIdea['action']; next: GameState; value: number }[] = []
   // The three shades of a colour differ only by a point of strength here and there: the first one free will do.
   const counterSet = allowedCounterSets(ctx, me)[0]
@@ -373,7 +373,7 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
         for (const action of choices) {
           const next = pastWindows(after(state, action))
           if (!next) continue
-          ideas.push({ action, next, value: ev.value(contextFor(next, null)) })
+          ideas.push({ action, next, value: ev.value(readingContext(next)) })
           break
         }
       }
@@ -384,7 +384,7 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
   ideas.sort((a, b) => b.value - a.value)
   return ideas
     .slice(0, quick ? 3 : 8)
-    .map(({ action, next }) => ({ action, value: ev.value(contextFor(planBuilds(next, me, ev).state, null)) }))
+    .map(({ action, next }) => ({ action, value: ev.value(readingContext(planBuilds(next, me, ev).state)) }))
     .sort((a, b) => b.value - a.value)
 }
 
@@ -401,7 +401,7 @@ export function startable(ctx: Ctx, cardId: number): boolean {
 export function promising(state: GameState, me: PlayerId, ev: Evaluator): ReadonlySet<number> {
   let known = ev.promising
   if (!known) {
-    const ctx = contextFor(state, null)
+    const ctx = readingContext(state)
     const marker: ActionMarker = { id: 'ai-start', owner: me, face: 'start', empireId: null, flipped: true, usedAs: 'start' }
     const { window: _, ...g } = ctx.g
     const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker], step: { kind: 'startEmpire', marker: marker.id, player: me } } }
@@ -414,7 +414,7 @@ export function promising(state: GameState, me: PlayerId, ev: Evaluator): Readon
 
 /** How much a card is worth keeping: to trade with, and for the empire on it if it could be started now or soon. */
 export function cardWorth(state: GameState, me: PlayerId, cardId: number): number {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const card = cardById(cardId)
   const age = gameAge(ctx)
   const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0)
@@ -428,7 +428,7 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
  * drawn in their place; else only the useless. The best few stay to trade with.
  */
 export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const hand = ctx.g.players[me].hand
   const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
   const least = searching ? 0.8 : 0.35
@@ -443,7 +443,7 @@ export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[
 
 /** The chance that a card the player hasn't seen carries an empire that could be started now. */
 export function startChance(state: GameState, me: PlayerId): number {
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const g = ctx.g
   const seen = new Set([...g.players[me].hand, ...g.discard, ...Object.values(g.empires).map((e) => e.cardId)])
   const unseen = g.cardIds.filter((id) => !seen.has(id))

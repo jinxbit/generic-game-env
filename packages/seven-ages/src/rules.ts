@@ -328,8 +328,22 @@ export function withEnvelope(state: GameState, game: GameData): GameState {
   return { ...state, game, turn: game.turn, phase: phaseOf(game), activePlayerId: pending.length === 1 ? pending[0] : null, pendingPlayerIds: pending }
 }
 
+/**
+ * A context over the state's OWN game, not a copy: for asking questions only.
+ * Whatever changes the game, even to put it back afterwards, needs contextFor.
+ * The computer player asks thousands of questions a move, and a copy for each
+ * was a good part of its time.
+ */
+export function readingContext(state: GameState): Ctx {
+  return contextOver(state, state.game, null)
+}
+
 /** A context over the state's game (a COPY — mutate freely, except the shared map: see cloneGame). For the view and tests too. */
 export function contextFor(state: GameState, random: Random | null): Ctx {
+  return contextOver(state, cloneGame(state.game), random)
+}
+
+function contextOver(state: GameState, g: GameData, random: Random | null): Ctx {
   const noRandom = {
     next: () => fail('No randomness here.'),
     int: () => fail('No randomness here.'),
@@ -337,7 +351,7 @@ export function contextFor(state: GameState, random: Random | null): Ctx {
     shuffle: () => fail('No randomness here.'),
   } as unknown as Random
   return {
-    g: cloneGame(state.game),
+    g,
     rng: random ?? noRandom,
     opts: state.options,
     seats: state.turnOrder,

@@ -19,7 +19,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { buildCheck, counterPool, fortCheck } from '../engine/production.ts'
 import { ageOfEmpire, areasOf, startsOf } from '../engine/query.ts'
 import { setupLeader } from '../engine/start.ts'
-import { contextFor, type GameState } from '../rules.ts'
+import { contextFor, readingContext, type GameState } from '../rules.ts'
 import type { AreaId, PlayerId } from '../types.ts'
 import { modernOnly } from './modernUnits.ts'
 
@@ -58,7 +58,7 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
   if (!inSetup && s.kind !== 'build') return null
   const e = g.empires[s.empireId]
   if (!e) return null
-  const ctx = contextFor(state, null)
+  const ctx = readingContext(state)
   const card = cardById(e.cardId).empire
   const candidates = inSetup ? startsOf(e) : areasOf(ctx, e.id)
   const leaders = inSetup ? (card.namedLeaders ?? []).filter((l) => (!l.late || g.printedStarts) && l.age === ageOfEmpire(e)) : []

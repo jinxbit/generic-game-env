@@ -8,6 +8,7 @@ import { ageOf } from '../data/progress.ts'
 import { CANAL_BANKS, RIVERS } from '../data/rivers.ts'
 import type { AreaId, MapData } from '../types.ts'
 import type { Ctx } from './context.ts'
+import { areaEntries } from './query.ts'
 
 const KNOWN = new WeakMap<MapData, AreaId[][]>()
 
@@ -45,7 +46,7 @@ export function riversOf(map: MapData): AreaId[][] {
 /** Whether an Irrigation marker on the map waters this land area: both lie along one river. */
 export function irrigated(ctx: Ctx, area: AreaId): boolean {
   const rivers = riversOf(ctx.g.map).filter((r) => r.includes(area))
-  return rivers.length > 0 && Object.entries(ctx.g.areas).some(([a, st]) => st.artefacts.some((mk) => mk.id === 'irrigation') && rivers.some((r) => r.includes(a)))
+  return rivers.length > 0 && areaEntries(ctx.g).some(([a, st]) => st.artefacts.some((mk) => mk.id === 'irrigation') && rivers.some((r) => r.includes(a)))
 }
 
 /** The built canal along the border between two land areas, which counts as a river in a conflict (Great Canal). */

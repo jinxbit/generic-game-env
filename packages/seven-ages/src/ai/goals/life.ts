@@ -32,6 +32,9 @@ import { WEIGHTS } from '../weights.ts'
 /** What something changes for an empire. Glory and income are for each turn to come. */
 export interface Change {
   glory?: number
+  /** Glory it keeps rivals from, as much of it as counts for the player (../evaluate.ts `rivalry`), and the empire that loses most. */
+  block?: number
+  blocked?: EmpireId
   income?: number
   levels?: number
   /** Money, once. */
@@ -95,7 +98,7 @@ function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chanc
   const price = gloryPrice(ctx, e)
   return {
     course, rate, hopes, fears, rank, soon, empires, harvests,
-    worth: ({ glory = 0, income = 0, levels = 0, money = 0, means = 0 }) => span * (glory + income / price + WEIGHTS.progress * levels) + money / price + means,
+    worth: ({ glory = 0, block = 0, income = 0, levels = 0, money = 0, means = 0 }) => span * (glory + block + income / price + WEIGHTS.progress * levels) + money / price + means,
   }
 }
 

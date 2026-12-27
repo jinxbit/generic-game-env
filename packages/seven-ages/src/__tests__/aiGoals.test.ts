@@ -6,9 +6,10 @@ import { GOALS, judge, livesOf, rankedGoals } from '../ai/goals/index.ts'
 import type { Goal } from '../ai/goals/goal.ts'
 import { chancesOf } from '../ai/goals/chances.ts'
 import { lastGoodRank } from '../ai/goals/life.ts'
-import { Evaluator } from '../ai/evaluate.ts'
+import { Evaluator, expectedPlaces, nearPlaces } from '../ai/evaluate.ts'
 import { bestStrike, type Party } from '../ai/goals/strike.ts'
 import { planBuilds } from '../ai/plans.ts'
+import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { ix } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
@@ -258,7 +259,7 @@ describe('opportunities', () => {
   it('names the best chance of each kind, with what it brings', () => {
     const { s, me, empireId } = border(0)
     const found = foundIn(s, me, empireId)
-    expect(found.reasons.length).toBeLessThanOrEqual(3)
+    expect(found.reasons.length).toBeLessThanOrEqual(4)
     const labels = found.reasons.flatMap((r) => r.parts.map((p) => p.label))
     expect(labels).toContain('Chance')
     expect(labels).toContain('Worth')
@@ -319,5 +320,46 @@ describe('an empire’s life', () => {
   it('makes the same gain worth more with a long life ahead', () => {
     const [long, short] = [life(() => {}, 9), life(() => {}, 2)]
     for (const change of [{ glory: 1 }, { income: 5 }, { levels: 2 }]) expect(long.worth(change)).toBeGreaterThan(short.worth(change))
+  })
+})
+
+describe('the glory sources on the cards', () => {
+  it('draw an empire on while a place is still far off, more the nearer it comes', () => {
+    const step = (of: typeof nearPlaces, v: number) => of(v + 1, [9], 1) - of(v, [9], 1)
+    // Out of reach, it scores nothing whatever it adds; from afar every step counts.
+    expect(step(expectedPlaces, 3)).toBeLessThan(0.01)
+    expect(step(nearPlaces, 3)).toBeGreaterThan(0.02)
+    expect(step(nearPlaces, 6)).toBeGreaterThan(step(nearPlaces, 3))
+    expect(nearPlaces(0, [9], 1)).toBe(0)
+  })
+
+  it('count rivals’ glory for more when well ahead, and for less when behind', () => {
+    const rivalry = (mine: number, theirs: number) => {
+      const { s, me } = border(0, (g) => {
+        const own = (g.step as { player: string }).player
+        for (const [id, p] of Object.entries(g.players)) p.glory = id === own ? mine : theirs
+      })
+      return new Evaluator(contextFor(s, null), me).rivalry
+    }
+    expect(rivalry(40, 40)).toBeCloseTo(0.25)
+    expect(rivalry(60, 30)).toBeGreaterThan(rivalry(40, 40))
+    expect(rivalry(30, 60)).toBeLessThan(rivalry(40, 40))
+    expect(tuned({ leading: 0 }, () => rivalry(60, 30))).toBeCloseTo(0.25)
+  })
+
+  it('make keeping a rival from scoring an opportunity, also where the empire scores nothing itself', () => {
+    // The rival's homeland is beside a strong stack of the player's, whose own card has nothing to do with it.
+    const { s, me, rival } = border(2, (g) => {
+      const own = (g.step as { empireId: string }).empireId
+      const from = Object.keys(g.areas).find((a) => g.areas[a].capitalOf)!
+      for (let i = 0; i < 12; i++) g.units[`x${i}`] = { ...Object.values(g.units).find((u) => u.area === from && u.empireId === own)!, id: `x${i}` }
+      for (const e of Object.values(g.empires)) if (e.id !== own) e.homeland = Object.keys(g.areas).find((a) => g.areas[a].heldBy === e.id) ?? e.homeland
+    })
+    const ctx = contextFor(s, null)
+    const ev = new Evaluator(ctx, me)
+    const rates = ev.harvest(ctx)
+    const taken = chancesOf(ctx, me, ev, rates).find((c) => c.how === 'take' && c.rival === rival.id)!
+    expect(taken.change.block).toBeGreaterThan(0)
+    expect(taken.change.blocked).toBe(rival.id)
   })
 })

@@ -19,6 +19,7 @@ const HELP = `Training the 7 Ages computer player.
       A round to learn from: every seat plays with its own weights, each half or double today's.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
+      Either kind takes --against name=number,… to play from other numbers than today's, e.g. approach=0 to judge a feature against going without it.
   npm run train -- play [<id>…] [--at-once 3] [--machine <name>] [--from <n>] [--to <n>]
       Plays the games that are missing, of these rounds or of every undecided one, oldest first.
       Stop it whenever; it goes on where it was.
@@ -28,7 +29,7 @@ const HELP = `Training the 7 Ages computer player.
 
 const { positionals, values: o } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry'].map((k) => [k, { type: 'string' as const }])),
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against'].map((k) => [k, { type: 'string' as const }])),
 })
 const text = (k: string) => o[k] as string | undefined
 const number = (k: string, fallback: number) => {
@@ -49,6 +50,13 @@ function code(): string | undefined {
   }
 }
 
+/** Numbers given as name=number,… */
+const numbersOf = (k: string): Partial<Weights> => {
+  const given = Object.fromEntries((text(k) ?? '').split(',').filter(Boolean).map((part) => [weight(part.split('=')[0]), Number(part.split('=')[1])]))
+  if (Object.values(given).some((v) => !Number.isFinite(v))) throw new Error(`--${k} takes name=number,…`)
+  return given
+}
+
 function start(kind: Round['kind'], id: string | undefined): void {
   if (!id || !text('title')) throw new Error('A round needs an id and a --title.')
   if (existsSync(join(trainingDir(), id))) throw new Error(`There is a round "${id}" already.`)
@@ -64,13 +72,13 @@ function start(kind: Round['kind'], id: string | undefined): void {
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
     code: code(),
-    base: { ...WEIGHTS },
+    base: { ...WEIGHTS, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
   if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
   else {
-    const candidate = Object.fromEntries((text('change') ?? '').split(',').filter(Boolean).map((part) => [weight(part.split('=')[0]), Number(part.split('=')[1])]))
-    if (!Object.keys(candidate).length || Object.values(candidate).some((v) => !Number.isFinite(v))) throw new Error('A test needs --change name=number,…')
+    const candidate = numbersOf('change')
+    if (!Object.keys(candidate).length) throw new Error('A test needs --change name=number,…')
     round.candidate = candidate
   }
   saveRound(round)

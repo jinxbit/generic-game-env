@@ -99,7 +99,11 @@ returns an action the rules accept.
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
   what their empires would take at the Harvests to come, a little for the means
   of later glory, less a share of what rivals stand to take, and what its goals
-  make of it.
+  make of it. Each empire is ranked in the categories on its own card against all
+  others, who can keep it from scoring whether they score there or not. Coming
+  nearer to a place still out of reach counts a little (`nearPlaces`), for its own
+  empires and, against it, for rivals'. Rivals' glory counts for more when it is
+  ahead (`rivalry`).
 - `weights.ts`: every judgement that is a number, with what it decides and its
   range; the lab's Computer player page changes them, the game never does.
 - `plans.ts`: works out an action step by step on a copy, with the rules
@@ -122,7 +126,7 @@ returns an action the rules accept.
     since the defender wins ties;
   - `opportunities.ts`, what would bring the empire more glory, income or
     progress (`chances.ts`): an area to take, a city to build, order to restore,
-    a trade to win.
+    a trade to win; also what would keep a rival's empire from scoring.
 
   Both are weighed over the empire's life (`life.ts`): the glory it would earn
   at the Harvests left to it. An empire is over when it ranks low by glory at a

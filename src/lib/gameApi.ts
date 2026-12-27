@@ -588,6 +588,7 @@ export async function duplicateGameAsHotseat(params: {
   const suffix = ' (copy)'
   const name = `${params.sourceGame.name.slice(0, 60 - suffix.length)}${suffix}`
   const settings: GameSettings = { ...params.sourceGame.settings, ruleEnforcementEnabled: false, hiddenInformationEnabled: false }
+  if (settings.computerPlayers) settings.computerPlayers = settings.computerPlayers.flatMap((id) => playerIdMap[id] ?? [])
 
   const { data: game, error: gameError } = await supabase
     .from('games')

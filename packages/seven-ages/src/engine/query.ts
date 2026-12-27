@@ -41,10 +41,11 @@ export function stackKey(area: AreaId, empireId: EmpireId | 'kingdom'): string {
  * An empire's units in an area as a stack, top counter first: the last one
  * to move or be built there (GameData.stackTops), then the rest in the order they
  * came into the game. Only the top counter of another player's stack is
- * visible to the other players (redact in ../rules.ts).
+ * visible to the other players (redact in ../rules.ts). `among`: the area's
+ * units, where the caller has them sorted by area already.
  */
-export function stackOf(g: GameData, area: AreaId, empireId: EmpireId | 'kingdom'): Unit[] {
-  const units = Object.values(g.units).filter((u) => u.area === area && u.empireId === empireId && !u.aboard)
+export function stackOf(g: GameData, area: AreaId, empireId: EmpireId | 'kingdom', among: readonly Unit[] = Object.values(g.units)): Unit[] {
+  const units = among.filter((u) => u.area === area && u.empireId === empireId && !u.aboard)
   const top = g.stackTops?.[stackKey(area, empireId)]
   const i = units.findIndex((u) => u.id === top)
   return i > 0 ? [units[i], ...units.slice(0, i), ...units.slice(i + 1)] : units
@@ -278,6 +279,14 @@ function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingd
  * nobody else is in — so only its own areas are looked at.
  */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
+  if (ctx.unitsByArea) {
+    const held: AreaId[] = []
+    for (const { id } of ctx.g.map.areas) {
+      const here = ctx.unitsByArea.get(id)
+      if (here?.some((u) => u.empireId === empireId) && (ctx.g.areas[id]?.heldBy === empireId || here.every((u) => u.empireId === empireId))) held.push(id)
+    }
+    return held
+  }
   const units = Object.values(ctx.g.units)
   const own = new Set<AreaId>()
   for (const u of units) if (u.empireId === empireId) own.add(u.area)

@@ -52,7 +52,7 @@ const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 
 /** What a player may know of a stack's fighting strength: its own units and a kingdom's one by one, another player's by its top counter and height. */
 export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom', viewer: PlayerId): number {
-  const stack = stackOf(ctx.g, area, who)
+  const stack = stackOf(ctx.g, area, who, ctx.unitsByArea && (ctx.unitsByArea.get(area) ?? []))
   if (!stack.length) return 0
   const open = who === 'kingdom' || ctx.g.empires[who]?.owner === viewer
   return strengthOf(open ? stack : stack.map(() => stack[0]), hindered(ctx, area, who))
@@ -62,6 +62,18 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
 export function hindered(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom'): boolean {
   const { terrain } = ix(ctx).area.get(area)!
   return terrain !== null && terrain !== undefined && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, who === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[who]), ctx.g.climateCollapsed))
+}
+
+/** The position with its units sorted by area, for a reader that asks about many areas and changes nothing. */
+export function sorted(ctx: Ctx): Ctx {
+  if (ctx.unitsByArea) return ctx
+  const unitsByArea = new Map<AreaId, Unit[]>()
+  for (const u of Object.values(ctx.g.units)) {
+    const here = unitsByArea.get(u.area)
+    if (here) here.push(u)
+    else unitsByArea.set(u.area, [u])
+  }
+  return { ...ctx, unitsByArea }
 }
 
 const HINDERED = ['ship', 'cavalry', 'elephant', 'aircraft']
@@ -175,7 +187,7 @@ export class Evaluator {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
     }
-    this.slowValues(base)
+    this.slowValues(sorted(base))
   }
 
   private slowValues(base: Ctx): void {
@@ -196,7 +208,8 @@ export class Evaluator {
   }
 
   /** The same, by what it is made of. */
-  parts(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
+  parts(position: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
+    const ctx = sorted(position)
     const g = ctx.g
     const census = this.census(ctx)
     const near = WEIGHTS.approach ? new Map<EmpireId, number>() : null
@@ -238,7 +251,8 @@ export class Evaluator {
    * Smoothed glory each empire would take at a Harvest now. Every empire is ranked in a category, whether it scores there or not (it can keep others
    * from scoring). `near` is filled with how far each has come towards the places on its card (`nearPlaces`).
    */
-  harvest(ctx: Ctx, census: Census = this.census(ctx), fresh: ReadonlySet<EmpireId> = new Set(), near: Map<EmpireId, number> | null = null): Map<EmpireId, number> {
+  harvest(position: Ctx, census: Census = this.census(position), fresh: ReadonlySet<EmpireId> = new Set(), near: Map<EmpireId, number> | null = null): Map<EmpireId, number> {
+    const ctx = sorted(position)
     const empires = Object.values(ctx.g.empires)
     const columns = new Map<string, Map<EmpireId, number>>()
     const counted = new Map<EmpireId, Counted[]>()

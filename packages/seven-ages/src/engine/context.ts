@@ -6,7 +6,7 @@
 
 import type { Random } from '@game-platform/sdk'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, ChronicleEvent, EmpireId, GameData, GameOptions, PlayerId, Unit } from '../types.ts'
+import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData, GameOptions, PlayerId, Unit } from '../types.ts'
 
 /**
  * A refusal by the rules: only ever read for its message. The planner and the
@@ -43,8 +43,15 @@ export interface Ctx {
    * (view/movePlanner.ts). A handler's context never has it.
    */
   unitsByArea?: ReadonlyMap<AreaId, readonly Unit[]>
-  /** What has been worked out on such a context already, to be asked again: the areas of each empire (engine/query.ts), the contests of a Harvest (engine/harvest.ts). Good only as long as `unitsByArea` is there. */
-  known?: { areas: Map<EmpireId, readonly AreaId[]>; contests: Map<string, Map<EmpireId, number>> }
+  /** What has been worked out on such a context already, to be asked again: the areas of each empire (engine/query.ts), the counters left and the empires whose builds it may copy (there too), the contests of a Harvest (engine/harvest.ts). Good only as long as `unitsByArea` is there. */
+  known?: Known
+}
+
+interface Known {
+  areas: Map<EmpireId, readonly AreaId[]>
+  pools: Map<string, number>
+  models: Map<EmpireId, Empire[]>
+  contests: Map<string, Map<EmpireId, number>>
 }
 
 /** The position with its units sorted by area, for a reader that asks about many areas and changes nothing while it does. */
@@ -58,7 +65,7 @@ export function sorted(ctx: Ctx): Ctx {
     if (here) here.push(u)
     else unitsByArea.set(u.area, [u])
   }
-  return { ...ctx, unitsByArea, known: { areas: new Map(), contests: new Map() } }
+  return { ...ctx, unitsByArea, known: { areas: new Map(), pools: new Map(), models: new Map(), contests: new Map() } }
 }
 
 /**

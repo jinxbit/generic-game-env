@@ -677,8 +677,16 @@ export function poolSize(g: Pick<GameData, 'manifestUnits'>, set: string, line: 
 }
 
 export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
-  const used = Object.values(ctx.g.units).filter((u) => u.set === e.counterSet && UNIT_TYPE[u.type]?.line === line).length
-  return poolSize(ctx.g, e.counterSet, line) - used
+  const kept = ctx.unitsByArea && ctx.known?.pools
+  const key = `${e.counterSet}|${line}`
+  let left = kept?.get(key)
+  if (left === undefined) {
+    left = poolSize(ctx.g, e.counterSet, line)
+    const { units } = ctx.g
+    for (const id in units) if (units[id].set === e.counterSet && UNIT_TYPE[units[id].type]?.line === line) left--
+    kept?.set(key, left)
+  }
+  return left
 }
 
 /**
@@ -728,8 +736,15 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 /** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
-  const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
-  return [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
+  // Range is counted out once for all the unit types and areas asked about.
+  const kept = ctx.unitsByArea && ctx.known?.models
+  let models = kept?.get(e.id)
+  if (!models) {
+    const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
+    models = [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
+    kept?.set(e.id, models)
+  }
+  return models
 }
 
 /**

@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
 // leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -109,6 +109,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   start: (s) => startableCards(s) >= 2,
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   land: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
+  income: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   progress: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   'undone-setup': (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build' && Object.values(s.game.units).some((u) => s.game.empires[u.empireId] && s.game.empires[u.empireId].owner !== (s.game.step as { player: string }).player),
@@ -238,7 +239,7 @@ if ((scene === 'move' || scene === 'area' || scene === 'disorder') && state.game
     }
 }
 // Land scene: the empires differ in age, for land and resources that depend on it: the first two in age 7 and 6, the rest as they are.
-if (scene === 'land') {
+if (scene === 'land' || scene === 'income') {
   Object.values(state.game.empires).forEach((e, i) => (e.level = i % 3 === 0 ? 40 : i % 3 === 1 ? 36 : 12))
   if (state.game.step.kind === 'build') state.game.empires[state.game.step.empireId].level = params.has('early') ? 12 : 36
   const byAge = Object.values(state.game.empires)
@@ -251,6 +252,21 @@ if (scene === 'land') {
     st.heldBy = e.id
     state.game.units[`land${i}`] = { ...unit, id: `land${i}`, area: a.id }
   }
+}
+// Income scene: on the land scene, one empire with cities, a Populist, a temple, a desert and two areas in disorder, for its income by area.
+if (scene === 'income' && state.game.step.kind === 'build') {
+  const g = state.game
+  const { empireId } = state.game.step
+  Object.assign(state.options, { artefactEffects: true, deusVult: true })
+  const lands = g.map.areas.filter((a) => a.kind === 'land' && g.areas[a.id]?.heldBy === empireId)
+  const desert = g.map.areas.find((a) => a.terrain === 'desert' && !g.areas[a.id].heldBy && !a.resources?.length)!
+  g.areas[desert.id].heldBy = empireId
+  g.units.inc0 = { ...Object.values(g.units).find((u) => u.empireId === empireId)!, id: 'inc0', area: desert.id }
+  g.empires[empireId].cardArtefacts.push('industrialRevolution')
+  g.areas[lands[0].id].city = 5
+  g.areas[lands[1].id].temple = { religion: 'pantheism', empireId }
+  g.leaders.inc0 = { id: 'inc0', counter: 'inc0', name: 'Populist', types: ['populist'], named: false, empireId, area: lands[2].id } as (typeof g.leaders)[string]
+  for (const a of lands.slice(3, 5)) g.areas[a.id].disordered = true
 }
 // Area scene: on top of that, a disordered area with a fort, a temple, three kinds of unit, a cup leader and a named one, and a neighbour's stack beside them.
 if (scene === 'area' && state.game.step.kind === 'move') {

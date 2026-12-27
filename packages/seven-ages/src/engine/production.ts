@@ -67,12 +67,22 @@ export interface IncomeBreakdown {
   total: number
 }
 
+/** One thing in an area's income, in the order it counts: money added, or what the sum so far is multiplied by. */
+export type IncomePart = { label: string; add: number } | { label: string; times: number }
+
+const sumParts = (parts: IncomePart[]): number => parts.reduce((v, p) => ('add' in p ? v + p.add : v * p.times), 0)
+
 /**
  * One land area's income for an empire before total halvings (04.003-04.013),
- * unrounded. `ignoreDisorder`/`ignoreLeaders` serve the cost of removing
- * disorder (08.039: "undisordered net income, ignoring leaders").
+ * unrounded. `ignoreLeaders` serves the cost of removing disorder (08.039:
+ * "undisordered net income, ignoring leaders").
  */
 export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean; production?: boolean } = {}): number {
+  return sumParts(areaIncomeParts(ctx, e, id, opts))
+}
+
+/** What `areaIncome` adds up, part by part, so the breakdown the views show is the sum Production pays. */
+function areaIncomeParts(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean; production?: boolean } = {}): IncomePart[] {
   const g = ctx.g
   const m = ix(ctx)
   const age = ageOfEmpire(e)
@@ -83,18 +93,22 @@ export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeader
   const terrain = effectiveTerrain(def.terrain!, age, collapsed)
   const sp: EmpireSpecials = opts.production ? specialsOf(ctx, e) : {}
   // Specials pay some terrain differently during Production (desert, tundra, mountain).
-  let v = sp.terrainIncome?.[terrain] ?? row.income
-  if (sp.homelandIncome && id === e.homeland) v += sp.homelandIncome
-  if (sp.cityIncome && st.city > 0) v += sp.cityIncome
-  if (sp.riverCityIncome && st.city > 0 && (m.neighbours.get(id) ?? []).some((n) => borderBetween(m, id, n)?.river)) v += sp.riverCityIncome
-  if (def.resources?.includes('grain') && grainPays(terrain, age, collapsed)) v += GRAIN_INCOME
-  if (def.resources?.includes('oil') && oilPays(age, collapsed)) v += OIL_INCOME
-  v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
+  const parts: IncomePart[] = [{ label: terrain, add: sp.terrainIncome?.[terrain] ?? row.income }]
+  const add = (label: string, n: number) => parts.push({ label, add: n })
+  if (sp.homelandIncome && id === e.homeland) add('homeland', sp.homelandIncome)
+  if (sp.cityIncome && st.city > 0) add('city special', sp.cityIncome)
+  if (sp.riverCityIncome && st.city > 0 && (m.neighbours.get(id) ?? []).some((n) => borderBetween(m, id, n)?.river)) add('river city', sp.riverCityIncome)
+  if (def.resources?.includes('grain') && grainPays(terrain, age, collapsed)) add('grain', GRAIN_INCOME)
+  if (def.resources?.includes('oil') && oilPays(age, collapsed)) add('oil', OIL_INCOME)
+  if (st.city > 0) {
+    add('city', st.city)
+    if (hasEffect(ctx, e.id, 'industrialRevolution')) add('Industrial Revolution', st.city)
+  }
   // Irrigation (04.013): +1 next to an irrigated river, at most +1; before rules version 46 only the two areas of one border.
-  if (ctx.opts.artefactEffects && g.printedArtefacts ? irrigated(ctx, id) : ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
-  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
-  if (templeHalves(ctx, id)) v /= 2
-  return v
+  if (ctx.opts.artefactEffects && g.printedArtefacts ? irrigated(ctx, id) : ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) add('irrigation', 1)
+  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) parts.push({ label: 'Populist', times: 2 })
+  if (templeHalves(ctx, id)) parts.push({ label: 'temple', times: 0.5 })
+  return parts
 }
 
 /** Whether a temple halves this area's income (option 12, Deus Vult!): already in `areaIncome`'s figure, so the views ask this to say so. */
@@ -104,35 +118,42 @@ export function templeHalves(ctx: Ctx, id: AreaId): boolean {
 
 /** A sea or ocean area's income to the empire controlling it (rules version 10): sea 3, ocean 2 (New Zealand 3, c140), plus oil in age 7. */
 export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
+  return sumParts(waterIncomeParts(ctx, e, id))
+}
+
+function waterIncomeParts(ctx: Ctx, e: Empire, id: AreaId): IncomePart[] {
   const def = ix(ctx).area.get(id)!
-  let v = def.kind === 'ocean' ? specialsOf(ctx, e).oceanIncome ?? OCEAN_INCOME : SEA_INCOME
-  if (def.resources?.includes('oil') && oilPays(ageOfEmpire(e), ctx.g.climateCollapsed)) v += OIL_INCOME
+  const parts: IncomePart[] = [{ label: def.kind, add: def.kind === 'ocean' ? specialsOf(ctx, e).oceanIncome ?? OCEAN_INCOME : SEA_INCOME }]
+  if (def.resources?.includes('oil') && oilPays(ageOfEmpire(e), ctx.g.climateCollapsed)) parts.push({ label: 'oil', add: OIL_INCOME })
   // A Populist doubles every area he is in, also at sea (rules version 60).
-  if (ctx.g.printedProduction && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
-  return v
+  if (ctx.g.printedProduction && hasLeaderIn(ctx, e.id, 'populist', id)) parts.push({ label: 'Populist', times: 2 })
+  return parts
+}
+
+/** Drought and Something's Fishy (c100, c25; rules version 12) on this Production, played before its income: what they multiply land and water income by. */
+function eventFactors(ctx: Ctx, e: Empire, marker?: string | null): { land: number; water: number } {
+  const at = marker !== undefined ? marker : ((ctx.g.step as { marker?: string | null }).marker ?? null)
+  const mod = (name: string) => Boolean(at) && Boolean(e.eventEffects?.some((x) => x.effect === name && x.marker === at))
+  return { land: mod('drought') ? 0.5 : 1, water: mod('somethingsFishy') ? 0.5 : 1 }
 }
 
 /** `forClimate`: the empire chooses to halve its income for the climate (rules version 46). */
 export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null, forClimate = false): IncomeBreakdown {
   const g = ctx.g
   const m = ix(ctx)
-  // Drought / Something's Fishy (c100, c25; rules version 12): played on this Production before its income.
-  const at = marker !== undefined ? marker : ((g.step as { marker?: string | null }).marker ?? null)
-  const mod = (name: string) => Boolean(at) && Boolean(e.eventEffects?.some((x) => x.effect === name && x.marker === at))
-  const landFactor = mod('drought') ? 0.5 : 1
-  const waterFactor = mod('somethingsFishy') ? 0.5 : 1
+  const factor = eventFactors(ctx, e, marker)
   const diana = Object.entries(g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'templeOfDiana' && mk.empireId === e.id))?.[0]
   const areas: { area: AreaId; value: number }[] = []
   for (const id of areasOf(ctx, e.id)) {
     const def = m.area.get(id)!
     if (def.kind !== 'land') {
       // Sea and ocean areas pay the map's chart income from rules version 10 (RULES.md AMBIG-17).
-      if (g.lateSpecials) areas.push({ area: id, value: waterIncome(ctx, e, id) * waterFactor })
+      if (g.lateSpecials) areas.push({ area: id, value: waterIncome(ctx, e, id) * factor.water })
       continue
     }
     const st = g.areas[id]
     if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
-    areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) * landFactor })
+    areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) * factor.land })
   }
   // Tribute (c27, rules version 9): neutral areas paying the empire tribute.
   if (g.tributes?.length) areas.push(...tributeIncome(ctx, e))
@@ -144,6 +165,44 @@ export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null, forClimate
   if (g.climateCollapsed) halvings.push('climate collapse')
   const sum = areas.reduce((a, b) => a + b.value, 0)
   return { areas, halvings, total: halve(sum, halvings.length) }
+}
+
+/** How many areas pay something: "from N areas" in the views. */
+export const payingAreas = (income: IncomeBreakdown): number => income.areas.filter((a) => a.value > 0).length
+
+/** One line of an empire's income by area (`incomeByArea`). */
+export interface AreaIncomeLine {
+  area: AreaId
+  /** What it pays before the empire's total halvings: 0 for an area without income. */
+  value: number
+  /** What makes up its income; for a disordered area, what it would pay in order. */
+  parts: IncomePart[]
+  /** Why `parts` don't pay: the area is disordered, or this game's rules version has no income at sea (before 10). */
+  unpaid: null | 'disordered' | 'water'
+  /** What `parts` come to: `value`, unless unpaid. */
+  full: number
+}
+
+/**
+ * An empire's income area by area with what makes it up, best first, and
+ * with the areas that pay nothing, which `incomeOf` partly leaves out (Lior,
+ * 27 Dec 2026). A list of its own rather than more fields on `incomeOf`,
+ * whose areas are written to the chronicle's income event.
+ */
+export function incomeByArea(ctx: Ctx, e: Empire): AreaIncomeLine[] {
+  const m = ix(ctx)
+  const factor = eventFactors(ctx, e)
+  const paid = new Map(incomeOf(ctx, e).areas.map((x) => [x.area, x.value]))
+  const own = new Set(areasOf(ctx, e.id))
+  return [...new Set([...paid.keys(), ...own])]
+    .map((area): AreaIncomeLine => {
+      const land = m.area.get(area)!.kind === 'land'
+      const parts = land ? areaIncomeParts(ctx, e, area, { production: true }) : waterIncomeParts(ctx, e, area)
+      // The events count for the empire's own areas, not for tribute.
+      if (own.has(area) && (land ? factor.land : factor.water) !== 1) parts.push(land ? { label: 'Drought', times: factor.land } : { label: 'Something’s Fishy', times: factor.water })
+      return { area, value: paid.get(area) ?? 0, parts, unpaid: paid.has(area) ? null : land ? 'disordered' : 'water', full: sumParts(parts) }
+    })
+    .sort((a, b) => b.value - a.value)
 }
 
 /** What one area pays at the next Production (./HoverCard.tsx's Income line), or null when it pays nobody. */

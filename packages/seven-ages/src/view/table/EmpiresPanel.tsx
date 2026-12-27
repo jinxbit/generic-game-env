@@ -35,7 +35,8 @@
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 // Under the areas, folded: the income and spending expected at the next
-// Production, line by line (IncomeSpending; Lior, 24 Dec 2026).
+// Production, line by line (IncomeSpending; Lior, 24 Dec 2026), each area with
+// what makes up its income, the ones that pay nothing too (27 Dec 2026).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
 // leaders, its artefact and its event (./EmpireCardDetails.tsx), folded under
@@ -355,7 +356,7 @@ function IncomeSpending({ t, e, unfolded = false }: { t: Table; e: Empire; unfol
       </button>
       {open && (
         <div className="mt-0.5 pl-1 tabular-nums" role="group" aria-label={`Income and spending of ${e.name}`}>
-          <ProductionLines t={t} ctx={t.viewCtx} e={e} />
+          <ProductionLines t={t} ctx={t.viewCtx} e={e} detail />
         </div>
       )}
     </div>

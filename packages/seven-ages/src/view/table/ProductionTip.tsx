@@ -21,7 +21,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../../engine/context.ts'
-import { isWaterArea, productionBuilds, productionOutlook, templeHalves, type BuildForecast } from '../../engine/production.ts'
+import { incomeByArea, isWaterArea, payingAreas, productionBuilds, productionOutlook, templeHalves, type AreaIncomeLine, type BuildForecast, type IncomePart } from '../../engine/production.ts'
 import type { Empire } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { modernOnly } from '../modernUnits.ts'
@@ -59,12 +59,17 @@ export const coins = (v: number) => (Number.isInteger(v) ? `${v}` : v.toFixed(1)
  * tribute; one its temple halves says so), any halvings, each tithe, upkeep for its units
  * (with what Universal suffrage already took off it, by city), and what is left.
  * `areas` caps the area lines (the rest summed as "N more areas"); `ctx` is
- * the game to read (the table's, or the plan's preview). Shared by the
- * Production card here and the empire tooltip, so the two can't disagree.
+ * the game to read (the table's, or the plan's preview). `detail` (the empire
+ * card's Income and spending) says beside each area what makes up its income
+ * and lists the areas that pay nothing with the reason (Lior, 27 Dec 2026);
+ * the tooltips, which can't scroll, only count those. Shared by the
+ * Production card here and the empire tooltip, so they can't disagree.
  */
-export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx: Ctx; e: Empire; areas?: number }) {
+export function ProductionLines({ t, ctx, e, areas = Infinity, detail = false }: { t: Table; ctx: Ctx; e: Empire; areas?: number; detail?: boolean }) {
   const o = productionOutlook(ctx, e)
-  const sorted = [...o.income.areas].sort((a, b) => b.value - a.value || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  const all = incomeByArea(ctx, e).sort((a, b) => b.value - a.value || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  const sorted = all.filter((a) => a.value > 0)
+  const none = all.filter((a) => a.value <= 0)
   const shown = sorted.slice(0, areas)
   const rest = sorted.slice(shown.length)
   const tribute = (area: string) => ctx.g.tributes?.some((x) => x.empireId === e.id && x.neutral === area)
@@ -76,10 +81,11 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
         <dd className="text-right">${o.money}</dd>
         {shown.map((a) => (
           <span key={a.area} className="contents text-neutral-500" {...areaHover(t, a.area)}>
-            <dt className="truncate pl-2">
+            <dt className={detail ? 'pl-2 text-neutral-300' : 'truncate pl-2'}>
               {t.areaName(a.area)}
-              {tribute(a.area) ? ' (tribute)' : isWaterArea(ctx, a.area) ? ' (sea)' : ''}
-              {a.value > 0 && templeHalves(ctx, a.area) && <span className="text-amber-300"> (halved: temple)</span>}
+              {tribute(a.area) ? ' (tribute)' : !detail && isWaterArea(ctx, a.area) ? ' (sea)' : ''}
+              {detail && <Parts parts={a.parts} />}
+              {!detail && templeHalves(ctx, a.area) && <span className="text-amber-300"> (halved: temple)</span>}
             </dt>
             <dd className="text-right">{coins(a.value)}</dd>
           </span>
@@ -90,13 +96,29 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
             <dd className="text-right">{coins(rest.reduce((n, a) => n + a.value, 0))}</dd>
           </span>
         )}
+        {detail
+          ? none.map((a) => (
+              <span key={a.area} className="contents text-neutral-500" {...areaHover(t, a.area)}>
+                <dt className="pl-2">
+                  {t.areaName(a.area)}
+                  {tribute(a.area) ? ' (tribute)' : ''} <NoIncome line={a} />
+                </dt>
+                <dd className="text-right">0</dd>
+              </span>
+            ))
+          : none.length > 0 && (
+              <span className="contents text-neutral-500">
+                <dt className="pl-2">{plural(none.length, 'area')} without income</dt>
+                <dd className="text-right">0</dd>
+              </span>
+            )}
         {o.income.halvings.map((h) => (
           <span key={h} className="contents text-amber-300">
             <dt className="pl-2">Halved: {h}</dt>
             <dd className="text-right">÷2</dd>
           </span>
         ))}
-        <dt className="text-neutral-400">Income{o.income.halvings.length ? ` (${coins(sum)}, halved)` : ` from ${plural(o.income.areas.length, 'area')}`}</dt>
+        <dt className="text-neutral-400">Income{o.income.halvings.length ? ` (${coins(sum)}, halved)` : ` from ${plural(sorted.length, 'area')}`}</dt>
         <dd className="text-right text-emerald-300">+${o.income.total}</dd>
         {o.tithes.map((x) => (
           <span key={x.empireId} className="contents" {...empireHover(t, x.empireId)}>
@@ -118,6 +140,29 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
       {o.remaining < 0 && <div className="mt-0.5 text-rose-300">Some units will have to go: upkeep costs ${-o.remaining} more than the treasury will hold.</div>}
     </>
   )
+}
+
+/** What makes up an area's income, beside its name: "fertile 3 + grain 2 + city 5, ×2 Populist, ÷2 temple". */
+function Parts({ parts }: { parts: IncomePart[] }) {
+  const adds = parts.filter((p) => 'add' in p).filter((p) => p.add !== 0)
+  const times = parts.filter((p) => 'times' in p)
+  return (
+    <span className="text-neutral-500">
+      {' '}
+      {adds.map((p) => `${p.label} ${coins(p.add)}`).join(' + ')}
+      {times.map((p) => (
+        <span key={p.label}>
+          , <span className={p.times < 1 ? 'text-amber-300' : 'text-emerald-300'}>{p.times < 1 ? `÷${1 / p.times}` : `×${p.times}`} {p.label}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** Why an area pays nothing, and what a disordered one would pay. */
+function NoIncome({ line }: { line: AreaIncomeLine }) {
+  if (line.unpaid === 'disordered') return <span className="text-rose-300">disordered{line.full > 0 ? `, would pay ${coins(line.full)}` : ''}</span>
+  return <span>{line.unpaid === 'water' ? 'no income at sea' : `${line.parts[0].label} pays nothing`}</span>
 }
 
 /** Why `b` can't be built after this Production, or null when it can: `remaining` is what the treasury will hold then. */
@@ -179,7 +224,7 @@ export function productionAfter(t: Table, e: Empire): { after: number; net: numb
 /** The outlook as one line (a title), in the Treasury window's words: "Income $9 from 5 areas · upkeep $4 · after production $12". */
 export function productionTitle(ctx: Ctx, e: Empire): string {
   const o = productionOutlook(ctx, e)
-  const income = `Income $${o.income.total}${o.income.halvings.length ? ` (halved: ${o.income.halvings.join(', ')})` : ` from ${plural(o.income.areas.length, 'area')}`}`
+  const income = `Income $${o.income.total}${o.income.halvings.length ? ` (halved: ${o.income.halvings.join(', ')})` : ` from ${plural(payingAreas(o.income), 'area')}`}`
   return `${income} · upkeep $${o.upkeep} · after production ${o.remaining >= 0 ? `$${o.remaining}` : `short $${-o.remaining}`}`
 }
 

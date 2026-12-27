@@ -6,11 +6,18 @@
 // Only areas nobody is in, at most two steps away; an area to be fought for is
 // an opportunity (./goals/chances.ts). The rules say what a unit may enter, so
 // a ship that can't leave the coast is not taken for one that can.
+//
+// And the religion an empire's card scores, where a Civilise could bring it: so
+// that it doesn't take another in its place, or stay in a disorder that keeps
+// it from adopting any.
 
 import type { Ctx } from '../engine/context.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { cardById } from '../data/cards/index.ts'
+import { artefactProblem } from '../engine/civilise.ts'
 import { checkMove } from '../engine/manoeuvre.ts'
-import { ix, statsOf, unitType } from '../engine/query.ts'
-import type { AreaId, Empire, Unit } from '../types.ts'
+import { inRangeOfEmpire, ix, religionsOf, statsOf, unitType } from '../engine/query.ts'
+import type { AreaId, Empire, Religion, Unit } from '../types.ts'
 
 export class Reach {
   /** Where a unit of a type could go from an area, by empire: asked of the rules once for the decision. */
@@ -46,12 +53,32 @@ export class Reach {
     return taken
   }
 
+  private readonly faiths = new Map<string, boolean>()
+
+  /** How near an empire is to a religion: 1 if it follows it, half if it could with a Civilise, from one in Range that does or by a card in its player's hand; else 0. None of its areas may be in disorder to adopt one. */
+  faith(ctx: Ctx, e: Empire, religion: Religion, disordered: boolean): number {
+    const own = religionsOf(e)
+    if (own.includes(religion)) return 1
+    const key = `${e.id}|${religion}|${disordered}|${own.join()}`
+    let could = this.faiths.get(key)
+    if (could === undefined) this.faiths.set(key, (could = couldFollow(ctx, e, religion, disordered)))
+    return could ? 0.5 : 0
+  }
+
   private from(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
     const key = `${e.id}|${unit.area}|${unit.type}`
     let to = this.known.get(key)
     if (!to) this.known.set(key, (to = stepsOf(ctx, e, unit)))
     return to
   }
+}
+
+function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolean): boolean {
+  const def = Object.values(ARTEFACT_BY_ID).find((x) => x.kind === 'religion' && x.religion === religion)
+  if (!def) return false
+  if (ctx.g.players[e.owner]?.hand.some((id) => cardById(id).artefact === def.id) && !artefactProblem(ctx, def, e)) return true
+  if (disordered || artefactProblem(ctx, def, e, { adopting: true })) return false
+  return Object.values(ctx.g.empires).some((x) => x.id !== e.id && religionsOf(x).includes(religion) && inRangeOfEmpire(ctx, e, x.id))
 }
 
 function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {

@@ -33,7 +33,7 @@ import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
 import { Reach } from './reach.ts'
 import { WEIGHTS } from './weights.ts'
-import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
+import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
 
 export { WEIGHTS }
 
@@ -312,10 +312,19 @@ export class Evaluator {
     return out
   }
 
-  /** Glory at a Harvest that the free areas within an empire's reach would add, steps towards a place included. */
+  /** Glory at a Harvest that the free areas within an empire's reach would add, and a temple of the religion its card scores; steps towards a place included. */
   private reachOf(ctx: Ctx, census: Census, e: Empire, fresh: ReadonlySet<EmpireId>, column: (c: GloryCategory) => Map<EmpireId, number>): number {
-    const cats = this.categoriesOf(ctx, e, fresh).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource' || c.kind === 'homeland')
-    if (!cats.length) return 0
+    const all = this.categoriesOf(ctx, e, fresh)
+    let n = 0
+    const add = (c: GloryCategory, more: number, v: number | undefined, share = 1) => {
+      if (v === undefined || more <= 0) return
+      const rivals = [...column(c)].filter(([id]) => id !== e.id).map(([, x]) => x)
+      const worth = (x: number) => expectedPlaces(x, rivals, c.n ?? 1) + WEIGHTS.approach * nearPlaces(x, rivals, c.n ?? 1)
+      n += share * (worth(v + more) - worth(v))
+    }
+    for (const c of all) if (c.kind === 'religion' && c.religion && ctx.opts.deusVult) add(c, this.templeOf(ctx, census, e), column(c).get(e.id) ?? 0, this.faith(ctx, census, e, c.religion))
+    const cats = all.filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource' || c.kind === 'homeland')
+    if (!cats.length) return n
     const m = ix(ctx)
     const scores = (c: GloryCategory, a: AreaId): boolean => {
       if (c.kind === 'homeland') return a === e.homeland
@@ -324,23 +333,26 @@ export class Evaluator {
       return scoresAs(c, { land, counts: this.countsFor(ctx, e, a), regions: m.regionsOf.get(a) }, ctx.g.map.europe)
     }
     const taken = this.steps.within(ctx, e, census.held.get(e.id)?.keys() ?? [], (a) => cats.reduce((n, c) => n + (scores(c, a) ? c.n ?? 1 : 0), 0))
-    if (!taken.length) return 0
-    let n = 0
     for (const c of cats) {
       const more = taken.filter((a) => scores(c, a)).length
       if (!more) continue
       if (c.kind === 'homeland') n += 2
       else if (c.kind === 'resource') n += more
-      else {
-        const col = column(c)
-        const v = col.get(e.id)
-        if (v === undefined) continue
-        const rivals = [...col].filter(([id]) => id !== e.id).map(([, x]) => x)
-        const worth = (x: number) => expectedPlaces(x, rivals, c.n ?? 1) + WEIGHTS.approach * nearPlaces(x, rivals, c.n ?? 1)
-        n += worth(v + more) - worth(v)
-      }
+      else add(c, more, column(c).get(e.id))
     }
     return n
+  }
+
+  /** What one more temple would add to the value of its religion (11.016: the income of its area, which a temple halves). */
+  private templeOf(ctx: Ctx, census: Census, e: Empire): number {
+    let most = 0
+    for (const [a, sure] of census.held.get(e.id) ?? []) if (sure === 1 && ix(ctx).area.get(a)!.kind === 'land' && !ctx.g.areas[a].temple) most = Math.max(most, this.incomeFrom(ctx, e, a) / 2)
+    return most
+  }
+
+  /** How near it is to following a religion (./reach.ts). */
+  private faith(ctx: Ctx, census: Census, e: Empire, religion: Religion): number {
+    return this.steps.faith(ctx, e, religion, [...(census.held.get(e.id)?.keys() ?? [])].some((a) => ctx.g.areas[a]?.disordered))
   }
 
   private countsFor(ctx: Ctx, e: Empire, a: AreaId): boolean {

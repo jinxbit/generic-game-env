@@ -11,10 +11,11 @@ import { createRandom, type Random } from '@game-platform/sdk'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import { STAGES } from '../engine/civilise.ts'
+import { leaderOutlook, STAGES } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
+import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
-import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, unitsOf, unitType } from '../engine/query.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -388,6 +389,20 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
       // A Philosopher or an Artist is worth having whoever they are; the cup's are free.
       const s = state.game.step
       const ctx = readingContext(state)
+      // One of its own by name first: who they are is known, and the cup's are still there next time.
+      const named = leaderOutlook(ctx, ctx.g.empires[empireId]).named.flatMap(({ name }) => landAreasOf(ctx, empireId).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city).slice(0, 5).map((area): CivilisePart => ({ type: 'PROMOTE_NAMED', name, area })))
+        .flatMap((part) => {
+          const next = after(state, { ...part, playerId: me } as GameAction)
+          return next ? [{ part, next, value: ev.value(readingContext(next), new Set([empireId])) }] : []
+        })
+        .sort((a, b) => b.value - a.value)[0]
+      if (named) {
+        const gain = named.value - ev.value(ctx, new Set([empireId]))
+        parts.push(named.part)
+        if (listening()) chosen.push({ text: partText(state, named.part).text, worth: gain })
+        state = named.next
+        continue
+      }
       if (s.kind === 'civilise' && !s.used.includes('promote') && leaderNumber(ctx, ctx.g.empires[empireId]) > s.leaderDraws && after(state, { type: 'DRAW_LEADER', playerId: me })) {
         parts.push({ type: 'DRAW_LEADER' })
         tell()
@@ -435,8 +450,14 @@ function partText(state: GameState, part: CivilisePart): Omit<Idea, 'worth'> {
     }
     case 'ADOPT':
       return { text: `Adopt ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'} from the ${empire(part.fromEmpireId)}` }
+    case 'PROMOTE_NAMED':
+      return { text: `Promote ${part.name} in ${area(part.area)}` }
+    case 'FOUND_RELIGION':
+      return { text: `Start ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'}` }
     case 'MODERNISE':
       return { text: `Modernise ${unitType(g.units[part.unitIds[0]]?.type ?? part.toType).name} to ${unitType(part.toType).name}` }
+    case 'FREE_DISORDER':
+      return { text: `Restore order in ${area(part.area)} for free` }
     case 'PAY_DISORDER':
       return { text: `Restore order in ${part.areas.map(area).join(' and ')}` }
     case 'URBANISE':
@@ -459,8 +480,9 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
   const out: CivilisePart[] = []
   switch (stage) {
     case 'cards':
-      if (quick) break
       for (const cardId of g.players[me].hand) {
+        // The quick plan looks at a religion the empire's own card scores: it can be worth the action by itself.
+        if (quick && !(e && scoredReligions(ctx, e).includes(ARTEFACT_BY_ID[cardById(cardId).artefact]?.religion ?? 'none'))) continue
         const colour = ARTEFACT_BY_ID[cardById(cardId).artefact]?.colour
         // Red ones cost whoever holds them glory (11.009): for the others.
         if (colour === 'red') for (const x of Object.values(g.empires)) { if (x.owner !== me) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: x.id }) }
@@ -469,6 +491,8 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       break
     case 'adopt':
       if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
+      // A Religious leader can start one with no card and nobody else's.
+      if (e && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) for (const x of Object.values(ARTEFACT_BY_ID)) if (x.kind === 'religion') out.push({ type: 'FOUND_RELIGION', artefact: x.id })
       break
     case 'modernise':
       if (!e) break
@@ -478,7 +502,12 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       }
       break
     case 'disorder':
-      if (e) for (const a of areasOf(ctx, e.id)) if (g.areas[a].disordered) out.push({ type: 'PAY_DISORDER', areas: [a] })
+      if (e) {
+        const areas = areasOf(ctx, e.id).filter((a) => g.areas[a].disordered)
+        for (const a of areas) out.push({ type: 'FREE_DISORDER', via: 'greatPyramid', area: a }, { type: 'FREE_DISORDER', via: 'summerPalace', area: a }, { type: 'PAY_DISORDER', areas: [a] })
+        // All at once too: only an empire without any can adopt a religion.
+        if (areas.length > 1) out.push({ type: 'PAY_DISORDER', areas })
+      }
       break
     case 'urbanise': {
       const some = quick ? lands.slice(0, 5) : lands
@@ -493,6 +522,9 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
   }
   return out
 }
+
+/** The religions that score on an empire's card. */
+const scoredReligions = (ctx: Ctx, e: Empire): string[] => gloryCategoriesOf(ctx, e).flatMap((c) => (c.kind === 'religion' && c.religion ? [c.religion] : []))
 
 // ---------------------------------------------------------------- starting an empire
 

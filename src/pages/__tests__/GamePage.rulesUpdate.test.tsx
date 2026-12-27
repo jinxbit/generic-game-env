@@ -20,6 +20,7 @@ vi.mock('../../hooks/useWarmGameFunctions', () => ({ useWarmGameFunctions: () =>
 vi.mock('../../hooks/useChronicleBatches', () => ({ useChronicleBatches: () => ({ sent: () => {} }) }))
 vi.mock('../../hooks/useTrafficStats', () => ({ useTrafficStats: () => '' }))
 vi.mock('../../components/ChatPanel', () => ({ ChatPanel: () => null }))
+vi.mock('../../lib/moveReports', () => ({ saveMoveReport: vi.fn() }))
 vi.mock('../../lib/chatApi', () => ({ CHAT_PAGE_SIZE: 50, isChatEnabled: async () => false, formatUnreadBadge: () => '', getChatDisplayNames: vi.fn(), listChatMessages: vi.fn(), listOlderChatMessages: vi.fn() }))
 vi.mock('../../lib/gameStateCache', () => ({ loadCachedGameState: async () => null, saveCachedGameState: async () => {} }))
 vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ platform }: { platform: { menu: ReactNode; notices: ReactNode; log: ReactNode; undoFrom?: ((i: number) => void) | null } }) => <div><p>Board</p>{platform.menu}{platform.notices}{platform.log}{platform.undoFrom && <button onClick={() => platform.undoFrom!(0)}>Undo from the first move</button>}</div> }) }))

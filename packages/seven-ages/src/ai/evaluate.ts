@@ -25,6 +25,7 @@
 
 import type { Ctx } from '../engine/context.ts'
 import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, resourceCounts } from '../engine/harvest.ts'
+import { crossingDefence } from '../engine/manoeuvre.ts'
 import { inRegion } from '../engine/map.ts'
 import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
@@ -101,11 +102,21 @@ export function edge(attacker: Empire, defender: Empire | undefined): number {
   return attacker.elites - (defender?.elites ?? 0) + (defender ? ageOfEmpire(attacker) - ageOfEmpire(defender) : 0)
 }
 
+/** What the way the units of this Manoeuvre came into an area gives its defender: 2 for a landing, 1 for a river, 1 for a crossing arrow. */
+function entryDefence(ctx: Ctx, area: AreaId): number {
+  const { step, moveMemory } = ctx.g
+  const moved = step.kind === 'move' ? step : step.kind === 'conflicts' ? moveMemory : null
+  return moved ? (moved.invaded.includes(area) ? 2 : 0) + crossingDefence(area, moved) : 0
+}
+
 /** The chance that `attacker` takes `area` from `defender`, both cards still to be picked. */
 export function winChance(ctx: Ctx, area: AreaId, attacker: EmpireId, defender: EmpireId | 'kingdom', viewer: PlayerId): number {
   const { empires, leaders } = ctx.g
   const [a, d] = [empires[attacker], defender === 'kingdom' ? undefined : empires[defender]]
   let lead = stackStrength(ctx, area, attacker, viewer) - stackStrength(ctx, area, defender, viewer) - defences(ctx, area, defender, ageOfEmpire(d ?? a)) + edge(a, d)
+  // What the attackers give away by landing or by crossing a river, and what siege units make up for.
+  lead -= entryDefence(ctx, area)
+  if (stackOf(ctx.g, area, attacker, ctx.unitsByArea && (ctx.unitsByArea.get(area) ?? [])).some((u) => unitType(u.type).siege)) lead += ctx.g.areas[area]?.city ?? 0
   // A Tactician picks the card again when it is a poor one (06.034): about one better.
   for (const l of Object.values(leaders)) if (l.area === area && l.types.includes('tactician')) lead += l.empireId === attacker ? 1 : l.empireId === defender ? -1 : 0
   return winOdds(lead)
@@ -496,8 +507,10 @@ export class Evaluator {
       const p = winChance(ctx, a, mover, enemy, this.me)
       hold(mover, a, p)
       hold(enemy, a, 1 - p)
-      odds.set(`${mover}|${a}`, 0.3 + 0.6 * p)
-      odds.set(`${enemy}|${a}`, 0.9 - 0.6 * p)
+      // The side that loses is wiped out, and the winner loses next to nothing: in 113 battles of its own games attackers kept
+      // 99% of the units they won with and none of the others, defenders 92% and none.
+      odds.set(`${mover}|${a}`, 0.99 * p)
+      odds.set(`${enemy}|${a}`, 0.92 * (1 - p))
     }
     const alive = new Map<EmpireId, number>()
     for (const [a, who] of there) for (const id of who) if (id !== 'kingdom') alive.set(id, 1 - (1 - (alive.get(id) ?? 0)) * (odds.has(`${id}|${a}`) ? 1 - (held.get(id)?.get(a) ?? 0) : 0))

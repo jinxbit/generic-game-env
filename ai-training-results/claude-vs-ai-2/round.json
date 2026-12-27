@@ -1,16 +1,17 @@
 {
   "kind": "test",
   "id": "claude-vs-ai-2",
-  "title": "Claude against the trained AI, from age 1",
-  "created": "2026-12-27T21:40:15.664Z",
+  "title": "Claude against four trained AIs, from age 1",
+  "created": "2026-12-27T21:41:10.364Z",
   "options": {
-    "totalHistory": true
+    "totalHistory": true,
+    "maxEmpires": 3
   },
-  "note": "Claude plays one seat itself, seeing only what that seat may see; the trained AI has the other two.",
+  "note": "Claude plays one seat itself, seeing only what that seat may see; the trained AI has the others.",
   "turns": 14,
   "cut": 8,
   "carry": 3,
-  "players": 3,
+  "players": 5,
   "games": 1,
   "seed": 20261228,
   "base": {
@@ -62,10 +63,12 @@
   },
   "names": [
     "Trained AI 1",
+    "Trained AI 2",
     "Claude",
-    "Trained AI 2"
+    "Trained AI 3",
+    "Trained AI 4"
   ],
   "outside": [
-    1
+    2
   ]
 }

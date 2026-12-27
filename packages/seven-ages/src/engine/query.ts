@@ -279,23 +279,29 @@ function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingd
  * nobody else is in — so only its own areas are looked at.
  */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
-  if (ctx.unitsByArea) {
-    const held: AreaId[] = []
-    for (const { id } of ctx.g.map.areas) {
-      const here = ctx.unitsByArea.get(id)
-      if (here?.some((u) => u.empireId === empireId) && (ctx.g.areas[id]?.heldBy === empireId || here.every((u) => u.empireId === empireId))) held.push(id)
-    }
-    return held
-  }
-  const units = Object.values(ctx.g.units)
-  const own = new Set<AreaId>()
-  for (const u of units) if (u.empireId === empireId) own.add(u.area)
+  const kept = ctx.unitsByArea && ctx.known?.areas
+  const known = kept?.get(empireId)
+  if (known) return known.slice()
+  const { units, areas, map } = ctx.g
+  /** Where it stands, and whether somebody else does too. */
+  const own = new Map<AreaId, boolean>()
+  for (const id in units) if (units[id].empireId === empireId) own.set(units[id].area, false)
+  if (own.size) for (const id in units) if (units[id].empireId !== empireId && own.has(units[id].area)) own.set(units[id].area, true)
+  const order = mapOrder(map)
   const out: AreaId[] = []
-  if (own.size === 0) return out
-  const shared = new Set<AreaId>()
-  for (const u of units) if (u.empireId !== empireId && own.has(u.area)) shared.add(u.area)
-  for (const { id } of ctx.g.map.areas) if (own.has(id) && (!shared.has(id) || ctx.g.areas[id]?.heldBy === empireId)) out.push(id)
+  for (const [id, shared] of own) if (order.has(id) && (!shared || areas[id]?.heldBy === empireId)) out.push(id)
+  out.sort((a, b) => order.get(a)! - order.get(b)!)
+  kept?.set(empireId, out.slice())
   return out
+}
+
+const MAP_ORDER = new WeakMap<GameData['map'], Map<AreaId, number>>()
+
+/** Where each area comes in the map's list. */
+function mapOrder(map: GameData['map']): Map<AreaId, number> {
+  let order = MAP_ORDER.get(map)
+  if (!order) MAP_ORDER.set(map, (order = new Map(map.areas.map((a, i) => [a.id, i]))))
+  return order
 }
 
 export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {

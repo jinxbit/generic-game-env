@@ -23,7 +23,7 @@
 // empire's artefacts, its religion) is worked out once per decision, unless
 // the empire is named in `fresh`. ai.test.ts checks it against the rules.
 
-import type { Ctx } from '../engine/context.ts'
+import { sorted, type Ctx } from '../engine/context.ts'
 import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, resourceCounts } from '../engine/harvest.ts'
 import { inRegion } from '../engine/map.ts'
 import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
@@ -35,7 +35,7 @@ import { Reach } from './reach.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
 
-export { WEIGHTS }
+export { sorted, WEIGHTS }
 
 /** How many turns the game is likely to last, this one included. */
 export function turnsLeft(ctx: Ctx): number {
@@ -63,18 +63,6 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
 export function hindered(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom'): boolean {
   const { terrain } = ix(ctx).area.get(area)!
   return terrain !== null && terrain !== undefined && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, who === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[who]), ctx.g.climateCollapsed))
-}
-
-/** The position with its units sorted by area, for a reader that asks about many areas and changes nothing. */
-export function sorted(ctx: Ctx): Ctx {
-  if (ctx.unitsByArea) return ctx
-  const unitsByArea = new Map<AreaId, Unit[]>()
-  for (const u of Object.values(ctx.g.units)) {
-    const here = unitsByArea.get(u.area)
-    if (here) here.push(u)
-    else unitsByArea.set(u.area, [u])
-  }
-  return { ...ctx, unitsByArea }
 }
 
 const HINDERED = ['ship', 'cavalry', 'elephant', 'aircraft']

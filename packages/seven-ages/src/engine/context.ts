@@ -8,7 +8,20 @@ import type { Random } from '@game-platform/sdk'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, ChronicleEvent, EmpireId, GameData, GameOptions, PlayerId, Unit } from '../types.ts'
 
-export class RuleError extends Error {}
+/**
+ * A refusal by the rules: only ever read for its message. The planner and the
+ * computer player run into thousands of them, and noting where each was thrown
+ * took V8 longer than finding out that the move isn't allowed, so it doesn't.
+ */
+export class RuleError extends Error {
+  constructor(message: string) {
+    const v8 = Error as unknown as { stackTraceLimit?: number }
+    const { stackTraceLimit } = v8
+    v8.stackTraceLimit = 0
+    super(message)
+    v8.stackTraceLimit = stackTraceLimit
+  }
+}
 
 export function fail(message: string): never {
   throw new RuleError(message)
@@ -30,6 +43,22 @@ export interface Ctx {
    * (view/movePlanner.ts). A handler's context never has it.
    */
   unitsByArea?: ReadonlyMap<AreaId, readonly Unit[]>
+  /** What has been worked out on such a context already, to be asked again: the areas of each empire (engine/query.ts), the contests of a Harvest (engine/harvest.ts). Good only as long as `unitsByArea` is there. */
+  known?: { areas: Map<EmpireId, readonly AreaId[]>; contests: Map<string, Map<EmpireId, number>> }
+}
+
+/** The position with its units sorted by area, for a reader that asks about many areas and changes nothing while it does. */
+export function sorted(ctx: Ctx): Ctx {
+  if (ctx.unitsByArea) return ctx
+  const unitsByArea = new Map<AreaId, Unit[]>()
+  const { units } = ctx.g
+  for (const id in units) {
+    const u = units[id]
+    const here = unitsByArea.get(u.area)
+    if (here) here.push(u)
+    else unitsByArea.set(u.area, [u])
+  }
+  return { ...ctx, unitsByArea, known: { areas: new Map(), contests: new Map() } }
 }
 
 /**
@@ -110,21 +139,42 @@ const DICTIONARY_KEYS = 128
  * undo's replay and of a move's server time.
  */
 export function cloneGame(game: GameData): GameData {
-  const { map, ...rest } = game
-  const logs: Record<string, unknown> = {}
-  for (const k of APPEND_ONLY) {
-    const log = rest[k]
-    if (Array.isArray(log)) {
-      logs[k] = log.slice()
-      delete rest[k]
-    }
+  const out = { ...game } as unknown as Record<string, unknown>
+  for (const k in out) {
+    const value = out[k]
+    if (value === undefined) return withoutGaps(game)
+    if (value === null || (typeof value !== 'object' && typeof value !== 'number') || k === 'map') continue
+    out[k] = LOGS.has(k) && Array.isArray(value) ? value.slice() : k === 'areas' ? cloneAreas(value as GameData['areas']) : copyJson(value)
   }
-  const copy = clone(rest) as Record<string, unknown>
-  return Object.fromEntries(Object.keys(game).map((k) => [k, k === 'map' ? map : k in logs ? logs[k] : copy[k]])) as unknown as GameData
+  return out as unknown as GameData
+}
+
+/** The same for a game with keys set to undefined, which a copy leaves out. */
+function withoutGaps(game: GameData): GameData {
+  return cloneGame(Object.fromEntries(Object.entries(game).filter(([, v]) => v !== undefined)) as unknown as GameData)
+}
+
+/**
+ * The areas are most of a copy on a world map (341 of them), and their states
+ * all have the same few keys: copied by name they take a third of the time
+ * `copyJson` needs. A dictionary like any big record (see there).
+ */
+function cloneAreas(areas: GameData['areas']): GameData['areas'] {
+  const ids = Object.keys(areas)
+  const out = (ids.length >= DICTIONARY_KEYS ? emptyDictionary() : {}) as GameData['areas']
+  for (const id of ids) {
+    const st = areas[id]
+    const copy = { ...st }
+    copy.artefacts = st.artefacts.length ? clone(st.artefacts) : []
+    if (st.temple) copy.temple = { ...st.temple }
+    out[id] = copy
+  }
+  return out
 }
 
 /** The game's append-only logs, which cloneGame copies shallowly: see there. */
 export const APPEND_ONLY = ['chronicle', 'chronicleEntries', 'chronicleRetellings', 'chronicleArticles', 'chroniclePodcasts', 'chronicleStories', 'annals', 'annalCritiques', 'annalSources', 'relations'] as const satisfies readonly (keyof GameData)[]
+const LOGS: ReadonlySet<string> = new Set(APPEND_ONLY)
 
 export function newId(ctx: Ctx, prefix: string): string {
   ctx.g.nextId += 1

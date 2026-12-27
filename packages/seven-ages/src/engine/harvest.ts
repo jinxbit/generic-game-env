@@ -5,7 +5,7 @@
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Leader, PlayerId, Religion, Resource, UnitClass } from '../types.ts'
-import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
+import { chronicle, halve, playerOrder, sorted, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
 import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leaderTypeCount, workingLeaders, religionPenalty, religionsOf, unitsOf, unitType } from './query.ts'
@@ -456,14 +456,21 @@ function scoreCategory(ctx: Ctx, e: Empire, cat: GloryCategory, contest?: Contes
   // Religion names the empire's own (dominant) one when the card doesn't.
   const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
   const scored = r ? { ...cat, religion: r } : cat
-  let values = new Map<EmpireId, number>()
-  for (const x of Object.values(g.empires)) {
-    // Only empires sharing the religion compete (11.014).
-    if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
-    const v = categoryValue(ctx, x, scored)
-    if (v !== null) values.set(x.id, v)
+  // What everyone has in the category is the same whoever's card it is on.
+  const key = `${scored.kind}|${scored.areaKind ?? ''}|${scored.region ?? ''}|${r ?? ''}`
+  const kept = ctx.unitsByArea && ctx.known?.contests
+  let values = kept?.get(key)
+  if (!values) {
+    values = new Map<EmpireId, number>()
+    for (const x of Object.values(g.empires)) {
+      // Only empires sharing the religion compete (11.014).
+      if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
+      const v = categoryValue(ctx, x, scored)
+      if (v !== null) values.set(x.id, v)
+    }
+    values = ownOrder(ctx, label(scored), values)
+    kept?.set(key, values)
   }
-  values = ownOrder(ctx, label(scored), values)
   const rank = rankOf(ctx, e, values)
   // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
   const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
@@ -796,7 +803,7 @@ export interface GloryPlace {
 
 /** Where each empire stands by the glory it would take if Harvest came now — for its card in the Empires dock (Lior, 25 Dec 2026: "the rank based on glory income, right now"). */
 export function gloryIncomePlaces(ctx: Ctx): Map<EmpireId, GloryPlace> {
-  const { perEmpire } = scoreAll(ctx)
+  const { perEmpire } = scoreAll(sorted(ctx))
   const ids = Object.keys(ctx.g.empires)
   const income = (id: EmpireId) => perEmpire.get(id) ?? 0
   return new Map(ids.map((id) => [id, { income: income(id), rank: 1 + ids.filter((x) => income(x) > income(id)).length, of: ids.length }]))
@@ -808,18 +815,20 @@ export function harvestScoring(ctx: Ctx): void {
   // Each ranked category once, with every competitor's value itemised (the report's Categories tab).
   const order = playerOrder(ctx)
   const contests: HarvestContest[] = []
+  // Nothing changes until all is scored.
+  const now = sorted(ctx)
   const sink: ContestSink = (what, cat, values) => {
     if (contests.some((c) => c.what === what)) return
     const competitors = [...values].map(([id, value]): HarvestCompetitor => {
       const x = g.empires[id]
-      const rank = rankOf(ctx, x, values)
-      const parts = valueParts(ctx, x, cat)
-      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, x.id, 'philosopher'), seat: order.indexOf(x.owner) }
+      const rank = rankOf(now, x, values)
+      const parts = valueParts(now, x, cat)
+      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(now, x.id, 'philosopher'), seat: order.indexOf(x.owner) }
     })
     competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
     contests.push({ what, competitors })
   }
-  const { lines, perEmpire } = scoreAll(ctx, sink)
+  const { lines, perEmpire } = scoreAll(now, sink)
   const perPlayer: Record<PlayerId, number> = {}
   for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
   for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n

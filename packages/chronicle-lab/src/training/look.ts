@@ -8,7 +8,7 @@ import type { TurnRow } from './types.ts'
 export const MEANS = ['land', 'income', 'unit', 'level', 'leader', 'elite', 'artefact', 'disorder', 'capital'] as const
 
 interface Inside {
-  means(ctx: unknown, e: unknown, census: unknown): number
+  means(ctx: unknown, e: unknown, census: unknown, add: (part: string, glory: number) => void): void
   census(ctx: unknown): unknown
 }
 
@@ -19,16 +19,21 @@ export function lookAt(state: GameState, ids: string[]): TurnRow[] {
   const census = inside.census(ctx)
   const rates = ev.harvest(ctx)
   const early = ev.early()
+  const worth = (e: unknown) => {
+    let sum = 0
+    inside.means(ctx, e, census, (_, glory) => { sum += glory })
+    return sum
+  }
   const kept = { ...WEIGHTS }
   const rows: TurnRow[] = []
   try {
     for (const e of Object.values(ctx.g.empires)) {
       for (const k of MEANS) WEIGHTS[k] = 0
-      const none = inside.means(ctx, e, census)
+      const none = worth(e)
       const has: Record<string, number> = { money: e.money }
       for (const k of MEANS) {
         WEIGHTS[k] = 1
-        has[k] = early ? Math.round((100 * (inside.means(ctx, e, census) - none)) / early) / 100 : 0
+        has[k] = early ? Math.round((100 * (worth(e) - none)) / early) / 100 : 0
         WEIGHTS[k] = 0
       }
       rows.push({ turn: ctx.g.turn, empire: e.id, seat: ids.indexOf(e.owner), rate: Math.round(100 * (rates.get(e.id) ?? 0)) / 100, has, later: [] })

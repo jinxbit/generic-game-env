@@ -2,7 +2,7 @@
 // the findings are ranked, and that they steer its moves.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { judge, livesOf, rankedGoals } from '../ai/goals/index.ts'
+import { GOALS, judge, livesOf, rankedGoals } from '../ai/goals/index.ts'
 import type { Goal } from '../ai/goals/goal.ts'
 import { chancesOf } from '../ai/goals/chances.ts'
 import { lastGoodRank } from '../ai/goals/life.ts'
@@ -96,11 +96,13 @@ describe('security', () => {
     expect(securityOf(hidden, me, empireId)).toEqual(top)
   })
 
-  it('builds where the threat is, not where it isn’t', () => {
-    const { s, me, front, back } = border(5)
-    const { parts } = planBuilds(s, me, judge(contextFor(s, null), me))
-    const at = (area: string) => parts.filter((p) => (p.type === 'BUILD' || p.type === 'BUILD_FORT') && p.area === area).length
-    expect(at(front)).toBeGreaterThan(at(back))
+  it('builds first where the threat is', () => {
+    const { s, me, front } = border(5)
+    const built = (goals: Goal[]) => planBuilds(s, me, judge(contextFor(s, null), me, goals)).parts
+    const [first] = built(GOALS)
+    expect(first).toMatchObject({ type: 'BUILD', area: front })
+    // It is the goal that says so.
+    expect(built([])[0]).not.toEqual(first)
   })
 })
 

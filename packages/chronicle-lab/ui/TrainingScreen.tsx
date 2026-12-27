@@ -190,6 +190,7 @@ function Settling({ points }: { points: NonNullable<RoundLine['settling']> }) {
 /** learn: what more of each number did to glory, the most useful first. */
 function Effects({ line, open }: { line: RoundLine; open: boolean }) {
   const { round } = line
+  const [told, setTold] = useState<string | null>(null)
   const all = [...line.effects!].sort((a, b) => b.value - a.value)
   if (all.every((e) => e.give === null)) return <p className="muted">It takes about {Math.ceil(((round.shaken?.length ?? 0) + 5) / (round.players - 1))} games before the first results show.</p>
   const clear = all.filter((e) => verdictOf(e).tone !== 'even')
@@ -200,21 +201,26 @@ function Effects({ line, open }: { line: RoundLine; open: boolean }) {
     <figure>
       <figcaption>
         {open ? 'What counting each thing for more does to a player’s glory in a game' : 'The clearest signs so far: glory from counting it for more'}
-        <span className="muted small"> (line: the 95% range)</span>
+        <span className="muted small"> (line: the 95% range; tap one for what it means)</span>
       </figcaption>
       <div className="effects">
         {list.map((e) => {
           const v = verdictOf(e)
           return (
-            <div key={e.weight} className="effect" title={round.info?.[e.weight]?.means}>
-              <span>{labelOf(round, e.weight)}</span>
+            <button key={e.weight} type="button" className="effect" aria-expanded={told === e.weight} onClick={() => setTold(told === e.weight ? null : e.weight)}>
+              <span>{labelOf(round, e.weight)}<span className="muted small"> now {plain(round.base[e.weight as keyof Round['base']])}</span></span>
               <span className="track">
                 <i className="zero" />
                 <i className="range" style={{ left: `${pos(e.value - (e.give ?? 0))}%`, width: `${(100 * (e.give ?? 0)) / reach}%` }} />
                 <i className={`knob ${v.tone}`} style={{ left: `${pos(e.value)}%` }} />
               </span>
-              <span className={`num tone-${v.tone}`}>{v.mark}{signed(e.value)}</span>
-            </div>
+              <span className={`num tone-${v.tone}`}>{v.mark}{signed(e.value)}<span className="muted small"> glory</span></span>
+              {told === e.weight && (
+                <span className="means small">
+                  {round.info?.[e.weight]?.means} Tried at {plain(round.base[e.weight as keyof Round['base']] / (round.spread ?? 2))} and at {plain(round.base[e.weight as keyof Round['base']] * (round.spread ?? 2))}: players with the higher one ended {signed(e.value)} glory{e.give !== null && `, give or take ${e.give.toFixed(1)}`}. {v.tone === 'even' ? 'That can still be luck.' : 'That stands clear of luck.'}
+                </span>
+              )}
+            </button>
           )
         })}
       </div>

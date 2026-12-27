@@ -184,7 +184,9 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .training svg .s1 { stroke: #257de0; } .training svg .s2 { stroke: #f47230; } .training svg .s3 { stroke: #00b894; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #8a877f; }
 .key.s1 { background: #257de0; } .key.s2 { background: #f47230; } .key.s3 { background: #00b894; }
-.effect { display: grid; grid-template-columns: minmax(105px, 1fr) minmax(110px, 2fr) 62px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid #f1efe9; }
+.effect { display: grid; width: 100%; grid-template-columns: minmax(105px, 1.2fr) minmax(90px, 2fr) auto; gap: 8px; align-items: center; padding: 7px 0; border: none; border-top: 1px solid #f1efe9; border-radius: 0; background: none; text-align: left; font-weight: inherit; }
+.effect .num { min-width: 92px; }
+.effect .means { grid-column: 1 / -1; color: #55524b; }
 .track { position: relative; height: 18px; }
 .track i { position: absolute; top: 50%; }
 .track .zero { left: 50%; top: 0; bottom: 0; width: 1px; background: #8a877f; }

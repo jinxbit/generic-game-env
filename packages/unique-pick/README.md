@@ -140,6 +140,15 @@ show what changed) instead of just where it ended. A view that ignores
 4. **One submitted action, one log entry.** Use `nextForcedAction` for
    follow-ups nobody needs to be asked about.
 
+## A computer player (optional)
+
+A game can offer computer players in hotseat rooms: export a
+`chooseMove(state, playerId, seed)` from an entry point of its own (never
+from `rules`, which the server loads) and list it in the site's
+`src/games/computerPlayers.ts`. It runs in a worker in the owner's browser, must
+return an action the rules accept, and must return the same one for the same
+state and seed. `packages/seven-ages/src/ai` is the example.
+
 ## Randomness
 
 `setup`, `applyAction` and `onPlayerEliminated` receive a `random` argument

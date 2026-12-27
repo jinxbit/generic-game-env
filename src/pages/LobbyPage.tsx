@@ -9,7 +9,9 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { RoomAssetPicker } from '../components/RoomAssetPicker'
 import { findGameDefinition } from '@game-platform/sdk'
 import { copyText } from '@game-platform/sdk/copyText'
+import { hasComputerPlayer } from '../games/computerPlayers'
 import { useGameUi } from '../games/ui'
+import { isComputerPlayer, nextComputerName } from '../lib/computerPlayers'
 import { gameTitleFor } from '../lib/gameCardView'
 import { formatUnreadBadge, isChatEnabled } from '../lib/chatApi'
 import { setPendingRedirect } from '../lib/pendingRedirect'
@@ -266,11 +268,41 @@ export function LobbyPage() {
     }
   }
 
+  /** Which seats computer players have is a setting of the room, so it is saved as one, the rest unchanged. */
+  async function saveComputerPlayers(computerPlayers: string[]) {
+    if (!game) return
+    await updateGameSettings(game.id, { settings: { ...game.settings, computerPlayers }, minPlayers: game.min_players, maxPlayers: game.max_players })
+  }
+
+  /** Hotseat: seats a computer player, an ordinary local seat whose moves the page makes (src/lib/computerPlayers.ts). */
+  async function handleAddComputerPlayer() {
+    if (!game) return
+    setError(null)
+    setBusy(true)
+    try {
+      const seat = await addLocalPlayer({ game, hostUserId: user.id, displayName: nextComputerName(players.map((p) => p.display_name)) })
+      try {
+        await saveComputerPlayers([...(game.settings.computerPlayers ?? []), seat.id])
+      } catch (err) {
+        // Without the setting the seat would be a person's.
+        await removePlayer(seat.id)
+        throw err
+      }
+    } catch (err) {
+      setError(toAppError(err, 'Failed to add the computer player'))
+    } finally {
+      await load().catch(() => undefined)
+      setBusy(false)
+    }
+  }
+
   async function handleRemovePlayer(playerId: string) {
+    if (!game) return
     setError(null)
     setBusy(true)
     try {
       await removePlayer(playerId)
+      if (isComputerPlayer(game.settings, playerId)) await saveComputerPlayers((game.settings.computerPlayers ?? []).filter((id) => id !== playerId))
       await load()
     } catch (err) {
       setError(toAppError(err, 'Failed to remove player'))
@@ -358,7 +390,7 @@ export function LobbyPage() {
     setError(null)
     setBusy(true)
     try {
-      await updateGameSettings(game.id, { settings: draftSettings, minPlayers: draftMinPlayers, maxPlayers: draftMaxPlayers, assets: draftAssets })
+      await updateGameSettings(game.id, { settings: { ...draftSettings, ...(game.settings.computerPlayers ? { computerPlayers: game.settings.computerPlayers } : {}) }, minPlayers: draftMinPlayers, maxPlayers: draftMaxPlayers, assets: draftAssets })
       closeConfigEditor()
       await load()
     } catch (err) {
@@ -573,6 +605,7 @@ export function LobbyPage() {
             <span className="h-3 w-3 rounded-full" style={{ backgroundColor: p.color }} />
             {p.avatar_url && <img src={p.avatar_url} alt="" className="h-6 w-6 rounded-full" />}
             <span className="flex-1">{p.display_name}</span>
+            {isComputerPlayer(game.settings, p.id) && <span className="text-xs text-neutral-500">Computer player</span>}
             {!isHotseat && p.user_id === game.created_by && <span className="text-xs text-neutral-500">(host)</span>}
             {!isHotseat && game.status === 'lobby' && p.user_id !== game.created_by && (
               <span className={`text-xs ${isPlayerReady(game, p) ? 'text-green-400' : 'text-amber-400'}`}>
@@ -617,6 +650,17 @@ export function LobbyPage() {
             Add player
           </button>
         </form>
+      )}
+
+      {isHotseat && isCreator && game.status === 'lobby' && hasComputerPlayer(game.game_type) && (
+        <button
+          type="button"
+          disabled={busy || !canAddPlayer}
+          onClick={() => void handleAddComputerPlayer()}
+          className="self-start rounded-md border border-neutral-700 px-4 py-2 font-medium hover:border-neutral-500 disabled:opacity-50"
+        >
+          Add computer player
+        </button>
       )}
 
       {isHotseat && !isCreator && !isSeated && (

@@ -60,6 +60,13 @@ export interface GameSettings {
    * seat. Absent = false; CreateGamePage.tsx checks it by default.
    */
   lockRevealedInformationEnabled?: boolean
+  /**
+   * Hotseat only: the seats (player ids) a computer player plays, set in the
+   * lobby and fixed at the start. The page of the room's owner works out and
+   * submits their moves (src/lib/computerPlayers.ts); to the server they are
+   * moves like any other. Absent = none.
+   */
+  computerPlayers?: string[]
 }
 
 /**

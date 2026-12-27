@@ -87,6 +87,9 @@ export default defineConfig({
   ],
   // Listen on all interfaces so the dev server is reachable from other devices on the LAN.
   server: { host: true },
+  // The computer players' worker (src/games/computerPlayer.worker.ts) downloads the game it plays, which needs module workers.
+  // Outside assets/, as the play-test page below: only a room with a computer player should fetch it, so it isn't precached.
+  worker: { format: 'es', rollupOptions: { output: { entryFileNames: 'worker-assets/[name]-[hash].js', chunkFileNames: 'worker-assets/[name]-[hash].js' } } },
   build: {
     rollupOptions: {
       // A second page: 7 Ages' play-test page for the manual test cases

@@ -431,7 +431,7 @@ export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): Harvest
 }
 
 /** Areas with the resource that would score for `e` if it held them (11.011): the same tests as scoreCategory's. */
-function resourceCounts(ctx: Ctx, e: Empire, resource: Resource, a: AreaId): boolean {
+export function resourceCounts(ctx: Ctx, e: Empire, resource: Resource, a: AreaId): boolean {
   const g = ctx.g
   const def = ix(ctx).area.get(a)!
   if (!def.resources?.includes(resource)) return false

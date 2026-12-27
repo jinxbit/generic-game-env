@@ -1,0 +1,353 @@
+// How the computer player (./player.ts) works out a whole action: the builds
+// of a Production, the moves of a Manoeuvre, the parts of a Civilise, the
+// empire to start. Each looks for the next step that is worth most to the
+// player (./evaluate.ts), carries it out on a copy with the rules
+// themselves, and looks again, until nothing is worth doing.
+//
+// The parts are sent together (BUILD_PLAN, MOVES, CIVILISE), as a person
+// plans them on the table, so that an action is one entry in the history.
+
+import { createRandom, type Random } from '@game-platform/sdk'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { cardById } from '../data/cards/index.ts'
+import { UNIT_TYPES } from '../data/units.ts'
+import { STAGES } from '../engine/civilise.ts'
+import { maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
+import { ageOfEmpire, areasOf, empiresOf, isDowngrade, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
+import { contextFor, gameDefinition, pendingOf, type GameState } from '../rules.ts'
+import { buildOptions } from '../view/buildOptions.ts'
+import { destinations, movableUnits } from '../view/movePlanner.ts'
+import type { AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, PlayerId, UnitId } from '../types.ts'
+import { Evaluator } from './evaluate.ts'
+
+/** A step must be worth at least this much glory to be taken. */
+const WORTHWHILE = 0.02
+
+/** Randomness for looking ahead: never the game's own, so the player can't foresee a draw. */
+export function guess(seed: number): Random {
+  return createRandom('seven-ages-ai', seed)
+}
+
+/** The position after an action, or null where the rules refuse it. */
+export function after(state: GameState, action: GameAction, seed = 1): GameState | null {
+  try {
+    const r = gameDefinition.applyAction(state, action, guess(seed))
+    return r.ok ? (r.state as GameState) : null
+  } catch {
+    // A position the engine can't carry on from is one not to go to.
+    return null
+  }
+}
+
+/** Passes the card windows other players are asked at, so that a plan can look past them; null when something else is asked. */
+export function pastWindows(state: GameState | null): GameState | null {
+  let s = state
+  for (let i = 0; s && i < 12; i++) {
+    const g = s.game
+    const playerId = pendingOf(g)[0]
+    if (g.reaction) s = after(s, { type: 'REACT', playerId })
+    else if (g.window) s = after(s, { type: 'PASS_WINDOW', playerId })
+    else return s
+  }
+  return s
+}
+
+// ---------------------------------------------------------------- builds
+
+/** The builds of a Production or of an empire's set-up, best value for money first. */
+export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { parts: BuildPlanPart[]; state: GameState } {
+  const parts: BuildPlanPart[] = []
+  let state = start
+  const take = (part: BuildPlanPart): boolean => {
+    const next = after(state, { ...part, playerId: me } as GameAction)
+    if (!next) return false
+    parts.push(part)
+    state = next
+    return true
+  }
+  const first = state.game.step
+  if (first.kind === 'maintain') {
+    const upkeep = planUpkeep(state, ev)
+    if (!upkeep || !take(upkeep)) return { parts, state }
+  }
+  const refused = new Set<string>()
+  for (let i = 0; i < 40; i++) {
+    const step = state.game.step
+    if (step.kind !== 'build' && !(step.kind === 'setup' && step.stage === 'build')) break
+    const options = buildOptions(state, me)
+    if (!options) break
+    const leader = options.areas.flatMap((a) => a.choices.filter((c) => c.kind === 'leader').map((c) => ({ name: c.id, area: a.id }))).find((l) => !refused.has(`${l.name}|${l.area}`))
+    if (leader) {
+      if (!take({ type: 'SETUP_LEADER', ...leader })) refused.add(`${leader.name}|${leader.area}`)
+      continue
+    }
+    const ctx = contextFor(state, null)
+    const e = ctx.g.empires[step.empireId]
+    const now = ev.value(ctx)
+    let best: { part: BuildPlanPart; key: string; score: number } | null = null
+    for (const area of options.areas) {
+      for (const c of area.choices) {
+        const key = `${c.id}|${area.id}`
+        if (c.kind !== 'unit' || refused.has(key) || unitType(c.id).cls === 'nuke') continue
+        // Tried by hand on the copy: the rules are asked only about the one chosen.
+        ctx.g.units.ai = { id: 'ai', empireId: e.id, type: c.id, set: e.counterSet, area: area.id, mp: 0 }
+        e.money -= c.cost
+        const gain = ev.value(ctx) - now
+        e.money += c.cost
+        delete ctx.g.units.ai
+        const score = gain / Math.max(1, c.cost)
+        if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score }
+      }
+    }
+    if (!best) break
+    if (!take(best.part)) refused.add(best.key)
+  }
+  return { parts, state }
+}
+
+/** The units to give up when the treasury can't keep them all: those worth least. */
+function planUpkeep(state: GameState, ev: Evaluator): BuildPlanPart | null {
+  const step = state.game.step
+  if (step.kind !== 'maintain') return null
+  const ctx = contextFor(state, null)
+  const e = ctx.g.empires[step.empireId]
+  const units = unitsOf(ctx, e.id)
+  const lost: UnitId[] = []
+  while (lost.length < units.length && maintenanceCost(ctx, e, new Set(lost)) > moneyForUpkeep(ctx, e, lost.length)) {
+    let best: { id: UnitId; value: number } | null = null
+    for (const u of units) {
+      if (lost.includes(u.id)) continue
+      delete ctx.g.units[u.id]
+      const value = ev.value(ctx)
+      ctx.g.units[u.id] = u
+      if (!best || value > best.value) best = { id: u.id, value }
+    }
+    if (!best) break
+    lost.push(best.id)
+    delete ctx.g.units[best.id]
+  }
+  return lost.length ? { type: 'DISBAND', unitIds: lost } : null
+}
+
+// ---------------------------------------------------------------- moves
+
+interface MoveIdea {
+  unitIds: UnitId[]
+  path: AreaId[]
+  gain: number
+}
+
+/** The moves of a Manoeuvre, each worth more than staying put once the ones before it are made. */
+export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { moves: { unitIds: UnitId[]; path: AreaId[] }[]; state: GameState } {
+  const moves: { unitIds: UnitId[]; path: AreaId[] }[] = []
+  let state = start
+  const step = state.game.step
+  if (step.kind !== 'move') return { moves, state }
+  const empireId = step.empireId
+  let ctx = contextFor(state, null)
+  let now = ev.value(ctx)
+  /** What a move would be worth: the units are put where they'd go, without asking the rules. */
+  const worth = (unitIds: UnitId[], to: AreaId): number => {
+    const units = unitIds.map((id) => ctx.g.units[id])
+    if (units.some((u) => !u)) return -Infinity
+    const from = units.map((u) => u.area)
+    for (const u of units) u.area = to
+    const v = ev.value(ctx) - now
+    units.forEach((u, i) => (u.area = from[i]))
+    return v
+  }
+  // Every way to send part of a stack somewhere, as the map stands before anyone moves.
+  const ideas: MoveIdea[] = []
+  for (const area of new Set(unitsOf(ctx, empireId).map((u) => u.area))) {
+    const stack = movableUnits(state.game, area)
+    const all = unitsOf(ctx, empireId).filter((u) => u.area === area).length
+    for (const type of new Set(stack.map((u) => u.type))) {
+      const alike = stack.filter((u) => u.type === type).map((u) => u.id)
+      const reach = destinations(state, state.game, me, [alike[0]], [])
+      const sizes = quick ? [1, all - 1] : [1, 2, 3, all - 1, all]
+      for (const [to, path] of reach) {
+        // Marching about in one's own land wins nothing.
+        if (state.game.areas[to]?.heldBy === empireId) continue
+        for (const n of new Set(sizes)) {
+          if (n < 1 || n > alike.length) continue
+          const unitIds = alike.slice(0, n)
+          ideas.push({ unitIds, path, gain: worth(unitIds, to) })
+        }
+      }
+    }
+  }
+  // The best first; the gain of the rest only ever needs working out again when it comes to the top.
+  let left = ideas.filter((i) => i.gain > WORTHWHILE).sort((a, b) => b.gain - a.gain)
+  for (let tries = 0; left.length && tries < 200 && moves.length < 30; tries++) {
+    const [idea, ...rest] = left
+    left = rest
+    // Units already sent are replaced by others of their stack.
+    const gone = new Set(moves.flatMap((m) => m.unitIds))
+    let unitIds = idea.unitIds
+    if (unitIds.some((id) => gone.has(id))) {
+      const u = state.game.units[unitIds[0]] ? start.game.units[unitIds[0]] : null
+      const spare = u ? movableUnits(state.game, u.area).filter((x) => x.empireId === empireId && x.type === u.type && !gone.has(x.id)).map((x) => x.id) : []
+      if (spare.length < unitIds.length) continue
+      unitIds = spare.slice(0, unitIds.length)
+    }
+    const to = idea.path[idea.path.length - 1]
+    const gain = worth(unitIds, to)
+    if (gain <= WORTHWHILE) continue
+    if (left.length && gain < left[0].gain - 1e-9) {
+      left = [...left, { ...idea, unitIds, gain }].sort((a, b) => b.gain - a.gain)
+      continue
+    }
+    const next = after(state, { type: 'MOVE', playerId: me, unitIds, path: idea.path })
+    // A move can end the movement (a stop, a special): the plan ends with it.
+    if (!next) continue
+    moves.push({ unitIds, path: idea.path })
+    state = next
+    if (state.game.step.kind !== 'move') break
+    ctx = contextFor(state, null)
+    now = ev.value(ctx)
+  }
+  return { moves, state }
+}
+
+// ---------------------------------------------------------------- civilise
+
+/**
+ * The parts of a Civilise. The stages go one way (engine/civilise.ts STAGES),
+ * so each is emptied of what is worth doing before the next. A leader drawn
+ * from the cup can't be foreseen: the plan stops there (`draw`), and the rest
+ * is planned once it is seen.
+ */
+export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { parts: CivilisePart[]; draw: boolean; state: GameState } {
+  const parts: CivilisePart[] = []
+  let state = start
+  const step = state.game.step
+  if (step.kind !== 'civilise') return { parts, draw: false, state }
+  const empireId = step.empireId
+  for (const stage of STAGES.slice(step.stage)) {
+    if (stage === 'leaders' && empireId && !quick) {
+      // A Philosopher or an Artist is worth having whoever they are; the cup's are free.
+      const s = state.game.step
+      const ctx = contextFor(state, null)
+      if (s.kind === 'civilise' && !s.used.includes('promote') && leaderNumber(ctx, ctx.g.empires[empireId]) > s.leaderDraws && after(state, { type: 'DRAW_LEADER', playerId: me })) {
+        parts.push({ type: 'DRAW_LEADER' })
+        return { parts, draw: true, state }
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const ctx = contextFor(state, null)
+      const now = ev.value(ctx, new Set(empireId ? [empireId] : []))
+      let best: { part: CivilisePart; next: GameState; gain: number } | null = null
+      for (const part of civiliseIdeas(state, me, empireId, stage, quick)) {
+        const next = after(state, { ...part, playerId: me } as GameAction)
+        if (!next || next.game.step.kind !== 'civilise') continue
+        const fresh = new Set([...(empireId ? [empireId] : []), ...('empireId' in part ? [part.empireId] : []), ...('secondEmpireId' in part && part.secondEmpireId ? [part.secondEmpireId] : [])])
+        const gain = ev.value(contextFor(next, null), fresh) - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
+        if (gain > WORTHWHILE && (!best || gain > best.gain)) best = { part, next, gain }
+      }
+      if (!best) break
+      parts.push(best.part)
+      state = best.next
+      if (state.game.reaction || state.game.window || state.game.choices?.length) return { parts, draw: true, state }
+    }
+  }
+  return { parts, draw: false, state }
+}
+
+/** What could be done at one stage; the rules sort out what may. */
+function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null, stage: (typeof STAGES)[number], quick: boolean): CivilisePart[] {
+  const ctx = contextFor(state, null)
+  const g = ctx.g
+  const e = empireId ? g.empires[empireId] : null
+  const lands = e ? landAreasOf(ctx, e.id).sort((a, b) => g.areas[b].city - g.areas[a].city) : []
+  const out: CivilisePart[] = []
+  switch (stage) {
+    case 'cards':
+      if (quick) break
+      for (const cardId of g.players[me].hand) {
+        const colour = ARTEFACT_BY_ID[cardById(cardId).artefact]?.colour
+        // Red ones cost whoever holds them glory (11.009): for the others.
+        if (colour === 'red') for (const x of Object.values(g.empires)) { if (x.owner !== me) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: x.id }) }
+        else if (e) for (const area of [undefined, ...lands.slice(0, 3)]) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: e.id, ...(area ? { area } : {}) })
+      }
+      break
+    case 'adopt':
+      if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
+      break
+    case 'modernise':
+      if (!e) break
+      for (const from of new Set(unitsOf(ctx, e.id).map((u) => u.type))) {
+        const unitIds = unitsOf(ctx, e.id).filter((u) => u.type === from).map((u) => u.id)
+        for (const to of UNIT_TYPES) if (to.id !== from && to.line === unitType(from).line && !isDowngrade(from, to.id)) out.push({ type: 'MODERNISE', unitIds, toType: to.id })
+      }
+      break
+    case 'disorder':
+      if (e) for (const a of areasOf(ctx, e.id)) if (g.areas[a].disordered) out.push({ type: 'PAY_DISORDER', areas: [a] })
+      break
+    case 'urbanise': {
+      const some = quick ? lands.slice(0, 5) : lands
+      for (const a of some) out.push({ type: 'URBANISE', areas: [a] }, { type: 'BUILDER', area: a, what: 'city' })
+      // Two fertile areas go together (08.044).
+      if (!quick) some.forEach((a, i) => some.slice(i + 1).forEach((b) => out.push({ type: 'URBANISE', areas: [a, b] })))
+      break
+    }
+    case 'temples':
+      if (e && !quick && ctx.opts.deusVult) for (const religion of religionsOf(e)) for (const area of lands) out.push({ type: 'BUILD_TEMPLE', area, religion })
+      break
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- starting an empire
+
+export interface StartIdea {
+  action: Extract<GameAction, { type: 'START_EMPIRE' }>
+  value: number
+}
+
+/** The empires that could be started from the hand, the one with the most glory in it first, each judged with its units on the map. */
+export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick = false): StartIdea[] {
+  const ctx = contextFor(state, null)
+  const ideas: { action: StartIdea['action']; next: GameState; value: number }[] = []
+  // The three shades of a colour differ only by a point of strength here and there: the first one free will do.
+  const counterSet = allowedCounterSets(ctx, me)[0]
+  if (!counterSet) return []
+  for (const cardId of new Set(ctx.g.players[me].hand)) {
+    const card = cardById(cardId)
+    try {
+      if ('problem' in startAge(ctx, card)) continue
+      const starts = picksStart(ctx, card) ? startOptions(ctx, card) : [undefined]
+      const beside = startBeside(ctx, card)[0]?.empireId
+      // Spread over the choices rather than the first few, which lie side by side.
+      const every = Math.max(1, Math.floor(starts.length / (quick ? 3 : 8)))
+      for (const [i, areas] of starts.entries()) {
+        if (i % every) continue
+        const plain: StartIdea['action'] = { type: 'START_EMPIRE', playerId: me, cardId, counterSet, ...(areas ? { starts: areas } : {}) }
+        const choices = beside ? [plain, { ...plain, beside }] : [plain]
+        for (const action of choices) {
+          const next = pastWindows(after(state, action))
+          if (!next) continue
+          ideas.push({ action, next, value: ev.value(contextFor(next, null)) })
+          break
+        }
+      }
+    } catch {
+      // A start the engine can't list isn't offered.
+    }
+  }
+  ideas.sort((a, b) => b.value - a.value)
+  return ideas
+    .slice(0, quick ? 3 : 8)
+    .map(({ action, next }) => ({ action, value: ev.value(contextFor(planBuilds(next, me, ev).state, null)) }))
+    .sort((a, b) => b.value - a.value)
+}
+
+/** How much a card is worth keeping: to trade with, and for the empire on it if its time hasn't passed. */
+export function cardWorth(state: GameState, me: PlayerId, cardId: number): number {
+  const ctx = contextFor(state, null)
+  const card = cardById(cardId)
+  const age = Math.max(1, ...empiresOf(ctx, me).map(ageOfEmpire))
+  const last = Math.max(...card.empire.ages)
+  const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0)
+  return card.value / 7 + (last < age ? 0 : 0.5 + glory / 12)
+}

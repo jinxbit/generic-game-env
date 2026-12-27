@@ -117,7 +117,9 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
       const price = eliteCost(ctx, e)
       if (price <= e.money) {
         e.elites += 1
-        const gain = ev.value(ctx) - now - spent(price)
+        e.money -= price
+        const gain = ev.value(ctx) - now
+        e.money += price
         e.elites -= 1
         if (gain > WORTHWHILE && (!best || gain / price > best.score)) best = { part: { type: 'BUILD_ELITE' }, key: 'elite', score: gain / price }
       }

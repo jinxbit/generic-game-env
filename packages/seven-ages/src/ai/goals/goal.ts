@@ -57,7 +57,12 @@ export interface Finding {
   reasons: Reason[]
 }
 
+/** `& {}` keeps the known names in an editor's list, while any goal's id will do. */
+export type GoalId = string & {}
+
 export interface Assessment {
+  /** The goal's. */
+  id: GoalId
   findings: Finding[]
   /** What the goal adds to (or, below 0, takes from) the worth of a position a move or a few away from the one assessed, in glory. Called thousands of times a turn. */
   worth: (ctx: Ctx) => number
@@ -72,5 +77,5 @@ export interface Goal {
   stake: string
   verdicts: Verdict[]
   /** `ev` judges positions without any goal's say. It may look only at what the player may know (../player.ts). */
-  assess: (ctx: Ctx, me: PlayerId, ev: Evaluator) => Assessment
+  assess: (ctx: Ctx, me: PlayerId, ev: Evaluator) => Omit<Assessment, 'id'>
 }

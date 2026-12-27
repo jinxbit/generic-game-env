@@ -14,7 +14,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { STAGES } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
-import { areasOf, empiresOf, gameAge, isDowngrade, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -22,6 +22,7 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
+import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
 
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
@@ -43,6 +44,28 @@ export function after(state: GameState, action: GameAction, seed = 1): GameState
     return null
   }
 }
+
+/** Whether what an action leads to is partly up to chance. */
+export function drawsFor(state: GameState, action: GameAction): boolean {
+  let drew = false
+  const random = guess(1)
+  const counting: Random = {
+    next: () => ((drew = true), random.next()),
+    int: (min, max) => ((drew = true), random.int(min, max)),
+    pick: (items) => ((drew = true), random.pick(items)),
+    shuffle: (items) => ((drew = true), random.shuffle(items)),
+  }
+  try {
+    gameDefinition.applyAction(state, action, counting)
+  } catch {
+    // Refused or not, it had begun to draw by then or it hadn't.
+  }
+  return drew
+}
+
+/** Whether the rules accept an action whatever is drawn, as far as a few draws can tell. */
+export const holds = (state: GameState, action: GameAction): boolean =>
+  after(state, action) !== null && (!drawsFor(state, action) || [2, 3, 4, 5, 6, 7].every((seed) => after(state, action, seed) !== null))
 
 /** Passes the card windows other players are asked at, so that a plan can look past them; null when something else is asked. */
 export function pastWindows(state: GameState | null, seed = 1): GameState | null {
@@ -78,6 +101,7 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     const upkeep = planUpkeep(state, ev)
     if (!upkeep || !take(upkeep)) return { parts, state }
   }
+  const [chosen, others]: Idea[][] = [[], []]
   const refused = new Set<string>()
   // How many of a kind an area could still be given, once the rules have refused more.
   const room = new Map<string, number>()
@@ -109,12 +133,15 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
         e.money += c.cost
         delete ctx.g.units.ai
         const score = gain / Math.max(1, c.cost)
-        if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score }
+        const text = `${unitType(c.id).name} in ${area.name}`
+        if (listening()) others.push({ text, worth: gain })
+        if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score, text, gain }
         if (step.kind !== 'setup') continue
         for (const count of contested ? [1, ...ARMIES] : [1]) {
           if (count * c.cost > e.money || count > (room.get(key) ?? Infinity)) break
           const raised = count === 1 ? gain : withArmy(ctx, ev, e, c.id, area.id, count, c.cost) - now
-          const idea = { part: { type: 'BUILD' as const, unitType: c.id, area: area.id }, key, score: raised / Math.max(1, count * c.cost), count }
+          const idea = { part: { type: 'BUILD' as const, unitType: c.id, area: area.id }, key, score: raised / Math.max(1, count * c.cost), count, text: count === 1 ? text : `${count} ${text}`, gain: raised }
+          if (listening() && count > 1) others.push({ text: idea.text, worth: raised, key: text })
           if (raised > WORTHWHILE && (!best || idea.score > best.score)) best = idea
           if (!army || raised > army.score) army = { ...idea, score: raised }
         }
@@ -126,7 +153,8 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
       const gain = ev.value(ctx) - now
       e.money += fort.cost
       ctx.g.areas[area.id].fort = false
-      if (gain > WORTHWHILE && (!best || gain / fort.cost > best.score)) best = { part: { type: 'BUILD_FORT', area: area.id }, key: `fort|${area.id}`, score: gain / fort.cost }
+      if (listening()) others.push({ text: `A fort in ${area.name}`, worth: gain })
+      if (gain > WORTHWHILE && (!best || gain / fort.cost > best.score)) best = { part: { type: 'BUILD_FORT', area: area.id }, key: `fort|${area.id}`, score: gain / fort.cost, text: `A fort in ${area.name}`, gain }
     }
     if (step.kind === 'build' && !step.eliteBuilt && e.elites < 3 && !refused.has('elite')) {
       const price = eliteCost(ctx, e)
@@ -136,25 +164,35 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
         const gain = ev.value(ctx) - now
         e.money += price
         e.elites -= 1
-        if (gain > WORTHWHILE && (!best || gain / price > best.score)) best = { part: { type: 'BUILD_ELITE' }, key: 'elite', score: gain / price }
+        if (listening()) others.push({ text: 'An elite marker', worth: gain })
+        if (gain > WORTHWHILE && (!best || gain / price > best.score)) best = { part: { type: 'BUILD_ELITE' }, key: 'elite', score: gain / price, text: 'An elite marker', gain }
       }
     }
     if (!best && !Object.values(ctx.g.units).some((u) => u.empireId === e.id)) best = army
     if (!best) break
     if (!best.count || best.count === 1) {
-      if (!take(best.part)) refused.add(best.key)
+      if (take(best.part)) chosen.push({ text: best.text, worth: best.gain })
+      else refused.add(best.key)
       continue
     }
     // All of it or none: the rules may have fewer counters left than money buys.
     const before = { state, parts: parts.length }
     let raised = 0
     while (raised < best.count && take(best.part)) raised++
-    if (raised === best.count) continue
+    if (raised === best.count) {
+      chosen.push({ text: best.text, worth: best.gain, key: best.text.replace(/^\d+ /, '') })
+      continue
+    }
     state = before.state
     parts.length = before.parts
     room.set(best.key, raised)
     if (!raised) refused.add(best.key)
   }
+  compared(() => {
+    const [from, to] = [readingContext(start), readingContext(state)]
+    const { empireId } = first as { empireId: EmpireId }
+    return { about: first.kind === 'setup' ? 'What to land with' : 'What to build', empireId, options: optionsOf(chosen, others), because: changeOf(ev, from, to) }
+  })
   return { parts, state }
 }
 
@@ -165,6 +203,9 @@ interface BuildIdea {
   score: number
   /** How many of it. */
   count?: number
+  /** What it is, and the glory it brings. */
+  text: string
+  gain: number
 }
 
 /** The position's worth with `count` more units of a kind in an area, paid for. */
@@ -271,6 +312,14 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     }
   }
   // The best first; the gain of the rest only ever needs working out again when it comes to the top.
+  const named = (idea: PlanMove, worth: number): Idea => {
+    const [from, to] = [start.game.units[idea.unitIds[0]].area, idea.path[idea.path.length - 1]]
+    const names = ix(ctx).area
+    const kind = unitType(start.game.units[idea.unitIds[0]].type).name
+    const leaders = (idea.leaderIds ?? []).map((id) => start.game.leaders[id]?.name).filter(Boolean)
+    return { text: `${idea.unitIds.length} ${kind} from ${names.get(from)!.name} to ${names.get(to)!.name}${leaders.length ? ` with ${leaders.join(' and ')}` : ''}`, worth, key: `${from}|${to}` }
+  }
+  const chosen: Idea[] = []
   let left = ideas.filter((i) => i.gain > WORTHWHILE).sort((a, b) => b.gain - a.gain)
   for (let tries = 0; left.length && tries < 200 && moves.length < 30; tries++) {
     const [idea, ...rest] = left
@@ -298,11 +347,13 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     // A move can end the movement (a stop, a special): the plan ends with it.
     if (!next) continue
     moves.push(part)
+    chosen.push(named(part, gain))
     state = next
     if (state.game.step.kind !== 'move') break
     ctx = contextFor(state, null)
     now = ev.value(ctx)
   }
+  compared(() => ({ about: 'Where to move', empireId, options: optionsOf(chosen, ideas.map((i) => named(i, i.gain)), undefined, 'Stay put'), because: changeOf(ev, readingContext(start), readingContext(state)) }))
   return { moves, state }
 }
 
@@ -311,8 +362,8 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
 /**
  * The parts of a Civilise. The stages go one way (engine/civilise.ts STAGES),
  * so each is emptied of what is worth doing before the next. A leader drawn
- * from the cup can't be foreseen: the plan stops there (`draw`), and the rest
- * is planned once it is seen.
+ * from the cup can't be foreseen, nor anything else that is up to chance: the
+ * plan stops there (`draw`), and the rest is planned once it is seen.
  */
 export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { parts: CivilisePart[]; draw: boolean; state: GameState } {
   const parts: CivilisePart[] = []
@@ -320,6 +371,11 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
   const step = state.game.step
   if (step.kind !== 'civilise') return { parts, draw: false, state }
   const empireId = step.empireId
+  const [chosen, others]: Idea[][] = [[], []]
+  const tell = () => compared(() => {
+    const fresh = new Set(empireId ? [empireId] : [])
+    return { about: 'What to do with its Civilise', ...(empireId ? { empireId } : {}), options: optionsOf(chosen, others), because: changeOf(ev, readingContext(start), readingContext(state), fresh) }
+  })
   for (const stage of STAGES.slice(step.stage)) {
     if (stage === 'leaders' && empireId && !quick) {
       // A Philosopher or an Artist is worth having whoever they are; the cup's are free.
@@ -327,6 +383,8 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
       const ctx = readingContext(state)
       if (s.kind === 'civilise' && !s.used.includes('promote') && leaderNumber(ctx, ctx.g.empires[empireId]) > s.leaderDraws && after(state, { type: 'DRAW_LEADER', playerId: me })) {
         parts.push({ type: 'DRAW_LEADER' })
+        tell()
+        said(() => 'It always draws the leaders it may: the cup’s are free.')
         return { parts, draw: true, state }
       }
     }
@@ -339,15 +397,50 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
         if (!next || next.game.step.kind !== 'civilise') continue
         const fresh = new Set([...(empireId ? [empireId] : []), ...('empireId' in part ? [part.empireId] : []), ...('secondEmpireId' in part && part.secondEmpireId ? [part.secondEmpireId] : [])])
         const gain = ev.value(readingContext(next), fresh) - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
+        if (listening()) others.push({ ...partText(state, part), worth: gain })
         if (gain > WORTHWHILE && (!best || gain > best.gain)) best = { part, next, gain }
       }
       if (!best) break
       parts.push(best.part)
+      if (listening()) chosen.push({ text: partText(state, best.part).text, worth: best.gain })
+      // What it draws decides what can come after it, so the plan ends there and goes on once that is seen.
+      const drew = drawsFor(state, { ...best.part, playerId: me } as GameAction)
       state = best.next
-      if (state.game.reaction || state.game.window || state.game.choices?.length) return { parts, draw: true, state }
+      if (drew || state.game.reaction || state.game.window || state.game.choices?.length) {
+        tell()
+        return { parts, draw: true, state }
+      }
     }
   }
+  tell()
   return { parts, draw: false, state }
+}
+
+/** A part of a Civilise in words, for ./thoughts.ts. */
+function partText(state: GameState, part: CivilisePart): Omit<Idea, 'worth'> {
+  const g = state.game
+  const area = (a: AreaId) => ix(readingContext(state)).area.get(a)!.name
+  const empire = (id: EmpireId) => g.empires[id]?.name ?? 'an empire'
+  switch (part.type) {
+    case 'PLAY_ARTEFACT': {
+      const own = 'area' in part && part.area ? ` in ${area(part.area)}` : ` on the ${empire(part.empireId)}`
+      return { text: `${ARTEFACT_BY_ID[cardById(part.cardId).artefact]?.name ?? 'An artefact'}${own}`, openly: `An artefact${own}` }
+    }
+    case 'ADOPT':
+      return { text: `Adopt ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'} from the ${empire(part.fromEmpireId)}` }
+    case 'MODERNISE':
+      return { text: `Modernise ${unitType(g.units[part.unitIds[0]]?.type ?? part.toType).name} to ${unitType(part.toType).name}` }
+    case 'PAY_DISORDER':
+      return { text: `Restore order in ${part.areas.map(area).join(' and ')}` }
+    case 'URBANISE':
+      return { text: `Build a city in ${part.areas.map(area).join(' and ')}` }
+    case 'BUILDER':
+      return { text: `A Builder’s city in ${area(part.area)}` }
+    case 'BUILD_TEMPLE':
+      return { text: `A temple in ${area(part.area)}` }
+    default:
+      return { text: 'Draw a leader' }
+  }
 }
 
 /** What could be done at one stage; the rules sort out what may. */
@@ -433,13 +526,26 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     }
   }
   ideas.sort((a, b) => b.value - a.value)
-  return ideas
+  const ranked = ideas
     .slice(0, quick ? 3 : 8)
-    .map(({ action, next, id }) => ({ action, id, built: planBuilds(next, me, ev).state }))
+    .map(({ action, next, id }) => ({ action, id, built: quietly(() => planBuilds(next, me, ev)).state }))
     // One that would end its set-up without a unit is wiped out at once.
     .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))
-    .map(({ action, built }) => ({ action, value: ev.value(readingContext(built)) }))
+    .map(({ action, built }) => ({ action, built, value: ev.value(readingContext(built)) }))
     .sort((a, b) => b.value - a.value)
+  compared(() => {
+    const now = ev.value(ctx)
+    const names = ranked.map(({ action, value }): Idea => {
+      const { name } = cardById(action.cardId).empire
+      const at = action.starts?.length ? ` in ${action.starts.map((a) => ix(ctx).area.get(a)!.name).join(' and ')}` : ''
+      return { text: `Start the ${name}${at}`, openly: 'Start another empire', key: String(action.cardId), worth: value - now }
+    })
+    const [first] = ranked
+    const start = first && first.value > now ? names[0] : null
+    const nothing: Idea = { text: 'Start none', worth: 0 }
+    return { about: 'Which empire to start', options: optionsOf(start ? [{ ...start, openly: undefined }] : [nothing], start ? [...names, nothing] : names), because: start ? changeOf(ev, ctx, readingContext(first.built)) : [] }
+  })
+  return ranked.map(({ action, value }) => ({ action, value }))
 }
 
 /** Whether the empire on a card could be started now. */
@@ -460,7 +566,7 @@ export function promising(state: GameState, me: PlayerId, ev: Evaluator): Readon
     const { window: _, ...g } = ctx.g
     const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker], step: { kind: 'startEmpire', marker: marker.id, player: me } } }
     const now = ev.value(ctx)
-    known = new Set(empiresOf(ctx, me).length < maxEmpires(ctx) ? rankStarts(starting, me, ev, true).filter((x) => x.value > now).map((x) => x.action.cardId) : [])
+    known = new Set(empiresOf(ctx, me).length < maxEmpires(ctx) ? quietly(() => rankStarts(starting, me, ev, true)).filter((x) => x.value > now).map((x) => x.action.cardId) : [])
     ev.promising = known
   }
   return known

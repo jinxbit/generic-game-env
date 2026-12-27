@@ -78,6 +78,11 @@ export interface PlatformSlots {
    * fills its container.
    */
   chat: ((open: boolean) => ReactNode) | null
+  /**
+   * The seats (player ids) computer players have in this room, for a game that
+   * shows how its computer player thinks. Absent or empty: none.
+   */
+  computerPlayers?: string[]
   /** Unread chat messages while the chat is closed. */
   chatUnread: number
   /**

@@ -42,7 +42,7 @@ import { PANEL_TITLE, type PanelId } from './layout.ts'
 /** Longer than a pass of the mouse over the headers: the preview covers everything. */
 const HOVER_MS = 600
 
-const PREVIEWED = new Set<PanelId>(['cards', 'empires', 'progress', 'treasury', 'harvest', 'events', 'religions', 'reference', 'area', 'past', 'combat', 'log'])
+const PREVIEWED = new Set<PanelId>(['cards', 'empires', 'progress', 'treasury', 'harvest', 'events', 'religions', 'reference', 'area', 'past', 'goals', 'combat', 'log'])
 
 /** Previews with controls that work, and which: they only change what the preview itself shows, never the game or the map. */
 const LIVE: { [id in PanelId]?: string } = {

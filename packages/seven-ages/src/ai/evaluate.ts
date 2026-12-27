@@ -7,7 +7,9 @@
 //   the player's glory now
 //   + what their empires would take at the Harvests to come
 //   + a little for the means of future glory (income, units, levels, cards)
-//   − a share of what the other players stand to take.
+//   − a share of what the other players stand to take
+//   + what the player's goals make of it (./goals/goal.ts): so far, less what
+//     threatens to be lost.
 //
 // A Harvest pays places, so its raw score is a staircase: nine cities against
 // a rival's ten is worth the same as one. The places here are blurred
@@ -28,6 +30,7 @@ import { terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
+import type { Assessment } from './goals/goal.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
 
 /** The judgements the player makes, in glory. The first place to look when it plays badly. */
@@ -50,8 +53,8 @@ export const WEIGHTS = {
   money: 0.03,
   /** Each elite marker: +1 in every battle to come. */
   elite: 0.3,
-  /** How likely a rival is to strike an area it could take, before one's next Production. */
-  threat: 0.3,
+  /** What the glory a threat could cost counts for, its capacity and desire already weighed in (./goals/security.ts). */
+  threat: 1,
   /** Finding an empire that could be started next turn, where the hand has none. */
   newEmpire: 2,
   /** Room for one more empire. */
@@ -77,7 +80,11 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
   const stack = stackOf(ctx.g, area, who)
   if (!stack.length) return 0
   const open = who === 'kingdom' || ctx.g.empires[who]?.owner === viewer
-  const units: Unit[] = open ? stack : stack.map(() => stack[0])
+  return strengthOf(open ? stack : stack.map(() => stack[0]))
+}
+
+/** The strength of units fighting side by side: the better half in front, the rest in support. */
+export function strengthOf(units: Unit[]): number {
   const stats = units.map(statsOf).sort((a, b) => b.front - b.support - (a.front - a.support))
   const fronts = Math.ceil(stats.length / 2)
   return stats.reduce((n, s, i) => n + (i < fronts ? s.front : s.support), 0)
@@ -87,13 +94,13 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
 export const winOdds = (lead: number): number => sigmoid((lead - 0.5) / 1.8)
 
 /** What the defender of an area has beyond its units: its city, a fort, the terrain. */
-function defences(ctx: Ctx, area: AreaId, defender: EmpireId | 'kingdom', age: number, fort = fortifiedFor(ctx, area, defender)): number {
+export function defences(ctx: Ctx, area: AreaId, defender: EmpireId | 'kingdom', age: number): number {
   const { terrain } = ix(ctx).area.get(area)!
-  return (ctx.g.areas[area]?.city ?? 0) + (fort ? 2 : 0) + (terrain ? terrainRow(terrain, age, ctx.g.climateCollapsed).defence : 0)
+  return (ctx.g.areas[area]?.city ?? 0) + (fortifiedFor(ctx, area, defender) ? 2 : 0) + (terrain ? terrainRow(terrain, age, ctx.g.climateCollapsed).defence : 0)
 }
 
 /** How much an attacker's empire gives its side beyond the units: elites, a later age, against the other's. */
-function edge(attacker: Empire, defender: Empire | undefined): number {
+export function edge(attacker: Empire, defender: Empire | undefined): number {
   return attacker.elites - (defender?.elites ?? 0) + (defender ? ageOfEmpire(attacker) - ageOfEmpire(defender) : 0)
 }
 
@@ -127,6 +134,8 @@ export class Evaluator {
   readonly turns: number
   /** The cards worth starting an empire with, kept for the decision (./plans.ts `promising`). */
   promising?: ReadonlySet<number>
+  /** What the player's goals add to a position's worth (./goals/index.ts `judge`). */
+  goals: readonly Assessment[] = []
   private readonly me: PlayerId
 
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
@@ -166,41 +175,13 @@ export class Evaluator {
     const early = this.early()
     total += WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine))
     total += WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0)
-    return total
+    return this.goals.reduce((n, goal) => n + goal.worth(ctx), total)
   }
 
   /** Glory in hand, less a share of the other players'. */
   glory(ctx: Ctx): number {
     const others = ctx.seats.filter((p) => p !== this.me)
     return others.reduce((n, p) => n - ((ctx.g.players[p]?.glory ?? 0) * WEIGHTS.rivals) / others.length, ctx.g.players[this.me]?.glory ?? 0)
-  }
-
-  /**
-   * What a fort in one of the player's areas would save: what losing the area
-   * would cost, by how much less likely the strongest rival stack beside it
-   * would then be to take it.
-   */
-  fortWorth(ctx: Ctx, empireId: EmpireId, area: AreaId): number {
-    const { empires, units } = ctx.g
-    const e = empires[empireId]
-    const beside = new Set(ix(ctx).neighbours.get(area) ?? [])
-    const own = stackStrength(ctx, area, empireId, this.me)
-    let saved = 0
-    for (const key of new Set(Object.values(units).filter((u) => beside.has(u.area) && u.empireId !== 'kingdom' && empires[u.empireId]?.owner !== this.me).map((u) => `${u.area}|${u.empireId}`))) {
-      const [from, id] = key.split('|')
-      const n = stackOf(ctx.g, from, id).length
-      // One unit stays behind to hold the area it comes from.
-      if (n < 2) continue
-      const lead = (stackStrength(ctx, from, id, this.me) * (n - 1)) / n - own + edge(empires[id], e)
-      saved = Math.max(saved, winOdds(lead - defences(ctx, area, empireId, ageOfEmpire(e), false)) - winOdds(lead - defences(ctx, area, empireId, ageOfEmpire(e), true)))
-    }
-    if (saved < 0.05) return 0
-    const now = this.value(ctx)
-    const there = Object.values(units).filter((u) => u.area === area && u.empireId === empireId)
-    for (const u of there) delete units[u.id]
-    const loss = now - this.value(ctx)
-    for (const u of there) units[u.id] = u
-    return WEIGHTS.threat * saved * Math.max(0, loss)
   }
 
   /** How much building for later still matters: 1 with many turns to go, 0 on the last. */

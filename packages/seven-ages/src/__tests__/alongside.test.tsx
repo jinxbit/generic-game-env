@@ -39,13 +39,15 @@ it('counts another player’s answer to the same question as nothing new, and an
   const s = until((x) => x.game.step.kind === 'markers' && x.pendingPlayerIds.length === 2)
   const [other, me] = s.pendingPlayerIds
   const at = s.actionHistory.length
-  expect(choiceMark(s, me)).toBe(at)
+  const mark = choiceMark(s, me)
   const next = answer(s)
   expect(next.actionHistory.length).toBe(at + 1)
   expect(next.pendingPlayerIds).toEqual([me])
-  expect(choiceMark(next, me)).toBe(at)
-  expect(choiceMark(next, other)).toBe(at + 1)
-  expect(choiceMark(next, null)).toBe(at + 1)
+  expect(choiceMark(next, me)).toBe(mark)
+  expect(choiceMark(next, other)).not.toBe(choiceMark(s, other))
+  expect(choiceMark(next, null)).not.toBe(choiceMark(s, null))
+  // At a shared device the next player answers on the same page: nothing of the last one's choice is theirs.
+  expect(choiceMark(next, me)).not.toBe(choiceMark(s, other))
 })
 
 it('holds for a battle’s commitments too', () => {
@@ -53,7 +55,7 @@ it('holds for a battle’s commitments too', () => {
   const me = s.pendingPlayerIds[1]
   const next = answer(s)
   expect(next.pendingPlayerIds).toEqual([me])
-  expect(choiceMark(next, me)).toBe(s.actionHistory.length)
+  expect(choiceMark(next, me)).toBe(choiceMark(s, me))
 })
 
 it('keeps the markers chosen so far when the other player locks theirs in, without telling them', () => {

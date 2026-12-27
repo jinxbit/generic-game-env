@@ -34,11 +34,15 @@ function alongside(state: GameState, me: PlayerId): GameAction['type'] | null {
   }
 }
 
-/** How far the game has come for what `me` is choosing: the length of the log, less the others' answers to the same question at its end. */
-export function choiceMark(state: GameState, me: PlayerId | null): number {
+/**
+ * What `me` is choosing at, to tell a half-made choice of theirs from a stale one: the player, and the length of the log less the
+ * others' answers to the same question at its end. The player too, because at a shared device the next one answers that question on
+ * the same page, and must not find the last one's secret choice there.
+ */
+export function choiceMark(state: GameState, me: PlayerId | null): string {
   const history = state.actionHistory
   let at = history.length
   const type = me && state.pendingPlayerIds.includes(me) ? alongside(state, me) : null
   while (type && at > 0 && history[at - 1].action.type === type && history[at - 1].action.playerId !== me) at--
-  return at
+  return `${me ?? ''}@${at}`
 }

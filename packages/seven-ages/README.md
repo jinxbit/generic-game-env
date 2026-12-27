@@ -104,7 +104,8 @@ returns an action the rules accept.
   nearer to a place still out of reach counts a little (`nearPlaces`), for its own
   empires and, against it, for rivals'. Units its empires can spare count for the
   free areas they could step into that the empire's card scores (`reach.ts`): a
-  ship in port for an empire that wants sea zones. What temples bring counts for
+  ship in port for an empire that wants sea zones. So does being near the
+  religion that card scores. What temples bring counts for
   Harvests of its own number, since they stay. Rivals' glory counts for more when it is
   ahead (`rivalry`).
 - `weights.ts`: every judgement that is a number, with what it decides and its

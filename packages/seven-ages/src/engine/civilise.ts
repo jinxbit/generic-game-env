@@ -968,7 +968,7 @@ export function freeDisorder(ctx: Ctx, player: PlayerId, via: 'greatPyramid' | '
 // ---------------------------------------------------------------- urbanise
 
 /** The value a city here would reach (08.043-08.044, 08.048 Capitalism, 08.046 Builder one age early; a capital one level higher with the special of c57, c107). */
-function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean, area?: AreaId): number {
+export function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean, area?: AreaId): number {
   const limit = cityLimit(ctx, e, area !== undefined && e.capital === area, builder)
   let v = nextCityValue(current)
   if (hasEffect(ctx, e.id, 'capitalism')) v = nextCityValue(v)

@@ -8,8 +8,8 @@
 //   + what their empires would take at the Harvests to come
 //   + a little for the means of future glory (income, units, levels, cards)
 //   − a share of what the other players stand to take
-//   + what the player's goals make of it (./goals/goal.ts): so far, less what
-//     threatens to be lost.
+//   + what the player's goals make of it (./goals/goal.ts): less what
+//     threatens to be lost, and a share of what there is to win.
 //
 // A Harvest pays places, so its raw score is a staircase: nine cities against
 // a rival's ten is worth the same as one. The places here are blurred
@@ -31,35 +31,10 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment } from './goals/goal.ts'
+import { WEIGHTS } from './weights.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
 
-/** The judgements the player makes, in glory. The first place to look when it plays badly. */
-export const WEIGHTS = {
-  /** How many Harvests ahead an empire's present standing is trusted. */
-  horizon: 3,
-  /** What all the other players' glory together counts against one's own. */
-  rivals: 0.5,
-  /** Means of future glory, at the start of the game; they fade to nothing towards its end. */
-  land: 0.05,
-  income: 0.035,
-  unit: 0.18,
-  level: 0.14,
-  leader: 0.45,
-  artefact: 0.35,
-  card: 0.12,
-  disorder: 0.15,
-  capital: 0.6,
-  /** Money an empire can put to use next Production, each; the rest counts for the glory it buys. */
-  money: 0.03,
-  /** Each elite marker: +1 in every battle to come. */
-  elite: 0.3,
-  /** What the glory a threat could cost counts for, its capacity and desire already weighed in (./goals/security.ts). */
-  threat: 1,
-  /** Finding an empire that could be started next turn, where the hand has none. */
-  newEmpire: 2,
-  /** Room for one more empire. */
-  freeSlot: 1.2,
-}
+export { WEIGHTS }
 
 /** How many turns the game is likely to last, this one included. */
 export function turnsLeft(ctx: Ctx): number {
@@ -100,7 +75,7 @@ export function strengthOf(units: Unit[], rough = false): number {
 }
 
 /** The chance of winning a battle by how much stronger one is, both cards still to be picked: two cards of 0-7 are apart by about 3, and a tie leaves the defender in place. */
-export const winOdds = (lead: number): number => sigmoid((lead - 0.5) / 1.8)
+export const winOdds = (lead: number): number => sigmoid((lead - WEIGHTS.battleTie) / WEIGHTS.battleDoubt)
 
 /** What the defender of an area has beyond its units: its city, a fort, the terrain. */
 export function defences(ctx: Ctx, area: AreaId, defender: EmpireId | 'kingdom', age: number): number {
@@ -129,6 +104,8 @@ interface Census {
   held: Map<EmpireId, Map<AreaId, number>>
   /** `might`: the units weighed by how well they fight and march, 1 being an ordinary ancient unit. */
   units: Map<EmpireId, { ships: number; cavalry: number; land: number; all: number; might: number }>
+  /** The chance that an empire is still on the map after those battles: none without a unit. */
+  alive: Map<EmpireId, number>
 }
 
 const keyOf = (c: GloryCategory) => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.religion ?? ''}|${c.resource ?? ''}`
@@ -165,8 +142,11 @@ export class Evaluator {
     }
   }
 
-  /** The position's worth to the player. `fresh`: empires whose artefacts, religions, leaders or card may differ from the base position's. */
-  value(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set()): number {
+  /**
+   * The position's worth to the player. `fresh`: empires whose artefacts, religions, leaders or card may differ from the base position's.
+   * `unborn`: one that has yet to build its first units, counted as if it had some.
+   */
+  value(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): number {
     const g = ctx.g
     const census = this.census(ctx)
     const income = this.harvest(ctx, census, fresh)
@@ -175,10 +155,11 @@ export class Evaluator {
     let total = this.glory(ctx)
     let mine = 0
     for (const e of Object.values(g.empires)) {
-      const n = (income.get(e.id) ?? 0) * horizon
+      const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
+      const n = (income.get(e.id) ?? 0) * horizon * alive
       if (e.owner === this.me) {
-        mine += 1
-        total += n + this.means(ctx, e, census)
+        mine += alive
+        total += n + this.means(ctx, e, census) * alive
       } else total -= (n * WEIGHTS.rivals) / Math.max(1, others.length)
     }
     const early = this.early()
@@ -371,6 +352,8 @@ export class Evaluator {
       odds.set(`${mover}|${a}`, 0.3 + 0.6 * p)
       odds.set(`${enemy}|${a}`, 0.9 - 0.6 * p)
     }
+    const alive = new Map<EmpireId, number>()
+    for (const [a, who] of there) for (const id of who) if (id !== 'kingdom') alive.set(id, 1 - (1 - (alive.get(id) ?? 0)) * (odds.has(`${id}|${a}`) ? 1 - (held.get(id)?.get(a) ?? 0) : 0))
     for (const u of Object.values(g.units)) {
       if (u.empireId === 'kingdom') continue
       let n = units.get(u.empireId)
@@ -384,7 +367,7 @@ export class Evaluator {
       if (cls === 'cavalry' || cls === 'elephant') n.cavalry += sure
       if (cls === 'infantry' || cls === 'missile' || cls === 'cavalry' || cls === 'elephant') n.land += sure
     }
-    return { held, units }
+    return { held, units, alive }
   }
 }
 

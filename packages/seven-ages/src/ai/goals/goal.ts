@@ -4,7 +4,7 @@
 //
 // A goal asks one question of each of the player's empires ("Is it safe?") and
 // answers with one of a few verdicts of its own ("Threat", "No threat"), what
-// is at stake in glory, and the reasons. The answers do two things, and only
+// is at stake in glory over the empire's life (./life.ts), and the reasons. The answers do two things, and only
 // from this one assessment, so that what is shown is what is played by:
 //
 //   - they are shown, the most at stake first (../../view/table/GoalsPanel.tsx);
@@ -19,11 +19,11 @@ import type { Ctx } from '../../engine/context.ts'
 import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
 import type { Evaluator } from '../evaluate.ts'
 
-/** An answer a goal can give. `alarm`: it calls for doing something; `calm`: it doesn't. */
+/** An answer a goal can give. `alarm`: it calls for doing something against it; `chance`: for making use of it; `calm`: for nothing. */
 export interface Verdict {
   id: string
   label: string
-  tone: 'alarm' | 'calm'
+  tone: 'alarm' | 'chance' | 'calm'
   /** What it means, in a sentence. */
   means: string
 }
@@ -32,6 +32,8 @@ export interface Verdict {
 export interface ReasonPart {
   label: string
   value: number
+  /** The figure to show for it, where that isn't `value` as a percentage. */
+  shown?: string
   sum: string
 }
 
@@ -50,7 +52,7 @@ export interface Finding {
   empireId: EmpireId
   /** One of the goal's `verdicts`, by id. */
   verdict: string
-  /** Glory at stake, weighed by how likely it is: what the findings of all goals are ranked by. */
+  /** Glory at stake over the empire's life, weighed by how likely it is: what the findings of all goals are ranked by. */
   stake: number
   reasons: Reason[]
 }
@@ -66,6 +68,8 @@ export interface Goal {
   name: string
   /** The question it asks of an empire. */
   question: string
+  /** What its `stake` is called: 'glory at stake'. */
+  stake: string
   verdicts: Verdict[]
   /** `ev` judges positions without any goal's say. It may look only at what the player may know (../player.ts). */
   assess: (ctx: Ctx, me: PlayerId, ev: Evaluator) => Assessment

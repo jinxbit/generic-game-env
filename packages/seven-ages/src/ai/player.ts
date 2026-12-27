@@ -26,14 +26,18 @@ import { candidateMoves } from '../bots.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
 import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
-import { levelsIfWon, rankedTradePartners, tradeValue } from '../engine/trade.ts'
+import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, ActionMarker, Empire, EmpireId, GameAction, MarkerFace, PlayerId, TradeState } from '../types.ts'
-import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
+import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
+import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
+import { tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
+import { WEIGHTS } from './weights.ts'
+
+export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weights.ts'
 
 /**
  * The next action for `playerId`, who must be one of `pendingPlayerIds`.
@@ -195,7 +199,7 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
     outlook: (s, empireId, action) => outlook(s, me, ev, empireId, action),
     trade: (s) => {
       const ctx = readingContext(s)
-      if (s.game.step.kind === 'trade') return tradeOutlook(s, me, ev, s.game.step.trade)
+      if (s.game.step.kind === 'trade') return tradeUnderWay(contextFor(s, null), me, ev, s.game.step.trade)
       if (s.game.step.kind !== 'tradePartner') return 0
       const e = empire(ctx, s.game.step.empireId)
       return Math.max(0, ...rankedTradePartners(ctx, e).map((id) => tradeGain(s, me, ev, e.id, id)))
@@ -215,55 +219,9 @@ function best(state: GameState, ev: Evaluator, actions: GameAction[], fresh?: Em
 
 // ---------------------------------------------------------------- trade
 
-const AVERAGE_CARD = 3
-
-/** Glory a trade with an empire promises: the levels it may win and the money the cards bring, against what they give the other side. */
-function tradeGain(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId): number {
-  const ctx = contextFor(state, null)
-  const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
-  const card = Math.max(0, ...ctx.g.players[me].hand.map((c) => cardById(c).value))
-  const lead = tradeValue(ctx, e).total + card * (actionEffect(ctx, e, 'gazumped') ? 2 : 1) - tradeValue(ctx, x).total - AVERAGE_CARD
-  const win = 1 / (1 + Math.exp(-lead / 1.5))
-  const now = ev.value(ctx)
-  // One level for winning, one for having chosen to trade, one more from a more advanced partner (05.009).
-  // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
-  const plain = 2 + (x.level > e.level ? 1 : 0)
-  const levels = plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
-  e.level += levels
-  const won = ev.value(ctx) - now
-  e.level -= levels
-  x.level += 1 + (e.level > x.level ? 1 : 0)
-  const lost = ev.value(ctx) - now
-  return win * won + (1 - win) * (lost + 0.03 * AVERAGE_CARD)
-}
-
-/** Glory the trade being made promises this side, the cards played on it counted (rules version 62: they are played once the partner is known). */
-function tradeOutlook(state: GameState, me: PlayerId, ev: Evaluator, trade: TradeState): number {
-  const ctx = contextFor(state, null)
-  const g = ctx.g
-  const starts = g.empires[trade.empireId].owner === me
-  const e = g.empires[starts ? trade.empireId : trade.partner]
-  if (!e || e.owner !== me) return 0
-  const other = starts ? trade.partner : trade.empireId
-  const x = other === 'deck' ? null : g.empires[other]
-  const card = Math.max(0, ...g.players[me].hand.map((c) => cardById(c).value))
-  const side = (y: Empire, c: number) => tradeValue(ctx, y).total + c * (actionEffect(ctx, y, 'gazumped') ? 2 : 1)
-  const win = 1 / (1 + Math.exp(-(side(e, card) - (x ? side(x, AVERAGE_CARD) : AVERAGE_CARD)) / 1.5))
-  const now = ev.value(ctx)
-  // Joint Venture brings the side that doesn't win a level too.
-  const consolation = actionEffect(ctx, g.empires[trade.empireId], 'jointVenture') ? 1 : 0
-  const mine = levelsIfWon(ctx, trade, e).total
-  const theirs = x ? levelsIfWon(ctx, trade, x).total : 0
-  const worth = (up: number, them: number) => {
-    e.level += up
-    if (x) x.level += them
-    const value = ev.value(ctx) - now
-    e.level -= up
-    if (x) x.level -= them
-    return value
-  }
-  return win * worth(mine, consolation) + (1 - win) * (worth(consolation, theirs) + 0.03 * AVERAGE_CARD)
-}
+/** Glory a trade with an empire promises. */
+const tradeGain = (state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId): number =>
+  tradeOutlook(contextFor(state, null), ev, empireId, partnerId, Math.max(0, ...state.game.players[me].hand.map((c) => cardById(c).value))).gain
 
 /** The cards to offer, best first: the least valuable that should still win, else the lowest, since the other side is paid its value. */
 function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId; partner: EmpireId | 'deck' }): number[] {
@@ -278,7 +236,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const enough = hand.filter((c) => lead + times * cardById(c).value > 5)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
-  return lead + times * top >= AVERAGE_CARD ? [...hand].reverse() : hand
+  return lead + times * top >= WEIGHTS.averageCard ? [...hand].reverse() : hand
 }
 
 // ---------------------------------------------------------------- battles
@@ -301,13 +259,13 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
   if (c.sub === 'retreat' && !c.bribe && c.active.empireId !== 'kingdom') {
     const win = winChance(ctx, c.area, c.active.empireId, c.defender.empireId, me)
     // Better a retreat than a lost army, on either side.
-    yield { type: 'RETREAT', playerId: me, retreat: (attacking ? win : 1 - win) < 0.2 }
+    yield { type: 'RETREAT', playerId: me, retreat: (attacking ? win : 1 - win) < WEIGHTS.retreat }
     yield { type: 'RETREAT', playerId: me, retreat: false }
     return
   }
   if (c.sub === 'redraw') {
     const card = (attacking ? c.active : c.defender).card ?? 0
-    yield { type: 'REDRAW', playerId: me, redraw: card <= AVERAGE_CARD }
+    yield { type: 'REDRAW', playerId: me, redraw: card <= WEIGHTS.averageCard }
     return
   }
   if (c.sub !== 'commit') return
@@ -350,7 +308,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
       const rest = [...left]
       rest.splice(rest.indexOf(face), 1)
       if (face === 'wild') {
-        for (const [plan, n] of worth[i]) share(i + 1, rest, [...picks, { face, plan }], total + n - WILD_COST)
+        for (const [plan, n] of worth[i]) share(i + 1, rest, [...picks, { face, plan }], total + n - WEIGHTS.wild)
         // A marker that does nothing costs nothing either.
       } else share(i + 1, rest, [...picks, { face }], total + (worth[i].get(face as ActionKind) ?? 0))
     }
@@ -359,8 +317,6 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
   return { type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...best.picks[i] })) }
 }
 
-/** A Wild card on an empire without an Administrator costs it the turn's free progress. */
-const WILD_COST = 0.25
 
 /** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {

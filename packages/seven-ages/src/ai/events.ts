@@ -30,6 +30,7 @@ import { contextFor, gameDefinition, readingContext, type GameState } from '../r
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
+import { WEIGHTS } from './weights.ts'
 
 type EventPlay = Extract<GameAction, { type: 'PLAY_EVENT' }>
 
@@ -38,9 +39,6 @@ const TRIES = 5
 /** How many plays of one card are looked at, and how many areas: a world map has 341. */
 const MOST_PLAYS = 90
 const MOST_AREAS = 45
-/** What a card must bring at the least, and how much of its worth in the hand (`cardWorth`) on top. */
-const AT_LEAST = 0.05
-const KEEP = 0.2
 
 /** What only the player (./player.ts) knows how to judge. */
 export interface Judges {
@@ -61,7 +59,7 @@ function attempt(state: GameState, action: GameAction, seed: number): GameState 
 }
 
 /** What an event has to bring to be worth its card: less and less as the turns left to use the card run out. */
-const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => AT_LEAST + KEEP * ev.early() * cardWorth(state, me, cardId)
+const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId)
 
 /** The event most worth playing now, at the player's own moment or in a window they are asked in, with the glory it brings beyond the card's own worth; null for none. `tied`: only among the cards that this kind of action is needed for. */
 export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges: Judges, tied = false): { play: EventPlay; gain: number } | null {

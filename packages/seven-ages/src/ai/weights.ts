@@ -33,6 +33,7 @@ export const WEIGHT_INFO = {
   rivals: s('Glory', 'Rivals’ glory', 1, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
   leading: s('Glory', 'Holding rivals back when ahead', 0.25, [0, 1, 0.05], 'How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing.'),
   approach: s('Glory', 'Getting nearer to a place', 1, [0, 4, 0.25], 'What each step towards a scoring place still out of reach counts for, in the categories on the cards of its empires; and, against it, the same for its rivals.'),
+  reach: s('Glory', 'Free areas within reach', 0.5, [0, 3, 0.1], 'What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it.'),
 
   land: s('Means of later glory', 'An area held', 0.05, [0, 0.5, 0.01], 'Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game.'),
   income: s('Means of later glory', 'Income', 0.035, [0, 0.3, 0.005], 'Each $1 of income a turn.'),

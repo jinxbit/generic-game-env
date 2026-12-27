@@ -31,6 +31,7 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
+import { Reach } from './reach.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
 
@@ -52,7 +53,7 @@ const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 
 /** What a player may know of a stack's fighting strength: its own units and a kingdom's one by one, another player's by its top counter and height. */
 export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom', viewer: PlayerId): number {
-  const stack = stackOf(ctx.g, area, who)
+  const stack = stackOf(ctx.g, area, who, ctx.unitsByArea && (ctx.unitsByArea.get(area) ?? []))
   if (!stack.length) return 0
   const open = who === 'kingdom' || ctx.g.empires[who]?.owner === viewer
   return strengthOf(open ? stack : stack.map(() => stack[0]), hindered(ctx, area, who))
@@ -62,6 +63,18 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
 export function hindered(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom'): boolean {
   const { terrain } = ix(ctx).area.get(area)!
   return terrain !== null && terrain !== undefined && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, who === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[who]), ctx.g.climateCollapsed))
+}
+
+/** The position with its units sorted by area, for a reader that asks about many areas and changes nothing. */
+export function sorted(ctx: Ctx): Ctx {
+  if (ctx.unitsByArea) return ctx
+  const unitsByArea = new Map<AreaId, Unit[]>()
+  for (const u of Object.values(ctx.g.units)) {
+    const here = unitsByArea.get(u.area)
+    if (here) here.push(u)
+    else unitsByArea.set(u.area, [u])
+  }
+  return { ...ctx, unitsByArea }
 }
 
 const HINDERED = ['ship', 'cavalry', 'elephant', 'aircraft']
@@ -129,7 +142,7 @@ interface Counted {
 }
 
 /** What a position's worth is made of; a goal's say goes by its id. */
-export type Part = 'glory' | 'harvests' | 'approach' | 'rivals' | 'land' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
+export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
 
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
@@ -138,6 +151,7 @@ export class Evaluator {
   /** Whether a land area counts for an empire of an age: by the two, then by area. */
   private readonly counts = new Map<string, Map<AreaId, boolean>>()
   private readonly incomes = new Map<string, number>()
+  private readonly steps = new Reach()
   readonly turns: number
   /** The cards worth starting an empire with, kept for the decision (./plans.ts `promising`). */
   promising?: ReadonlySet<number>
@@ -175,7 +189,7 @@ export class Evaluator {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
     }
-    this.slowValues(base)
+    this.slowValues(sorted(base))
   }
 
   private slowValues(base: Ctx): void {
@@ -196,11 +210,13 @@ export class Evaluator {
   }
 
   /** The same, by what it is made of. */
-  parts(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
+  parts(position: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
+    const ctx = sorted(position)
     const g = ctx.g
     const census = this.census(ctx)
     const near = WEIGHTS.approach ? new Map<EmpireId, number>() : null
-    const income = this.harvest(ctx, census, fresh, near)
+    const reach = WEIGHTS.reach ? new Map<EmpireId, number>() : null
+    const income = this.harvest(ctx, census, fresh, near, reach)
     const horizon = Math.min(this.turns, WEIGHTS.horizon)
     const early = this.early()
     const parts = new Map<Part, number>([['glory', this.glory(ctx)]])
@@ -214,6 +230,7 @@ export class Evaluator {
         mine += alive
         add('harvests', n)
         add('approach', nearer)
+        if (reach?.has(e.id)) add('reach', reach.get(e.id)! * WEIGHTS.reach * early * alive)
         this.means(ctx, e, census, (part, x) => add(part, x * alive))
       } else add('rivals', -(n + nearer) * this.rivalry)
     }
@@ -236,9 +253,11 @@ export class Evaluator {
 
   /**
    * Smoothed glory each empire would take at a Harvest now. Every empire is ranked in a category, whether it scores there or not (it can keep others
-   * from scoring). `near` is filled with how far each has come towards the places on its card (`nearPlaces`).
+   * from scoring). `near` is filled with how far each has come towards the places on its card (`nearPlaces`), `reach` with what the player's own
+   * would add to their glory if their spare units stepped into the free areas beside them that their cards score (./reach.ts).
    */
-  harvest(ctx: Ctx, census: Census = this.census(ctx), fresh: ReadonlySet<EmpireId> = new Set(), near: Map<EmpireId, number> | null = null): Map<EmpireId, number> {
+  harvest(position: Ctx, census: Census = this.census(position), fresh: ReadonlySet<EmpireId> = new Set(), near: Map<EmpireId, number> | null = null, reach: Map<EmpireId, number> | null = null): Map<EmpireId, number> {
+    const ctx = sorted(position)
     const empires = Object.values(ctx.g.empires)
     const columns = new Map<string, Map<EmpireId, number>>()
     const counted = new Map<EmpireId, Counted[]>()
@@ -273,9 +292,50 @@ export class Evaluator {
         }
       }
       near?.set(e.id, nearer)
+      if (reach && e.owner === this.me) reach.set(e.id, this.reachOf(ctx, census, e, fresh, column))
       out.set(e.id, n + (fresh.has(e.id) || !this.extras.has(e.id) ? extrasOf(ctx, e) : this.extras.get(e.id)!))
     }
     return out
+  }
+
+  /** Glory at a Harvest that the free areas within an empire's reach would add, steps towards a place included. */
+  private reachOf(ctx: Ctx, census: Census, e: Empire, fresh: ReadonlySet<EmpireId>, column: (c: GloryCategory) => Map<EmpireId, number>): number {
+    const cats = this.categoriesOf(ctx, e, fresh).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource' || c.kind === 'homeland')
+    if (!cats.length) return 0
+    const m = ix(ctx)
+    const scores = (c: GloryCategory, a: AreaId): boolean => {
+      if (c.kind === 'homeland') return a === e.homeland
+      if (c.kind === 'resource') return resourceCounts(ctx, e, c.resource!, a)
+      const land = m.area.get(a)!.kind === 'land'
+      return scoresAs(c, { land, counts: this.countsFor(ctx, e, a), regions: m.regionsOf.get(a) }, ctx.g.map.europe)
+    }
+    const taken = this.steps.within(ctx, e, census.held.get(e.id)?.keys() ?? [], (a) => cats.reduce((n, c) => n + (scores(c, a) ? c.n ?? 1 : 0), 0))
+    if (!taken.length) return 0
+    let n = 0
+    for (const c of cats) {
+      const more = taken.filter((a) => scores(c, a)).length
+      if (!more) continue
+      if (c.kind === 'homeland') n += 2
+      else if (c.kind === 'resource') n += more
+      else {
+        const col = column(c)
+        const v = col.get(e.id)
+        if (v === undefined) continue
+        const rivals = [...col].filter(([id]) => id !== e.id).map(([, x]) => x)
+        const worth = (x: number) => expectedPlaces(x, rivals, c.n ?? 1) + WEIGHTS.approach * nearPlaces(x, rivals, c.n ?? 1)
+        n += worth(v + more) - worth(v)
+      }
+    }
+    return n
+  }
+
+  private countsFor(ctx: Ctx, e: Empire, a: AreaId): boolean {
+    const key = `${e.id}|${ageOfEmpire(e)}`
+    let known = this.counts.get(key)
+    if (!known) this.counts.set(key, (known = new Map()))
+    let counts = known.get(a)
+    if (counts === undefined) known.set(a, (counts = countsAsArea(ctx, e, a)))
+    return counts
   }
 
   private categoriesOf(ctx: Ctx, e: Empire, fresh: ReadonlySet<EmpireId>): GloryCategory[] {
@@ -310,9 +370,7 @@ export class Evaluator {
     for (const x of areas) {
       if (c.kind === 'cities') v += x.sure * x.city
       else {
-        if ((c.areaKind === 'land' && !x.land) || (c.areaKind === 'sea' && x.land) || !x.counts) continue
-        if (c.kind === 'nonEuropean' ? europe && inside(x, europe) : c.region && !inside(x, c.region)) continue
-        v += x.sure
+        if (scoresAs(c, x, europe)) v += x.sure
       }
     }
     return v
@@ -321,15 +379,11 @@ export class Evaluator {
   /** The areas of an empire that its Harvest could count: none in disorder but its homeland. */
   private countedAreas(ctx: Ctx, census: Census, e: Empire): Counted[] {
     const m = ix(ctx)
-    const key = `${e.id}|${ageOfEmpire(e)}`
-    let known = this.counts.get(key)
-    if (!known) this.counts.set(key, (known = new Map()))
     const out: Counted[] = []
     for (const [a, sure] of census.held.get(e.id) ?? []) {
       const st = ctx.g.areas[a]
       if (st?.disordered && a !== e.homeland) continue
-      let counts = known.get(a)
-      if (counts === undefined) known.set(a, (counts = countsAsArea(ctx, e, a)))
+      const counts = this.countsFor(ctx, e, a)
       // A city taken in battle loses a point.
       const city = sure < 1 && st.heldBy !== e.id ? Math.max(0, st.city - 1) : st.city
       out.push({ a, sure, city, land: m.area.get(a)!.kind === 'land', counts, regions: m.regionsOf.get(a) })
@@ -435,7 +489,11 @@ export class Evaluator {
   }
 }
 
-const inside = (x: Counted, region: string): boolean => region === 'world' || (x.regions?.has(region) ?? false)
+/** Whether an area counts in a category of areas, or of areas outside Europe. */
+const scoresAs = (c: GloryCategory, x: Pick<Counted, 'land' | 'counts' | 'regions'>, europe: string | undefined): boolean =>
+  x.counts && !(c.areaKind === 'land' && !x.land) && !(c.areaKind === 'sea' && x.land) && !(c.kind === 'nonEuropean' ? europe && inside(x, europe) : c.region && !inside(x, c.region))
+
+const inside = (x: Pick<Counted, 'regions'>, region: string): boolean => region === 'world' || (x.regions?.has(region) ?? false)
 
 /** Glory beyond the card's categories: temples, holy sites, Hinduism (engine/harvest.ts). */
 function extrasOf(ctx: Ctx, e: Empire): number {

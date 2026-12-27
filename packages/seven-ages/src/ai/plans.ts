@@ -24,7 +24,9 @@ import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
+import { knownOf } from './known.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
+import { WEIGHTS } from './weights.ts'
 
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
@@ -635,7 +637,7 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   const age = gameAge(ctx)
   const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0)
   const chance = empiresOf(ctx, me).length >= maxEmpires(ctx) ? 0.3 : startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
-  return card.value / 7 + chance * (0.5 + glory / 12)
+  return card.value / 7 + chance * (0.5 + glory / 12 + 0.1 * WEIGHTS.known * knownOf(cardId))
 }
 
 /**

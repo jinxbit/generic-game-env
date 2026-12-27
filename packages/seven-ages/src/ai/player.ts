@@ -97,7 +97,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
       yield placeMarkers(state, me, ev)
       return
     case 'preAction':
-      yield usePower(state, me, ev)
+      yield powerFirst(state, me, ev)
       return
     case 'flip': {
       for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
@@ -246,21 +246,21 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
 }
 
 /** What its religion or an artefact lets an empire do right before it acts (engine/powers.ts), if that brings anything: a neutral area converted, a rival's put into disorder, order restored, a look at a hand. */
-function usePower(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+function powerFirst(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'preAction') return null
   const ctx = readingContext(state)
   const e = ctx.g.empires[ctx.g.markers.find((m) => m.id === step.marker)?.empireId ?? '']
   if (!e) return null
   const powers = availablePreActions(ctx, e, step.used)
-  const use = (power: PrePower, more: { area?: AreaId; unitId?: UnitId; target?: PlayerId } = {}): GameAction => ({ type: 'PRE_ACTION', playerId: me, power, ...more })
-  const calm = (power: PrePower) => (powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => use(power, { area })) : [])
+  const using = (power: PrePower, more: { area?: AreaId; unitId?: UnitId; target?: PlayerId } = {}): GameAction => ({ type: 'PRE_ACTION', playerId: me, power, ...more })
+  const calm = (power: PrePower) => (powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => using(power, { area })) : [])
   const faith = powers.some((p) => p.startsWith('christianity')) ? christianityTargets(ctx, e) : null
   const ideas = [
     ...calm('buddhismCalm'),
     ...calm('populistCalm'),
-    ...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => use('christianityConvert', { area, unitId }))),
-    ...(faith?.disorder ?? []).map((area) => use('christianityDisorder', { area })),
+    ...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => using('christianityConvert', { area, unitId }))),
+    ...(faith?.disorder ?? []).map((area) => using('christianityDisorder', { area })),
   ]
   const now = ev.value(ctx)
   let best: { action: GameAction; gain: number } | null = null
@@ -272,7 +272,7 @@ function usePower(state: GameState, me: PlayerId, ev: Evaluator): GameAction | n
     if (gain > 0.02 && gain > (best?.gain ?? 0)) best = { action, gain }
   }
   // The Oracle costs nothing, and may bring a card.
-  if (!best && powers.includes('oracle')) return use('oracle', { target: oracleTargets(ctx, e)[0] })
+  if (!best && powers.includes('oracle')) return using('oracle', { target: oracleTargets(ctx, e)[0] })
   return best?.action ?? null
 }
 

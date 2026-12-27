@@ -33,6 +33,7 @@ import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } fro
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
 import { Reach } from './reach.ts'
+import { knownOf } from './known.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, AreaState, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
 
@@ -201,7 +202,7 @@ interface Sides {
 }
 
 /** What a position's worth is made of; a goal's say goes by its id. */
-export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'cities' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
+export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'cities' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | 'known' | GoalId
 
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
@@ -290,13 +291,16 @@ export class Evaluator {
       const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
       const n = ((income.get(e.id) ?? 0) * horizon + (lasting.get(e.id) ?? 0) * longer) * alive
       const nearer = (near?.get(e.id) ?? 0) * WEIGHTS.approach * early * alive
+      // Two turns on, the board shows what it earns.
+      const known = g.turn - e.startedTurn <= 1 ? knownOf(e.cardId) * WEIGHTS.known * early : 0
       if (e.owner === this.me) {
         mine += alive
         add('harvests', n)
         add('approach', nearer)
         if (reach?.has(e.id)) add('reach', reach.get(e.id)! * WEIGHTS.reach * early * alive)
+        if (known) add('known', known * alive)
         this.means(ctx, e, census, (part, x) => add(part, x * alive))
-      } else add('rivals', -(n + nearer) * this.rivalry)
+      } else add('rivals', -(n + nearer + known * alive) * this.rivalry)
     }
     add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))
     add('cards', WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0))

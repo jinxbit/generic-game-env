@@ -87,6 +87,7 @@ async function playRound(round: Round, atOnce: number): Promise<void> {
   }
   console.log(`${round.id}: ${have.size} games played, ${todo.length} to go.`)
   let failed = 0
+  let inARow = 0
   await Promise.all(Array.from({ length: Math.min(atOnce, todo.length) }, async () => {
     let child: ChildProcess | null = null
     for (let job = todo.shift(); job; job = todo.shift()) {
@@ -94,19 +95,22 @@ async function playRound(round: Round, atOnce: number): Promise<void> {
       const answer = await ask(child, job)
       if ('game' in answer) {
         const { game } = answer
+        inARow = 0
         addGame(round.id, { ...game, seats: jobOf(round, game.n).seats }, text('machine'))
         console.log(`${round.id} #${game.n}: ${game.glory.join(' ')} in ${game.seconds}s`)
       } else {
         failed += 1
+        inARow += 1
         console.error(`${round.id} #${job.n} failed: ${answer.error}`)
         child.kill()
         child = null
         // Something is wrong with the AI or the machine, not with one game.
-        if (failed >= 10) todo.length = 0
+        if (inARow >= 10) todo.length = 0
       }
     }
     child?.kill()
   }))
+  if (failed) console.log(`${failed} games failed; the next start tries them again.`)
 }
 
 /** A game takes a minute or a few; one that takes far longer is given up on. */
@@ -133,6 +137,8 @@ function show(round: Round): void {
   const games = readGames(round.id)
   console.log(`\n${round.id} (${round.kind}): ${round.title}\n  ${games.length} of ${round.games} games${round.verdict ? `; ${round.verdict.kept ? 'kept' : 'not kept'}: ${round.verdict.text}` : ''}`)
   if (!games.length) return
+  const refused = games.flatMap((g) => (g.refused ?? []).map((why) => `#${g.n} ${why}`))
+  if (refused.length) console.log(`  ${refused.length} moves of the AI were refused:\n    ${refused.slice(-5).join('\n    ')}`)
   if (round.kind === 'test') {
     const r = testResult(round, games)
     console.log(`  changes ${JSON.stringify(round.candidate)}\n  glory a seat ${r.candidateGlory.toFixed(1)} against ${r.todayGlory.toFixed(1)}: ${pm(r.margin)} (${r.deals} deals), better with ${r.sure === null ? '?' : Math.round(100 * r.sure)}%\n  glory an empire a Harvest ${pm(r.perHarvest.margin, 2)}; most glory in ${r.wins} games, ${r.fairWins.toFixed(0)} by luck`)

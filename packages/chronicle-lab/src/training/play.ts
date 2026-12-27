@@ -8,7 +8,7 @@
 // plain object it reads as it thinks) are set before each move and put back
 // after the game.
 import { gzipSync } from 'node:zlib'
-import { newGame, play, testRandom } from '@game-platform/seven-ages/testing'
+import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
 import { chooseMove, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
@@ -37,6 +37,7 @@ export function playGame(job: Job): GameResult {
   const curve: number[][] = []
   const looks: TurnRow[] = []
   const owners = new Map<string, { seat: number; name: string; started: number }>()
+  const refused: string[] = []
   let turn = 0
   let moves = 0
   try {
@@ -54,7 +55,14 @@ export function playGame(job: Job): GameResult {
       }
       const seat = ids.indexOf(me)
       Object.assign(WEIGHTS, today, job.seats[seat])
-      s = play(s, chooseMove(s, me, job.seed), random)
+      const wish = chooseMove(s, me, job.seed)
+      try {
+        s = play(s, wish, random)
+      } catch (error) {
+        // It tried its move with draws of its own; with the game's, the rules can refuse it. The page and `show` count these.
+        refused.push(`${wish.type}: ${error instanceof Error ? error.message : String(error)}`)
+        s = play(s, simplestMove(s, job.seed), random)
+      }
       for (const e of Object.values(s.game.empires)) if (!owners.has(e.id)) owners.set(e.id, { seat: ids.indexOf(e.owner), name: e.name, started: s.game.turn })
     }
   } finally {
@@ -91,6 +99,7 @@ export function playGame(job: Job): GameResult {
     finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),
+    ...(refused.length ? { refused } : {}),
     rulesVersion: s.rulesVersion,
     log: gzipSync(JSON.stringify(s.actionHistory)).toString('base64'),
     ...(job.positions ? { looks } : {}),

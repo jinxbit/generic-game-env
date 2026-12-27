@@ -84,6 +84,15 @@ export function PlayerIcon({ kind, className }: { kind: 'play' | 'pause' | 'firs
   )
 }
 
+/** A thumb down: that was a bad move. */
+export function ThumbDownIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M5 2.5h5.8a1.3 1.3 0 0 1 1.3 1l1 4.2a1.3 1.3 0 0 1-1.3 1.6H9l.6 2.9c.2 1-.4 1.8-1.4 1.8L5 9.3ZM2.5 2.5H5v6.8H2.5Z" />
+    </Icon>
+  )
+}
+
 /** A clock turning back: what happened. */
 export function PastIcon({ className }: { className?: string }) {
   return (

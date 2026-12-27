@@ -83,6 +83,13 @@ export interface PlatformSlots {
    * shows how its computer player thinks. Absent or empty: none.
    */
   computerPlayers?: string[]
+  /**
+   * Keep a computer player's move that a person calls bad, with the position
+   * it was made in and their comment, for whoever improves the computer
+   * player. It changes nothing in the game. Null when the viewer isn't
+   * seated; absent from older platforms.
+   */
+  reportMove?: ((report: MoveReport) => Promise<{ ok: true } | { ok: false; error: string }>) | null
   /** Unread chat messages while the chat is closed. */
   chatUnread: number
   /**
@@ -162,6 +169,16 @@ export interface PlatformSlots {
    * couldn't be loaded; the slot is absent from older platforms.
    */
   pastStates?: (() => Promise<PastStates | null>) | null
+}
+
+/** Moves a person calls bad (PlatformSlots.reportMove). */
+export interface MoveReport {
+  /** The first and the last of their log entries; the position kept is the one before the first. */
+  from: number
+  to: number
+  comment: string
+  /** What the game wants kept with it, as JSON: 7 Ages gives what the computer player was thinking. */
+  notes?: unknown
 }
 
 /**

@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { buildGameLogFrom, createGameLogBuilder } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { chooseMove } from '../ai/player.ts'
 import { cardById } from '../data/cards/index.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
@@ -38,7 +38,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function show(computerPlayers: string[]) {
+function show(computerPlayers: string[], more: Partial<PlatformSlots> = {}) {
   const builder = createGameLogBuilder(start)
   builder.build(live.actionHistory)
   const stateAfter = async (index: number) => {
@@ -47,7 +47,7 @@ function show(computerPlayers: string[]) {
     while (!step.done) step = steps.next()
     return step.value
   }
-  const platform = { title: 'T', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null, logEvents: buildGameLogFrom(start, live.actionHistory), stateAfter, computerPlayers } as unknown as PlatformSlots
+  const platform = { title: 'T', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null, logEvents: buildGameLogFrom(start, live.actionHistory), stateAfter, computerPlayers, ...more } as unknown as PlatformSlots
   render(<GameView state={live} players={live.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#888' }))} myPlayerId="p1" submitting={false} onAction={() => {}} platform={platform} />)
 }
 
@@ -81,6 +81,35 @@ describe('why a computer player did it', () => {
   it('is not offered for what people did', async () => {
     show([])
     await expect(walk((p) => within(p).queryByRole('button', { name: 'Why' }) !== null)).rejects.toThrow('no such step')
+  })
+})
+
+describe('"Bad move" beside Why', () => {
+  const badMove = (p: HTMLElement) => within(p).queryByRole('button', { name: 'Bad move' })
+
+  it('reports the move of the step with a comment, keeps the words when that fails, and says when it is saved', async () => {
+    const reportMove = vi.fn<NonNullable<PlatformSlots['reportMove']>>().mockResolvedValueOnce({ ok: false, error: 'no line' }).mockResolvedValue({ ok: true })
+    show(['p2', 'p3'], { reportMove })
+    const panel = await walk((p) => badMove(p) !== null)
+    fireEvent.click(badMove(panel)!)
+    fireEvent.change(within(panel).getByRole('textbox'), { target: { value: 'It should have waited.' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(panel).getByText(/no line/)).toBeTruthy())
+    expect((within(panel).getByRole('textbox') as HTMLTextAreaElement).value).toBe('It should have waited.')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(panel).getByText(/Saved/)).toBeTruthy())
+    const { from, to, comment } = reportMove.mock.calls[1][0]
+    expect(comment).toBe('It should have waited.')
+    expect(from).toBeLessThanOrEqual(to)
+    expect(['p2', 'p3']).toContain(live.actionHistory[from].action.playerId)
+  })
+
+  it('is not there for what people did, or where nothing keeps it', async () => {
+    show([], { reportMove: async () => ({ ok: true }) })
+    await expect(walk((p) => badMove(p) !== null)).rejects.toThrow('no such step')
+    cleanup()
+    show(['p2', 'p3'])
+    await expect(walk((p) => badMove(p) !== null)).rejects.toThrow('no such step')
   })
 })
 

@@ -240,7 +240,14 @@ function planUpkeep(state: GameState, ev: Evaluator): BuildPlanPart | null {
     lost.push(best.id)
     delete ctx.g.units[best.id]
   }
-  return lost.length ? { type: 'DISBAND', unitIds: lost } : null
+  for (const u of units) ctx.g.units[u.id] = u
+  // The rules let none go that could be kept: one given up early may be affordable again after the others.
+  for (const id of [...lost]) {
+    const fewer = lost.filter((x) => x !== id)
+    if (maintenanceCost(ctx, e, new Set(fewer)) <= moneyForUpkeep(ctx, e, fewer.length)) lost.splice(lost.indexOf(id), 1)
+  }
+  // None at all where a card has brought the money since: that has to be said too.
+  return { type: 'DISBAND', unitIds: lost }
 }
 
 // ---------------------------------------------------------------- moves

@@ -7,7 +7,7 @@ import { createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { chooseMove } from '../ai/player.ts'
+import { chooseMove, tuned } from '../ai/player.ts'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
@@ -102,10 +102,10 @@ describe('trade cards on the trade itself (rules version 62)', () => {
 
   it('the computer player, as the partner, plays it on its own empire where a level pays, then puts up its card', () => {
     const { state, x } = choosing({ p1: [FIVE], p2: [GAZUMPED, FOUR] })
-    // On card 28 a level more brings glory; the computer player keeps the card where it doesn't.
+    // On card 28 a level more brings glory; the computer player keeps the card where it doesn't, or where cards count for much more than here.
     const s = arrange(withPartner(state, x.id), (g) => void (g.empires[x.id].cardId = CE_ID_BASE + 28))
     expect(s.game.window).toBeUndefined()
-    const move = chooseMove(s, 'p2')
+    const move = tuned({ card: 0.12 }, () => chooseMove(s, 'p2'))
     expect(move).toMatchObject({ type: 'PLAY_EVENT', cardId: GAZUMPED, target: x.id })
     expect(chooseMove(play(s, move), 'p2')).toMatchObject({ type: 'TRADE_CARD', cardId: FOUR })
   })

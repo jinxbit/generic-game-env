@@ -3,7 +3,7 @@
 // See "Training the computer player" in this package's README.
 import { execSync, fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { WEIGHT_INFO, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { Job } from './play.ts'
@@ -21,16 +21,16 @@ const HELP = `Training the 7 Ages computer player.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
       Either kind takes --against name=number,… to play from other numbers than today's, e.g. approach=0 to judge a feature against going without it.
-  npm run train -- play [<id>…] [--at-once 3] [--machine <name>] [--from <n>] [--to <n>]
+  npm run train -- play [<id>…] [--at-once 3] [--machine <name>] [--from <n>] [--to <n>] [--until <time>]
       Plays the games that are missing, of these rounds or of every undecided one, oldest first.
-      Stop it whenever; it goes on where it was.
+      Stop it whenever; it goes on where it was. After --until (such as 2026-12-28T07:00+01:00) it begins no more games.
   npm run train -- show [<id>]
   npm run train -- decide <id> --kept yes|no --text <why>
 `
 
 const { positionals, values: o } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against', 'options'].map((k) => [k, { type: 'string' as const }])),
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against', 'options', 'until'].map((k) => [k, { type: 'string' as const }])),
 })
 const text = (k: string) => o[k] as string | undefined
 const number = (k: string, fallback: number) => {
@@ -110,12 +110,14 @@ async function playRound(round: Round, atOnce: number): Promise<void> {
     todo.push({ ...job, seats: job.seats.map((s) => ({ ...round.base, ...s })) })
   }
   console.log(`${round.id}: ${have.size} games played, ${todo.length} to go.`)
+  const until = text('until') ? Date.parse(text('until')!) : Infinity
+  if (Number.isNaN(until)) throw new Error('--until takes a time, such as 2026-12-28T07:00+01:00.')
   let failed = 0
   let inARow = 0
   await Promise.all(Array.from({ length: Math.min(atOnce, todo.length) }, async () => {
     let child: ChildProcess | null = null
-    for (let job = todo.shift(); job; job = todo.shift()) {
-      child ??= fork(join(import.meta.dirname, 'worker.ts'), { execArgv: ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--max-old-space-size=1500'] })
+    for (let job = todo.shift(); job && Date.now() < until; job = todo.shift()) {
+      child ??= fork(join(import.meta.dirname, `worker${extname(import.meta.filename)}`), { execArgv: ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--max-old-space-size=1500'] })
       const answer = await ask(child, job)
       if ('game' in answer) {
         const { game } = answer

@@ -10,7 +10,7 @@ import { TYPED_LATER } from '../data/leaders.ts'
 import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COMMON_POOL, COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, AreaState, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitClass, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
-import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, power, say, sorted, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
 
@@ -279,23 +279,29 @@ function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingd
  * nobody else is in — so only its own areas are looked at.
  */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
-  if (ctx.unitsByArea) {
-    const held: AreaId[] = []
-    for (const { id } of ctx.g.map.areas) {
-      const here = ctx.unitsByArea.get(id)
-      if (here?.some((u) => u.empireId === empireId) && (ctx.g.areas[id]?.heldBy === empireId || here.every((u) => u.empireId === empireId))) held.push(id)
-    }
-    return held
-  }
-  const units = Object.values(ctx.g.units)
-  const own = new Set<AreaId>()
-  for (const u of units) if (u.empireId === empireId) own.add(u.area)
+  const kept = ctx.unitsByArea && ctx.known?.areas
+  const known = kept?.get(empireId)
+  if (known) return known.slice()
+  const { units, areas, map } = ctx.g
+  /** Where it stands, and whether somebody else does too. */
+  const own = new Map<AreaId, boolean>()
+  for (const id in units) if (units[id].empireId === empireId) own.set(units[id].area, false)
+  if (own.size) for (const id in units) if (units[id].empireId !== empireId && own.has(units[id].area)) own.set(units[id].area, true)
+  const order = mapOrder(map)
   const out: AreaId[] = []
-  if (own.size === 0) return out
-  const shared = new Set<AreaId>()
-  for (const u of units) if (u.empireId !== empireId && own.has(u.area)) shared.add(u.area)
-  for (const { id } of ctx.g.map.areas) if (own.has(id) && (!shared.has(id) || ctx.g.areas[id]?.heldBy === empireId)) out.push(id)
+  for (const [id, shared] of own) if (order.has(id) && (!shared || areas[id]?.heldBy === empireId)) out.push(id)
+  out.sort((a, b) => order.get(a)! - order.get(b)!)
+  kept?.set(empireId, out.slice())
   return out
+}
+
+const MAP_ORDER = new WeakMap<GameData['map'], Map<AreaId, number>>()
+
+/** Where each area comes in the map's list. */
+function mapOrder(map: GameData['map']): Map<AreaId, number> {
+  let order = MAP_ORDER.get(map)
+  if (!order) MAP_ORDER.set(map, (order = new Map(map.areas.map((a, i) => [a.id, i]))))
+  return order
 }
 
 export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
@@ -630,8 +636,9 @@ export function inRangeOfEmpire(ctx: Ctx, e: Empire, other: EmpireId): boolean {
 }
 
 /** Those of `among` within Range of the empire: the same answers as `inRangeOfEmpire` for each, but Range is counted out once for all of them. */
-export function empiresInRange(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
-  if (!among.length || hasEffect(ctx, e.id, 'satellites')) return among
+export function empiresInRange(position: Ctx, e: Empire, among: Empire[]): Empire[] {
+  if (!among.length || hasEffect(position, e.id, 'satellites')) return among
+  const ctx = sorted(position)
   const reach = areasInRange(ctx, e)
   return among.filter((x) => areasOf(ctx, x.id).some((a) => reach.has(a)))
 }
@@ -671,8 +678,16 @@ export function poolSize(g: Pick<GameData, 'manifestUnits'>, set: string, line: 
 }
 
 export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
-  const used = Object.values(ctx.g.units).filter((u) => u.set === e.counterSet && UNIT_TYPE[u.type]?.line === line).length
-  return poolSize(ctx.g, e.counterSet, line) - used
+  const kept = ctx.unitsByArea && ctx.known?.pools
+  const key = `${e.counterSet}|${line}`
+  let left = kept?.get(key)
+  if (left === undefined) {
+    left = poolSize(ctx.g, e.counterSet, line)
+    const { units } = ctx.g
+    for (const id in units) if (units[id].set === e.counterSet && UNIT_TYPE[units[id].type]?.line === line) left--
+    kept?.set(key, left)
+  }
+  return left
 }
 
 /**
@@ -722,8 +737,15 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 /** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
-  const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
-  return [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
+  // Range is counted out once for all the unit types and areas asked about.
+  const kept = ctx.unitsByArea && ctx.known?.models
+  let models = kept?.get(e.id)
+  if (!models) {
+    const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id)
+    models = [e, ...(ctx.g.printedEvents ? empiresNear(ctx, e, others) : empiresInRange(ctx, e, others))]
+    kept?.set(e.id, models)
+  }
+  return models
 }
 
 /**

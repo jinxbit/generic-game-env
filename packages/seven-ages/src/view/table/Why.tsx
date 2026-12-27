@@ -19,6 +19,7 @@ const PARTS: Record<string, [name: string, more: string, less: string]> = {
   glory: ['Glory in hand', 'glory at once', 'glory lost at once'],
   harvests: ['Glory at the coming Harvests', 'more glory at the coming Harvests', 'less glory at the coming Harvests'],
   reach: ['Free areas in reach', 'having units beside free areas that its card scores', 'having fewer units beside free areas that its card scores'],
+  known: ['What it knows of the empires', 'an empire that tends to earn more than it seems to', 'an empire that tends to earn less than it seems to'],
   approach: ['Nearer to scoring', 'getting nearer to places on its card', 'falling back from places on its card'],
   rivals: ['What rivals earn', 'less glory for its rivals', 'more glory for its rivals'],
   land: ['Land', 'more land', 'less land'],

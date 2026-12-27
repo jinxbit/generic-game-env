@@ -125,10 +125,14 @@ export default defineConfig({
     // leave anything behind: restore its spies and undo any global it stubs. A file
     // that mocks a module is listed in `mocksModules` and runs with the platform's
     // own tests, which stay isolated.
+    //
+    // `dom` tests get 30 seconds: one that plays a game forward and draws the whole
+    // 7 Ages table takes 2 to 3 seconds alone, and went past the default 5 on a
+    // busy CI runner (27 Dec 2026).
     projects: [
       { extends: true, test: { name: 'packages', environment: 'node', isolate: false, include: ['packages/**/*.test.ts'], exclude: [...configDefaults.exclude, ...mocksModules], setupFiles: ['./src/test/setup.ts'] } },
       { extends: true, test: { name: 'platform', environment: 'node', include: ['src/**/*.test.ts', ...mocksModules], setupFiles: ['./src/test/setup.ts'] } },
-      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['**/*.test.tsx'], setupFiles: ['./src/test/setup.ts', './src/test/setupDom.ts'] } },
+      { extends: true, test: { name: 'dom', environment: 'jsdom', testTimeout: 30_000, include: ['**/*.test.tsx'], setupFiles: ['./src/test/setup.ts', './src/test/setupDom.ts'] } },
     ],
     alias: {
       'jsr:@supabase/supabase-js@2': '@supabase/supabase-js',

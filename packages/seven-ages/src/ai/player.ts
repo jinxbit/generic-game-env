@@ -1,10 +1,11 @@
-// The computer player of 7 Ages: a first, simple one, written to be replaced.
+// The computer player of 7 Ages: an early, simple one, written to be replaced.
 //
 // It plays by rules of thumb and arithmetic only: no language model, no
 // network, nothing learned. Whenever its player may act, `chooseMove` gives an
 // action the rules accept. It looks one action ahead, for whatever is worth
 // most in glory (./evaluate.ts), working out what an action would bring by
-// carrying it out on a copy with the rules themselves (./plans.ts).
+// carrying it out on a copy with the rules themselves (./plans.ts, and
+// ./events.ts for the event cards).
 //
 // Everything about it is in this folder, behind this one function: replacing
 // it means giving another `chooseMove` (the package's `ai` entry point).
@@ -15,21 +16,23 @@
 // counts the units under another player's top counter as if they were like it
 // (stackStrength), and guesses at draws with random numbers of its own.
 //
-// What it leaves out for now: playing events and reacting to them, deals
-// between players, forts, elites, and moving leaders.
+// What it leaves out for now: deals between players, assassinations, cards about
+// other players' markers, and settling its leaders where they'd earn most.
 //
 // Same state and seed, same move: nothing here reads a clock or rolls a die.
 
 import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
+import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
-import { empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
+import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
-import { Evaluator, winChance } from './evaluate.ts'
-import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, rankStarts } from './plans.ts'
+import { Evaluator, WEIGHTS, winChance } from './evaluate.ts'
+import { bestEvent, bestReaction } from './events.ts'
+import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 
 /**
  * The next action for `playerId`, who must be one of `pendingPlayerIds`.
@@ -43,15 +46,19 @@ export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): Game
 /** What it would like to do, best first; then anything the plain bot can think of (../bots.ts), so that it never gets stuck. */
 function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAction | null> {
   const g = state.game
-  if (!g.reaction && !g.nineLives && !g.choices?.length && !g.window && !g.plague) {
+  if (!g.nineLives && !g.choices?.length) {
     try {
-      yield* wishes(state, me)
+      if (g.plague) {
+        const ctx = contextFor(state, null)
+        yield* best(state, new Evaluator(ctx, me), plagueOptions(ctx, g.plague.last, g.plague.chosen).map((area) => ({ type: 'PLAGUE_AREA', playerId: me, area })))
+      } else if (g.reaction) yield bestReaction(state, me, new Evaluator(contextFor(state, null), me))
+      else if (g.window) yield playEvent(state, me, new Evaluator(contextFor(state, null), me))
+      else yield* wishes(state, me)
     } catch (error) {
       // A position it can't think about is still one it can move in.
       if (!(error instanceof Error)) throw error
     }
   }
-  if (g.plague?.chooser === me) for (const { id } of g.map.areas) yield { type: 'PLAGUE_AREA', playerId: me, area: id }
   yield* candidateMoves(state, me, seed)
 }
 
@@ -62,6 +69,8 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   const hand = g.players[me].hand
   const ev = new Evaluator(ctx, me)
   const worst = () => [...hand].sort((a, b) => cardWorth(state, me, a) - cardWorth(state, me, b))
+  // A card worth playing is played by itself, and the action planned again with what it brought.
+  yield playEvent(state, me, ev)
   switch (s.kind) {
     case 'markers':
       yield placeMarkers(state, me, ev)
@@ -125,7 +134,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
       yield* battle(state, me)
       return
     case 'destiny':
-      if (!s.kismet) yield { type: 'DESTINY', playerId: me, discard: worst().filter((c) => cardWorth(state, me, c) < 0.35).slice(0, 3) }
+      if (!s.kismet) yield { type: 'DESTINY', playerId: me, discard: unwanted(state, me, ev) }
       return
     case 'destinyDiscard':
       yield { type: 'DESTINY_DISCARD', playerId: me, discard: worst().slice(0, hand.length - s.limit) }
@@ -175,6 +184,23 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   }
 }
 
+/** The event worth playing now, if any (./events.ts). */
+function playEvent(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+  return eventNow(state, me, ev)?.play ?? null
+}
+
+function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): ReturnType<typeof bestEvent> {
+  return bestEvent(state, me, ev, {
+    outlook: (s, empireId, action) => outlook(s, me, ev, empireId, action),
+    trade: (s) => {
+      const ctx = contextFor(s, null)
+      if (s.game.step.kind !== 'tradePartner') return 0
+      const e = empire(ctx, s.game.step.empireId)
+      return Math.max(0, ...rankedTradePartners(ctx, e).map((id) => tradeGain(s, me, ev, e.id, id)))
+    },
+  }, tied)
+}
+
 /** The actions the rules accept, by what they lead to, most glory first. */
 function best(state: GameState, ev: Evaluator, actions: GameAction[], fresh?: EmpireId | null): GameAction[] {
   return actions
@@ -194,11 +220,13 @@ function tradeGain(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empi
   const ctx = contextFor(state, null)
   const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
   const card = Math.max(0, ...ctx.g.players[me].hand.map((c) => cardById(c).value))
-  const lead = tradeValue(ctx, e).total + card - tradeValue(ctx, x).total - AVERAGE_CARD
+  const lead = tradeValue(ctx, e).total + card * (actionEffect(ctx, e, 'gazumped') ? 2 : 1) - tradeValue(ctx, x).total - AVERAGE_CARD
   const win = 1 / (1 + Math.exp(-lead / 1.5))
   const now = ev.value(ctx)
   // One level for winning, one for having chosen to trade, one more from a more advanced partner (05.009).
-  const levels = 2 + (x.level > e.level ? 1 : 0)
+  // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
+  const plain = 2 + (x.level > e.level ? 1 : 0)
+  const levels = plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
   e.level += levels
   const won = ev.value(ctx) - now
   e.level -= levels
@@ -303,6 +331,20 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
 /** A Wild card on an empire without an Administrator costs it the turn's free progress. */
 const WILD_COST = 0.25
 
+/** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
+function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
+  const step = state.game.step
+  if (step.kind !== 'destiny') return 0
+  const ctx = contextFor(state, null)
+  const { hand } = ctx.g.players[me]
+  const drawn = Math.max(0, step.limit - hand.length) + step.extra
+  const early = ev.early()
+  const cards = WEIGHTS.card * early * drawn
+  if (empiresOf(ctx, me).length >= maxEmpires(ctx) || promising(state, me, ev).size) return cards
+  const found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length)
+  return cards + WEIGHTS.newEmpire * early * found
+}
+
 /** What an action would bring, in glory: the position after it, played out as the player would, less the one now. */
 function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId | null, action: ActionKind): number {
   const ctx = contextFor(state, null)
@@ -332,6 +374,8 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   if (!begun || !pendingOf(begun.game).includes(me)) return 0
   const s = begun.game.step
   const gain = (next: GameState | null, fresh: EmpireId | null = null) => (next ? ev.value(contextFor(next, null), new Set(fresh ? [fresh] : [])) - now : 0)
+  // The best card that needs this action counts towards it.
+  const card = s.kind === 'startEmpire' || s.kind === 'tradePartner' ? 0 : (eventNow(begun, me, ev, true)?.gain ?? 0)
   switch (s.kind) {
     case 'startEmpire': {
       const [idea] = rankStarts(begun, me, ev, true)
@@ -339,17 +383,17 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     }
     case 'maintain':
     case 'build':
-      return gain(planBuilds(begun, me, ev).state)
+      return gain(planBuilds(begun, me, ev).state) + card
     case 'move':
-      return gain(planMoves(begun, me, ev, true).state)
+      return gain(planMoves(begun, me, ev, true).state) + card
     case 'civilise': {
       const plan = planCivilise(begun, me, ev, true)
       // The quick plan leaves out what needs the hand or the cup.
       const leader = empireId && leadersOf(ctx, empireId).length === 0 ? 0.25 : 0.1
-      return gain(plan.state, empireId) + leader
+      return gain(plan.state, empireId) + leader + card
     }
     case 'destiny':
-      return gain(after(begun, { type: 'DESTINY', playerId: me, discard: [] }))
+      return destinyWorth(begun, me, ev) + card
     case 'tradePartner': {
       const partners = empireId ? rankedTradePartners(contextFor(begun, null), begun.game.empires[empireId]) : []
       if (!empireId || !partners.length) return 0.1

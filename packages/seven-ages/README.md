@@ -92,7 +92,7 @@ actions, which still work, so games logged before them replay unchanged.
 ## The computer player
 
 `src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
-language model, no network. It is a first version, written to be replaced: all
+language model, no network. It is an early version, written to be replaced: all
 the rest of the site knows is `chooseMove(state, playerId, seed)`, which
 returns an action the rules accept.
 
@@ -101,14 +101,21 @@ returns an action the rules accept.
   of later glory, less a share of what rivals stand to take. `WEIGHTS` holds
   every judgement.
 - `plans.ts`: works out an action step by step on a copy, with the rules
-  themselves: builds, moves, Civilise parts, which empire to start.
+  themselves: builds (units, forts, elites), moves with the leaders who help,
+  Civilise parts, which empire to start, which cards to give up at a Destiny
+  (with room for an empire and none in hand worth starting, nearly all).
+- `events.ts`: when to play an event card, on what, and when to answer
+  somebody else's. It has no list of cards: each is tried on a copy on all it
+  could be played on, several times where it picks cards, and the position
+  after it is judged. A card whose use doesn't show that way is kept.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).
 
 It doesn't look at other players' hands, face-down markers or hidden units. It
-doesn't yet play events or react to them, move leaders, or build forts or
-elites. A hotseat room's lobby seats one with "Add computer player".
+doesn't yet make deals, attempt assassinations, play cards about other
+players' markers, or settle leaders where they would earn most. A hotseat
+room's lobby seats one with "Add computer player".
 
 ## Where the data came from
 

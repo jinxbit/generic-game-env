@@ -12,13 +12,15 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { STAGES } from '../engine/civilise.ts'
-import { maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
-import { ageOfEmpire, areasOf, empiresOf, isDowngrade, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import type { Ctx } from '../engine/context.ts'
+import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
+import { areasOf, empiresOf, gameAge, isDowngrade, landAreasOf, leaderNumber, religionsOf, unitsOf, unitType } from '../engine/query.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
+import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
-import type { AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, PlayerId, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 
 /** A step must be worth at least this much glory to be taken. */
@@ -41,13 +43,13 @@ export function after(state: GameState, action: GameAction, seed = 1): GameState
 }
 
 /** Passes the card windows other players are asked at, so that a plan can look past them; null when something else is asked. */
-export function pastWindows(state: GameState | null): GameState | null {
+export function pastWindows(state: GameState | null, seed = 1): GameState | null {
   let s = state
   for (let i = 0; s && i < 12; i++) {
     const g = s.game
     const playerId = pendingOf(g)[0]
-    if (g.reaction) s = after(s, { type: 'REACT', playerId })
-    else if (g.window) s = after(s, { type: 'PASS_WINDOW', playerId })
+    if (g.reaction) s = after(s, { type: 'REACT', playerId }, seed)
+    else if (g.window) s = after(s, { type: 'PASS_WINDOW', playerId }, seed)
     else return s
   }
   return s
@@ -55,7 +57,7 @@ export function pastWindows(state: GameState | null): GameState | null {
 
 // ---------------------------------------------------------------- builds
 
-/** The builds of a Production or of an empire's set-up, best value for money first. */
+/** The builds of a Production or of an empire's set-up, best value for money first: units, forts where a neighbour could strike, elites. */
 export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { parts: BuildPlanPart[]; state: GameState } {
   const parts: BuildPlanPart[] = []
   let state = start
@@ -86,6 +88,13 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     const e = ctx.g.empires[step.empireId]
     const now = ev.value(ctx)
     let best: { part: BuildPlanPart; key: string; score: number } | null = null
+    /** What the money would otherwise be worth. */
+    const spent = (price: number) => {
+      e.money -= price
+      const less = now - ev.value(ctx)
+      e.money += price
+      return less
+    }
     for (const area of options.areas) {
       for (const c of area.choices) {
         const key = `${c.id}|${area.id}`
@@ -98,6 +107,19 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
         delete ctx.g.units.ai
         const score = gain / Math.max(1, c.cost)
         if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score }
+      }
+      const fort = area.choices.find((c) => c.kind === 'fort')
+      if (!fort || refused.has(`fort|${area.id}`)) continue
+      const gain = ev.fortWorth(ctx, e.id, area.id) - spent(fort.cost)
+      if (gain > WORTHWHILE && (!best || gain / fort.cost > best.score)) best = { part: { type: 'BUILD_FORT', area: area.id }, key: `fort|${area.id}`, score: gain / fort.cost }
+    }
+    if (step.kind === 'build' && !step.eliteBuilt && e.elites < 3 && !refused.has('elite')) {
+      const price = eliteCost(ctx, e)
+      if (price <= e.money) {
+        e.elites += 1
+        const gain = ev.value(ctx) - now - spent(price)
+        e.elites -= 1
+        if (gain > WORTHWHILE && (!best || gain / price > best.score)) best = { part: { type: 'BUILD_ELITE' }, key: 'elite', score: gain / price }
       }
     }
     if (!best) break
@@ -132,15 +154,33 @@ function planUpkeep(state: GameState, ev: Evaluator): BuildPlanPart | null {
 
 // ---------------------------------------------------------------- moves
 
-interface MoveIdea {
+interface PlanMove {
   unitIds: UnitId[]
+  leaderIds?: LeaderId[]
   path: AreaId[]
+}
+
+interface MoveIdea extends PlanMove {
   gain: number
 }
 
+/**
+ * The leaders of an area that could go with units from it: none, or those who
+ * are of use on the way or in a battle at the end of it. In a Strategist's
+ * own movement only units with a Strategist go (06.074).
+ */
+function escorts(state: GameState, area: AreaId, empireId: EmpireId): LeaderId[][] {
+  const step = state.game.step
+  const here = Object.values(state.game.leaders).filter((l) => l.area === area && l.empireId === empireId)
+  const strategist = here.find((l) => l.types.includes('strategist'))
+  if (step.kind === 'move' && step.strategistOnly) return strategist ? [[strategist.id]] : []
+  const useful = here.filter((l) => l.types.some((t) => t === 'tactician' || t === 'strategist' || t === 'explorer'))
+  return [[], ...useful.map((l) => [l.id])]
+}
+
 /** The moves of a Manoeuvre, each worth more than staying put once the ones before it are made. */
-export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { moves: { unitIds: UnitId[]; path: AreaId[] }[]; state: GameState } {
-  const moves: { unitIds: UnitId[]; path: AreaId[] }[] = []
+export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { moves: PlanMove[]; state: GameState } {
+  const moves: PlanMove[] = []
   let state = start
   const step = state.game.step
   if (step.kind !== 'move') return { moves, state }
@@ -148,13 +188,13 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
   let ctx = contextFor(state, null)
   let now = ev.value(ctx)
   /** What a move would be worth: the units are put where they'd go, without asking the rules. */
-  const worth = (unitIds: UnitId[], to: AreaId): number => {
-    const units = unitIds.map((id) => ctx.g.units[id])
-    if (units.some((u) => !u)) return -Infinity
-    const from = units.map((u) => u.area)
-    for (const u of units) u.area = to
+  const worth = (unitIds: UnitId[], leaderIds: LeaderId[], to: AreaId): number => {
+    const pieces = [...unitIds.map((id) => ctx.g.units[id]), ...leaderIds.map((id) => ctx.g.leaders[id])]
+    if (pieces.some((u) => !u)) return -Infinity
+    const from = pieces.map((u) => u.area)
+    for (const u of pieces) u.area = to
     const v = ev.value(ctx) - now
-    units.forEach((u, i) => (u.area = from[i]))
+    pieces.forEach((u, i) => (u.area = from[i]))
     return v
   }
   // Every way to send part of a stack somewhere, as the map stands before anyone moves.
@@ -164,15 +204,16 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     const all = unitsOf(ctx, empireId).filter((u) => u.area === area).length
     for (const type of new Set(stack.map((u) => u.type))) {
       const alike = stack.filter((u) => u.type === type).map((u) => u.id)
-      const reach = destinations(state, state.game, me, [alike[0]], [])
       const sizes = quick ? [1, all - 1] : [1, 2, 3, all - 1, all]
-      for (const [to, path] of reach) {
-        // Marching about in one's own land wins nothing.
-        if (state.game.areas[to]?.heldBy === empireId) continue
-        for (const n of new Set(sizes)) {
-          if (n < 1 || n > alike.length) continue
-          const unitIds = alike.slice(0, n)
-          ideas.push({ unitIds, path, gain: worth(unitIds, to) })
+      for (const leaderIds of quick ? escorts(state, area, empireId).slice(0, 1) : escorts(state, area, empireId)) {
+        for (const [to, path] of destinations(state, state.game, me, [alike[0]], leaderIds)) {
+          // Marching about in one's own land wins nothing.
+          if (state.game.areas[to]?.heldBy === empireId) continue
+          for (const n of new Set(sizes)) {
+            if (n < 1 || n > alike.length) continue
+            const unitIds = alike.slice(0, n)
+            ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, to) })
+          }
         }
       }
     }
@@ -182,8 +223,10 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
   for (let tries = 0; left.length && tries < 200 && moves.length < 30; tries++) {
     const [idea, ...rest] = left
     left = rest
-    // Units already sent are replaced by others of their stack.
+    // Units already sent are replaced by others of their stack; a leader goes once.
     const gone = new Set(moves.flatMap((m) => m.unitIds))
+    const { leaderIds = [] } = idea
+    if (leaderIds.some((id) => moves.some((m) => m.leaderIds?.includes(id)))) continue
     let unitIds = idea.unitIds
     if (unitIds.some((id) => gone.has(id))) {
       const u = state.game.units[unitIds[0]] ? start.game.units[unitIds[0]] : null
@@ -192,16 +235,17 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       unitIds = spare.slice(0, unitIds.length)
     }
     const to = idea.path[idea.path.length - 1]
-    const gain = worth(unitIds, to)
+    const gain = worth(unitIds, leaderIds, to)
     if (gain <= WORTHWHILE) continue
     if (left.length && gain < left[0].gain - 1e-9) {
       left = [...left, { ...idea, unitIds, gain }].sort((a, b) => b.gain - a.gain)
       continue
     }
-    const next = after(state, { type: 'MOVE', playerId: me, unitIds, path: idea.path })
+    const part: PlanMove = { unitIds, ...(leaderIds.length ? { leaderIds } : {}), path: idea.path }
+    const next = after(state, { type: 'MOVE', playerId: me, ...part })
     // A move can end the movement (a stop, a special): the plan ends with it.
     if (!next) continue
-    moves.push({ unitIds, path: idea.path })
+    moves.push(part)
     state = next
     if (state.game.step.kind !== 'move') break
     ctx = contextFor(state, null)
@@ -342,12 +386,64 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     .sort((a, b) => b.value - a.value)
 }
 
-/** How much a card is worth keeping: to trade with, and for the empire on it if its time hasn't passed. */
+/** Whether the empire on a card could be started now. */
+export function startable(ctx: Ctx, cardId: number): boolean {
+  try {
+    return !('problem' in startAge(ctx, cardById(cardId)))
+  } catch {
+    return false
+  }
+}
+
+/** The cards in the hand whose empire would be worth starting now, worked out once per decision. */
+export function promising(state: GameState, me: PlayerId, ev: Evaluator): ReadonlySet<number> {
+  let known = ev.promising
+  if (!known) {
+    const ctx = contextFor(state, null)
+    const marker: ActionMarker = { id: 'ai-start', owner: me, face: 'start', empireId: null, flipped: true, usedAs: 'start' }
+    const { window: _, ...g } = ctx.g
+    const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker], step: { kind: 'startEmpire', marker: marker.id, player: me } } }
+    const now = ev.value(ctx)
+    known = new Set(empiresOf(ctx, me).length < maxEmpires(ctx) ? rankStarts(starting, me, ev, true).filter((x) => x.value > now).map((x) => x.action.cardId) : [])
+    ev.promising = known
+  }
+  return known
+}
+
+/** How much a card is worth keeping: to trade with, and for the empire on it if it could be started now or soon. */
 export function cardWorth(state: GameState, me: PlayerId, cardId: number): number {
   const ctx = contextFor(state, null)
   const card = cardById(cardId)
-  const age = Math.max(1, ...empiresOf(ctx, me).map(ageOfEmpire))
-  const last = Math.max(...card.empire.ages)
+  const age = gameAge(ctx)
   const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0)
-  return card.value / 7 + (last < age ? 0 : 0.5 + glory / 12)
+  const chance = empiresOf(ctx, me).length >= maxEmpires(ctx) ? 0.3 : startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
+  return card.value / 7 + chance * (0.5 + glory / 12)
+}
+
+/**
+ * The cards to give up at a Destiny: with room for another empire and none in
+ * the hand worth starting, all that aren't worth more than a card
+ * drawn in their place; else only the useless. The best few stay to trade with.
+ */
+export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
+  const ctx = contextFor(state, null)
+  const hand = ctx.g.players[me].hand
+  const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
+  const least = searching ? 0.8 : 0.35
+  return hand
+    // An empire that could be started but had better not be is no reason to keep its card.
+    .map((id) => ({ id, worth: searching && startable(ctx, id) ? cardById(id).value / 7 : cardWorth(state, me, id) }))
+    .sort((a, b) => b.worth - a.worth)
+    .slice(searching ? 2 : 3)
+    .filter((c) => c.worth < least)
+    .map((c) => c.id)
+}
+
+/** The chance that a card the player hasn't seen carries an empire that could be started now. */
+export function startChance(state: GameState, me: PlayerId): number {
+  const ctx = contextFor(state, null)
+  const g = ctx.g
+  const seen = new Set([...g.players[me].hand, ...g.discard, ...Object.values(g.empires).map((e) => e.cardId)])
+  const unseen = g.cardIds.filter((id) => !seen.has(id))
+  return unseen.length ? unseen.filter((id) => startable(ctx, id)).length / unseen.length : 0
 }

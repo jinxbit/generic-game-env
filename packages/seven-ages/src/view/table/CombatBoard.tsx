@@ -51,6 +51,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
 import { cardAsked, CardQuestion } from './Orders.tsx'
+import { choiceMark } from '../alongside.ts'
 import { undone } from '../undone.ts'
 import { useKeyHints } from '../keyHints.tsx'
 
@@ -71,7 +72,7 @@ function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: n
 export function CombatBoard({ t }: { t: Table }) {
   const s = t.g.step
   const c = s.kind === 'conflicts' ? s.conflict : null
-  const at = t.state.actionHistory.length
+  const at = choiceMark(t.state, t.me)
   // The plan for this commit: units committed, and the front line if you set one.
   const [plan, setPlan] = useState<{ at: number; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
   // Pirate State (c98): take a lost ship or 3 money if this sea battle is won.

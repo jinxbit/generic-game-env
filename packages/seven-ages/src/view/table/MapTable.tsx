@@ -92,6 +92,7 @@ import { eventNumbers } from './recap.ts'
 import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
+import { choiceMark } from '../alongside.ts'
 import { withVacantCleared } from '../vacantAreas.ts'
 import { ZoneKey, zoneTint } from './zones.tsx'
 
@@ -106,7 +107,7 @@ type Props = GameViewProps<GameData, GameOptions, GameAction>
 function useTable({ state: raw, players, myPlayerId, submitting, onAction, platform }: Props): Table & { focus: number | null; setFocus: (id: number | null) => void } {
   const state = raw as GameState
   const g = state.game
-  const at = state.actionHistory.length
+  const at = choiceMark(state, myPlayerId)
   const [selected, setSelected] = useState<AreaId | null>(null)
   const [lastArea, setLastArea] = useState<AreaId | null>(null)
   const select = (a: AreaId | null) => {

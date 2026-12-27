@@ -3,7 +3,7 @@
 // device for it, and an Undo goes back past what it answered.
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createNewGame, currentActorId, resolveHistory, type Action, type GameState } from '@game-platform/sdk'
+import { applyAction, createNewGame, currentActorId, resolveHistory, type Action, type GameState } from '@game-platform/sdk'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 import { simplestMove, testRandom } from '@game-platform/seven-ages/testing'
 import type { ReactNode } from 'react'
@@ -113,6 +113,33 @@ describe('a computer player on the game screen', () => {
     await waitFor(() => expect(movers()).toEqual(played), { timeout: 15_000 })
     expect(effective()).toEqual(answers)
     expect(resolveHistory(state().actionHistory).canRedo).toBe(false)
+  })
+
+  it('chooses its actions while the person is still choosing, and keeps them through an Undo and a Redo', { timeout: 60_000 }, async () => {
+    const waiting = () => {
+      const { step } = (state() as unknown as { game: { step: { kind: string; waiting?: string[] } } }).game
+      return step.kind === 'markers' ? step.waiting : null
+    }
+    let draw = 0
+    while (waiting()?.length !== 2) {
+      const next = applyAction(state(), simplestMove(state() as never) as Action, { random: () => (draw = (draw * 1103515245 + 12345) % 2 ** 32) })
+      if (!next.ok) throw new Error(next.error)
+      api.state = next.state
+    }
+    show()
+    // Nobody has pressed anything.
+    await waitFor(() => expect(waiting()).toEqual(['p0']), { timeout: 15_000 })
+    expect(screen.getByText('Seen by p0')).toBeInTheDocument()
+    expect(screen.queryByText(/is playing/)).not.toBeInTheDocument()
+    const chosen = effective().length
+    fireEvent.click(await screen.findByRole('button', { name: 'Move' }))
+    await waitFor(() => expect(effective().length).toBeGreaterThan(chosen))
+    await alicesGo()
+    const played = effective()
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(effective().length).toBeLessThan(played.length))
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    expect(resolveHistory(state().actionHistory).canRedo).toBe(true)
   })
 
   it('asks for the device to be passed only to people', { timeout: 60_000 }, async () => {

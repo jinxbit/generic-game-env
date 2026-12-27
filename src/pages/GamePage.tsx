@@ -19,7 +19,7 @@ import { createMovesAhead, type MovesAhead } from '../lib/movesAhead'
 import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
-import { lastPersonToMove, undoPastComputers } from '../lib/computerPlayers'
+import { lastPersonToMove, undoPastComputers, whoseMove } from '../lib/computerPlayers'
 import { buildDeltaReplayContextFromState } from '../lib/deltaReplayContext'
 import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
@@ -490,10 +490,11 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   // When set, `me` in hotseat just follows whoever must act next, and the
   // pass-the-device gate never shows.
   const skipHotseatGate = game?.settings.skipHotseatPassGate ?? false
-  /** Whichever seated player must act next (@game-platform/sdk's turnOrder.ts). */
-  const pendingActorId = gameState ? currentActorId(gameState) : null
   const computerPlayers = (isHotseat && game?.settings.computerPlayers) || NO_COMPUTER_PLAYERS
-  /** The computer player whose move is awaited, if it is one's. Nobody is handed the device for it, and the screen stays with the person who had it. */
+  const toMove = useMemo(() => (gameState ? whoseMove(gameState, computerPlayers) : null), [gameState, computerPlayers])
+  /** Whichever seated player must act next (@game-platform/sdk's turnOrder.ts): a person before a computer player, which plays by itself meanwhile (whoseMove). */
+  const pendingActorId = gameState ? (toMove?.person ?? currentActorId(gameState)) : null
+  /** The computer player whose move is awaited, if only computer players' are. Nobody is handed the device for it, and the screen stays with the person who had it. */
   const computerActorId = pendingActorId !== null && computerPlayers.includes(pendingActorId) ? pendingActorId : null
   const needsHotseatGate = isHotseat && !skipHotseatGate && pendingActorId !== null && !computerActorId && pendingActorId !== hotseatActivePlayerId
   const hotseatSeatId =
@@ -527,7 +528,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   // The owner's page plays for the computer players (src/lib/computerPlayers.ts).
   useComputerPlayer({
     state: gameState,
-    playerId: isCreator ? computerActorId : null,
+    playerId: isCreator ? (toMove?.computer ?? null) : null,
     playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
     submit: submitAction,
     redo: handleRedo,

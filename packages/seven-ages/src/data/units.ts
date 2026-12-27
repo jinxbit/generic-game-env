@@ -53,9 +53,16 @@ export function counterSetId(colour: string, shade: Shade): string {
   return `${colour}-${shade}`
 }
 
-export function parseCounterSet(set: string): { colour: string; shade: Shade } {
-  const [colour, shade] = set.split('-')
-  return { colour, shade: (SHADES as string[]).includes(shade) ? (shade as Shade) : 'striped' }
+/** The same few sets are asked about for every unit counted, so each is read once. */
+const PARSED = new Map<string, Readonly<{ colour: string; shade: Shade }>>()
+
+export function parseCounterSet(set: string): Readonly<{ colour: string; shade: Shade }> {
+  let known = PARSED.get(set)
+  if (!known) {
+    const [colour, shade] = set.split('-')
+    PARSED.set(set, (known = { colour, shade: (SHADES as string[]).includes(shade) ? (shade as Shade) : 'striped' }))
+  }
+  return known
 }
 
 export const UNIT_TYPES: UnitType[] = [

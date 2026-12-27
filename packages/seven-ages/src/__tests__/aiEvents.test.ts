@@ -216,6 +216,22 @@ describe('a Civilise that is partly up to chance', () => {
   })
 })
 
+describe('choosing a Civilise', () => {
+  it('counts the temple it could build, which only the quick plan is asked about', () => {
+    const { s, me } = civilising([], (g, _player, id) => {
+      const area = Object.keys(g.areas).find((a) => g.areas[a].heldBy === id && g.map.areas.find((x) => x.id === a)?.kind === 'land')!
+      for (const a of Object.values(g.areas)) if (a.heldBy === id) Object.assign(a, { disordered: false, temple: null })
+      Object.assign(g.empires[id], { cardArtefacts: ['pantheism'], money: 60 })
+      Object.assign(g.areas[area], { city: 2 })
+      Object.assign(g.step, { stage: 6 })
+    })
+    const ctx = contextFor(s, null)
+    const types = (quick: boolean) => planCivilise(s, me, judge(ctx, me), quick).parts.map((p) => p.type)
+    expect(types(false)).toContain('BUILD_TEMPLE')
+    expect(types(true)).toContain('BUILD_TEMPLE')
+  })
+})
+
 describe('looking for an empire', () => {
   const card = (test: (ctx: ReturnType<typeof contextFor>, id: number) => boolean, s: GameState) =>
     CE_CARDS.map((c) => c.id).filter((id) => test(contextFor(s, null), id))

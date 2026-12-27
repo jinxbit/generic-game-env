@@ -105,7 +105,8 @@ function slim(g: GameData, before: GameData | undefined): GameData {
   }
 }
 
-function changedAreas(a: GameData, b: GameData): AreaId[] {
+/** The areas whose holder, city, capital or temple differs. */
+export function changedAreas(a: GameData, b: GameData): AreaId[] {
   return Object.keys(b.areas).filter((id) => {
     const x = a.areas[id]
     const y = b.areas[id]

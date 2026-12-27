@@ -1,0 +1,313 @@
+// "What happened" (Lior, 27 Dec 2026: "a button that starts on the end of my
+// last turn and lets me see step by step the events"): what the others did
+// since the viewer's last turn, one thing at a time. Each step shows who did
+// what in words, and the map as it stood right after it, with the areas that
+// changed outlined, the marches as arrows and the battles marked.
+//
+// It opens on the board as the viewer left it, with a list of all that came
+// after; Next walks through it, a tap on the list goes straight there, and
+// "Earlier" goes back a turn more. The steps are the Log tab's entries
+// (./recap.ts), the boards come from the platform (PlatformSlots.stateAfter).
+//
+// Not the History map (./WorldHistory.tsx), which plays the whole game's
+// borders as a film, nor the platform's review, a line per move sent. Like
+// the History map it only turns the map back: a plan in the Orders waits.
+
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { AreaId, GameData } from '../../types.ts'
+import { unitColour, type PlannedArrow } from '../Board.tsx'
+import { empireBand } from '../empireButton.ts'
+import { PastIcon, PlayerIcon } from '../icons.tsx'
+import { useLatest } from '../useStable.ts'
+import { defaultMode, type Table } from './context.ts'
+import { entryHeading } from './GameLog.tsx'
+import { capital, gameLogOnce, signed, summary, type LogEntry } from './gameLog.ts'
+import { marchArrows, newsFor, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
+import { changedAreas } from './worldHistory.ts'
+import { pastTable } from './WorldHistory.tsx'
+
+/** Boards kept while stepping, so going back is instant. */
+const BOARDS = 60
+
+interface Shown {
+  game: GameData
+  changed: AreaId[]
+  arrows: PlannedArrow[]
+  battles: AreaId[]
+  /** Changes with each step shown: the map then glides there. */
+  n: number
+}
+
+export interface Recap {
+  /** False where the platform can't show the past, or nothing has happened yet. */
+  available: boolean
+  /** Actions of others since the viewer's last. */
+  news: number
+  on: boolean
+  steps: RecapStep[]
+  /** The first step of this recap; `at` is one less on its opening page. */
+  start: number
+  at: number
+  /** It starts where the viewer's last turn ended. */
+  sinceTurn: boolean
+  /** The table as it was after the step shown; null while off or until the first board is there. */
+  past: Table | null
+  shown: Shown | null
+  loading: boolean
+  failed: boolean
+  open: () => void
+  /** Open on one entry of the log; false when it has no step. */
+  openAt: (entry: LogEntry) => boolean
+  close: () => void
+  go: (at: number) => void
+  /** Begin a turn further back; null at the beginning of the game. */
+  earlier: (() => void) | null
+  retry: () => void
+  area: AreaId | null
+  setArea: (a: AreaId | null) => void
+}
+
+export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
+  const told = platform?.logEvents
+  const steps = useMemo(() => (told ? recapSteps(gameLogOnce(told.events, told.state)) : []), [told])
+  const since = useMemo(() => sinceTurnOf(steps, t.me), [steps, t.me])
+  const news = useMemo(() => newsFor(steps, t.me), [steps, t.me])
+  const [where, setWhere] = useState<{ start: number; at: number; sinceTurn: boolean } | null>(null)
+  const [shown, setShown] = useState<Shown | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  const [area, setArea] = useState<AreaId | null>(null)
+  const boards = useRef(new Map<number, GameData>())
+  const canLoad = Boolean(platform?.stateAfter)
+  const load = useLatest(async (index: number): Promise<GameData | null> => {
+    const held = boards.current.get(index)
+    if (held) return held
+    const state = await platform?.stateAfter?.(index)
+    if (!state) return null
+    // Nobody acts in the past (./worldHistory.ts slim): land then goes by its holder.
+    const game: GameData = { ...(state.game as GameData), step: { kind: 'gameOver' } }
+    boards.current.set(index, game)
+    if (boards.current.size > BOARDS) boards.current.delete(boards.current.keys().next().value!)
+    return game
+  })
+
+  // An Undo can take the steps shown away: back to the last one left.
+  const start = where ? Math.min(where.start, Math.max(0, steps.length - 1)) : 0
+  const at = where ? Math.max(start - 1, Math.min(where.at, steps.length - 1)) : 0
+  const on = where !== null && steps.length > 0
+  const step = on && at >= start ? steps[at] : null
+  const from = on ? (step ?? steps[start]).beat.from - 1 : null
+  const to = step ? step.beat.to : from
+  const history = useLatest(() => told?.state.actionHistory ?? [])
+  useEffect(() => {
+    if (from === null || to === null) return
+    let gone = false
+    setFailed(false)
+    setLoading(true)
+    const read = async () => {
+      const before = await load(from)
+      const after = to === from ? before : await load(to)
+      if (gone) return
+      setLoading(false)
+      if (!before || !after) return setFailed(true)
+      setShown((x) => ({
+        game: after,
+        changed: step ? [...new Set([...step.beat.areas, ...changedAreas(before, after)])] : [],
+        arrows: step ? marchArrows(history(), step.beat, before) : [],
+        battles: step?.beat.battles ?? [],
+        n: (x?.n ?? 0) + 1,
+      }))
+      // The next one, so Next shows it at once.
+      const next = steps[at + 1]
+      if (next) void load(next.beat.to).catch(() => null)
+    }
+    read().catch(() => {
+      if (gone) return
+      setLoading(false)
+      setFailed(true)
+    })
+    return () => {
+      gone = true
+    }
+    // The step's two positions say all: `steps` is a new list after every move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, step === null, tries])
+
+  const close = () => {
+    setWhere(null)
+    setShown(null)
+    setArea(null)
+    boards.current.clear()
+  }
+  // The other way to look back takes over the map.
+  const mode = t.mode
+  const closeLatest = useLatest(close)
+  useEffect(() => {
+    if (mode === 'history') closeLatest()
+  }, [mode, closeLatest])
+  const show = (next: { start: number; at: number; sinceTurn: boolean }) => {
+    if (t.mode === 'history') t.setMode(defaultMode(t.g.map.id))
+    setArea(null)
+    setWhere(next)
+  }
+  const pastGame = on ? shown?.game : undefined
+  return {
+    available: canLoad && steps.length > 0,
+    news,
+    on,
+    steps,
+    start,
+    at,
+    sinceTurn: Boolean(where?.sinceTurn && t.me),
+    past: pastGame ? pastTable(t, { game: pastGame }) : null,
+    shown: on ? shown : null,
+    loading,
+    failed,
+    open: () => show({ start: since, at: since - 1, sinceTurn: true }),
+    openAt: (entry) => {
+      const i = steps.findIndex((s) => s.entry.from === entry.from && s.entry.kind === entry.kind)
+      if (i < 0 || !canLoad) return false
+      show({ start: i, at: i, sinceTurn: false })
+      return true
+    },
+    close,
+    go: (i) => where && setWhere({ ...where, start, at: i }),
+    earlier: start > 0 ? () => show({ start: sinceTurnOf(steps, t.me, start), at: sinceTurnOf(steps, t.me, start) - 1, sinceTurn: Boolean(t.me) && where?.sinceTurn === true }) : null,
+    retry: () => setTries((n) => n + 1),
+    area,
+    setArea,
+  }
+}
+
+/** Opens it: at the bottom left of the map, in reach of the left thumb, with how many actions the viewer hasn't seen. */
+export function RecapButton({ recap }: { recap: Recap }) {
+  if (!recap.available || recap.on) return null
+  const { news } = recap
+  return (
+    <button type="button" onClick={recap.open} title="Step through what happened since your last turn" className={`pointer-events-auto flex h-11 items-center gap-1.5 rounded-full border px-3 text-sm shadow-xl ${news ? 'border-amber-500 bg-amber-950 font-semibold text-amber-100 hover:bg-amber-900' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200 hover:bg-neutral-800'}`}>
+      <PastIcon className="h-4 w-4" />
+      What happened
+      {news > 0 && <span aria-label={`${news} new`} className="rounded-full bg-amber-300 px-1.5 text-xs font-semibold text-neutral-950">{news}</span>}
+    </button>
+  )
+}
+
+function band(t: Table, entry: LogEntry): CSSProperties {
+  const set = entry.empireId ? (t.g.empires[entry.empireId] ?? t.g.fallen.find((e) => e.id === entry.empireId))?.counterSet : undefined
+  return set ? empireBand(unitColour(set), 6) : { borderLeft: '6px solid transparent' }
+}
+
+const NAV = 'flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm disabled:opacity-40'
+
+/** The panel under the map: a fixed height, so Next stays under the thumb from step to step. */
+export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: Table; recap: Recap; compact?: boolean; hidden?: boolean }) {
+  const { steps, start, at } = recap
+  const [details, setDetails] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+  }, [at, start])
+  if (!recap.on) return null
+  const step = at >= start ? steps[at] : null
+  const last = at >= steps.length - 1
+  return (
+    <section aria-label="Since your turn" hidden={hidden} className="shrink-0 border-t border-neutral-700 bg-neutral-950 text-sm text-neutral-200">
+      <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[26dvh]' : 'h-44'}`}>
+        {step ? <StepStory t={t} recap={recap} step={step} details={details} /> : <Opening t={t} recap={recap} />}
+      </div>
+      {recap.failed && (
+        <p role="alert" className="flex items-center gap-2 px-2 pb-1 text-xs text-amber-300">
+          The map at this point could not be read.
+          <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-neutral-200" onClick={recap.retry}>
+            Try again
+          </button>
+        </p>
+      )}
+      <div className="flex items-center gap-2 border-t border-neutral-800 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!step} onClick={() => recap.go(at - 1)}>
+          <PlayerIcon kind="back" className="h-4 w-4" />
+        </button>
+        <button type="button" className={`${NAV} w-32 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={() => (last ? recap.close() : recap.go(at + 1))}>
+          {last ? 'Done' : 'Next'}
+          {!last && <PlayerIcon kind="next" className="h-4 w-4" />}
+        </button>
+        {step ? (
+          <button type="button" aria-pressed={details} className={`${NAV} px-3 ${details ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setDetails(!details)}>
+            Details
+          </button>
+        ) : (
+          recap.earlier && (
+            <button type="button" className={`${NAV} border-neutral-700 px-3 text-neutral-300`} onClick={recap.earlier}>
+              Earlier
+            </button>
+          )
+        )}
+        <span role="status" className="ml-auto text-xs text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? `${at - start + 1} of ${steps.length - start}` : ''}</span>
+        <button type="button" aria-label="Back to now" title="Back to now" className="h-11 px-2 text-neutral-400 hover:text-neutral-100" onClick={recap.close}>
+          ✕
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/** The opening page: the board before it all, and a line for each action that followed. */
+function Opening({ t, recap }: { t: Table; recap: Recap }) {
+  const { steps, start } = recap
+  const first = steps.map((s, i) => ({ ...s, i })).slice(start).filter((s, k, all) => k === 0 || all[k - 1].entry !== s.entry)
+  return (
+    <>
+      <h3 className="font-semibold text-amber-200">{start === 0 ? 'The beginning of the game' : recap.sinceTurn ? 'The end of your turn' : `Turn ${steps[start].entry.turn}`}</h3>
+      <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was then. This followed:</p>
+      <ol className="flex flex-col gap-1">
+        {first.map(({ entry, i }) => {
+          const { who, what } = entryHeading(t, entry)
+          return (
+            <li key={i}>
+              <button type="button" onClick={() => recap.go(i)} style={band(t, entry)} className="flex w-full items-baseline gap-1.5 rounded border border-neutral-800 px-2 py-1.5 text-left hover:bg-neutral-800">
+                <span className="shrink-0 font-semibold">{who}</span>
+                {what && <span className="shrink-0 text-xs text-neutral-400">{what}</span>}
+                <span className="min-w-0 truncate text-xs text-neutral-400">{summary(entry)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </>
+  )
+}
+
+function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: RecapStep; details: boolean }) {
+  const { entry, beat, part } = step
+  const { who, what, player } = entryHeading(t, entry)
+  const yours = yoursIn(step, t.g, t.me)
+  // Glory and the Harvest come with an entry's last beat.
+  const closing = part === entry.beats.length - 1
+  // A beat told by the platform's line alone has nothing shorter to say.
+  const long = details || !beat.parts.length
+  return (
+    <div style={band(t, entry)} className="pl-2">
+      <h3 className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-base font-semibold text-neutral-50">{who}</span>
+        {what && <span className="text-neutral-300">{what}</span>}
+        <span className="ml-auto text-xs text-neutral-500">
+          {player ? `${player} · ` : ''}
+          {entry.turn > 0 ? `Turn ${entry.turn}` : 'Set-up'}
+        </span>
+      </h3>
+      {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
+      <ul className="mt-1 flex flex-col gap-1">
+        {(long ? beat.details : beat.parts).map((x, i) => (
+          <li key={i}>{long ? x : `${capital(x)}.`}</li>
+        ))}
+      </ul>
+      {closing && entry.glory.length > 0 && (
+        <p className="mt-1 text-amber-300">{entry.glory.map((g) => `${g.empireId ? t.empireName(g.empireId) : g.player ? t.name(g.player) : ''} ${signed(g.n)} glory`).join(', ')}</p>
+      )}
+      {closing && entry.harvest && <p className="mt-1 text-amber-300">{entry.harvest.length ? `Glory: ${entry.harvest.map((h) => `${t.name(h.player)} ${signed(h.n)}`).join(', ')}` : 'No glory scored'}</p>}
+      {recap.loading && <p className="mt-1 text-xs text-neutral-500">Reading the map…</p>}
+    </div>
+  )
+}

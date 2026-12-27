@@ -646,12 +646,20 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     [genesis, gameState, viewLog, viewLogHistory],
   )
 
+  /** A view-log game's patches as far as the game has come: those held, else fetched. */
+  const loadViewLogHistory = async () => {
+    if (!game || !gameState) return null
+    if (viewLogHistory && viewLogHistory.entries.length >= gameState.actionHistory.length) return viewLogHistory
+    const held = await getViewLogHistory(game.id).catch(() => null)
+    if (held) setViewLogHistory(held)
+    return held
+  }
+
   /** The game's whole past, for a full-window game's own view of it (PlatformSlots.pastStates): the log replayed, or for a view-log game this viewer's patches, fetched like review's. */
   const loadPastStates = async () => {
     if (!game || !gameState) return null
     if (!viewLog) return genesis && replayedPast(genesis, gameState.actionHistory)
-    const held = viewLogHistory && viewLogHistory.entries.length >= gameState.actionHistory.length ? viewLogHistory : await getViewLogHistory(game.id).catch(() => null)
-    if (held && held !== viewLogHistory) setViewLogHistory(held)
+    const held = await loadViewLogHistory()
     return held && viewLogPast(held)
   }
 
@@ -676,13 +684,19 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * the log panel marks the reviewed step and what hasn't happened yet at that
    * point, and its lines jump the review to their move.
    */
-  const { log: builtLog, reading: logReading } = useGameLog(game?.id ?? null, genesis, viewLog ? null : gameState)
+  const { log: builtLog, reading: logReading, stateAfter: logStateAfter } = useGameLog(game?.id ?? null, genesis, viewLog ? null : gameState)
   const gameLog = useMemo((): BuiltGameLog | null => {
     // A view-log game's entries carry their narration, already worded for
     // this viewer by the server.
     if (viewLog && gameState) return { events: buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[]), state: gameState, ok: true }
     return builtLog && gameState ? { ...builtLog, events: redactGameLog(builtLog.events, gameState, me?.id ?? null) } : null
   }, [builtLog, gameState, me?.id, viewLog])
+  /** The state right after a log entry, for a full-window game's own steps through the past (PlatformSlots.stateAfter). */
+  const stateAfterEntry = async (index: number): Promise<EngineGameState | null> => {
+    if (!viewLog) return logStateAfter(index)
+    const held = await loadViewLogHistory()
+    return held && gameState && held.entries.length > index ? viewLogReviewState(held, gameState, index + 1) : null
+  }
   const visibleGameLog = gameLog?.events ?? NO_EVENTS
 
   /** The most recently updated other game that's waiting on one of this user's seats. */
@@ -1403,7 +1417,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       >
         {redoing ? 'Redoing…' : 'Redo'}
       </button>
-      <button
+      {(!gameUi?.ownReview || isReviewingHistory) && <button
         type="button"
         disabled={!gameState || reviewMaxIndex === 0}
         onClick={() => (isReviewingHistory ? setReviewIndex(null) : openReview())}
@@ -1413,7 +1427,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
         }`}
       >
         {isReviewingHistory ? 'Exit review' : 'Review history'}
-      </button>
+      </button>}
     </div>
   )
   /** Undo is there to press at all (the server still judges each move an undo from the log takes back). */
@@ -1717,6 +1731,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       reviewAt: gameState.actionHistory.length > 0 ? openReviewAfter : null,
       undoFrom: undoFromLog,
       pastStates: loadPastStates,
+      stateAfter: stateAfterEntry,
     }
     return (
       <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100" onClick={exitReviewOnOutsideClick}>

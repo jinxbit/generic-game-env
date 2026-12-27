@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createGameLogBuilder, type BuiltGameLog, type GameState } from '@game-platform/sdk'
 import { loadGameLog, saveGameLog } from '../lib/gameLogCache'
 
@@ -21,9 +21,12 @@ const WORTH_SAVING = 300
  * next visit (../lib/gameLogCache.ts), except of a hidden-information game,
  * whose full log only an admin's browser ever has.
  *
+ * `stateAfter` gives the state right after one entry (GameLogBuilder.stateAfter),
+ * in slices too.
+ *
  * `state` is null when there is no log to read this way (a view-log game).
  */
-export function useGameLog(gameId: string | null, genesis: GameState | null, state: GameState | null): { log: BuiltGameLog | null; reading: number | null } {
+export function useGameLog(gameId: string | null, genesis: GameState | null, state: GameState | null): { log: BuiltGameLog | null; reading: number | null; stateAfter: (index: number) => Promise<GameState | null> } {
   const history = state?.actionHistory ?? null
   const reader = useMemo(() => (genesis ? { builder: createGameLogBuilder(genesis), saved: 0, asked: false } : null), [genesis])
   const [, setTick] = useState(0)
@@ -93,6 +96,21 @@ export function useGameLog(gameId: string | null, genesis: GameState | null, sta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done])
 
+  const stateAfter = useCallback(
+    async (index: number) => {
+      if (!reader) return null
+      const steps = reader.builder.stateAfter(index)
+      for (;;) {
+        const until = performance.now() + SLICE
+        let step = steps.next()
+        while (!step.done && performance.now() < until) step = steps.next()
+        if (step.done) return step.value
+        await new Promise((resolve) => setTimeout(resolve))
+      }
+    },
+    [reader],
+  )
+
   const log = done ?? (first && !first.failed && whole.current?.reader === reader ? whole.current.log : null)
-  return { log, reading: log || !first || first.failed || !history?.length ? null : first.at / history.length }
+  return { log, reading: log || !first || first.failed || !history?.length ? null : first.at / history.length, stateAfter }
 }

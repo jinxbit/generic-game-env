@@ -25,6 +25,24 @@ import { UNIT_TYPE } from '../../engine/query.ts'
 import type { StepData } from '../../rules.ts'
 import type { ActionKind, AreaId, ChronicleEvent, ConflictRound, Empire, EmpireId, GameData, PlayerId } from '../../types.ts'
 
+/**
+ * A stretch of an entry with one thing to see on the map: an action that
+ * marches and then fights is a beat for the marches and one for each battle
+ * (./Recap.tsx steps through them).
+ */
+export interface LogBeat {
+  /** The raw log entries it covers. */
+  from: number
+  to: number
+  parts: string[]
+  details: string[]
+  areas: AreaId[]
+  /** Where it was fought. */
+  battles: AreaId[]
+  /** Every empire something happened to. */
+  empires: EmpireId[]
+}
+
 export interface LogEntry {
   turn: number
   /** 'setup': before turn 1. 'choose': the actions being chosen. 'end': free progress and the Harvest. */
@@ -44,6 +62,8 @@ export interface LogEntry {
   /** The whole story, a sentence each. */
   details: string[]
   areas: AreaId[]
+  /** The same in the steps it happened in; at least one. */
+  beats: LogBeat[]
 }
 
 /** Moves that are no part of the game: writing the chronicle, notes, stances, and what to be asked about. */
@@ -176,42 +196,65 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
 
   const out: LogEntry[] = []
   let cur: LogEntry | null = null
+  /** The entry whose next news is a beat of its own: a battle has begun, or is over. */
+  let split: LogEntry | null = null
+  let now = 0
+  const newBeat = (from: number): LogBeat => ({ from, to: from, parts: [], details: [], areas: [], battles: [], empires: [] })
+  /** The beat of an entry that news of the move being read belongs to. */
+  const beatOf = (e: LogEntry): LogBeat => {
+    const last = e.beats[e.beats.length - 1]
+    if (split !== e || last.from === now) return last
+    split = null
+    if (!last.parts.length && !last.details.length) return last
+    e.beats.push(newBeat(now))
+    return e.beats[e.beats.length - 1]
+  }
   const open = (kind: LogEntry['kind'], turn: number, index: number, act?: StepData['act']) => {
-    cur = { turn, kind, from: index, to: index, player: act?.player ?? null, empireId: act?.empireId ?? null, action: act?.action ?? null, parts: [], glory: [], harvest: null, details: [], areas: [] }
+    cur = { turn, kind, from: index, to: index, player: act?.player ?? null, empireId: act?.empireId ?? null, action: act?.action ?? null, parts: [], glory: [], harvest: null, details: [], areas: [], beats: [newBeat(index)] }
     out.push(cur)
     return cur
   }
-  const tell = (to: LogEntry, e: ChronicleEvent) => {
+  const tell = (entry: LogEntry, e: ChronicleEvent) => {
+    if (e.kind === 'empireRises' && !entry.empireId) entry.empireId = e.empires?.[0] ?? null
+    // Neither is news by itself: they must not open a beat.
+    if (e.kind === 'action' || e.kind === 'turn') return void entry.beats[entry.beats.length - 1].areas.push(...(e.areas ?? []))
+    const to = beatOf(entry)
     to.areas.push(...(e.areas ?? []))
-    if (e.kind === 'empireRises' && !to.empireId) to.empireId = e.empires?.[0] ?? null
+    to.empires.push(...(e.empires ?? []))
+    if (e.kind === 'battle') to.battles.push(...(e.areas ?? []))
     if (e.kind === 'glory' || e.kind === 'gloryBought') {
       if (secret) return
       const empireId = e.empires?.[0] ?? null
       const player = empireId ? null : (e.players?.[0] ?? null)
-      const same = to.glory.find((x) => x.empireId === empireId && x.player === player)
+      const same = entry.glory.find((x) => x.empireId === empireId && x.player === player)
       if (same) same.n += num(e.data?.glory)
-      else to.glory.push({ empireId, player, n: num(e.data?.glory) })
+      else entry.glory.push({ empireId, player, n: num(e.data?.glory) })
       to.details.push(e.text)
       return
     }
     if (e.kind === 'harvest') {
       if (secret) return void to.details.push(`Harvest of turn ${e.turn}.`)
-      to.harvest = harvestOf(g, e)
+      entry.harvest = harvestOf(g, e)
       // "Harvest of turn 5 (age 1): Minoans 4 (…), Bantu 3 (…)." is an empire a line.
       const [head, ...rest] = e.text.replace(/\.$/, '').split(': ')
       to.details.push(`${head}:`, ...rest.join(': ').split(/(?<=\)| 0), /))
       return
     }
-    if (e.kind === 'action' || e.kind === 'turn') return
     to.details.push(...(e.kind === 'battle' ? battleDetails(e, n) : [e.text]))
-    const part = partOf(e, to.empireId, n)?.replace(/ \(\d\d\.\d{3}\)/, '')
+    const part = partOf(e, entry.empireId, n)?.replace(/ \(\d\d\.\d{3}\)/, '')
     // The trade itself before what its levels brought, which the engine tells first.
     if (part && e.kind === 'trade') to.parts.unshift(part)
     else if (part) to.parts.push(part)
   }
 
+  const battleIn = ([first, last]: [number, number]) => {
+    for (let seq = first; seq <= last; seq++) if (bySeq.get(seq)?.kind === 'battle') return true
+    return false
+  }
+
   history.forEach((logged, index) => {
     const type = logged.action.type as string
+    now = index
     if (!inEffect.has(logged) || ASIDE.test(type)) return
     const said = lines.get(index) ?? []
     const data = said.flatMap((l) => (l.data ? [l.data as StepData] : []))
@@ -228,24 +271,32 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     const ending = () => (end ??= open('end', here.turn, index))
     if (free >= 0) {
       const up = message.match(/\((?:free|cadenced) progress\)/g)?.length ?? 0
-      ending().parts.push(up ? `Free progress for ${count(up, 'empire')}` : 'No free progress')
+      beatOf(ending()).parts.push(up ? `Free progress for ${count(up, 'empire')}` : 'No free progress')
     }
     for (const d of data) for (let seq = d.ev?.[0] ?? 1; seq <= (d.ev?.[1] ?? 0); seq++) {
       const e = bySeq.get(seq)
       if (!e || e.kind === 'turn') continue
       tell(AT_END.has(e.kind) || (free >= 0 && message.indexOf(e.text) > free) ? ending() : here, e)
-      if (e.kind === 'income' && upkeep) here.parts.push(`pay $${upkeep} upkeep`)
+      if (e.kind === 'income' && upkeep) beatOf(here).parts.push(`pay $${upkeep} upkeep`)
     }
     if (TOLD_BY_LINE.has(type) || (!data.length && said.length && !lineSaysNothing(message, type))) {
       // The first sentence is the move's own; a turn's end may follow it.
       const text = message.replaceAll('{player}', n.player(said[0].playerId ?? '')).replace(/(\.) .*$/, '$1')
-      here.details.push(text)
-      if (TOLD_BY_LINE.has(type)) here.parts.push(without(text, n.player(here.player ?? '')) ?? text.replace(/\.$/, ''))
+      beatOf(here).details.push(text)
+      if (TOLD_BY_LINE.has(type)) beatOf(here).parts.push(without(text, n.player(here.player ?? '')) ?? text.replace(/\.$/, ''))
     }
+    if (/(^| )Conflict in /.test(message) || data.some((d) => d.ev && battleIn(d.ev))) split = here
   })
   for (const e of out) {
-    e.parts = merged(e.parts, e.kind)
-    e.areas = [...new Set(e.areas)]
+    e.parts = merged(e.beats.flatMap((b) => b.parts), e.kind)
+    e.details = e.beats.flatMap((b) => b.details)
+    e.areas = [...new Set(e.beats.flatMap((b) => b.areas))]
+    e.beats.forEach((b, i) => {
+      // Up to the move before the next one's: a move with nothing to tell belongs to what came before it.
+      b.to = i + 1 < e.beats.length ? e.beats[i + 1].from - 1 : e.to
+      b.parts = merged(b.parts, e.kind)
+      for (const k of ['areas', 'battles', 'empires'] as const) b[k] = [...new Set(b[k])]
+    })
   }
   return out
 }
@@ -275,8 +326,18 @@ function merged(parts: string[], kind: LogEntry['kind']): string[] {
   return out
 }
 
+/** A part as the start of a sentence. */
+export const capital = (part: string) => part.charAt(0).toUpperCase() + part.slice(1)
+
+let lastRead: { events: GameEvent[]; state: PlatformState; log: LogEntry[] } | null = null
+/** `gameLog`, made once for the Log tab and "What happened", which both show it. */
+export function gameLogOnce(events: GameEvent[], state: PlatformState): LogEntry[] {
+  if (lastRead?.events !== events || lastRead.state !== state) lastRead = { events, state, log: gameLog(events, state) }
+  return lastRead.log
+}
+
 /** An entry's parts as one line of text. */
-export function summary(entry: LogEntry): string {
-  const text = entry.parts.map((p, i) => (i === 0 ? p.charAt(0).toUpperCase() + p.slice(1) : p.replace(/^An? /, (x) => x.toLowerCase()))).join('; ')
+export function summary(entry: Pick<LogEntry, 'parts'>): string {
+  const text = entry.parts.map((p, i) => (i === 0 ? capital(p) : p.replace(/^An? /, (x) => x.toLowerCase()))).join('; ')
   return text ? `${text}.` : ''
 }

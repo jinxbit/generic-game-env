@@ -87,6 +87,7 @@ import { MapIcon, PencilIcon, ScrollIcon, SwapSidesIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
+import { eventNumbers } from './recap.ts'
 import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
@@ -392,10 +393,10 @@ function momentMarks(h: History): ReturnType<typeof stepMarks> {
   return { highlight: m.changed, choosable: [], mergeHighlight: m.changed, dimmed: [], badges: Object.fromEntries(m.battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
 }
 
-/** What a step of "What happened" marks: the areas it changed, outlined together, and its battles. */
+/** What "What happened" marks: the areas the step changed, outlined together, and the events' numbers. */
 function recapMarks(r: Recap): ReturnType<typeof stepMarks> {
-  const { changed, battles } = r.shown!
-  return { highlight: changed, choosable: [], mergeHighlight: changed, dimmed: [], badges: Object.fromEntries(battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
+  const { changed, at } = r.shown!
+  return { highlight: changed, choosable: [], mergeHighlight: changed, dimmed: [], badges: eventNumbers(r.steps, r.start, at, changed), focusAreas: [] }
 }
 
 /** Range mode: areas in the empire's range darker, the rest lighter: tone, not a colour wash (Lior, 20 Dec 2026). */
@@ -936,10 +937,10 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
     const timer = setTimeout(() => setGlide((x) => ({ areas: [sending, ...new Set(t.moving?.reaching.map((r) => r.start))], key: x.key + 1 })), 350)
     return () => clearTimeout(timer)
   }, [sending]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A step of "What happened": to where it happened.
+  // A step of "What happened": to where it happened; its opening page: to all the numbers.
   const stepShown = recap.shown?.n
   useEffect(() => {
-    const areas = recap.shown?.changed ?? []
+    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? Object.keys(marks.badges) : recap.shown.changed
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [stepShown]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
@@ -1053,7 +1054,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
         )}
         {!hover && <PeekTips t={t} />}
         {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
-        {/* A phone's button is beside the panel's (MobileTable). */}
+        {/* A phone's button is beside the panel's, while that is shut (MobileTable). */}
         {!compact && (
           <div className="pointer-events-none absolute bottom-3 left-3 z-20">
             <RecapButton recap={recap} />
@@ -1246,7 +1247,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
- *    minimised;
+ *    minimised, and beside it, only while the panel is shut (Lior, 27 Dec 2026),
+ *    "What happened" (./Recap.tsx);
  *  - the plan's send button is mirrored small at the foot of the tab column (Lior,
  *    25 Dec 2026: "smaller and only on the panel header side"), or, with the tabs
  *    shut, on a slim bar under the map on that side, off the map. While an
@@ -1514,7 +1516,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
                 {ordersAsk && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
                 {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
               </button>
-              <RecapButton recap={recap} />
+              {!open && <RecapButton recap={recap} />}
             </div>
           )}
         </div>

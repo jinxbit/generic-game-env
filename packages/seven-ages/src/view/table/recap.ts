@@ -1,6 +1,7 @@
 // The steps of "What happened" (./Recap.tsx): the log of the game
 // (./gameLog.ts) as single things to see one after the other, where the
-// viewer's last turn ended among them, and the marches of a step as arrows.
+// viewer's last turn ended among them, their numbers for the map, and the
+// marches of a step as arrows.
 //
 // No React, no I/O.
 
@@ -38,10 +39,42 @@ export function sinceTurnOf(steps: RecapStep[], me: PlayerId | null, end = steps
   return i
 }
 
-/** How many actions (or turns' ends) `me` has not been there for: none when the last thing that happened is theirs. */
+/** How many steps `me` has not been there for: none when the last thing that happened is theirs. */
 export function newsFor(steps: RecapStep[], me: PlayerId | null): number {
   if (!me || steps[steps.length - 1]?.entry.player === me) return 0
-  return new Set(steps.slice(sinceTurnOf(steps, me)).map((s) => s.entry)).size
+  return steps.length - sinceTurnOf(steps, me)
+}
+
+export interface EventBadge {
+  text: string
+  tone: 'ok' | 'off' | 'danger'
+  /** Drawn as an event's number (../Board.tsx `badges`). */
+  number: true
+}
+
+/** Numbers written out on one area; more than this end in "+n". */
+const NUMBERS = 3
+
+/**
+ * The numbers of the events since `start` (its own is 1, as in the list and
+ * the "3 of 9" of ./Recap.tsx) on the areas each had to do with. On the opening
+ * page (`at` before `start`) all alike; at a step its own number stands out,
+ * alone on its areas, and the others are dim. `changed`: where the step
+ * changed the map, marked when the log names no area for it.
+ */
+export function eventNumbers(steps: RecapStep[], start: number, at: number, changed: AreaId[] = []): Record<AreaId, EventBadge> {
+  const on = new Map<AreaId, number[]>()
+  for (let i = start; i < steps.length; i++) for (const a of new Set([...steps[i].beat.areas, ...steps[i].beat.battles])) on.set(a, [...(on.get(a) ?? []), i - start + 1])
+  const out: Record<AreaId, EventBadge> = {}
+  for (const [a, ns] of on) out[a] = { text: ns.slice(0, NUMBERS).join(' · ') + (ns.length > NUMBERS ? ` +${ns.length - NUMBERS}` : ''), tone: at < start ? 'ok' : 'off', number: true }
+  const step = at >= start ? steps[at] : undefined
+  if (step) {
+    const { areas, battles } = step.beat
+    const n = at - start + 1
+    for (const a of areas.length || battles.length ? areas : changed) out[a] = { text: `${n}`, tone: 'ok', number: true }
+    for (const a of battles) out[a] = { text: `${n} ⚔`, tone: 'danger', number: true }
+  }
+  return out
 }
 
 /** The marches of a beat, a line for each group of units: `before` is the game as it stood when the beat began. */

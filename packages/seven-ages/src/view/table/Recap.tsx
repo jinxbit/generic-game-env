@@ -4,9 +4,11 @@
 // what in words, and the map as it stood right after it, with the areas that
 // changed outlined, the marches as arrows and the battles marked.
 //
-// It opens on the board as the viewer left it, with a list of all that came
-// after; Next walks through it, a tap on the list goes straight there, and
-// "Earlier" goes back a turn more. The steps are the Log tab's entries
+// It opens on the board as the viewer left it, with a numbered list of all that
+// came after, the same numbers on the map where each happened (Lior, 27 Dec
+// 2026); Next walks through it and a tap on the list goes straight there.
+// Back goes on past the end of the viewer's turn, step by step to the beginning
+// of the game, and "A turn earlier" starts a turn further back. The steps are the Log tab's entries
 // (./recap.ts), the boards come from the platform (PlatformSlots.stateAfter).
 //
 // Not the History map (./WorldHistory.tsx), which plays the whole game's
@@ -22,7 +24,7 @@ import { PastIcon, PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { defaultMode, type Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
-import { capital, gameLogOnce, signed, summary, type LogEntry } from './gameLog.ts'
+import { capital, gameLogOnce, signed, summary, type LogBeat, type LogEntry } from './gameLog.ts'
 import { marchArrows, newsFor, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
 import { pastTable } from './WorldHistory.tsx'
@@ -34,7 +36,8 @@ interface Shown {
   game: GameData
   changed: AreaId[]
   arrows: PlannedArrow[]
-  battles: AreaId[]
+  /** The step it shows; before `start` on the opening page. */
+  at: number
   /** Changes with each step shown: the map then glides there. */
   n: number
 }
@@ -42,7 +45,7 @@ interface Shown {
 export interface Recap {
   /** False where the platform can't show the past, or nothing has happened yet. */
   available: boolean
-  /** Actions of others since the viewer's last. */
+  /** Steps since the viewer's last action. */
   news: number
   on: boolean
   steps: RecapStep[]
@@ -61,6 +64,8 @@ export interface Recap {
   openAt: (entry: LogEntry) => boolean
   close: () => void
   go: (at: number) => void
+  /** The step before, going on past the opening page into the turn before; null at the beginning of the game. */
+  back: (() => void) | null
   /** Begin a turn further back; null at the beginning of the game. */
   earlier: (() => void) | null
   retry: () => void
@@ -116,7 +121,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
         game: after,
         changed: step ? [...new Set([...step.beat.areas, ...changedAreas(before, after)])] : [],
         arrows: step ? marchArrows(history(), step.beat, before) : [],
-        battles: step?.beat.battles ?? [],
+        at,
         n: (x?.n ?? 0) + 1,
       }))
       // The next one, so Next shows it at once.
@@ -152,6 +157,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     setArea(null)
     setWhere(next)
   }
+  const before = sinceTurnOf(steps, t.me, start)
   const pastGame = on ? shown?.game : undefined
   return {
     available: canLoad && steps.length > 0,
@@ -174,14 +180,15 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     },
     close,
     go: (i) => where && setWhere({ ...where, start, at: i }),
-    earlier: start > 0 ? () => show({ start: sinceTurnOf(steps, t.me, start), at: sinceTurnOf(steps, t.me, start) - 1, sinceTurn: Boolean(t.me) && where?.sinceTurn === true }) : null,
+    back: at >= start ? () => where && setWhere({ ...where, start, at: at - 1 }) : start > 0 ? () => show({ start: before, at: start - 1, sinceTurn: true }) : null,
+    earlier: start > 0 ? () => show({ start: before, at: before - 1, sinceTurn: true }) : null,
     retry: () => setTries((n) => n + 1),
     area,
     setArea,
   }
 }
 
-/** Opens it: at the bottom left of the map, in reach of the left thumb, with how many actions the viewer hasn't seen. */
+/** Opens it: at the bottom left of the map, in reach of the left thumb, with how many events the viewer hasn't seen. */
 export function RecapButton({ recap }: { recap: Recap }) {
   if (!recap.available || recap.on) return null
   const { news } = recap
@@ -226,7 +233,7 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
         </p>
       )}
       <div className="flex items-center gap-2 border-t border-neutral-800 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!step} onClick={() => recap.go(at - 1)}>
+        <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!recap.back} onClick={() => recap.back?.()}>
           <PlayerIcon kind="back" className="h-4 w-4" />
         </button>
         <button type="button" className={`${NAV} w-32 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={() => (last ? recap.close() : recap.go(at + 1))}>
@@ -240,7 +247,7 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
         ) : (
           recap.earlier && (
             <button type="button" className={`${NAV} border-neutral-700 px-3 text-neutral-300`} onClick={recap.earlier}>
-              Earlier
+              A turn earlier
             </button>
           )
         )}
@@ -253,23 +260,33 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
   )
 }
 
-/** The opening page: the board before it all, and a line for each action that followed. */
+/** An event's number, as on the map (./recap.ts eventNumbers). */
+function EventNumber({ n }: { n: number }) {
+  return <span className="inline-block min-w-5 shrink-0 self-center rounded-full bg-amber-300 px-1.5 text-center text-xs leading-5 font-bold text-neutral-950">{n}</span>
+}
+
+/** A step in one line; one the platform alone tells about, in its first words. */
+function told(beat: LogBeat): string {
+  return beat.parts.length ? summary(beat) : (beat.details[0] ?? '')
+}
+
+/** The opening page: the board before it all, and a numbered line for each event that followed. */
 function Opening({ t, recap }: { t: Table; recap: Recap }) {
   const { steps, start } = recap
-  const first = steps.map((s, i) => ({ ...s, i })).slice(start).filter((s, k, all) => k === 0 || all[k - 1].entry !== s.entry)
   return (
     <>
       <h3 className="font-semibold text-amber-200">{start === 0 ? 'The beginning of the game' : recap.sinceTurn ? 'The end of your turn' : `Turn ${steps[start].entry.turn}`}</h3>
       <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was then. This followed:</p>
       <ol className="flex flex-col gap-1">
-        {first.map(({ entry, i }) => {
+        {steps.slice(start).map(({ entry, beat }, k) => {
           const { who, what } = entryHeading(t, entry)
           return (
-            <li key={i}>
-              <button type="button" onClick={() => recap.go(i)} style={band(t, entry)} className="flex w-full items-baseline gap-1.5 rounded border border-neutral-800 px-2 py-1.5 text-left hover:bg-neutral-800">
+            <li key={k}>
+              <button type="button" onClick={() => recap.go(start + k)} style={band(t, entry)} className="flex w-full items-baseline gap-1.5 rounded border border-neutral-800 px-2 py-1.5 text-left hover:bg-neutral-800">
+                <EventNumber n={k + 1} />
                 <span className="shrink-0 font-semibold">{who}</span>
                 {what && <span className="shrink-0 text-xs text-neutral-400">{what}</span>}
-                <span className="min-w-0 truncate text-xs text-neutral-400">{summary(entry)}</span>
+                <span className="min-w-0 truncate text-xs text-neutral-400">{told(beat)}</span>
               </button>
             </li>
           )
@@ -290,6 +307,7 @@ function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: 
   return (
     <div style={band(t, entry)} className="pl-2">
       <h3 className="flex flex-wrap items-baseline gap-x-1.5">
+        <EventNumber n={recap.at - recap.start + 1} />
         <span className="text-base font-semibold text-neutral-50">{who}</span>
         {what && <span className="text-neutral-300">{what}</span>}
         <span className="ml-auto text-xs text-neutral-500">

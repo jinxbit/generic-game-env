@@ -1069,6 +1069,20 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
                 </g>
               )
             }
+            // An event's number, in the same corner and bigger: it is read from a phone zoomed out.
+            if (b.number) {
+              const h = 6
+              const w = Math.max(h, b.text.length * 2.5 + 2.6)
+              const amber = b.tone === 'ok'
+              return (
+                <g key={id} transform={`translate(${p.x + (rw * S) / 2 - w / 2 + 0.8} ${p.y - (rh * S) / 2 + h / 2 - 0.8})`}>
+                  <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={amber ? '#fcd34d' : b.tone === 'off' ? '#57534e' : fill} stroke={amber ? '#0a0a0a' : '#fdf2f8'} strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.4} />
+                  <text y={1.6} textAnchor="middle" fontSize={4.6} fontWeight={800} fill={amber ? '#0a0a0a' : b.tone === 'off' ? '#fde68a' : '#fff'}>
+                    {b.text}
+                  </text>
+                </g>
+              )
+            }
             // Small, low on the square, so the pieces above it stay in sight (Lior, 15 Dec 2026).
             const w = Math.max(7, b.text.length * 2.1 + 3)
             const h = 4.2

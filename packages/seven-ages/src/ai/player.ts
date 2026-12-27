@@ -311,10 +311,12 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
   // Beating a card somewhat better than the average wins most trades. Gazumped! doubles the card.
   const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1
-  const enough = hand.filter((c) => lead + times * cardById(c).value > WEIGHTS.averageCard + 2)
+  // The levels at stake are worth far more than the money a card pays, so it counts on the best card there is.
+  const beaten = WEIGHTS.wholeHand && other !== 'deck' ? 7 : WEIGHTS.averageCard + 2
+  const enough = hand.filter((c) => lead + times * cardById(c).value > beaten)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
-  return lead + times * top >= WEIGHTS.averageCard ? [...hand].reverse() : hand
+  return lead + times * top >= (WEIGHTS.wholeHand ? 1 : WEIGHTS.averageCard) ? [...hand].reverse() : hand
 }
 
 // ---------------------------------------------------------------- battles
@@ -495,7 +497,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     case 'build':
       return gain(planBuilds(begun, me, ev).state) + card
     case 'move':
-      return gain(inOrder(planMoves(begun, me, ev, true).state, me, ev)) + card
+      return (1 + WEIGHTS.bold) * gain(inOrder(planMoves(begun, me, ev, true).state, me, ev)) + card
     case 'civilise': {
       const plan = planCivilise(begun, me, ev, true)
       // The quick plan leaves out what needs the hand or the cup.

@@ -548,7 +548,7 @@ export class Evaluator {
     const spend = Math.min(e.money, 30)
     const price = gloryPrice(ctx, e)
     const purse = this.turns <= 2 ? (e.money / price) * 0.9 : spend * Math.max(WEIGHTS.money * early, 0.9 / price) + (e.money - spend) * (0.9 / price)
-    add('land', early * WEIGHTS.land * lands)
+    add('land', early * (WEIGHTS.land * lands + WEIGHTS.foothold * Math.min(4, lands)))
     add('cities', early * WEIGHTS.city * cities)
     add('income', early * WEIGHTS.income * (income - Math.max(0, units - income)))
     add('units', early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
@@ -637,7 +637,7 @@ export class Evaluator {
       odds.set(`${enemy}|${a}`, 0.92 * (1 - p))
     }
     for (const [a, who] of shared) for (const id of who) if (id !== 'kingdom') alive.set(id, 1 - (1 - (alive.get(id) ?? 0)) * (odds.has(`${id}|${a}`) ? 1 - (held.get(id)?.get(a) ?? 0) : 0))
-    const adrift = this.adrift(ctx, held)
+    const adrift = WEIGHTS.sinking ? this.adrift(ctx, held) : new Map<string, number>()
     for (const u of Object.values(g.units)) {
       if (u.empireId === 'kingdom') continue
       let n = units.get(u.empireId)

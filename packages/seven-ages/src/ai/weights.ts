@@ -23,7 +23,7 @@ export interface WeightInfo {
   step: number
 }
 
-export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Runaway empires' | 'Opportunities' | 'Cards' | 'Battles'
+export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Runaway empires' | 'Opportunities' | 'Cards' | 'Battles' | 'Fixes'
 
 const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): WeightInfo => ({ group, label, means, value, min, max, step })
 
@@ -49,6 +49,8 @@ export const WEIGHT_INFO = {
   disorder: s('Means of later glory', 'Disorder', 0.15, [0, 1, 0.05], 'What each disordered area takes away.'),
   money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
   newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
+  foothold: s('Means of later glory', 'An empire’s first areas', 0, [0, 1.5, 0.1], 'Each of the first four land areas an empire holds, on top of the rest: an empire that stays in one area has nothing to grow from.'),
+  bold: s('Means of later glory', 'Marching and attacking', 0, [0, 2, 0.25], 'How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it.'),
   firstAction: s('Means of later glory', 'A new empire’s first action', 0, [0, 1.5, 0.25], 'How much of what the best first action of a new empire would bring counts when one is chosen to start: 0 judges it by its first turn alone.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
@@ -85,6 +87,10 @@ export const WEIGHT_INFO = {
   keepCard: s('Cards', 'Keeping a good card', 0.2, [0, 2, 0.05], 'What an event has to gain on top, for each point its card is worth.'),
   averageCard: s('Cards', 'An unknown card', 3, [1, 6, 0.5], 'The value a card it can’t see is taken to have in a trade.'),
   tradeDoubt: s('Cards', 'Doubt about a trade', 1.5, [0.3, 5, 0.1], 'How far apart two trade values have to be before the outcome is fairly sure.'),
+
+  wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
+  sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
+  reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
 
   battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),
   battleDoubt: s('Battles', 'Doubt about a battle', 1.8, [0.3, 5, 0.1], 'How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope.'),

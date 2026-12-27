@@ -118,6 +118,12 @@ function tradingEmpire(ctx: Ctx, play: CeEventPlay, actingOnly = false): Empire 
   const e = targetEmpire(ctx, play)
   if (!play.acting) fail('Play this at the start of a Trade.')
   if (e.id === play.acting.id) return e
+  // The partner is known: only the two sides are trading.
+  const step = ctx.g.step
+  if (play.moment === 'tradeBegun' && !actingOnly && step.kind === 'trade') {
+    if (step.trade.partner !== e.id) fail(`Play this on one of the two empires trading.`)
+    return e
+  }
   if (actingOnly || !tradePartners(ctx, play.acting).includes(e.id)) fail(`Play this on the ${play.acting.name}${actingOnly ? '' : ' or an empire it may trade with'}.`)
   return e
 }
@@ -130,6 +136,30 @@ function tradeCard(effect: string, name: string, what: string, acting = false): 
       const e = tradingEmpire(ctx, play, acting)
       addActionEffect(e, effect, play.marker)
       announce(ctx, `${name}: ${what}${acting ? ' in this Trade' : ` for the ${e.name} if they trade now`}.`, e)
+    },
+  }
+}
+
+/**
+ * A trade card printed "before the cards are revealed" (Gazumped!, Grifter…).
+ * Rules version 62: played on the trade, once its partner is known (RULES.md
+ * AMBIG-220); before, with the other trade cards at the start of the action.
+ */
+function onTradeCard(effect: string, name: string, what: string, acting = false): CeEventEffect {
+  const plain = tradeCard(effect, name, what, acting)
+  return {
+    at: ['tradeStart', 'tradeBegun'],
+    onTrade: true,
+    can: (ctx, _player, moment) => (moment === 'tradeBegun') === Boolean(ctx.g.tradeCardsOnTrade),
+    run(ctx, play) {
+      const late = Boolean(ctx.g.tradeCardsOnTrade)
+      // One that waited for an answer counts even if the rules changed meanwhile.
+      if (!play.answered && (play.moment === 'tradeBegun') !== late) fail(late ? `${name} can’t be played in a Trade before its partner is chosen.` : `${name} can’t be played in a Trade once its partner is chosen.`)
+      if (play.moment !== 'tradeBegun') return plain.run(ctx, play)
+      const e = tradingEmpire(ctx, play, acting)
+      if (ctx.g.step.kind === 'trade') ctx.g.step.trade.eventPlayed = true
+      addActionEffect(e, effect, play.marker)
+      announce(ctx, `${name}: ${what}${acting ? '' : ` for the ${e.name}`} in this trade.`, e)
     },
   }
 }
@@ -642,11 +672,12 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true).run(ctx, play)
     },
   },
-  jointVenture: tradeCard('jointVenture', 'Joint Venture', 'each empire progressing less than 3 levels progresses 1 more', true),
-  grifter: tradeCard('grifter', 'Grifter', 'it may change its card once the cards are shown'),
-  multilateralism: tradeCard('multilateralism', 'Multilateralism', 'it draws a card it may trade instead (1 glory if it wins)'),
-  rareCommodity: tradeCard('rareCommodity', 'Rare Commodity', 'it decides whether the cards change hands'),
-  gazumped: tradeCard('gazumped', 'Gazumped!', 'its first trade card counts double'),
+  // Rules version 62: these five once the partner is chosen too, until the cards are revealed (AMBIG-220).
+  jointVenture: onTradeCard('jointVenture', 'Joint Venture', 'each empire progressing less than 3 levels progresses 1 more', true),
+  grifter: onTradeCard('grifter', 'Grifter', 'it may change its card once the cards are shown'),
+  multilateralism: onTradeCard('multilateralism', 'Multilateralism', 'it draws a card it may trade instead (1 glory if it wins)'),
+  rareCommodity: onTradeCard('rareCommodity', 'Rare Commodity', 'it decides whether the cards change hands'),
+  gazumped: onTradeCard('gazumped', 'Gazumped!', 'its first trade card counts double'),
   // c17 Blind Alley: on an empire that may win; the player chooses who goes back the extra level.
   blindAlley: {
     at: ['tradeStart'],

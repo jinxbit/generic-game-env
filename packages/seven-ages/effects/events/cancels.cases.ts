@@ -25,6 +25,8 @@ const flips = (action: Parameters<typeof flip>[1], say: string) => [play(say, fl
 const civilising = flips('civilise', 'Red civilises.')
 const civil = { markers: [['red', 'civilise']] as WorldSpec['markers'], before: civilising, by: 'red' as const, against: 'blue' as const }
 const trade = { markers: [['red', 'trade'], ['green', 'civilise']] as WorldSpec['markers'], before: flips('trade', 'Red turns to Trade and progress.'), by: 'blue' as const, against: 'red' as const, target: 'red' }
+/** The partner is chosen: cards played on the trade itself. Each side keeps a card to trade with. */
+const onTrade = { ...trade, before: [...trade.before, play('It trades with Blue.', tradeWith('red', 'blue'))], hands: { red: ['Shortcut'], blue: ['Volcano'] } }
 const manoeuvre = { markers: [['red', 'manoeuvre'], ['green', 'civilise']] as WorldSpec['markers'], before: flips('manoeuvre', 'Red manoeuvres.'), by: 'blue' as const, against: 'red' as const, target: 'red' }
 const production = { markers: [['red', 'production'], ['green', 'civilise']] as WorldSpec['markers'], before: flips('production', 'Red produces.'), by: 'blue' as const, against: 'red' as const, target: 'red' }
 const destiny = { markers: [['red', 'destiny'], ['green', 'civilise']] as WorldSpec['markers'], before: flips('destiny', 'Red turns to Destiny.'), by: 'blue' as const, against: 'red' as const, target: 'p1' }
@@ -85,14 +87,14 @@ const PLAYED: Record<string, Played & { pick?: (s: GameState) => string }> = {
   'Friendly Natives': { markers: [['red', 'start']], world: { blue: { areas: ['greece', 'hausa'] }, edit: (g) => { g.markers[0].empireId = null } }, before: [play('Red turns over Start empire,', by('red', (s) => ({ type: 'FLIP', markerId: s.game.markers[0].id }))), play('and chooses the Hausa States, where Blue lives.', raise(82))], by: 'red', against: 'blue', target: 'hausa', hands: { red: [82] } },
   'Loyal Satrap': { markers: [['red', 'start']], world: { blue: { areas: ['greece', 'hausa'] }, edit: (g) => { g.markers[0].empireId = null } }, before: [play('Red turns over Start empire,', by('red', (s) => ({ type: 'FLIP', markerId: s.game.markers[0].id }))), play('and chooses the Hausa States, where Blue lives.', raise(82))], by: 'blue', against: 'red', target: 'hausa', hands: { red: [82] } },
   Prodigy: { markers: [['red', 'start']], world: { blue: { areas: ['greece', 'hausa'] }, edit: (g) => { g.markers[0].empireId = null } }, before: [play('Red turns over Start empire,', by('red', (s) => ({ type: 'FLIP', markerId: s.game.markers[0].id }))), play('and chooses the Hausa States.', raise(82))], by: 'red', against: 'blue', target: 'e2', hands: { red: [82] } },
-  Grifter: trade,
-  Multilateralism: trade,
-  'Joint Venture': trade,
-  'Rare Commodity': trade,
-  'Gazumped!': trade,
+  Grifter: onTrade,
+  Multilateralism: onTrade,
+  'Joint Venture': onTrade,
+  'Rare Commodity': onTrade,
+  'Gazumped!': onTrade,
   'Sweet Deal': trade,
   Cyberthief: trade,
-  'Crack Trader': { ...trade, before: [...trade.before, play('It trades with Blue.', tradeWith('red', 'blue'))] },
+  'Crack Trader': onTrade,
   Guerillas: manoeuvre,
   'Lost!': manoeuvre,
   'Gold Mine': { ...civil, ...own },
@@ -191,8 +193,8 @@ export const cases: EffectCase[] = [
   cancels(158, 4, 'Fruits de Mer', 'Something’s Fishy'),
   cancels(141, 4, 'Friendly Natives', 'Loyal Satrap', [{ at: 2, seat: 'red' }]),
   cancels(140, 2, 'Loyal Satrap', 'Friendly Natives'),
-  cancels(98, 5, 'Crack Trader', 'Grifter'),
-  cancels(98, 6, 'Crack Trader', 'Multilateralism'),
+  cancels(98, 5, 'Crack Trader', 'Grifter', [{ at: 2, seat: 'red' }]),
+  cancels(98, 6, 'Crack Trader', 'Multilateralism', [{ at: 2, seat: 'red' }]),
   cancels(85, 3, 'Joint Venture', 'Grifter'),
   cancels(85, 4, 'Joint Venture', 'Rare Commodity'),
   cancels(42, 3, 'Rare Commodity', 'Crack Trader'),

@@ -17,12 +17,13 @@
 // cards join the parts, which then add up to the side's total. On a phone the
 // sides scroll and the buttons stay in view.
 
-import { useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { undone } from '../undone.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { giftLimit, levelsIfWon, tradeValue } from '../../engine/trade.ts'
 import type { GameAction, TradeResult, TradeState, UnitId } from '../../types.ts'
 import { specialsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { playableEventCards } from '../eventTargets.ts'
 import { problem } from '../probe.ts'
 import { tradeSidePerks } from '../tradePerks.ts'
 import type { ActionBody, Table } from './context.ts'
@@ -35,6 +36,8 @@ export function TradeTable({ t }: { t: Table }) {
   const at = t.state.actionHistory.length
   const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null; swap: UnitId[]; noSwap: boolean }>({ at, gift: 0, advance: null, keep: null, swap: [], noSwap: false })
   const [open, setOpen] = useState(true)
+  // The trade cards that can be played on this trade now (Gazumped!…, rules version 62): offered in the Orders panel, named here.
+  const events = useMemo(() => (t.me && t.g.tradeCardsOnTrade && t.g.step.kind === 'trade' && t.g.step.trade.waiting.includes(t.me) ? playableEventCards(t.state, t.me, 'trade') : []), [t.state, t.g, t.me])
   if (s.kind !== 'trade') return null
   const tr = s.trade
   // After an Undo of the settlement, start from it.
@@ -206,6 +209,16 @@ export function TradeTable({ t }: { t: Table }) {
       )}
       {waiting && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-800 px-3 py-2 text-sm">
+          {events.length > 0 && (
+            <p className="w-full text-xs text-sky-300">
+              You can play {events.map((id, i) => (
+                <Fragment key={id}>
+                  {i > 0 && (i === events.length - 1 ? ' and ' : ', ')}
+                  <span {...cardHover(t, id)} className="font-semibold">{cardById(id).event.name}</span>
+                </Fragment>
+              ))} now, in the Orders panel, before you put up your card.
+            </p>
+          )}
           <span className="text-xs text-neutral-400">{tr.round === 3 ? (staged ? 'Trade this card instead?' : me && tr.swapFrom?.[me] ? 'Trade the card you drew instead?' : 'Change your card?') : staged ? 'Play this card?' : 'Pick a card in your hand.'}</span>
           {staged && (
             <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => t.setHandPick([])}>

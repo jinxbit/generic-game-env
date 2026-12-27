@@ -1,7 +1,7 @@
 // Crack Trader's timing (rules version 22, GameData.crackTraderAtTrade, RULES.md
 // AMBIG-34): "play at the start of a trade" is read as once the partner is
 // chosen, before any card is put up, so the partner can decide knowing it
-// trades. The other trade cards stay at the start of the Trade action.
+// trades. Blind Alley and others stay at the start of the Trade action.
 
 import { createRandom } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +19,7 @@ import type { Empire } from '../types.ts'
 
 const card = (no: number) => CE_ID_BASE + no
 const CRACK_TRADER = 98
-const JOINT_VENTURE = 85
+const BLIND_ALLEY = 17
 const BAD_AUGURY = 15
 
 function raise(ctx: Ctx, no: number, owner: string, area: string): Empire {
@@ -81,9 +81,9 @@ describe('Crack Trader once the partner is chosen (rules version 22)', () => {
   })
 
   it('can no longer be played at the start of the Trade; the other trade cards still can', () => {
-    const { ctx, e } = trading(true, 'p2', [JOINT_VENTURE])
+    const { ctx, e } = trading(true, 'p2', [BLIND_ALLEY])
     expect(ctx.g.window?.moment).toBe('tradeStart')
-    expect(windowCards(ctx, 'p2', 'tradeStart')).toEqual([card(JOINT_VENTURE)])
+    expect(windowCards(ctx, 'p2', 'tradeStart')).toEqual([card(BLIND_ALLEY)])
     expect(() => playEvent(ctx, 'p2', card(CRACK_TRADER), e.id)).toThrow(/partner is chosen/)
   })
 

@@ -275,5 +275,10 @@
   },
   "candidate": {
     "reach": 0.5
+  },
+  "verdict": {
+    "kept": true,
+    "text": "Units that can step into scoring areas earn 7.0 glory a game more, give or take 3.3 (57 deals, 339 games).",
+    "at": "2026-12-27T18:59:24.373Z"
   }
 }

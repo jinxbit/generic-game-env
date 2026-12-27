@@ -4,7 +4,7 @@
 // src/games/computerPlayers.ts; GamePage.tsx plays their moves through
 // src/hooks/useComputerPlayer.ts.
 
-import { resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
+import { redoableTail, resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
 import { loadComputerPlayer } from '../games/computerPlayers'
 import type { GameSettings } from './dbTypes'
 
@@ -37,6 +37,16 @@ function movesInEffect(history: LoggedAction[]): { entry: LoggedAction; index: n
 export function undoPastComputers(history: LoggedAction[], computerPlayers: string[]): { from: number; historyLength: number } | null {
   const last = movesInEffect(history).findLast(({ entry }) => entry.action.playerId != null && !computerPlayers.includes(entry.action.playerId))
   return last && last.index >= 0 ? { from: last.index, historyLength: history.length } : null
+}
+
+/**
+ * Whether a Redo would bring back this computer player's own move. It does
+ * that rather than think again: a person's Redo then brings the answers back
+ * too, as an Undo takes them away, and not a new answer with new draws, which
+ * would also put the rest of the undone moves out of reach.
+ */
+export function redoesOwnMove(history: LoggedAction[], playerId: string): boolean {
+  return redoableTail(history)[0]?.action.playerId === playerId
 }
 
 /** The person whose seat the screen keeps showing while a computer player acts: whoever moved last, else the first person seated. */

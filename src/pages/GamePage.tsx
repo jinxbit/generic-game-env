@@ -530,6 +530,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     playerId: isCreator ? computerActorId : null,
     playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
     submit: submitAction,
+    redo: handleRedo,
     fail: (message) => setActionError(simpleError(message)),
   })
   /** An Undo has somewhere to go: with computer players, a move a person made (handleUndo). */

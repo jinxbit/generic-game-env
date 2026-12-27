@@ -24,7 +24,7 @@ vi.mock('../../hooks/useTrafficStats', () => ({ useTrafficStats: () => '' }))
 vi.mock('../../components/ChatPanel', () => ({ ChatPanel: () => null }))
 vi.mock('../../lib/chatApi', () => ({ CHAT_PAGE_SIZE: 50, isChatEnabled: async () => false, formatUnreadBadge: () => '', getChatDisplayNames: vi.fn(), listChatMessages: vi.fn(), listOlderChatMessages: vi.fn() }))
 vi.mock('../../lib/gameStateCache', () => ({ loadCachedGameState: async () => null, saveCachedGameState: async () => {} }))
-type ViewProps = { state: GameState; myPlayerId: string | null; onAction: (a: Action) => void; platform: { notices: ReactNode; undo?: (() => void) | null } }
+type ViewProps = { state: GameState; myPlayerId: string | null; onAction: (a: Action) => void; platform: { notices: ReactNode; undo?: (() => void) | null; history?: ReactNode } }
 vi.mock('../../games/ui', () => ({
   useGameUi: () => ({
     layout: 'fullWindow',
@@ -32,6 +32,7 @@ vi.mock('../../games/ui', () => ({
       <div>
         <p>Seen by {myPlayerId}</p>
         {platform.notices}
+        {platform.history}
         <button disabled={currentActorId(state) !== 'p0'} onClick={() => onAction(simplestMove(state as never) as Action)}>Move</button>
         <button disabled={!platform.undo} onClick={() => platform.undo!()}>Take back</button>
       </div>
@@ -82,7 +83,8 @@ const show = () =>
   )
 
 const state = () => api.state as GameState
-const movers = () => resolveHistory(state().actionHistory).effective.map((e) => e.action.playerId)
+const effective = () => resolveHistory(state().actionHistory).effective
+const movers = () => effective().map((e) => e.action.playerId)
 /** Alice's go, however many moves the computer has to make first. */
 const alicesGo = () => waitFor(() => expect(screen.getByRole('button', { name: 'Move' })).toBeEnabled(), { timeout: 15_000 })
 
@@ -99,11 +101,18 @@ describe('a computer player on the game screen', () => {
     }
     const played = movers()
     expect(played.at(-1)).toBe('p1')
+    const answers = effective()
     const lastOwn = played.lastIndexOf('p0')
     fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
     await waitFor(() => expect(movers()).toEqual(played.slice(0, lastOwn)))
     // It is Alice's go again, so nothing is played over what was taken back.
     expect(currentActorId(state())).toBe('p0')
+
+    // One Redo brings back her move and the very answers it got, not new ones.
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    await waitFor(() => expect(movers()).toEqual(played), { timeout: 15_000 })
+    expect(effective()).toEqual(answers)
+    expect(resolveHistory(state().actionHistory).canRedo).toBe(false)
   })
 
   it('asks for the device to be passed only to people', { timeout: 60_000 }, async () => {

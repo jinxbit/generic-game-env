@@ -1,7 +1,7 @@
 import type { LoggedAction } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { hasComputerPlayer, loadComputerPlayer } from '../../games/computerPlayers'
-import { isComputerPlayer, lastPersonToMove, nextComputerName, undoPastComputers } from '../computerPlayers'
+import { isComputerPlayer, lastPersonToMove, nextComputerName, redoesOwnMove, undoPastComputers } from '../computerPlayers'
 
 const move = (playerId: string | null, type = 'MOVE', extra: object = {}): LoggedAction => ({ action: { type, playerId, ...extra } }) as unknown as LoggedAction
 
@@ -22,6 +22,13 @@ describe('computer players of a hotseat room', () => {
   it('leaves out moves already undone', () => {
     // b's move and the computer's answer are taken back: the next Undo is of a's.
     expect(undoPastComputers([move('a'), move('b'), move('c'), move('b', 'UNDO_ACTION', { steps: 2 })], ['c'])).toEqual({ from: 0, historyLength: 4 })
+  })
+
+  it('knows an undone move of its own from someone else’s', () => {
+    const undone = [move('a'), move('c'), move('a', 'UNDO_ACTION', { steps: 2 })]
+    expect(redoesOwnMove(undone, 'c')).toBe(false)
+    expect(redoesOwnMove([...undone, move('a', 'REDO_ACTION')], 'c')).toBe(true)
+    expect(redoesOwnMove([move('a')], 'c')).toBe(false)
   })
 
   it('keeps the screen with the person who moved last', () => {

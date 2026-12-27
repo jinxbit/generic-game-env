@@ -1,4 +1,5 @@
-import { resolveHistory, undoTarget } from './historyFold.ts'
+import { resolveHistory, undoTargets } from './historyFold.ts'
+import { applyLoggedAction } from './applyAction.ts'
 import { definitionFor } from './registry.ts'
 import { replayActions, type ReplayOptions } from './replay.ts'
 import type { LoggedAction } from './actions.ts'
@@ -19,14 +20,15 @@ export { resolveHistory } from './historyFold.ts'
  * buildGenesisState (src/lib/gameGenesis.ts) — is needed because undoing
  * isn't a step forward from `state`; it's a shorter replay from the start.
  *
- * One call always reverts exactly one log entry, including any forced
- * follow-ups folded into it (see applyAction's doc comment).
+ * One call reverts `steps` log entries (one, unless the player went back to an
+ * earlier point of the log), each including any forced follow-ups folded into
+ * it (see applyAction's doc comment).
  */
-export function applyUndoAction(genesis: GameState, state: GameState, playerId: string | null, options?: ReplayOptions): ActionResult {
+export function applyUndoAction(genesis: GameState, state: GameState, playerId: string | null, options?: ReplayOptions, steps = 1): ActionResult {
   if (!resolveHistory(state.actionHistory).canUndo) {
     return { ok: false, error: 'Nothing left to undo.' }
   }
-  return { ok: true, state: replayActions(genesis, historyWithUndo(state, playerId), options) }
+  return { ok: true, state: replayActions(genesis, historyWithUndo(state, playerId, steps), options) }
 }
 
 /**
@@ -35,8 +37,8 @@ export function applyUndoAction(genesis: GameState, state: GameState, playerId: 
  * before it does (the undo-action Edge Function picks a replay checkpoint for
  * it, ./replayCheckpoints.ts).
  */
-export function historyWithUndo(state: GameState, playerId: string | null): LoggedAction[] {
-  return [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
+export function historyWithUndo(state: GameState, playerId: string | null, steps = 1): LoggedAction[] {
+  return [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId, ...(steps > 1 ? { steps } : {}) }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
 }
 
 /** historyWithUndo's mirror for Redo. */
@@ -80,24 +82,38 @@ export function applyRedoAction(genesis: GameState, state: GameState, playerId: 
  * applyUndoAction first and pass its state as `undone`, so the game is
  * replayed once rather than twice: on a long game one replay is most of the
  * Edge Function's CPU budget, and two pushed undo-action past the runtime's
- * hard limit (a 500 with no error of ours in the log).
+ * hard limit (a 500 with no error of ours in the log). `steps`: how many moves
+ * the undo takes back; one of them revealing something is enough.
  */
-export function isUndoLockedByReveal(genesis: GameState, state: GameState, undone?: GameState): boolean {
+export function isUndoLockedByReveal(genesis: GameState, state: GameState, undone?: GameState, steps = 1): boolean {
   if (!state.lockRevealedInformationEnabled) return false
-  const target = undoTarget(state.actionHistory)
-  if (!target) return false
+  const targets = undoTargets(state.actionHistory, steps)
+  if (!targets.length) return false
   const game = definitionFor(state)
   const viewers = state.players.map((p) => p.id)
 
-  if (target.random && target.random.length > 0 && viewers.some((viewer) => !game.isActionSecret(target, state, viewer))) return true
+  if (targets.some((target) => target.random && target.random.length > 0 && viewers.some((viewer) => !game.isActionSecret(target, state, viewer)))) return true
 
   let after = undone
   if (!after) {
-    const result = applyUndoAction(genesis, state, null)
+    const result = applyUndoAction(genesis, state, null, undefined, steps)
     if (!result.ok) return false
     after = result.state
   }
-  return resolveHistory(after.actionHistory).effective.some((entry) =>
-    viewers.some((viewer) => !game.isActionSecret(entry, state, viewer) && game.isActionSecret(entry, after, viewer)),
-  )
+  // Several moves are judged at every point they are taken back through: a secret and the move that
+  // revealed it may both be among them, and then only the point between the two still shows it as secret.
+  const kept = resolveHistory(after.actionHistory).effective
+  const all = [...kept, ...targets]
+  const seen = all.map((entry) => viewers.filter((viewer) => !game.isActionSecret(entry, state, viewer)))
+  let at = after
+  for (let count = kept.length; count < all.length; count++) {
+    if (count > kept.length) {
+      const result = applyLoggedAction(at, all[count - 1])
+      // It was in effect a moment ago; if it can't be followed, better refused than let through.
+      if (!result.ok) return true
+      at = result.state
+    }
+    for (let i = 0; i < count; i++) if (seen[i].some((viewer) => game.isActionSecret(all[i], at, viewer))) return true
+  }
+  return false
 }

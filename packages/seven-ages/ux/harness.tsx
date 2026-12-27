@@ -13,7 +13,7 @@
 
 import '../../../src/index.css'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
-import { createRandom } from '@game-platform/sdk'
+import { buildGameLogFrom, createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -558,6 +558,9 @@ const platform: PlatformSlots = {
   chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
   chatUnread: 2,
   pastStates: async () => replayedPast(genesis, state.actionHistory),
+  logEvents: buildGameLogFrom(genesis, state.actionHistory),
+  reviewAt: (i) => console.info('review after', i),
+  undoFrom: (i) => console.info('undo from', i),
   log: (
     <ul className="flex flex-col gap-1 text-xs text-neutral-300">
       {state.game.lastEvents.map((x, i) => (

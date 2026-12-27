@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { GameActionBase, LoggedAction } from './actions.ts'
-import type { GameState } from './types.ts'
+import type { GameEvent, GameState } from './types.ts'
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from './gameDefinition.ts'
 
 /**
@@ -124,6 +124,24 @@ export interface PlatformSlots {
    * game's own "Undo last" control. Null when undo isn't available now.
    */
   undo?: (() => void) | null
+  /**
+   * The same narration as `log`, for a game that draws a log of its own: every
+   * line still tied to its entry (`entryIndex`), taken-back ones included, with
+   * what the game attached to it (`data`), and the state the lines lead to:
+   * the live game's, also while history is being reviewed. `ok` is false when
+   * a move couldn't be replayed: the log ends there, short of the game. Null
+   * while it can't be told, or is still being read (`logReading`).
+   */
+  logEvents?: { events: GameEvent[]; state: GameState; ok: boolean } | null
+  /** How far a long game's log has been read, 0 to 1, while there is none to show yet. */
+  logReading?: number | null
+  /** Open history review at the point right after a log entry. */
+  reviewAt?: ((entryIndex: number) => void) | null
+  /**
+   * Undo everything from a log entry on, that entry included, as one Undo. The
+   * platform asks the player first. Null when undo isn't available now.
+   */
+  undoFrom?: ((entryIndex: number) => void) | null
   /**
    * The game's whole past, one move at a time, for a view of its own over it
    * (7 Ages' History map). Loaded when called: a hidden-information viewer's

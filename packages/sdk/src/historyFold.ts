@@ -56,9 +56,9 @@ function walkHistory(history: LoggedAction[]): { substantive: LoggedAction[]; po
 
 /**
  * How many gameplay entries an UNDO_ACTION/REDO_ACTION entry moves the
- * pointer by: 1, unless it carries `steps`. Nothing submits `steps` any more
- * (the grouped undo of PR 159 was reverted), but a few entries logged while
- * it was live have it, and they must keep replaying as they were made.
+ * pointer by: 1, unless it carries `steps`. An Undo made from the log goes
+ * back several moves at once (undoStepsTo) and carries it; so do a few entries
+ * from the grouped undo of PR 159, since reverted.
  */
 export function stepsOf(entry: LoggedAction): number {
   const steps = (entry.action as { steps?: unknown }).steps
@@ -92,8 +92,27 @@ export function gameplayPosition(history: LoggedAction[]): number {
  * effect — or null when there's nothing to undo.
  */
 export function undoTarget(history: LoggedAction[]): LoggedAction | null {
+  return undoTargets(history, 1)[0] ?? null
+}
+
+/** The gameplay entries an Undo of `steps` moves would revert right now, oldest first. */
+export function undoTargets(history: LoggedAction[], steps: number): LoggedAction[] {
   const { substantive, pointer } = walkHistory(history)
-  return pointer > 0 ? substantive[pointer - 1] : null
+  return substantive.slice(Math.max(0, pointer - steps), pointer)
+}
+
+/**
+ * How many moves an Undo has to take back for the game to stand where it did
+ * just before raw log entry `index`: the moves in effect now beyond those in
+ * effect then (a Redo since may have brought back one logged before `index`).
+ * 0 when there is none, or when no Undo leads there: some move in effect then
+ * has been taken back and played over since.
+ */
+export function undoStepsTo(history: LoggedAction[], index: number): number {
+  const now = walkHistory(history)
+  const then = walkHistory(history.slice(0, Math.max(0, index)))
+  for (let i = 0; i < then.pointer; i++) if (i >= now.pointer || now.substantive[i] !== then.substantive[i]) return 0
+  return now.pointer - then.pointer
 }
 
 /**

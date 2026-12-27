@@ -5,10 +5,11 @@ import { RulesUpdatePanel } from '../components/RulesUpdatePanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
-import { applyAction, availableRules, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
+import { useGameLog } from '../hooks/useGameLog'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
@@ -66,6 +67,9 @@ import { setPendingRedirect } from '../lib/pendingRedirect'
  * the latest state. Capped so a genuinely stuck case still surfaces an error.
  */
 const MAX_WRITE_RETRIES = 3
+
+/** The log of a game that can't be told: one array, so memos over it hold. */
+const NO_EVENTS: GameEvent[] = []
 
 /**
  * Whether this game hides information from its viewer: both
@@ -648,20 +652,14 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * the log panel marks the reviewed step and what hasn't happened yet at that
    * point, and its lines jump the review to their move.
    */
-  // Keeps its work between moves: rebuilding a long game's log from genesis
-  // after every move froze the page for seconds (createGameLogBuilder).
-  const gameLogBuilder = useMemo(() => (genesis ? createGameLogBuilder(genesis) : null), [genesis])
-  const visibleGameLog = useMemo(() => {
+  const { log: builtLog, reading: logReading } = useGameLog(game?.id ?? null, genesis, viewLog ? null : gameState)
+  const gameLog = useMemo((): BuiltGameLog | null => {
     // A view-log game's entries carry their narration, already worded for
     // this viewer by the server.
-    if (viewLog && gameState) return buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[])
-    if (!gameLogBuilder || !gameState) return []
-    try {
-      return redactGameLog(gameLogBuilder.build(gameState.actionHistory).events, gameState, me?.id ?? null)
-    } catch {
-      return []
-    }
-  }, [gameLogBuilder, gameState, me?.id, viewLog])
+    if (viewLog && gameState) return { events: buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[]), state: gameState, ok: true }
+    return builtLog && gameState ? { ...builtLog, events: redactGameLog(builtLog.events, gameState, me?.id ?? null) } : null
+  }, [builtLog, gameState, me?.id, viewLog])
+  const visibleGameLog = gameLog?.events ?? NO_EVENTS
 
   /** The most recently updated other game that's waiting on one of this user's seats. */
   const nextGameNeedingInput = useMemo(() => {
@@ -809,23 +807,26 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * (undoLockedByReveal above): the server refuses an enforced game's undo itself, and a client-trusted
    * game's is refused here, against the freshest state writeWithRetry has.
    */
-  async function handleUndo() {
+  async function handleUndo(to?: { from: number; historyLength: number }) {
     if (!game) return
     await movesAheadRef.current?.idle()
     setUndoing(true)
     try {
       if (game.settings.ruleEnforcementEnabled) {
-        const result = await runEnforced(() => undoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined))
+        const result = await runEnforced(() => undoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined, to))
         setActionError(result.ok ? null : simpleError(result.error))
         return
       }
       const override = adminModeActive && canAdminOverride
       const result = await writeWithRetry((state) => {
-        if (!canChangeRules && movesRulesChange(state.actionHistory, 'undo')) return { ok: false, error: RULES_CHANGE_OWNER_ONLY }
+        if (to && to.historyLength !== state.actionHistory.length) return { ok: false, error: 'The game has moved on since. Look at the log again.' }
+        const steps = to ? undoStepsTo(state.actionHistory, to.from) : 1
+        if (to && steps === 0) return { ok: false, error: 'Nothing left to undo.' }
+        if (!canChangeRules && movesRulesChange(state.actionHistory, 'undo', steps)) return { ok: false, error: RULES_CHANGE_OWNER_ONLY }
         const genesisForState = buildGenesisState(game, players, state.setupRandom)
         // Replayed once and handed to the lock check, which would otherwise replay it again.
-        const undone = applyUndoAction(genesisForState, state, me?.id ?? null)
-        if (undone.ok && !isHotseat && !override && isUndoLockedByReveal(genesisForState, state, undone.state)) {
+        const undone = applyUndoAction(genesisForState, state, me?.id ?? null, undefined, steps)
+        if (undone.ok && !isHotseat && !override && isUndoLockedByReveal(genesisForState, state, undone.state, steps)) {
           return { ok: false, error: 'That move revealed information to the players, so undoing it takes the room owner or an admin, with room admin mode on.' }
         }
         return undone
@@ -844,6 +845,22 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     } finally {
       setUndoing(false)
     }
+  }
+
+  /**
+   * Undo from the log (Lior, 26 Dec 2026: "I want to be able to undo using the
+   * log"): takes back every move from raw log entry `from` on, as one Undo.
+   * Asked first, because it takes back other players' moves too.
+   */
+  function handleUndoFrom(from: number) {
+    if (!gameState) return
+    const history = gameState.actionHistory
+    const steps = undoStepsTo(history, from)
+    if (steps === 0) return
+    const what = steps === 1 ? 'the last move' : `the last ${steps} moves`
+    if (!window.confirm(`Undo ${what}? The game goes back to that point for everyone. Redo brings the moves back one at a time, until somebody plays on.`)) return
+    setReviewIndex(null)
+    void handleUndo({ from, historyLength: history.length })
   }
 
   /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). */
@@ -1368,6 +1385,10 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       </button>
     </div>
   )
+  /** Undo is there to press at all (the server still judges each move an undo from the log takes back). */
+  // A redacted view without a view log ends at the first move still secret from this viewer, so neither its
+  // length nor its count of moves is the game's: the undo-action Edge Function would refuse it.
+  const undoFromLog = undoing || submitting || !gameState || !historyPointer.canUndo || !(viewLog || seesWholeGame) ? null : handleUndoFrom
   const reviewBannerNode = isReviewingHistory ? (
     <div ref={reviewBannerRef} className="flex flex-wrap items-center gap-3 rounded-md border border-amber-700/40 bg-amber-500/10 p-3 text-sm text-amber-200">
       <span className="font-medium">Reviewing history</span>
@@ -1430,24 +1451,32 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
           </button>
         ))}
       </div>
+      {undoFromLog && gameState && reviewIndex !== null && undoStepsTo(gameState.actionHistory, reviewIndex) > 0 && (
+        <button type="button" onClick={() => undoFromLog(reviewIndex)} title="Take the live game back to this point, for everyone." className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400">
+          Undo to here
+        </button>
+      )}
       <button type="button" onClick={() => setReviewIndex(null)} className="ml-auto rounded-md border border-amber-700/60 px-3 py-1 font-medium hover:border-amber-400">
         Back to live
       </button>
     </div>
   ) : null
+  const openReviewAfter = (entryIndex: number) => {
+    setReviewGranularity('move')
+    setReviewIndex(entryIndex + 1)
+  }
   const logNode = (fill: boolean) => (
     <div ref={logPanelRef} className={fill ? 'h-full min-h-0' : undefined}>
       <GameLogPanel
         fill={fill}
         events={visibleGameLog}
+        reading={logReading}
+        stopped={gameLog?.ok === false}
         players={players}
         review={isReviewingHistory && reviewIndex !== null ? { from: reviewStepStart ?? reviewIndex, to: reviewIndex } : undefined}
         onSelectEntry={
           gameState && gameState.actionHistory.length > 0
-            ? (entryIndex) => {
-                setReviewGranularity('move')
-                setReviewIndex(entryIndex + 1)
-              }
+            ? openReviewAfter
             : undefined
         }
       />
@@ -1652,6 +1681,10 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       actionError: actionError?.message ?? null,
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
+      logEvents: gameLog,
+      logReading,
+      reviewAt: gameState.actionHistory.length > 0 ? openReviewAfter : null,
+      undoFrom: undoFromLog,
       pastStates: loadPastStates,
     }
     return (

@@ -1,5 +1,5 @@
 import type { ChangeRulesAction, LoggedAction } from './actions.ts'
-import { redoableTail, undoTarget } from './historyFold.ts'
+import { redoableTail, undoTargets } from './historyFold.ts'
 import { definitionFor, findGameDefinition, listRulesVersions } from './registry.ts'
 import type { Random } from './random.ts'
 import type { ActionResult, GameState } from './types.ts'
@@ -72,11 +72,12 @@ export function applyChangeRules(state: GameState, action: ChangeRulesAction, ra
  * Whether an Undo (or a Redo) right now would take back (or bring back) a
  * rules change. Which rules a room plays by is its owner's or an admin's
  * decision, so unlike any other undo this one is only theirs too: checked by
- * the undo-action/redo-action Edge Functions and by GamePage.tsx.
+ * the undo-action/redo-action Edge Functions and by GamePage.tsx. `steps`:
+ * how many moves the Undo takes back.
  */
-export function movesRulesChange(history: LoggedAction[], way: 'undo' | 'redo'): boolean {
-  const entry = way === 'undo' ? undoTarget(history) : redoableTail(history)[0]
-  return entry?.action.type === 'CHANGE_RULES'
+export function movesRulesChange(history: LoggedAction[], way: 'undo' | 'redo', steps = 1): boolean {
+  const entries = way === 'undo' ? undoTargets(history, steps) : redoableTail(history).slice(0, 1)
+  return entries.some((entry) => entry.action.type === 'CHANGE_RULES')
 }
 
 /** Why someone else's is refused. */

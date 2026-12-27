@@ -91,4 +91,20 @@ describe('GameLogBuilder', () => {
     expect(builder.build(final.actionHistory).events).toBe(a.events)
     expect(builder.build(final.actionHistory.slice(0, -1)).events).not.toBe(a.events)
   })
+
+  it('gives the same log read a move at a time, dropped and resumed, and from saved work', () => {
+    const once = createGameLogBuilder(genesis).build(final.actionHistory)
+    const builder = createGameLogBuilder(genesis)
+    const dropped = builder.walk(final.actionHistory)
+    for (let i = 0; i < 60; i++) dropped.next()
+    const saved = structuredClone(builder.save())!
+    expect(builder.build(final.actionHistory).events).toEqual(once.events)
+
+    const other = createGameLogBuilder(genesis)
+    expect(other.restore(saved, final.actionHistory.slice(1))).toBe(false)
+    expect(other.restore(saved, final.actionHistory)).toBe(true)
+    const restored = other.build(final.actionHistory)
+    expect(restored.events).toEqual(once.events)
+    expect(JSON.stringify(restored.state)).toBe(JSON.stringify(once.state))
+  })
 })

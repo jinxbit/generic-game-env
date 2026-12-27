@@ -137,6 +137,8 @@ export interface ProductionStack {
   applyAction(userId: string, gameId: string, action: Action): Promise<EnforcedCallResult>
   undoAction(userId: string, gameId: string, sinceActionIndex: number | undefined, protocol: 2): Promise<EnforcedReplayDeltaResult | EnforcedCallResult>
   undoAction(userId: string, gameId: string): Promise<EnforcedCallResult>
+  /** The undo from the log: everything from raw entry `from` on, of a log `historyLength` long. */
+  undoFrom(userId: string, gameId: string, from: number, historyLength: number): Promise<EnforcedCallResult>
   redoAction(userId: string, gameId: string, sinceActionIndex: number | undefined, protocol: 2): Promise<EnforcedReplayDeltaResult | EnforcedCallResult>
   redoAction(userId: string, gameId: string): Promise<EnforcedCallResult>
   /** Calls the real start-game Edge Function as `userId` — gameApi.ts's startGameFromLobby's enforced branch. */
@@ -466,6 +468,7 @@ export async function createProductionStack(): Promise<ProductionStack> {
       invokeEnforced('apply-action', userId, { gameId, action, ...deltaFields(sinceActionIndex, protocol) })) as ProductionStack['applyAction'],
     undoAction: ((userId: string, gameId: string, sinceActionIndex?: number, protocol?: number) =>
       invokeEnforced('undo-action', userId, { gameId, ...deltaFields(sinceActionIndex, protocol) })) as ProductionStack['undoAction'],
+    undoFrom: (userId, gameId, from, historyLength) => invokeEnforced('undo-action', userId, { gameId, from, historyLength }),
     redoAction: ((userId: string, gameId: string, sinceActionIndex?: number, protocol?: number) =>
       invokeEnforced('redo-action', userId, { gameId, ...deltaFields(sinceActionIndex, protocol) })) as ProductionStack['redoAction'],
     startGame: (userId, gameId) => invoke<{ ok: true }>('start-game', userId, { gameId }),

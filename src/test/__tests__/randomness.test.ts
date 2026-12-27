@@ -149,6 +149,24 @@ describe('lockRevealedInformationEnabled through undo-action', () => {
     expect(await stack.undoAction(CAROL, GAME_ID)).toMatchObject({ ok: false, status: 403 })
   })
 
+  it('refuses an undo from the log when any of the moves it takes back revealed something', async () => {
+    await startRoom(stack, { gameType: 'unique-pick', settings: { hiddenInformationEnabled: true, lockRevealedInformationEnabled: true } })
+    await play(stack, 'seat-alice', 1)
+    await play(stack, 'seat-bob', 2)
+    await play(stack, 'seat-carol', 3) // reveals every pick
+    await play(stack, 'seat-alice', 2) // still secret
+    expect(await stack.undoFrom(ALICE, GAME_ID, 2, 4)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.undoFrom(ALICE, GAME_ID, 3, 4)).toMatchObject({ ok: true })
+  })
+
+  it('refuses an undo from the log that takes back a reveal together with what it revealed', async () => {
+    await startRoom(stack, { gameType: 'unique-pick', settings: { hiddenInformationEnabled: true, lockRevealedInformationEnabled: true } })
+    await play(stack, 'seat-alice', 1)
+    await play(stack, 'seat-bob', 2)
+    await play(stack, 'seat-carol', 3) // reveals every pick
+    expect(await stack.undoFrom(ALICE, GAME_ID, 0, 3)).toMatchObject({ ok: false, status: 403 })
+  })
+
   it('never locks without the option', async () => {
     await startRoom(stack)
     await play(stack, 'seat-alice', 1)

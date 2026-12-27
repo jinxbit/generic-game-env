@@ -18,19 +18,27 @@ export function GameLogPanel({
   players,
   review,
   onSelectEntry,
+  reading = null,
+  stopped = false,
   fill = false,
 }: {
   events: GameEvent[]
   players: PlayerRow[]
   review?: { from: number; to: number }
   onSelectEntry?: (entryIndex: number) => void
+  /** How far a long game's log has been read, 0 to 1, while there is none to show yet (useGameLog). */
+  reading?: number | null
+  /** The log ends at a move that couldn't be replayed, short of the game. */
+  stopped?: boolean
   /** Stretch to the container's height (a full-window game's log tab) instead of the page layout's capped box. */
   fill?: boolean
 }) {
+  if (reading !== null) return <p className="p-2 text-sm text-neutral-500">Reading the game… {Math.floor(reading * 100)}%</p>
   if (events.length === 0) return fill ? <p className="p-2 text-sm text-neutral-500">Nothing has happened yet.</p> : null
   return (
     <section className={`flex flex-col gap-2 rounded-md border border-neutral-800 ${fill ? 'h-full min-h-0 p-2' : 'p-4'}`}>
       <h2 className="font-medium">Log</h2>
+      {stopped && <p className="text-xs text-amber-400">The log ends early: a later move can’t be replayed. The game itself is not affected.</p>}
       <ol className={`flex flex-col gap-1 overflow-auto text-sm text-neutral-300 ${fill ? 'min-h-0 flex-1' : 'max-h-80'}`}>
         {[...events].reverse().map((event) => {
           const inStep = review !== undefined && event.entryIndex >= review.from && event.entryIndex < review.to

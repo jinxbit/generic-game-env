@@ -60,6 +60,8 @@ export interface GameEvent {
   redactedMessage?: string
   /** Mirrors LoggedAction.viaAdminMode — rendered as an "(admin mode)" tag. */
   adminMode?: boolean
+  /** What the game attached to the step for its own view (ActionDescription.data), on the step's first line. */
+  data?: unknown
 }
 
 export interface GameState<TData = unknown, TOptions = unknown> {

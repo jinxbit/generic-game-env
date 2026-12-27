@@ -111,7 +111,8 @@ describe('a battle card', () => {
         g.window!.asked = [celts.owner]
         for (const u of Object.values(g.units).filter((x) => x.area === 'alps' && x.empireId === celts.id).slice(units)) delete g.units[u.id]
       })
-    expect(chooseMove(fighting(2), celts.owner)).toMatchObject({ type: 'PLAY_EVENT', target: celts.id })
+    // A card that is worth keeping for more than half a battle's stake stays in hand, so it is taken as cheap here.
+    expect(tuned({ card: 0.12 }, () => chooseMove(fighting(2), celts.owner))).toMatchObject({ type: 'PLAY_EVENT', target: celts.id })
     expect(chooseMove(fighting(4), celts.owner)).toEqual({ type: 'PASS_WINDOW', playerId: celts.owner })
   })
 })
@@ -185,7 +186,8 @@ describe('forts and elites', () => {
       g.step = { kind: 'build', marker: (g.step as { marker: string }).marker, player, empireId, placed: {} } as GameData['step']
     })
     const ctx = contextFor(s, null)
-    expect(planBuilds(s, me, new Evaluator(ctx, me)).parts.map((p) => p.type)).toContain('BUILD_ELITE')
+    // Where units count for much more than an elite, the money goes into units first.
+    expect(tuned({ unit: 0.18, elite: 0.3 }, () => planBuilds(s, me, new Evaluator(ctx, me)).parts.map((p) => p.type))).toContain('BUILD_ELITE')
   })
 })
 

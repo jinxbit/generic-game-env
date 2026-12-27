@@ -481,7 +481,7 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       break
     }
     case 'temples':
-      if (e && !quick && ctx.opts.deusVult) for (const religion of religionsOf(e)) for (const area of lands) out.push({ type: 'BUILD_TEMPLE', area, religion })
+      if (e && ctx.opts.deusVult) for (const religion of religionsOf(e)) for (const area of quick ? lands.slice(0, 5) : lands) out.push({ type: 'BUILD_TEMPLE', area, religion })
       break
   }
   return out

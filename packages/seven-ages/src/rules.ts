@@ -53,7 +53,7 @@ import { finishSetupStage, setupCapital, setupFort, setupLeader, setupSpecial, s
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { keepLateral } from './engine/cardEventsReact.ts'
-import { tradeBack, tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
+import { tradeAfterEvents, tradeBack, tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, setWildPlan, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
@@ -446,6 +446,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   g.lastEvents = []
   if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
   dispatch(ctx, action)
+  if (!waitingOnOthers(g)) tradeAfterEvents(ctx)
   sweepTributes(ctx)
   discardSpentArtefacts(ctx)
   settleStackTops(g)
@@ -1547,12 +1548,14 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * Version 61 starts empires as their cards and the rulebook print it, and puts a
  * discarded empire's card on the discard pile (`GameData.printedStarts`,
  * AMBIG-200).
+ * Version 62 plays the trade cards printed "before the cards are revealed" once
+ * the partner is chosen (`GameData.tradeCardsOnTrade`, AMBIG-220).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V60`), so a game replays exactly as it was played.
+ * `V6`-`V61`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 61,
+  rulesVersion: 62,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1629,6 +1632,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 59) game.printedDisorder = true
     if (lobby.rulesVersion >= 60) game.printedProduction = true
     if (lobby.rulesVersion >= 61) game.printedStarts = true
+    if (lobby.rulesVersion >= 62) game.tradeCardsOnTrade = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1864,3 +1868,6 @@ export const gameDefinitionV59: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 60 — some empires started differently from what their cards print. Kept registered so games started under it still replay. */
 export const gameDefinitionV60: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 60 }
+
+/** Rules version 61 — Gazumped! and the other trade cards printed “before the cards are revealed” were played before the partner was chosen. Kept registered so games started under it still replay. */
+export const gameDefinitionV61: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 61 }

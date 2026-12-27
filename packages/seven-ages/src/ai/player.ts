@@ -26,10 +26,10 @@ import { candidateMoves } from '../bots.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
 import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
-import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
+import { levelsIfWon, rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, GameAction, MarkerFace, PlayerId, TradeState } from '../types.ts'
 import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
@@ -195,6 +195,7 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
     outlook: (s, empireId, action) => outlook(s, me, ev, empireId, action),
     trade: (s) => {
       const ctx = readingContext(s)
+      if (s.game.step.kind === 'trade') return tradeOutlook(s, me, ev, s.game.step.trade)
       if (s.game.step.kind !== 'tradePartner') return 0
       const e = empire(ctx, s.game.step.empireId)
       return Math.max(0, ...rankedTradePartners(ctx, e).map((id) => tradeGain(s, me, ev, e.id, id)))
@@ -236,6 +237,34 @@ function tradeGain(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empi
   return win * won + (1 - win) * (lost + 0.03 * AVERAGE_CARD)
 }
 
+/** Glory the trade being made promises this side, the cards played on it counted (rules version 62: they are played once the partner is known). */
+function tradeOutlook(state: GameState, me: PlayerId, ev: Evaluator, trade: TradeState): number {
+  const ctx = contextFor(state, null)
+  const g = ctx.g
+  const starts = g.empires[trade.empireId].owner === me
+  const e = g.empires[starts ? trade.empireId : trade.partner]
+  if (!e || e.owner !== me) return 0
+  const other = starts ? trade.partner : trade.empireId
+  const x = other === 'deck' ? null : g.empires[other]
+  const card = Math.max(0, ...g.players[me].hand.map((c) => cardById(c).value))
+  const side = (y: Empire, c: number) => tradeValue(ctx, y).total + c * (actionEffect(ctx, y, 'gazumped') ? 2 : 1)
+  const win = 1 / (1 + Math.exp(-(side(e, card) - (x ? side(x, AVERAGE_CARD) : AVERAGE_CARD)) / 1.5))
+  const now = ev.value(ctx)
+  // Joint Venture brings the side that doesn't win a level too.
+  const consolation = actionEffect(ctx, g.empires[trade.empireId], 'jointVenture') ? 1 : 0
+  const mine = levelsIfWon(ctx, trade, e).total
+  const theirs = x ? levelsIfWon(ctx, trade, x).total : 0
+  const worth = (up: number, them: number) => {
+    e.level += up
+    if (x) x.level += them
+    const value = ev.value(ctx) - now
+    e.level -= up
+    if (x) x.level -= them
+    return value
+  }
+  return win * worth(mine, consolation) + (1 - win) * (worth(consolation, theirs) + 0.03 * AVERAGE_CARD)
+}
+
 /** The cards to offer, best first: the least valuable that should still win, else the lowest, since the other side is paid its value. */
 function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId; partner: EmpireId | 'deck' }): number[] {
   const ctx = readingContext(state)
@@ -244,11 +273,12 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const other = mine === trade.empireId ? trade.partner : trade.empireId
   if (mine === 'deck') return hand
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
-  // Beating a card of 5 wins most trades.
-  const enough = hand.filter((c) => lead + cardById(c).value > 5)
+  // Beating a card of 5 wins most trades. Gazumped! doubles the card.
+  const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1
+  const enough = hand.filter((c) => lead + times * cardById(c).value > 5)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
-  return lead + top >= AVERAGE_CARD ? [...hand].reverse() : hand
+  return lead + times * top >= AVERAGE_CARD ? [...hand].reverse() : hand
 }
 
 // ---------------------------------------------------------------- battles

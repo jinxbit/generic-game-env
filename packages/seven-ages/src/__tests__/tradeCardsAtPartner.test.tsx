@@ -31,8 +31,8 @@ if (!('ResizeObserver' in globalThis)) {
 afterEach(cleanup)
 
 const card = (no: number) => CE_ID_BASE + no
-const JOINT_VENTURE = 85
-const GRIFTER = 36
+const SWEET_DEAL = 119
+const BLIND_ALLEY = 17
 
 function raise(ctx: Ctx, no: number, owner: string, area: string): Empire {
   const id = `e${no}`
@@ -49,7 +49,7 @@ function raise(ctx: Ctx, no: number, owner: string, area: string): Empire {
   return e
 }
 
-/** p1's empire begins a Trade, holding Joint Venture; `other`: p2 (its neighbour) holds Grifter. */
+/** p1's empire begins a Trade, holding Sweet Deal; `other`: p2 (its neighbour) holds Blind Alley. */
 function trading(atPartner: boolean, other = false) {
   const state = newGame({ players: 3, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } })
   const ctx = contextFor(state, createRandom('trade-cards', 1))
@@ -60,8 +60,8 @@ function trading(atPartner: boolean, other = false) {
   const x = raise(ctx, 41, 'p2', 'palestine')
   const marker = { id: 'mt', owner: 'p1', face: 'trade' as const, empireId: e.id, flipped: true, usedAs: 'trade' as const }
   ctx.g.markers.push(marker)
-  ctx.g.players.p1.hand.push(card(JOINT_VENTURE), card(1))
-  ctx.g.players.p2.hand.push(card(3), ...(other ? [card(GRIFTER)] : []))
+  ctx.g.players.p1.hand.push(card(SWEET_DEAL), card(1))
+  ctx.g.players.p2.hand.push(card(3), ...(other ? [card(BLIND_ALLEY)] : []))
   runAction(ctx, marker, 'trade')
   return { state, ctx, e, x }
 }
@@ -72,8 +72,8 @@ describe('the trader’s trade cards (rules version 28)', () => {
     const { ctx, e } = trading(true)
     expect(ctx.g.window).toBeUndefined()
     expect(ctx.g.step.kind).toBe('tradePartner')
-    playEvent(ctx, 'p1', card(JOINT_VENTURE), e.id)
-    expect(ctx.g.players.p1.hand).not.toContain(card(JOINT_VENTURE))
+    playEvent(ctx, 'p1', card(SWEET_DEAL), e.id)
+    expect(ctx.g.players.p1.hand).not.toContain(card(SWEET_DEAL))
     expect(ctx.g.step.kind).toBe('tradePartner')
   })
 
@@ -102,11 +102,11 @@ describe('the trader’s trade cards (rules version 28)', () => {
     const question = screen.getByText('Trade with whom?')
     expect(events.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Its summary is there to read before it is picked (Lior, 23 Dec 2026).
-    const summary = eventSummary(cardById(card(JOINT_VENTURE)))!
+    const summary = eventSummary(cardById(card(SWEET_DEAL)))!
     expect(summary).toBeTruthy()
-    expect(within(events).getByRole('button', { name: /Joint Venture/ })).toHaveTextContent(summary)
-    fireEvent.click(within(events).getByRole('button', { name: /Joint Venture/ }))
-    fireEvent.click(within(events).getByRole('button', { name: new RegExp(`Play Joint Venture on ${e.name}`) }))
-    expect(sent).toMatchObject([{ type: 'PLAY_EVENT', cardId: card(JOINT_VENTURE), target: e.id }])
+    expect(within(events).getByRole('button', { name: /Sweet Deal/ })).toHaveTextContent(summary)
+    fireEvent.click(within(events).getByRole('button', { name: /Sweet Deal/ }))
+    fireEvent.click(within(events).getByRole('button', { name: new RegExp(`Play Sweet Deal on ${e.name}`) }))
+    expect(sent).toMatchObject([{ type: 'PLAY_EVENT', cardId: card(SWEET_DEAL), target: e.id }])
   })
 })

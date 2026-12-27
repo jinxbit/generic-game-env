@@ -1166,9 +1166,9 @@ export const CASES: Case[] = [
   },
   {
     id: 'R12', section: 'Reactions', title: 'Crack Trader once the trade partner is chosen', tag: 'R', rules: 'AMBIG-34',
-    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [98, 85]) },
-    steps: ['Flip the Egyptians’ Trade (the Phoenicians’ player holds Crack Trader, c98, and Joint Venture, c85). Look at what the Phoenicians’ player is offered; Pass.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Crack Trader on the Egyptians and Pass; both sides play their trade cards.'],
-    expected: ['“Pharaonic Egyptians start a Trade. Play a card?” offers Joint Venture only, not Crack Trader.', 'Before any card is put up, the Phoenicians’ player is asked “Pharaonic Egyptians trade with Phoenicians, before any card is put up. Play a card?” with Crack Trader offered.', 'The winner’s progress is doubled (3 more at most); the result says “Crack Trader doubles it”. Games started before rules version 22 offer Crack Trader at the start of the Trade.'],
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [98, 17]) },
+    steps: ['Flip the Egyptians’ Trade (the Phoenicians’ player holds Crack Trader, c98, and Blind Alley, c17). Look at what the Phoenicians’ player is offered; Pass.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Crack Trader on the Egyptians and Pass; both sides play their trade cards.'],
+    expected: ['“Pharaonic Egyptians start a Trade. Play a card?” offers Blind Alley only, not Crack Trader.', 'Before any card is put up, the Phoenicians’ player is asked “Pharaonic Egyptians trade with Phoenicians, before any card is put up. Play a card?” with Crack Trader offered.', 'The winner’s progress is doubled (3 more at most); the result says “Crack Trader doubles it”. Games started before rules version 22 offer Crack Trader at the start of the Trade.'],
   },
   {
     id: 'R13', section: 'Reactions', title: 'Infiltration of a Crack Trader', tag: 'E', rules: 'AMBIG-37',

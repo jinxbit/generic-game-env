@@ -107,6 +107,12 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
   autoPlayEmptyHands(ctx)
 }
 
+/** Rules version 62: a side that played its last card as an event on the trade trades with the top of the deck (05.006). */
+export function tradeAfterEvents(ctx: Ctx): void {
+  const g = ctx.g
+  if (g.tradeCardsOnTrade && g.step.kind === 'trade' && g.step.trade.round === 1 && g.step.trade.waiting.some((p) => !g.players[p].hand.length)) autoPlayEmptyHands(ctx)
+}
+
 /** The 'tradeBegun' window has closed: the trade goes on to its cards. */
 export function resumeTrade(ctx: Ctx): void {
   if (ctx.g.step.kind === 'trade') autoPlayEmptyHands(ctx)
@@ -124,6 +130,7 @@ export function tradeBack(ctx: Ctx, player: PlayerId): void {
   const step = g.step
   if (step.kind !== 'trade' || step.player !== player) fail('You are not trading now.')
   const t = step.trade
+  if (t.eventPlayed) fail('A card was played on this trade: the partner can no longer be changed.')
   if (t.round !== 1 || Object.values(t.cards).some((c) => c.length) || !t.waiting.includes(player) || t.result) fail('A card is already on the table: the partner can no longer be changed.')
   if (t.flippedMarker) {
     const theirs = g.markers.find((m) => m.id === t.flippedMarker)
@@ -136,6 +143,9 @@ export function tradeBack(ctx: Ctx, player: PlayerId): void {
   g.step = { kind: 'tradePartner', marker: step.marker, player, empireId: t.empireId, ...(t.second ? { again: true } : {}) }
   say(ctx, `${g.empires[t.empireId]?.name ?? 'The empire'} look for another trade partner.`)
 }
+
+/** The effects of cards played on a single trade (rules version 62, ./cardEventsReact.ts onTradeCard). */
+const ON_TRADE = ['jointVenture', 'grifter', 'multilateralism', 'rareCommodity', 'gazumped']
 
 /** The trade is off: each player still in the game takes back the cards they put up; the rest are discarded. */
 export function takeTradeCardsBack(ctx: Ctx, t: TradeState): void {
@@ -688,6 +698,8 @@ function completeTrade(ctx: Ctx): void {
   })
   // Special (Venetians, Minoans: c43, c62): may trade a second time this action.
   if (!t.second && specialsOf(ctx, e).tradeTwice && g.empires[e.id]) {
+    // Rules version 62: a card played on one trade doesn't count in the second.
+    if (g.tradeCardsOnTrade && e.eventEffects) e.eventEffects = e.eventEffects.filter((x) => !ON_TRADE.includes(x.effect))
     g.step = { kind: 'tradePartner', marker: step.marker, player: e.owner, empireId: e.id, again: true }
     say(ctx, `${e.name} may trade a second time (or end the action).`)
     return

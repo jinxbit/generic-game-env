@@ -12,7 +12,7 @@
 // common choices inside a flow) fall back to the generic forms of
 // ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
 
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
@@ -2293,12 +2293,46 @@ function TradePartnerFlow({ t }: { t: Table }) {
  */
 function TradeStartEvents({ t }: { t: Table }) {
   const s = t.g.step
-  if (s.kind !== 'tradePartner' || s.again || !t.g.moreReactions || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
+  const later = s.kind === 'tradePartner' ? cardsForTheTrade(t) : []
+  const now = s.kind === 'tradePartner' && !s.again && Boolean(t.g.moreReactions && t.me && playableEventCards(t.state, t.me, 'trade').length)
+  if (!now && !later.length) return null
   return (
     <div className="mb-2 border-b border-neutral-800 pb-2">
       <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events</div>
-      <EventPicker t={t} timing="trade" />
+      {now && <EventPicker t={t} timing="trade" />}
+      {later.length > 0 && (
+        <p className="text-xs text-neutral-400">
+          Once you have chosen a partner you can play {later.map((id, i) => (
+            <Fragment key={id}>
+              {i > 0 && (i === later.length - 1 ? ' and ' : ', ')}
+              <span {...cardHover(t, id)} className="font-semibold text-sky-300">{cardById(id).event.name}</span>
+            </Fragment>
+          ))}.
+        </p>
+      )}
     </div>
+  )
+}
+
+/** The cards in hand that are played on a trade once its partner is chosen (rules version 62, hotseat), for the screen before it. */
+function cardsForTheTrade(t: Table): number[] {
+  if (!t.me || !t.g.tradeCardsOnTrade || !t.g.moreReactions) return []
+  return t.g.players[t.me].hand.filter((id) => ceEventEffect(t.g, id)?.onTrade)
+}
+
+/**
+ * The trade cards played on the trade itself (Gazumped!, Grifter…; rules
+ * version 62, RULES.md AMBIG-220), above the card to put up: once that lies on
+ * the table it is too late for them. The trade window names them too
+ * (TradeTable.tsx), as Lior couldn't tell when Gazumped! is played (27 Dec 2026).
+ */
+function TradeEvents({ t }: { t: Table }) {
+  if (!t.g.tradeCardsOnTrade || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
+  return (
+    <section className="my-2 border-y border-neutral-800 py-2" aria-label="Your trade events">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events, before your card</div>
+      <EventPicker t={t} timing="trade" />
+    </section>
   )
 }
 
@@ -2315,6 +2349,7 @@ function TradeOrders({ t }: { t: Table }) {
       <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card — below or in your hand — and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
       {tr.waiting.includes(t.me!) && (
         <>
+          <TradeEvents t={t} />
           <CardChoices t={t} many={false} label="Trade card" why={(id) => why(t, { type: 'TRADE_CARD', prompt: tr.prompt, cardId: id })} />
           {(() => {
             const staged = t.handPick.find((id) => t.g.players[t.me!]?.hand.includes(id))

@@ -15,7 +15,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
@@ -63,7 +63,7 @@ import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
 import { playableEventCards, type EventPlay } from '../eventTargets.ts'
-import { CardChoices } from './CardChoices.tsx'
+import { CardButton, CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireBand, empireButton } from '../empireButton.ts'
 import { ownTradePerks, tradePerks, type TradePerk } from '../tradePerks.ts'
@@ -2693,14 +2693,10 @@ function DestinyFlow({ t }: { t: Table }) {
   const picked = t.handPick.filter((id) => hand.includes(id))
   // Kismet (c7): the card just drawn, kept or thrown back for another.
   if (s.kind === 'destiny' && s.kismet) {
-    const c = cardById(s.kismet.card)
     return (
       <div className="flex flex-col gap-2">
         <Question sub={`${s.kismet.want} card${s.kismet.want === 1 ? '' : 's'} still to draw; ${s.kismet.left} discard${s.kismet.left === 1 ? '' : 's'} left.`}>Kismet: keep this card?</Question>
-        <p className="text-sm">
-          <strong>{c.empire.name}</strong> ({c.value}) · <ArtefactBadge id={c.artefact} ctx={t.ctx} />{c.event.name ? ` · ${c.event.name}` : ''}
-        </p>
-        <ArtefactEffect id={c.artefact} lines={0} className="-mt-1 text-xs" />
+        <CardButton t={t} id={s.kismet.card} />
         <div className="flex gap-1">
           <Act t={t} kind="chip" action={{ type: 'KISMET', keep: true }}>Keep it</Act>
           <Act t={t} kind="chip" action={{ type: 'KISMET', keep: false }}>Discard it and draw another</Act>

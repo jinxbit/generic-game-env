@@ -46699,7 +46699,7 @@ const s = (group, label, value, [min, max, step], means) => ({
 });
 /** The weights by their names in the code. Glory unless it says otherwise. */
 const WEIGHT_INFO = {
-	horizon: s("Glory", "Harvests ahead", 1.5, [
+	horizon: s("Glory", "Harvests ahead", 3, [
 		.5,
 		8,
 		.5
@@ -46719,7 +46719,7 @@ const WEIGHT_INFO = {
 		1,
 		.05
 	], "How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing."),
-	approach: s("Glory", "Getting nearer to a place", 1, [
+	approach: s("Glory", "Getting nearer to a place", 2, [
 		0,
 		4,
 		.25
@@ -46729,6 +46729,11 @@ const WEIGHT_INFO = {
 		3,
 		.1
 	], "What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it."),
+	known: s("Glory", "What it knows of an empire", 0, [
+		0,
+		10,
+		.5
+	], "For how many Harvests an empire just started is trusted to earn more, or less, than the board shows yet, as it did in the training games. It decides which empire to start."),
 	land: s("Means of later glory", "An area held", .05, [
 		0,
 		.5,
@@ -46744,12 +46749,12 @@ const WEIGHT_INFO = {
 		.3,
 		.005
 	], "Each $1 of income a turn."),
-	unit: s("Means of later glory", "A unit", .7, [
+	unit: s("Means of later glory", "A unit", 1.4, [
 		0,
-		1,
-		.01
+		4,
+		.05
 	], "Each unit on the map, by its strength and movement."),
-	level: s("Means of later glory", "A Progress level", .14, [
+	level: s("Means of later glory", "A Progress level", .28, [
 		0,
 		1,
 		.02
@@ -46824,7 +46829,7 @@ const WEIGHT_INFO = {
 		8,
 		1
 	], "How many of its best opportunities, and of its worst threats, decide where an empire is heading."),
-	threat: s("Security", "Weight of threats", 1, [
+	threat: s("Security", "Weight of threats", .5, [
 		0,
 		3,
 		.1
@@ -46879,7 +46884,7 @@ const WEIGHT_INFO = {
 		1,
 		.1
 	], "What an empire’s second-best chance counts for, its third for that share again, …"),
-	card: s("Cards", "A card in hand", .6, [
+	card: s("Cards", "A card in hand", .3, [
 		0,
 		1,
 		.02
@@ -47034,6 +47039,52 @@ function stepsOf(ctx, e, unit) {
 	for (const via of near) for (const a of m.neighbours.get(via) ?? []) if (a !== unit.area && !near.includes(a) && !far.has(a) && free(a) && may([via, a])) far.add(a);
 	return [...near, ...far];
 }
+// packages/seven-ages/src/ai/known.ts
+/** By the empire's card. */
+const MORE_THAN_IT_LOOKS = {
+	1001: -.02,
+	1002: 2.25,
+	1003: .14,
+	1004: -.27,
+	1005: .05,
+	1006: -.61,
+	1007: 1.16,
+	1008: -.25,
+	1009: .22,
+	1012: -.11,
+	1014: -.33,
+	1023: .26,
+	1052: -.54,
+	1057: -.75,
+	1059: .21,
+	1062: -.38,
+	1068: .06,
+	1078: .18,
+	1090: -.21,
+	1092: .36,
+	1094: -.18,
+	1095: -.43,
+	1097: .27,
+	1098: -.13,
+	1107: -.59,
+	1108: -.38,
+	1110: -.36,
+	1111: .17,
+	1113: -.43,
+	1116: .37,
+	1117: .46,
+	1118: -.39,
+	1119: -.02,
+	1120: -.09,
+	1121: -.42,
+	1144: -.02,
+	1145: 3.39,
+	1150: -.19,
+	1158: -.15,
+	1163: -.15
+};
+/** Glory a Harvest that the empire on a card tends to earn beyond what it seems to, against other empires. */
+const knownOf = (cardId) => MORE_THAN_IT_LOOKS[cardId] ?? 0;
 // packages/seven-ages/src/ai/evaluate.ts
 /** How many turns the game is likely to last, this one included. */
 function turnsLeft(ctx) {
@@ -47204,13 +47255,15 @@ var Evaluator = class {
 			const alive = e.id === unborn ? 1 : census.alive.get(e.id) ?? 0;
 			const n = ((income.get(e.id) ?? 0) * horizon + (lasting.get(e.id) ?? 0) * longer) * alive;
 			const nearer = (near?.get(e.id) ?? 0) * WEIGHTS.approach * early * alive;
+			const known = g.turn - e.startedTurn <= 1 ? knownOf(e.cardId) * WEIGHTS.known * early : 0;
 			if (e.owner === this.me) {
 				mine += alive;
 				add("harvests", n);
 				add("approach", nearer);
 				if (reach?.has(e.id)) add("reach", reach.get(e.id) * WEIGHTS.reach * early * alive);
+				if (known) add("known", known * alive);
 				this.means(ctx, e, census, (part, x) => add(part, x * alive));
-			} else add("rivals", -(n + nearer) * this.rivalry);
+			} else add("rivals", -(n + nearer + known * alive) * this.rivalry);
 		}
 		add("room", WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)));
 		add("cards", WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0));
@@ -48780,7 +48833,7 @@ function cardWorth(state, me, cardId) {
 	const age = gameAge(ctx);
 	const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0);
 	const chance = empiresOf(ctx, me).length >= maxEmpires(ctx) ? .3 : startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? .5 : 0;
-	return card.value / 7 + chance * (.5 + glory / 12);
+	return card.value / 7 + chance * (.5 + glory / 12 + .1 * WEIGHTS.known * knownOf(cardId));
 }
 /**
 * The cards to give up at a Destiny: with room for another empire and none in
@@ -49951,7 +50004,7 @@ function* wishes(state, me) {
 			yield placeMarkers(state, me, ev);
 			return;
 		case "preAction":
-			yield usePower(state, me, ev);
+			yield powerFirst(state, me, ev);
 			return;
 		case "flip":
 			for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || m.face === "wild" && m.plan === s.action)) yield {
@@ -50222,29 +50275,29 @@ function eventNow(state, me, ev, tied = false) {
 	}, tied);
 }
 /** What its religion or an artefact lets an empire do right before it acts (engine/powers.ts), if that brings anything: a neutral area converted, a rival's put into disorder, order restored, a look at a hand. */
-function usePower(state, me, ev) {
+function powerFirst(state, me, ev) {
 	const step = state.game.step;
 	if (step.kind !== "preAction") return null;
 	const ctx = readingContext(state);
 	const e = ctx.g.empires[ctx.g.markers.find((m) => m.id === step.marker)?.empireId ?? ""];
 	if (!e) return null;
 	const powers = availablePreActions(ctx, e, step.used);
-	const use = (power, more = {}) => ({
+	const using = (power, more = {}) => ({
 		type: "PRE_ACTION",
 		playerId: me,
 		power,
 		...more
 	});
-	const calm = (power) => powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => use(power, { area })) : [];
+	const calm = (power) => powers.includes(power) ? landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).map((area) => using(power, { area })) : [];
 	const faith = powers.some((p) => p.startsWith("christianity")) ? christianityTargets(ctx, e) : null;
 	const ideas = [
 		...calm("buddhismCalm"),
 		...calm("populistCalm"),
-		...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => use("christianityConvert", {
+		...(faith?.convert ?? []).flatMap(({ area, units }) => [...new Map(units.map((id) => [`${ctx.g.units[id].area}|${ctx.g.units[id].type}`, id])).values()].map((unitId) => using("christianityConvert", {
 			area,
 			unitId
 		}))),
-		...(faith?.disorder ?? []).map((area) => use("christianityDisorder", { area }))
+		...(faith?.disorder ?? []).map((area) => using("christianityDisorder", { area }))
 	];
 	const now = ev.value(ctx);
 	let best = null;
@@ -50257,7 +50310,7 @@ function usePower(state, me, ev) {
 			gain
 		};
 	}
-	if (!best && powers.includes("oracle")) return use("oracle", { target: oracleTargets(ctx, e)[0] });
+	if (!best && powers.includes("oracle")) return using("oracle", { target: oracleTargets(ctx, e)[0] });
 	return best?.action ?? null;
 }
 /** How the cards could fall, where a power depends on one drawn. */

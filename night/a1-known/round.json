@@ -1,9 +1,9 @@
 {
-  "id": "a1b-learn",
-  "kind": "learn",
-  "title": "Age 1, round 1 again: which numbers matter",
-  "note": "Lior, 27 Dec: age 1 games for now, in everything. Every game starts in age 1 (Total History), with five players of at most three empires each, and 24 numbers are each halved or doubled in every seat.",
-  "created": "2026-12-27T22:27:07.316Z",
+  "id": "a1-known",
+  "kind": "test",
+  "title": "Age 1: knowing which empires earn more than they seem to",
+  "note": "New: what 664 training games showed about each empire card, such as Israel & Judah earning six glory a Harvest where the board shows one. It counts for four Harvests when the AI chooses which empire to start. Against the same AI without it, both with the six numbers of test 1.",
+  "created": "2026-12-27T22:58:32.919Z",
   "turns": 14,
   "cut": 8,
   "carry": 3,
@@ -12,20 +12,22 @@
     "maxEmpires": 3
   },
   "players": 5,
-  "games": 12400,
-  "seed": 2200000,
+  "games": 600,
+  "seed": 2400000,
+  "code": "092e1708",
   "base": {
-    "horizon": 1.5,
+    "horizon": 3,
     "temples": 3,
     "rivals": 1,
     "leading": 0.25,
-    "approach": 1,
+    "approach": 2,
     "reach": 0.5,
+    "known": 0,
     "land": 0.05,
-    "city": 0.2,
+    "city": 0,
     "income": 0.035,
-    "unit": 0.7,
-    "level": 0.14,
+    "unit": 1.4,
+    "level": 0.28,
     "leader": 0.9,
     "artefact": 0.35,
     "elite": 0.2,
@@ -40,7 +42,7 @@
     "comeback": 0.3,
     "comebackTurns": 5,
     "soon": 3,
-    "threat": 1,
+    "threat": 0.5,
     "likely": 0.25,
     "nextTarget": 0.5,
     "tempting": 2.5,
@@ -51,7 +53,7 @@
     "opportunity": 0.05,
     "worthwhile": 0.5,
     "nextChance": 0.5,
-    "card": 0.6,
+    "card": 0.3,
     "wild": 0.25,
     "playAtLeast": 0.05,
     "keepCard": 0.2,
@@ -65,7 +67,7 @@
     "horizon": {
       "label": "Harvests ahead",
       "group": "Glory",
-      "means": "How many Harvests ahead an empire\u2019s present standing is trusted."
+      "means": "How many Harvests ahead an empire’s present standing is trusted."
     },
     "temples": {
       "label": "Harvests ahead for temples",
@@ -73,9 +75,9 @@
       "means": "The same for what its temples and holy sites bring: they stay when places in the other categories change hands."
     },
     "rivals": {
-      "label": "Rivals\u2019 glory",
+      "label": "Rivals’ glory",
       "group": "Glory",
-      "means": "What all the other players\u2019 glory together counts against its own: 0 is indifferent to them, more holds them back."
+      "means": "What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back."
     },
     "leading": {
       "label": "Holding rivals back when ahead",
@@ -92,13 +94,18 @@
       "group": "Glory",
       "means": "What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it."
     },
+    "known": {
+      "label": "What it knows of an empire",
+      "group": "Glory",
+      "means": "For how many Harvests an empire just started is trusted to earn more, or less, than the board shows yet, as it did in the training games. It decides which empire to start."
+    },
     "land": {
       "label": "An area held",
       "group": "Means of later glory",
       "means": "Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game."
     },
     "city": {
-      "label": "A city\u2019s size",
+      "label": "A city’s size",
       "group": "Means of later glory",
       "means": "Each point of its cities, beside what they bring in."
     },
@@ -159,32 +166,32 @@
     },
     "lasting": {
       "label": "How long an advantage lasts",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "What each Harvest to come counts against the one before it: 1 never fades."
     },
     "progress": {
       "label": "Glory a level leads to",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "Glory each level brings at every Harvest to come."
     },
     "slipping": {
       "label": "Harvests left when slipping",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "How many Harvests an empire about to rank low has left."
     },
     "comeback": {
       "label": "Coming back, each turn",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner."
     },
     "comebackTurns": {
       "label": "Turns to come back in",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "For how many turns coming back is counted."
     },
     "soon": {
       "label": "Chances and threats counted",
-      "group": "Empires\u2019 lives",
+      "group": "Empires’ lives",
       "means": "How many of its best opportunities, and of its worst threats, decide where an empire is heading."
     },
     "threat": {
@@ -198,9 +205,9 @@
       "means": "How much a rival has to want an area before it is called a threat."
     },
     "nextTarget": {
-      "label": "A rival\u2019s next target",
+      "label": "A rival’s next target",
       "group": "Security",
-      "means": "What a rival\u2019s second-best target counts for, its third for that share again, \u2026"
+      "means": "What a rival’s second-best target counts for, its third for that share again, …"
     },
     "tempting": {
       "label": "A tempting prize",
@@ -208,9 +215,9 @@
       "means": "Glory (with income) a rival would gain at which it wants an area badly. Less sees more desire."
     },
     "desireIncome": {
-      "label": "Income in a rival\u2019s desire",
+      "label": "Income in a rival’s desire",
       "group": "Security",
-      "means": "What each $1 of an area\u2019s income adds to a rival\u2019s desire for it."
+      "means": "What each $1 of an area’s income adds to a rival’s desire for it."
     },
     "ordinary": {
       "label": "An ordinary defence",
@@ -230,17 +237,17 @@
     "opportunity": {
       "label": "Weight of open chances",
       "group": "Opportunities",
-      "means": "What the glory an open chance to take land promises counts for until it is taken: 0 doesn\u2019t gather units for it."
+      "means": "What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it."
     },
     "worthwhile": {
       "label": "What makes an opportunity",
       "group": "Opportunities",
-      "means": "Glory over the empire\u2019s life, by its chance, from which it is called an opportunity."
+      "means": "Glory over the empire’s life, by its chance, from which it is called an opportunity."
     },
     "nextChance": {
-      "label": "An empire\u2019s next chance",
+      "label": "An empire’s next chance",
       "group": "Opportunities",
-      "means": "What an empire\u2019s second-best chance counts for, its third for that share again, \u2026"
+      "means": "What an empire’s second-best chance counts for, its third for that share again, …"
     },
     "card": {
       "label": "A card in hand",
@@ -265,7 +272,7 @@
     "averageCard": {
       "label": "An unknown card",
       "group": "Cards",
-      "means": "The value a card it can\u2019t see is taken to have in a trade."
+      "means": "The value a card it can’t see is taken to have in a trade."
     },
     "tradeDoubt": {
       "label": "Doubt about a trade",
@@ -288,32 +295,7 @@
       "means": "It retreats from a battle where its chance to win is lower than this."
     }
   },
-  "shaken": [
-    "horizon",
-    "rivals",
-    "approach",
-    "reach",
-    "land",
-    "city",
-    "income",
-    "unit",
-    "level",
-    "leader",
-    "capital",
-    "disorder",
-    "money",
-    "newEmpire",
-    "card",
-    "slipping",
-    "comeback",
-    "threat",
-    "opportunity",
-    "worthwhile",
-    "tradeDoubt",
-    "battleTie",
-    "battleDoubt",
-    "ordinary"
-  ],
-  "spread": 2,
-  "code": "a1d622e8"
+  "candidate": {
+    "known": 4
+  }
 }

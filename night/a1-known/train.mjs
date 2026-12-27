@@ -15,7 +15,7 @@ const s = (group, label, value, [min, max, step], means) => ({
 });
 /** The weights by their names in the code. Glory unless it says otherwise. */
 const WEIGHT_INFO = {
-	horizon: s("Glory", "Harvests ahead", 1.5, [
+	horizon: s("Glory", "Harvests ahead", 3, [
 		.5,
 		8,
 		.5
@@ -35,7 +35,7 @@ const WEIGHT_INFO = {
 		1,
 		.05
 	], "How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing."),
-	approach: s("Glory", "Getting nearer to a place", 1, [
+	approach: s("Glory", "Getting nearer to a place", 2, [
 		0,
 		4,
 		.25
@@ -45,6 +45,11 @@ const WEIGHT_INFO = {
 		3,
 		.1
 	], "What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it."),
+	known: s("Glory", "What it knows of an empire", 0, [
+		0,
+		10,
+		.5
+	], "For how many Harvests an empire just started is trusted to earn more, or less, than the board shows yet, as it did in the training games. It decides which empire to start."),
 	land: s("Means of later glory", "An area held", .05, [
 		0,
 		.5,
@@ -60,12 +65,12 @@ const WEIGHT_INFO = {
 		.3,
 		.005
 	], "Each $1 of income a turn."),
-	unit: s("Means of later glory", "A unit", .7, [
+	unit: s("Means of later glory", "A unit", 1.4, [
 		0,
-		1,
-		.01
+		4,
+		.05
 	], "Each unit on the map, by its strength and movement."),
-	level: s("Means of later glory", "A Progress level", .14, [
+	level: s("Means of later glory", "A Progress level", .28, [
 		0,
 		1,
 		.02
@@ -140,7 +145,7 @@ const WEIGHT_INFO = {
 		8,
 		1
 	], "How many of its best opportunities, and of its worst threats, decide where an empire is heading."),
-	threat: s("Security", "Weight of threats", 1, [
+	threat: s("Security", "Weight of threats", .5, [
 		0,
 		3,
 		.1
@@ -195,7 +200,7 @@ const WEIGHT_INFO = {
 		1,
 		.1
 	], "What an empire’s second-best chance counts for, its third for that share again, …"),
-	card: s("Cards", "A card in hand", .6, [
+	card: s("Cards", "A card in hand", .3, [
 		0,
 		1,
 		.02

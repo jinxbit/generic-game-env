@@ -1,6 +1,6 @@
 {
   "id": "age1-five-players",
-  "kind": "test",
+  "kind": "learn",
   "title": "Five trained AIs from age 1",
   "note": "Games to explain: 5 players, at most 3 empires each, Total History, played to the end of turn 14 by the newest trained AI in every seat.",
   "created": "2026-12-27T21:44:00.000Z",
@@ -66,5 +66,6 @@
   "options": {
     "totalHistory": true,
     "maxEmpires": 3
-  }
+  },
+  "shaken": []
 }

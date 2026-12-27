@@ -83,9 +83,13 @@ export const opportunities: Goal = {
       .slice(0, WATCHED)
       .map((c) => {
         const area = c.areas[0]
-        // Next to it, wherever the empire may stand by then; and where it could come from now, over the water or two areas away.
-        const from = [...new Set([...(m.neighbours.get(area) ?? []).filter((a) => m.area.get(a)!.kind === m.area.get(area)!.kind), ...c.areas.slice(1)])]
-        return { ...c, area, worth: Math.min(c.worth, c.gain!), from: from.map((a) => ({ a, over: m.neighbours.get(area)!.includes(a) ? wayIn(ctx, a, area) : ('land' as const) })) }
+        // Next to it, wherever the empire may stand by then; and where it could come from now, over the water (as many as its ships carry) or two areas away.
+        const beside = (m.neighbours.get(area) ?? []).filter((a) => m.area.get(a)!.kind === m.area.get(area)!.kind)
+        const from = [
+          ...beside.map((a) => ({ a, via: a, over: wayIn(ctx, a, area), most: Infinity })),
+          ...(c.parties ?? []).filter((p) => !beside.includes(p.from)).map((p) => ({ a: p.from, via: p.via, over: p.over, most: p.over === 'sea' ? p.units : Infinity })),
+        ]
+        return { ...c, area, worth: Math.min(c.worth, c.gain!), from }
       })
     const muster = new Muster(watched.flatMap((c) => [c.area, ...c.from.map((f) => f.a)].map((a): [EmpireId, AreaId] => [c.empireId, a])))
     return {
@@ -101,9 +105,10 @@ export const opportunities: Goal = {
           const e = next.g.empires[c.empireId]
           // One taken, or being fought for, is no longer to be hoped for.
           if (!e || claimed.has(c.area) || muster.at(c.empireId, c.area).length) continue
-          const parties = c.from.flatMap(({ a, over }): Party[] => {
+          const parties = c.from.flatMap(({ a, via, over, most }): Party[] => {
             const stack = muster.at(c.empireId, a)
-            return stack.length > 1 ? [{ from: a, via: a, units: stack.length - 1, over, ...forceOf(next, c.area, best(stack, stack.length - 1)) }] : []
+            const units = Math.min(stack.length - 1, most)
+            return units > 0 ? [{ from: a, via, units, over, ...forceOf(next, c.area, best(stack, units)) }] : []
           })
           if (!parties.length) continue
           const holder = next.g.areas[c.area]?.heldBy ?? null

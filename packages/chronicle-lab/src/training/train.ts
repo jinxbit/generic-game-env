@@ -85,7 +85,13 @@ function start(kind: Round['kind'], id: string | undefined): void {
     base: { ...WEIGHTS, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
-  if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
+  if (kind === 'learn') {
+    // Half or double of nothing is nothing: such a number would look the same in every seat, and below nothing halving would count as more.
+    const named = text('shake')?.split(',').map(weight)
+    const still = named?.filter((k) => round.base[k] <= 0) ?? []
+    if (still.length) throw new Error(`${still.join(', ')}: a number that is 0 or less can't be halved or doubled. Give it a start with --against ${still[0]}=….`)
+    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0), spread: number('spread', 2) })
+  }
   else {
     const candidate = numbersOf('change')
     if (!Object.keys(candidate).length) throw new Error('A test needs --change name=number,…')

@@ -16,7 +16,7 @@ import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
 const HELP = `Training the 7 Ages computer player.
 
-  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--options totalHistory] [--note <text>]
+  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--options totalHistory,maxEmpires=3] [--note <text>]
       A round to learn from: every seat plays with its own weights, each half or double today's.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
@@ -43,10 +43,13 @@ const weight = (k: string): keyof Weights & string => {
   return k as keyof Weights & string
 }
 
-const option = (k: string): string => {
-  if (typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== 'boolean') throw new Error(`A room has no option "${k}" to switch on.`)
-  return k
-}
+/** Room options given as totalHistory,maxEmpires=3 */
+const optionsOf = (given: string): Round['options'] => Object.fromEntries(given.split(',').map((part) => {
+  const [k, v] = part.split('=')
+  const value = v === undefined ? true : Number(v)
+  if (typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== typeof value || Number.isNaN(value)) throw new Error(`A room has no option "${k}" that can be ${v ?? 'switched on'}.`)
+  return [k, value]
+}))
 
 function code(): string | undefined {
   try {
@@ -74,7 +77,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     created: new Date().toISOString(),
     turns: number('turns', 12),
     ...(text('cut') ? { cut: number('cut', 0), carry: number('carry', 3) } : {}),
-    ...(text('options') ? { options: Object.fromEntries(text('options')!.split(',').map((k) => [option(k), true])) } : {}),
+    ...(text('options') ? { options: optionsOf(text('options')!) } : {}),
     players: number('players', 3),
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
@@ -82,7 +85,13 @@ function start(kind: Round['kind'], id: string | undefined): void {
     base: { ...WEIGHTS, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
-  if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
+  if (kind === 'learn') {
+    // Half or double of nothing is nothing: such a number would look the same in every seat, and below nothing halving would count as more.
+    const named = text('shake')?.split(',').map(weight)
+    const still = named?.filter((k) => round.base[k] <= 0) ?? []
+    if (still.length) throw new Error(`${still.join(', ')}: a number that is 0 or less can't be halved or doubled. Give it a start with --against ${still[0]}=….`)
+    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0), spread: number('spread', 2) })
+  }
   else {
     const candidate = numbersOf('change')
     if (!Object.keys(candidate).length) throw new Error('A test needs --change name=number,…')

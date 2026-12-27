@@ -49,6 +49,10 @@ describe('the design of a round', () => {
     const counts = [0, 0, 0]
     for (let n = 0; n < 6; n++) for (const i of candidateSeats(n, 3)) counts[i] += 1
     expect(counts).toEqual([3, 3, 3])
+    const five = Array.from({ length: 10 }, (_, n) => candidateSeats(n, 5))
+    expect(five.map((x) => x.length)).toEqual([2, 2, 2, 2, 2, 3, 3, 3, 3, 3])
+    for (const i of [0, 1, 2, 3, 4]) expect(five.filter((x) => x.includes(i))).toHaveLength(5)
+    expect(Array.from({ length: 6 }, (_, n) => candidateSeats(n, 3))).toEqual([[0], [1], [2], [1, 2], [0, 2], [0, 1]])
     expect(new Set(Array.from({ length: 6 }, (_, n) => jobOf(round({}), n).seed)).size).toBe(1)
     expect(jobOf(round({}), 6).seed).toBe(6)
   })
@@ -65,6 +69,16 @@ describe('the design of a round', () => {
 })
 
 describe('what a round says', () => {
+  it('leaves out a number that is 0 and can’t be shaken, and still weighs the others', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['unit', 'city'], spread: 2, base: { ...WEIGHTS, city: 0 } })
+    const games = Array.from({ length: 30 }, (_, n) => {
+      const { seats } = jobOf(learn, n)
+      return played(n, seats.map((s) => (s.unit! > WEIGHTS.unit ? 20 : 10)), { seats })
+    })
+    expect(effects(learn, games)).toMatchObject([{ weight: 'unit' }])
+    expect(effects(learn, games)[0].value).toBeCloseTo(10)
+  })
+
   it('finds a gain that is there, and none where there is none', () => {
     const roll = numbers(9)
     const games = (gain: number) => Array.from({ length: 120 }, (_, n) => played(n, [0, 1, 2].map((i) => 100 + 30 * (roll() - 0.5) + (candidateSeats(n, 3).includes(i) ? gain : 0))))

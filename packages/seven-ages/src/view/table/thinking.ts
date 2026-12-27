@@ -19,6 +19,12 @@ export function thinkWith(numbers: typeof numbersOf): void {
   numbersOf = numbers
 }
 
+/** A player who told their own reasons (Claude in a lab game, packages/chronicle-lab/src/training/seat.ts): what they said of a move by its place in the log, '' where they said nothing. Undefined for the computer player, who is asked. */
+let toldOf: (player: PlayerId, index: number) => string | undefined = () => undefined
+export function tellWith(told: typeof toldOf): void {
+  toldOf = told
+}
+
 async function ask(state: GameState, playerId: PlayerId, made: GameAction): Promise<Thought> {
   if (typeof Worker === 'undefined') return tuned(numbersOf(playerId), () => explain(state, playerId, made))
   const w = (worker ??= new Worker(new URL('../thoughts.worker.ts', import.meta.url), { type: 'module' }))
@@ -70,6 +76,12 @@ export function useThoughts(platform: PlatformSlots | undefined, computers: Play
       const thoughts: TheirThought[] = []
       for (const { entry, index } of theirs) {
         if (gone) return
+        const own = toldOf(entry.action.playerId as PlayerId, index)
+        if (own !== undefined) {
+          // One reason often stands for several moves in a row: said once.
+          if (own && !thoughts.some((x) => x.said[0] === own)) thoughts.push({ action: entry.action as unknown as GameAction, same: true, choices: [], said: [own], player: entry.action.playerId as PlayerId, index })
+          continue
+        }
         let asked = known.get(entry)
         if (!asked) {
           const player = entry.action.playerId as PlayerId

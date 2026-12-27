@@ -369,12 +369,14 @@ export function eventLeaders(ctx: Ctx, empireId: EmpireId): number {
 const AREA_ENTRIES = new WeakMap<GameData['areas'], [AreaId, AreaState][]>()
 
 /**
- * Every area with its state, as Object.entries gives them, listed once for
- * each copy of the game: artefact checks (holds, hasEffect) go through all
- * areas thousands of times a move, and walking the record itself was most of
- * their time. The list holds the states themselves, so changes to an area
- * show; it relies on a game never gaining, losing or replacing an area's
- * state, only changing what is in it.
+ * Every area with its state, listed once for each copy of the game, for
+ * whatever asks about the artefacts on the map: those checks (holds,
+ * hasEffect) go through all areas thousands of times a move, and walking the
+ * record itself was most of their time. The list holds the states themselves,
+ * so changes made to one show. A game never gains or loses an area, and the
+ * rules never replace a state; the computer player does in a trial copy
+ * (ai/goals/desire.ts), with one that keeps the same artefacts. So take
+ * anything but artefacts from `g.areas`.
  */
 export function areaEntries(g: GameData): readonly [AreaId, AreaState][] {
   let list = AREA_ENTRIES.get(g.areas)

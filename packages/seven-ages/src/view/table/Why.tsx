@@ -18,9 +18,11 @@ import { useOpenCards, useThoughts, type TheirThought } from './thinking.ts'
 const PARTS: Record<string, [name: string, more: string, less: string]> = {
   glory: ['Glory in hand', 'glory at once', 'glory lost at once'],
   harvests: ['Glory at the coming Harvests', 'more glory at the coming Harvests', 'less glory at the coming Harvests'],
+  reach: ['Free areas in reach', 'having units beside free areas that its card scores', 'having fewer units beside free areas that its card scores'],
   approach: ['Nearer to scoring', 'getting nearer to places on its card', 'falling back from places on its card'],
   rivals: ['What rivals earn', 'less glory for its rivals', 'more glory for its rivals'],
   land: ['Land', 'more land', 'less land'],
+  cities: ['Cities', 'bigger cities', 'smaller cities'],
   income: ['Income', 'more income', 'less income'],
   units: ['Units', 'a stronger army', 'a weaker army'],
   progress: ['Progress', 'more progress', 'less progress'],

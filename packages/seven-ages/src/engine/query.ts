@@ -10,7 +10,7 @@ import { TYPED_LATER } from '../data/leaders.ts'
 import { ageOf, BEYOND, LAST_LEVEL, maxCityValue, MONEY_CAP, nextCityValue } from '../data/progress.ts'
 import { COMMON_POOL, COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, AreaState, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitClass, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
-import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, power, say, sorted, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
 
@@ -636,8 +636,9 @@ export function inRangeOfEmpire(ctx: Ctx, e: Empire, other: EmpireId): boolean {
 }
 
 /** Those of `among` within Range of the empire: the same answers as `inRangeOfEmpire` for each, but Range is counted out once for all of them. */
-export function empiresInRange(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
-  if (!among.length || hasEffect(ctx, e.id, 'satellites')) return among
+export function empiresInRange(position: Ctx, e: Empire, among: Empire[]): Empire[] {
+  if (!among.length || hasEffect(position, e.id, 'satellites')) return among
+  const ctx = sorted(position)
   const reach = areasInRange(ctx, e)
   return among.filter((x) => areasOf(ctx, x.id).some((a) => reach.has(a)))
 }

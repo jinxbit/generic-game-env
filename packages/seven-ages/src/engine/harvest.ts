@@ -59,6 +59,17 @@ function hinduGlory(ctx: Ctx, e: Empire, n: number): number {
 
 /** Religious value under option 12 (11.016): income of undisordered temple areas of that religion; a Religious leader doubles its area. */
 export function religiousValue(ctx: Ctx, e: Empire, religion: Religion): number {
+  const contests = ctx.unitsByArea && ctx.known?.contests
+  if (!contests) return templeIncome(ctx, e, religion)
+  const key = `temples of ${religion}`
+  let values = contests.get(key)
+  if (!values) contests.set(key, (values = new Map()))
+  let v = values.get(e.id)
+  if (v === undefined) values.set(e.id, (v = templeIncome(ctx, e, religion)))
+  return v
+}
+
+function templeIncome(ctx: Ctx, e: Empire, religion: Religion): number {
   let v = 0
   for (const a of areasOf(ctx, e.id)) {
     const st = ctx.g.areas[a]

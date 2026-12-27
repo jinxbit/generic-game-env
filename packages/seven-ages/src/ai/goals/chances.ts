@@ -172,8 +172,9 @@ function order(ctx: Ctx, e: Empire, trial: Trial, more: () => Effect): Chance[] 
 function trades(e: Empire, trial: Trial, more: () => Effect): Chance[] {
   const { ctx } = trial
   const own = ctx.g.empires[e.id]
-  return rankedTradePartners(ctx, own)
-    .map((id) => ({ id, ...tradeOdds(ctx, e.id, id, WEIGHTS.averageCard) }))
+  const at = sorted(ctx)
+  return rankedTradePartners(at, own)
+    .map((id) => ({ id, ...tradeOdds(at, e.id, id, WEIGHTS.averageCard) }))
     .sort((a, b) => b.win * b.levels - a.win * a.levels)
     .slice(0, 1)
     .map((x) => {

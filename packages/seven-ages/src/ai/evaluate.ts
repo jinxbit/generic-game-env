@@ -227,7 +227,8 @@ export class Evaluator {
   }
 
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
-  constructor(base: Ctx, me: PlayerId) {
+  constructor(position: Ctx, me: PlayerId) {
+    const base = sorted(position)
     this.me = me
     this.turns = turnsLeft(base)
     const others = base.seats.filter((p) => p !== me).map((p) => base.g.players[p]?.glory ?? 0)
@@ -239,7 +240,7 @@ export class Evaluator {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
     }
-    this.slowValues(sorted(base))
+    this.slowValues(base)
   }
 
   private slowValues(base: Ctx): void {

@@ -43,7 +43,7 @@ export interface Ctx {
    * (view/movePlanner.ts). A handler's context never has it.
    */
   unitsByArea?: ReadonlyMap<AreaId, readonly Unit[]>
-  /** What has been worked out on such a context already, to be asked again: the areas of each empire (engine/query.ts), the counters left and the empires whose builds it may copy (there too), the contests of a Harvest (engine/harvest.ts). Good only as long as `unitsByArea` is there. */
+  /** What has been worked out on such a context already, to be asked again: the areas of each empire (engine/query.ts), the counters left and the empires whose builds it may copy (there too), the contests of a Harvest and what temples come to (engine/harvest.ts). Good only as long as `unitsByArea` is there. */
   known?: Known
 }
 
@@ -164,7 +164,8 @@ function withoutGaps(game: GameData): GameData {
 /**
  * The areas are most of a copy on a world map (341 of them), and their states
  * all have the same few keys: copied by name they take a third of the time
- * `copyJson` needs. A dictionary like any big record (see there).
+ * `copyJson` needs. None of the keys is optional, so none is ever undefined. A
+ * dictionary like any big record (see there).
  */
 function cloneAreas(areas: GameData['areas']): GameData['areas'] {
   const ids = Object.keys(areas)

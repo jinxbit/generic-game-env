@@ -26,7 +26,7 @@
 import type { Ctx } from '../engine/context.ts'
 import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, resourceCounts } from '../engine/harvest.ts'
 import { inRegion } from '../engine/map.ts'
-import { terrainRow } from '../data/terrain.ts'
+import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
@@ -80,12 +80,21 @@ export function stackStrength(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom',
   const stack = stackOf(ctx.g, area, who)
   if (!stack.length) return 0
   const open = who === 'kingdom' || ctx.g.empires[who]?.owner === viewer
-  return strengthOf(open ? stack : stack.map(() => stack[0]))
+  return strengthOf(open ? stack : stack.map(() => stack[0]), hindered(ctx, area, who))
 }
 
-/** The strength of units fighting side by side: the better half in front, the rest in support. */
-export function strengthOf(units: Unit[]): number {
-  const stats = units.map(statsOf).sort((a, b) => b.front - b.support - (a.front - a.support))
+/** Whether ships, cavalry and aircraft fight at −1 in an area: rough land, as the empire's age has it. */
+export function hindered(ctx: Ctx, area: AreaId, who: EmpireId | 'kingdom'): boolean {
+  const { terrain } = ix(ctx).area.get(area)!
+  return terrain !== null && terrain !== undefined && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, who === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[who]), ctx.g.climateCollapsed))
+}
+
+const HINDERED = ['ship', 'cavalry', 'elephant', 'aircraft']
+
+/** The strength of units fighting side by side: the better half in front, the rest in support. `rough`: in rough land. */
+export function strengthOf(units: Unit[], rough = false): number {
+  const less = (u: Unit) => (rough && HINDERED.includes(unitType(u.type).cls) ? 1 : 0)
+  const stats = units.map((u) => ({ front: Math.max(0, statsOf(u).front - less(u)), support: Math.max(0, statsOf(u).support - less(u)) })).sort((a, b) => b.front - b.support - (a.front - a.support))
   const fronts = Math.ceil(stats.length / 2)
   return stats.reduce((n, s, i) => n + (i < fronts ? s.front : s.support), 0)
 }

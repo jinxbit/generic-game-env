@@ -165,7 +165,7 @@ describe('forts and elites', () => {
     expect(saved()).toBe(0)
     const from = ix(ctx).neighbours.get(area)!.find((a) => ix(ctx).area.get(a)!.kind === 'land')!
     for (const u of Object.values(g.units)) if (u.area === from) delete g.units[u.id]
-    for (let i = 0; i < 4; i++) g.units[`r${i}`] = { id: `r${i}`, empireId: rival.id, type: 'spear', set: rival.counterSet, area: from, mp: 0 }
+    for (let i = 0; i < 8; i++) g.units[`r${i}`] = { id: `r${i}`, empireId: rival.id, type: 'spear', set: rival.counterSet, area: from, mp: 0 }
     expect(saved()).toBeGreaterThan(0)
   })
 

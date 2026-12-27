@@ -6,16 +6,17 @@
 //   - how useful the area is: its income;
 //   - how thinly it is defended;
 //   - whether there are easier targets elsewhere: other players' land, neutral
-//     kingdoms, open land, each by its pull and the chance to take it.
+//     kingdoms, open land, each by its pull and the chance to take it. One it
+//     isn't strong enough for is no target.
 //
 // It is what would pay, not what a person feels like doing.
 
 import type { Ctx } from '../../engine/context.ts'
 import { areaIncome, waterIncome } from '../../engine/production.ts'
-import { ageOfEmpire, ix } from '../../engine/query.ts'
+import { ix } from '../../engine/query.ts'
 import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
-import { defences, edge, Evaluator, stackStrength, winOdds } from '../evaluate.ts'
-import { bound, strikeOf, type Stacks } from './strike.ts'
+import { Evaluator } from '../evaluate.ts'
+import { bestStrike, bound, capacityOf, defenceAgainst, strikeOf, type Stacks } from './strike.ts'
 
 /** A pull of this much glory makes a desire of about two thirds; more brings it closer to 1. */
 const TEMPTING = 2.5
@@ -83,8 +84,9 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
       if (own.has(area) || (defender && (defender.owner === rival.owner || bound(ctx, id, defender.id)))) continue
       const parties = strikeOf(ctx, area, own)
       if (!parties.length) continue
-      const defence = holder ? stackStrength(ctx, area, holder, me) + defences(ctx, area, holder, ageOfEmpire(defender ?? rival)) : 0
-      const odds = holder ? winOdds(parties.reduce((n, p) => n + p.strength, 0) - defence + edge(rival, defender)) : 1
+      const strike = bestStrike(ctx, parties, rival, defender)
+      const defence = holder ? defenceAgainst(ctx, area, holder, strike, rival, me) : 0
+      const odds = holder ? capacityOf(strike.attack + strike.edge - defence) : 1
       // The position with one of its units there and the defenders gone.
       const gone = Object.values(units).filter((u) => u.area === area)
       const raider = Object.values(units).find((u) => u.area === parties[0].from && u.empireId === id)!

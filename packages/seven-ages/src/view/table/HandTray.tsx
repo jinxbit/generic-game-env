@@ -43,7 +43,8 @@ export function handPickMode(t: Table): { many: boolean; label: string } | null 
   if (!t.myTurn || !t.me) return null
   switch (s.kind) {
     case 'destiny':
-      return { many: true, label: 'Pick the cards to discard' }
+      // Kismet asks about the card just drawn, not the hand.
+      return s.kismet ? null : { many: true, label: 'Pick the cards to discard' }
     case 'destinyDiscard':
       return { many: true, label: `Pick cards to discard down to ${s.limit}` }
     case 'redemption':

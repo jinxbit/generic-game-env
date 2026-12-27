@@ -92,6 +92,26 @@ describe('cards from the Orders panel', () => {
     expect(sent.at(-1)).not.toHaveProperty('target')
   }, 30000)
 
+  it('Kismet: the card drawn is the standard card, with its pop-up, beside keep and discard', () => {
+    const s = arrange(until('destiny'), (g) => {
+      if (g.step.kind === 'destiny') g.step.kismet = { card: GOLD_MINE, want: 2, left: 2 }
+    })
+    const st = s.game.step
+    if (st.kind !== 'destiny') throw new Error('not Destiny')
+    const sent: GameAction[] = []
+    render(view(s, st.player, sent))
+    expect(screen.queryByText('Pick the cards to discard')).toBeNull()
+    const card = cardById(GOLD_MINE)
+    const shown = screen.getByRole('group', { name: new RegExp(`^${card.empire.name}, value ${card.value}, .*: ${card.event.name}$`) })
+    fireEvent.mouseMove(shown, { clientX: 10, clientY: 10 })
+    expect(screen.getByRole('tooltip', { name: `${card.empire.name} card` }).textContent).toContain(card.event.text.slice(0, 20))
+    fireEvent.mouseLeave(shown)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(sent.at(-1)).toMatchObject({ type: 'KISMET', keep: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard it and draw another' }))
+    expect(sent.at(-1)).toMatchObject({ type: 'KISMET', keep: false })
+  }, 30000)
+
   it('Civilise: events offer exactly the targets the rules accept', () => {
     let s = until('civilise')
     const st = s.game.step

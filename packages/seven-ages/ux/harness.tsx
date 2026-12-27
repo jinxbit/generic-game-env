@@ -123,6 +123,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
+  kismet: (s) => s.game.turn >= 2 && s.game.step.kind === 'destiny',
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   'adopt-autocracy': civilisingNear,
   'discard-autocracy': civilisingNear,
@@ -409,6 +410,8 @@ if (scene === 'place' && state.game.step.kind === 'civilise' && state.game.step.
   state.game.players[player].hand = [ALL_CARDS.find((c) => c.artefact === 'forum')!.id]
   for (const a of landAreasOf(contextFor(state, null), empireId)) Object.assign(state.game.areas[a], { city: 1, disordered: false })
 }
+// Kismet scene: the first card drawn under Kismet, to keep or throw back.
+if (scene === 'kismet' && state.game.step.kind === 'destiny') state.game.step.kismet = { card: ALL_CARDS.find((c) => c.id > CE_ID_BASE && c.artefact === 'unitedNations')!.id, want: 2, left: 2 }
 // Hidden Treasure scene: the event in hand, the artefact on one empire's card with its counters all on the map.
 if (scene === 'hidden-treasure' && state.game.step.kind === 'civilise') {
   const g = state.game

@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes'
 
-const api = vi.hoisted(() => ({ owner: 'host', state: null as unknown, version: 1, skipGate: true }))
+const api = vi.hoisted(() => ({ owner: 'host', state: null as unknown, version: 1, skipGate: true, slow: 0 }))
 
 vi.mock('../../hooks/useAuth', () => {
   const auth = { session: { user: { id: 'host' } }, loading: false }
@@ -44,7 +44,10 @@ vi.mock('../../lib/gameApi', () => ({
   getGameByRoomCode: async () => room(),
   listPlayers: async () => seats,
   getGameState: async () => ({ state: api.state, version: api.version }),
-  writeGameState: async (_id: string, state: unknown) => {
+  writeGameState: async (_id: string, state: unknown, expected: number) => {
+    if (api.slow) await new Promise((resolve) => setTimeout(resolve, api.slow))
+    // As the server does: a write based on an older version is refused.
+    if (expected !== api.version) return false
     api.state = state
     api.version += 1
     return true
@@ -70,7 +73,7 @@ const { GamePage } = await import('../GamePage')
 afterEach(cleanup)
 beforeEach(() => {
   localStorage.clear()
-  Object.assign(api, { owner: 'host', version: 1, skipGate: true })
+  Object.assign(api, { owner: 'host', version: 1, skipGate: true, slow: 0 })
   api.state = createNewGame({ gameId: 'game', gameType: 'seven-ages', playMode: 'hotseat', options: NEW_ROOM_OPTIONS, setupRandom: testRandom(2), players: seats.map((p) => ({ id: p.id, authUserId: p.user_id, displayName: p.display_name, color: p.color })) })
 })
 
@@ -141,6 +144,27 @@ describe('a computer player on the game screen', () => {
     await waitFor(() => expect(effective().length).toBeLessThan(played.length))
     await new Promise((resolve) => setTimeout(resolve, 1000))
     expect(resolveHistory(state().actionHistory).canRedo).toBe(true)
+  })
+
+  it('takes an Undo pressed while the computer’s own choice is being sent after that choice', { timeout: 60_000 }, async () => {
+    const waiting = () => {
+      const { step } = (state() as unknown as { game: { step: { kind: string; waiting?: string[] } } }).game
+      return step.kind === 'markers' ? (step.waiting ?? []) : []
+    }
+    let draw = 0
+    while (!(waiting().length === 2 && movers().includes('p0'))) {
+      const next = applyAction(state(), simplestMove(state() as never) as Action, { random: () => (draw = (draw * 1103515245 + 12345) % 2 ** 32) })
+      if (!next.ok) throw new Error(next.error)
+      api.state = next.state
+    }
+    const played = movers()
+    api.slow = 500
+    show()
+    await screen.findByText('Sending…', {}, { timeout: 15_000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(movers()).toEqual(played.slice(0, played.lastIndexOf('p0'))), { timeout: 10_000 })
+    expect(state().actionHistory.filter((x) => x.action.type === 'PLACE_MARKERS').at(-1)?.action.playerId).toBe('p1')
+    expect(screen.queryByText(/moved on since/)).not.toBeInTheDocument()
   })
 
   it('asks for the device to be passed only to people', { timeout: 60_000 }, async () => {

@@ -202,6 +202,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const confirmedStateRef = useRef<EngineGameState | null>(null)
   const shownStateRef = useRef<EngineGameState | null>(null)
   const [movesAheadCount, setMovesAheadCount] = useState(0)
+  /** The last move sent without being shown ahead, while it is on its way (movesLanded). */
+  const sendingRef = useRef<Promise<void> | null>(null)
   /** Sends the moves shown at once, in order (src/lib/movesAhead.ts). Built once; its handlers only touch refs and state setters. */
   const movesAheadRef = useRef<MovesAhead<{ gameId: string; action: Action }> | null>(null)
   if (!movesAheadRef.current) {
@@ -755,8 +757,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     const guardError = writeGuardError()
     if (guardError) return { ok: false, error: guardError }
     if (!game || !gameState || version === null) return { ok: false, error: 'Game not loaded yet' } // narrows for TS
-    let state = gameState
-    let ver = version
+    // The newest held, not this render's: a move of a computer player may have landed since (handleUndo waits for it).
+    let state = shownStateRef.current ?? gameState
+    let ver = latestVersionRef.current ?? version
     for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       const result = computeNext(state)
@@ -790,8 +793,20 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       const ahead = shown && !isFrameworkAction(action) ? applyAction(shown, action) : null
       if (ahead?.ok) return submitShownAhead(action, ahead.state)
     }
-    // Anything else waits for moves already on their way, so it is sent
-    // against the state they lead to.
+    const sending = sendInTurn(action)
+    sendingRef.current = sending
+    await sending
+  }
+
+  /** Every move on its way has been answered. Undo and Redo wait for it: a computer player's may be, though the person hasn't moved (whoseMove). */
+  async function movesLanded() {
+    await movesAheadRef.current?.idle()
+    await sendingRef.current
+  }
+
+  /** A move that can't be shown ahead: waits for moves already on their way, so it is sent against the state they lead to. */
+  async function sendInTurn(action: Action) {
+    if (!game) return
     await movesAheadRef.current?.idle()
     setSubmitting(true)
     try {
@@ -856,12 +871,14 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    */
   async function handleUndo(chosen?: { from: number; historyLength: number }) {
     if (!game) return
-    // With computer players at the table, back to the last person's own move (undoPastComputers).
-    const to = chosen ?? (gameState && computerPlayers.length ? undoPastComputers(gameState.actionHistory, computerPlayers) : undefined)
-    if (to === null) return
-    await movesAheadRef.current?.idle()
+    // At once, so that no computer player starts another move.
     setUndoing(true)
     try {
+      await movesLanded()
+      // With computer players at the table, back to the last person's own move (undoPastComputers), counted once theirs are in.
+      const latest = shownStateRef.current ?? gameState
+      const to = chosen ?? (latest && computerPlayers.length ? undoPastComputers(latest.actionHistory, computerPlayers) : undefined)
+      if (to === null) return
       if (game.settings.ruleEnforcementEnabled) {
         const result = await runEnforced(() => undoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined, to))
         setActionError(result.ok ? null : simpleError(result.error))
@@ -916,9 +933,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). */
   async function handleRedo() {
     if (!game) return
-    await movesAheadRef.current?.idle()
     setRedoing(true)
     try {
+      await movesLanded()
       if (game.settings.ruleEnforcementEnabled) {
         const result = await runEnforced(() => redoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined))
         setActionError(result.ok ? null : simpleError(result.error))

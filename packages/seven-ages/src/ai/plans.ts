@@ -88,13 +88,6 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     const e = ctx.g.empires[step.empireId]
     const now = ev.value(ctx)
     let best: { part: BuildPlanPart; key: string; score: number } | null = null
-    /** What the money would otherwise be worth. */
-    const spent = (price: number) => {
-      e.money -= price
-      const less = now - ev.value(ctx)
-      e.money += price
-      return less
-    }
     for (const area of options.areas) {
       for (const c of area.choices) {
         const key = `${c.id}|${area.id}`
@@ -110,7 +103,11 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
       }
       const fort = area.choices.find((c) => c.kind === 'fort')
       if (!fort || refused.has(`fort|${area.id}`)) continue
-      const gain = ev.fortWorth(ctx, e.id, area.id) - spent(fort.cost)
+      ctx.g.areas[area.id].fort = true
+      e.money -= fort.cost
+      const gain = ev.value(ctx) - now
+      e.money += fort.cost
+      ctx.g.areas[area.id].fort = false
       if (gain > WORTHWHILE && (!best || gain / fort.cost > best.score)) best = { part: { type: 'BUILD_FORT', area: area.id }, key: `fort|${area.id}`, score: gain / fort.cost }
     }
     if (step.kind === 'build' && !step.eliteBuilt && e.elites < 3 && !refused.has('elite')) {

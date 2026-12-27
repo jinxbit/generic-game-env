@@ -30,7 +30,7 @@ import { contextFor, gameDefinition, readingContext, type GameState } from '../r
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
-import { WEIGHTS } from './tuning.ts'
+import { WEIGHTS } from './weights.ts'
 
 type EventPlay = Extract<GameAction, { type: 'PLAY_EVENT' }>
 

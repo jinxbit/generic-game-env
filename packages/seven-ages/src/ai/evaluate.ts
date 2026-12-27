@@ -31,8 +31,10 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment } from './goals/goal.ts'
-import { WEIGHTS } from './tuning.ts'
+import { WEIGHTS } from './weights.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
+
+export { WEIGHTS }
 
 /** How many turns the game is likely to last, this one included. */
 export function turnsLeft(ctx: Ctx): number {
@@ -73,7 +75,7 @@ export function strengthOf(units: Unit[], rough = false): number {
 }
 
 /** The chance of winning a battle by how much stronger one is, both cards still to be picked: two cards of 0-7 are apart by about 3, and a tie leaves the defender in place. */
-export const winOdds = (lead: number): number => sigmoid((lead - 0.5) / 1.8)
+export const winOdds = (lead: number): number => sigmoid((lead - WEIGHTS.battleTie) / WEIGHTS.battleDoubt)
 
 /** What the defender of an area has beyond its units: its city, a fort, the terrain. */
 export function defences(ctx: Ctx, area: AreaId, defender: EmpireId | 'kingdom', age: number): number {

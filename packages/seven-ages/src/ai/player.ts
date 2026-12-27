@@ -33,9 +33,11 @@ import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, Player
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
-import { AVERAGE_CARD, tradeOutlook } from './trades.ts'
+import { tradeOutlook } from './trades.ts'
 import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
-import { WEIGHTS } from './tuning.ts'
+import { WEIGHTS } from './weights.ts'
+
+export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weights.ts'
 
 /**
  * The next action for `playerId`, who must be one of `pendingPlayerIds`.
@@ -232,7 +234,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const enough = hand.filter((c) => lead + cardById(c).value > 5)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
-  return lead + top >= AVERAGE_CARD ? [...hand].reverse() : hand
+  return lead + top >= WEIGHTS.averageCard ? [...hand].reverse() : hand
 }
 
 // ---------------------------------------------------------------- battles
@@ -255,13 +257,13 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
   if (c.sub === 'retreat' && !c.bribe && c.active.empireId !== 'kingdom') {
     const win = winChance(ctx, c.area, c.active.empireId, c.defender.empireId, me)
     // Better a retreat than a lost army, on either side.
-    yield { type: 'RETREAT', playerId: me, retreat: (attacking ? win : 1 - win) < 0.2 }
+    yield { type: 'RETREAT', playerId: me, retreat: (attacking ? win : 1 - win) < WEIGHTS.retreat }
     yield { type: 'RETREAT', playerId: me, retreat: false }
     return
   }
   if (c.sub === 'redraw') {
     const card = (attacking ? c.active : c.defender).card ?? 0
-    yield { type: 'REDRAW', playerId: me, redraw: card <= AVERAGE_CARD }
+    yield { type: 'REDRAW', playerId: me, redraw: card <= WEIGHTS.averageCard }
     return
   }
   if (c.sub !== 'commit') return

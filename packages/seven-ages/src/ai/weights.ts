@@ -3,13 +3,15 @@
 // lists, changes and compares (Lior, 27 Dec 2026: "What is also needed is a ux
 // to explore improvements", "Perhaps outside of the game").
 //
-// The game always plays with the values written here. Only the lab plays with
-// others, through `tuned`. Limits on how much it looks at (how many cards,
+// The game always plays with the values written here. Only the lab and the
+// training play with others, through `tuned` or by setting WEIGHTS around a
+// call: so read them when they are needed, and never keep one from one decision
+// to the next. Limits on how much it looks at (how many cards,
 // areas or targets) are not judgements: they stay where they are used.
 //
 // A number added here appears in the lab by itself.
 
-export interface Setting {
+export interface WeightInfo {
   group: Group
   label: string
   /** What it decides, in a sentence. */
@@ -21,12 +23,12 @@ export interface Setting {
   step: number
 }
 
-export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Opportunities' | 'Cards'
+export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Opportunities' | 'Cards' | 'Battles'
 
-const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): Setting => ({ group, label, means, value, min, max, step })
+const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): WeightInfo => ({ group, label, means, value, min, max, step })
 
-/** The settings by their names in the code. Glory unless it says otherwise. */
-export const SETTINGS = {
+/** The weights by their names in the code. Glory unless it says otherwise. */
+export const WEIGHT_INFO = {
   horizon: s('Glory', 'Harvests ahead', 3, [1, 8, 1], 'How many Harvests ahead an empire’s present standing is trusted.'),
   rivals: s('Glory', 'Rivals’ glory', 0.5, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
 
@@ -60,7 +62,7 @@ export const SETTINGS = {
   fullHand: s('Security', 'Cards that make a full hand', 5, [1, 10, 1], 'From how many cards on a rival is taken to be stronger than it looks.'),
   surprise: s('Security', 'Strength of a full hand', 1, [0, 4, 0.5], 'How much stronger (battle strength).'),
 
-  opportunity: s('Opportunities', 'Weight of open chances', 0.3, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
+  opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),
   nextChance: s('Opportunities', 'An empire’s next chance', 0.5, [0, 1, 0.1], 'What an empire’s second-best chance counts for, its third for that share again, …'),
 
@@ -69,18 +71,24 @@ export const SETTINGS = {
   wild: s('Cards', 'Spending a Wild marker', 0.25, [0, 2, 0.05], 'What using a Wild marker costs.'),
   playAtLeast: s('Cards', 'Least gain from an event', 0.05, [0, 2, 0.05], 'What an event has to gain before it is played, whatever the card.'),
   keepCard: s('Cards', 'Keeping a good card', 0.2, [0, 2, 0.05], 'What an event has to gain on top, for each point its card is worth.'),
-} as const satisfies Record<string, Setting>
+  averageCard: s('Cards', 'An unknown card', 3, [1, 6, 0.5], 'The value a card it can’t see is taken to have in a trade.'),
+  tradeDoubt: s('Cards', 'Doubt about a trade', 1.5, [0.3, 5, 0.1], 'How far apart two trade values have to be before the outcome is fairly sure.'),
 
-export type SettingId = keyof typeof SETTINGS
-export type Tuning = Partial<Record<SettingId, number>>
+  battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),
+  battleDoubt: s('Battles', 'Doubt about a battle', 1.8, [0.3, 5, 0.1], 'How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope.'),
+  retreat: s('Battles', 'When to retreat', 0.2, [0, 0.6, 0.05], 'It retreats from a battle where its chance to win is lower than this.'),
+} as const satisfies Record<string, WeightInfo>
 
-const standard = () => Object.fromEntries(Object.entries(SETTINGS).map(([id, x]) => [id, x.value])) as Record<SettingId, number>
+export type WeightId = keyof typeof WEIGHT_INFO
+export type Weights = Partial<Record<WeightId, number>>
+
+const standard = () => Object.fromEntries(Object.entries(WEIGHT_INFO).map(([id, x]) => [id, x.value])) as Record<WeightId, number>
 
 /** What the computer player goes by now. Read when needed, never kept. */
-export const WEIGHTS: Record<SettingId, number> = standard()
+export const WEIGHTS: Record<WeightId, number> = standard()
 
 /** What `play` says with some of the numbers changed. For the lab; nothing outside `play` sees them, so it mustn't put work off. */
-export function tuned<T>(tuning: Tuning, play: () => T): T {
+export function tuned<T>(tuning: Weights, play: () => T): T {
   const before = { ...WEIGHTS }
   Object.assign(WEIGHTS, tuning)
   try {

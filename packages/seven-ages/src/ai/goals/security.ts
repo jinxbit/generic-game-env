@@ -25,7 +25,7 @@ import type { Desire } from './desire.ts'
 import type { Finding, Goal, Reason } from './goal.ts'
 import { prospectsOf } from './life.ts'
 import { capacityOf, defenceAgainst, edgeOf, Muster, surprise } from './strike.ts'
-import { WEIGHTS } from '../tuning.ts'
+import { WEIGHTS } from '../weights.ts'
 
 /** How many dangers a decision keeps in view. */
 const WATCHED = 12

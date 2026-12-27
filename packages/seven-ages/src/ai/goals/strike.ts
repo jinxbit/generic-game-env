@@ -18,7 +18,7 @@ import { canalBetween } from '../../engine/rivers.ts'
 import { ageOfEmpire, allied, ix, stackOf, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../../types.ts'
 import { defences, edge, hindered, stackStrength, strengthOf, winOdds } from '../evaluate.ts'
-import { WEIGHTS } from '../tuning.ts'
+import { WEIGHTS } from '../weights.ts'
 
 /** Units standing in one area that could join a strike. */
 export interface Party {

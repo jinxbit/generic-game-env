@@ -11,7 +11,7 @@
 // (./dangers.ts) have struck, each by its chance:
 //
 //   - low now and low then: finished, if it is too far behind to make up for it
-//     in the turns left as empires usually do (WEIGHTS.comeback, ../tuning.ts); else behind;
+//     in the turns left as empires usually do (WEIGHTS.comeback, ../weights.ts); else behind;
 //   - low then, but not yet: slipping, with a few Harvests left;
 //   - higher then: rising; else holding.
 //
@@ -26,7 +26,7 @@ import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import type { Evaluator } from '../evaluate.ts'
 import { chancesOf, type Chance } from './chances.ts'
 import { dangersOf, nearness, type Danger } from './dangers.ts'
-import { WEIGHTS } from '../tuning.ts'
+import { WEIGHTS } from '../weights.ts'
 
 
 /** What something changes for an empire. Glory and income are for each turn to come. */

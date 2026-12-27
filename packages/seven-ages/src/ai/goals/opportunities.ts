@@ -17,7 +17,7 @@ import type { Chance } from './chances.ts'
 import type { Finding, Goal, Reason, ReasonPart } from './goal.ts'
 import { prospectsOf } from './life.ts'
 import { best, bestStrike, capacityOf, defenceAgainst, forceOf, Muster, surprise, wayIn, type Party } from './strike.ts'
-import { WEIGHTS } from '../tuning.ts'
+import { WEIGHTS } from '../weights.ts'
 
 /** How many a decision keeps in view. */
 const WATCHED = 8

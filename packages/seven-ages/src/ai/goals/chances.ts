@@ -14,7 +14,8 @@ import { areasOf, ix, isBarbarian, landAreasOf } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, PlayerId } from '../../types.ts'
 import { edge, type Evaluator } from '../evaluate.ts'
-import { AVERAGE_CARD, tradeOutlook } from '../trades.ts'
+import { tradeOutlook } from '../trades.ts'
+import { WEIGHTS } from '../weights.ts'
 import type { Change } from './life.ts'
 import { Trial } from './prize.ts'
 import { bestStrike, bound, capacityOf, defenceAgainst, stacksOf, strikeOf, surprise, type Party, type Stacks } from './strike.ts'
@@ -144,7 +145,7 @@ function trades(ev: Evaluator, e: Empire, trial: Trial, rate: number): Chance[] 
   const { ctx } = trial
   const own = ctx.g.empires[e.id]
   return rankedTradePartners(ctx, own)
-    .map((id) => ({ id, ...tradeOutlook(ctx, ev, e.id, id, AVERAGE_CARD) }))
+    .map((id) => ({ id, ...tradeOutlook(ctx, ev, e.id, id, WEIGHTS.averageCard) }))
     .sort((a, b) => b.win * b.levels - a.win * a.levels)
     .slice(0, 1)
     .map((x) => {

@@ -17,7 +17,7 @@ import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
 import { Evaluator } from '../evaluate.ts'
 import { Trial } from './prize.ts'
 import { bestStrike, bound, capacityOf, defenceAgainst, strikeOf, type Stacks } from './strike.ts'
-import { WEIGHTS } from '../tuning.ts'
+import { WEIGHTS } from '../weights.ts'
 
 
 export interface Desire {

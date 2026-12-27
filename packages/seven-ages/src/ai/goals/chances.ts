@@ -34,6 +34,8 @@ export interface Chance {
   change: Change
   /** Glory over the empire's life if it works (./life.ts). */
   worth: number
+  /** The forces that would take the land. */
+  parties?: Party[]
   /** What taking the land adds to the player's position at once (../evaluate.ts). */
   gain?: number
 }
@@ -86,6 +88,7 @@ function land(ctx: Ctx, me: PlayerId, ev: Evaluator, e: Empire, own: Stacks, tri
       sum: holder ? `attack ${tenth(attack)} against defence ${tenth(defence)}` : 'nobody to fight',
       change: { glory, income },
       worth: 0,
+      parties: strike.parties,
       gain,
     })
   }

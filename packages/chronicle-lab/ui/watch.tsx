@@ -37,7 +37,7 @@ async function ungzip(b64: string): Promise<LoggedAction[]> {
 }
 
 const genesisOf = (d: WatchData): GameState => {
-  const state = newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: d.turns } })
+  const state = newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...d.options, endAfterTurn: d.turns } })
   return d.names ? { ...state, players: state.players.map((p, i) => ({ ...p, displayName: d.names![i] ?? p.displayName })) } : state
 }
 
@@ -93,10 +93,17 @@ function Watch() {
           if (stopped) return
         }
       }
-      if (states.length > had || first) {
+      const tell = () => buildGameLogFrom(states[0], log.slice(0, states.length - 1)).events
+      if (first) {
+        // The board first, its story a moment later: that takes a while in a long game.
         setFrames([...states])
         await new Promise((go) => setTimeout(go, 50))
-        if (!stopped) setEvents(buildGameLogFrom(states[0], log.slice(0, states.length - 1)).events)
+        if (!stopped) setEvents(tell())
+      } else if (states.length > had) {
+        // Both at once: the old story on the new position doesn't fit.
+        const events = tell()
+        setFrames([...states])
+        setEvents(events)
       }
       if (!d.finished) again()
     }

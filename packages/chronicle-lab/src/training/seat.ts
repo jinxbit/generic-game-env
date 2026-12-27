@@ -4,8 +4,8 @@
 // trained computer players have the others (Lior, 27 Dec 2026: Claude against
 // the trained AI). See "Playing a seat against it" in this package's README.
 //
-//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1
-//   … view <dir> [table|hand|empire <name>|near <area>|to <area>|area <area>|log [n]|do]
+//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1 --round <id> --title '<title>' [--age-1]
+//   … view <dir> [table|faiths|hand|empire <name>|near <area>|to <area>|area <area>|log [n]|do]
 //   … try  <dir> '<action or list of actions>'
 //   … play <dir> '<action or list of actions>' --why '<reason>'
 //   … publish <dir>   (writes the round for the Watch page again)
@@ -43,6 +43,8 @@ import type { GameResult, Round } from './types.ts'
 
 /** What is kept between commands. The generator's place is the count of numbers it has given. */
 interface Kept {
+  /** The id and title of its round on the training page. */
+  round?: { id: string; title: string; created: string; options?: Record<string, unknown> }
   seed: number
   seat: number
   turns: number
@@ -58,7 +60,7 @@ interface Kept {
   state: GameState
 }
 
-const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, plain: { type: 'boolean' } } })
+const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, round: { type: 'string' }, title: { type: 'string' }, 'age-1': { type: 'boolean' }, plain: { type: 'boolean' } } })
 const [command, dir, ...rest] = positionals
 const file = join(resolve(dir ?? '.'), 'seat.json')
 
@@ -238,6 +240,16 @@ function look(k: Kept, what: string[]): string {
   const [kind = 'do', name = ''] = what
   if (kind === 'do') return asked(s, me)
   if (kind === 'table') return tableText(s, me)
+  if (kind === 'faiths') {
+    // Temples by faith and empire, and which sites are held: what the religions pay for.
+    const temples = Object.entries(ctx.g.areas).flatMap(([id, a]) => (a.temple ? [{ religion: a.temple.religion as string, id, who: controller(ctx, id) }] : []))
+    const sites = m.map.areas.filter((a) => a.religiousSites?.length || a.religiousSite)
+    return [
+      ...[...new Set(temples.map((t) => t.religion))].map((r) => `${r}: ${temples.filter((t) => t.religion === r).map((t) => `${t.id} (${t.who ? (t.who === 'kingdom' ? 'kingdom' : ctx.g.empires[t.who].name) : 'nobody'})`).join(', ')}`),
+      `sites: ${sites.map((a) => { const who = controller(ctx, a.id); return `${a.id} ${(a.religiousSites ?? [a.religiousSite]).join('/')} ${who && who !== 'kingdom' ? ctx.g.empires[who].name : '-'}` }).join('; ')}`,
+      ...Object.values(ctx.g.empires).filter((e) => e.cardArtefacts.length).map((e) => `${e.name} ${e.owner}: ${e.cardArtefacts.join(',')}`),
+    ].join('\n')
+  }
   if (kind === 'hand') return ctx.g.players[me].hand.map((c) => cardText(ctx, c)).join('\n')
   if (kind === 'area') return areaText(ctx, name, me)
   if (kind === 'log') return JSON.stringify(ctx.g.lastHarvest ?? null).slice(0, 6000)
@@ -281,9 +293,9 @@ export function published(k: Kept): { round: Round; game: GameResult } {
   let ai = 0
   return {
     round: {
-      id: 'claude-vs-ai', kind: 'test', title: 'Claude against the trained AI',
+      kind: 'test', ...(k.round ?? { id: 'claude-vs-ai', title: 'Claude against the trained AI', created: '2026-12-27T21:00:00.000Z' }),
       note: 'Claude plays one seat itself, seeing only what that seat may see; the trained AI has the other two.',
-      created: '2026-12-27T21:00:00.000Z', turns: k.turns, cut: k.cut, carry: 3, players: ids.length, games: 1, seed: k.seed, base: { ...WEIGHTS },
+      turns: k.turns, cut: k.cut, carry: 3, players: ids.length, games: 1, seed: k.seed, base: { ...WEIGHTS },
       names: ids.map((_, i) => (i === k.seat ? 'Claude' : `Trained AI ${++ai}`)), outside: [k.seat],
     },
     game: {
@@ -318,8 +330,9 @@ if (command === 'new') {
   mkdirSync(resolve(dir), { recursive: true })
   const seed = Number(o.seed ?? 1)
   const turns = Number(o.turns ?? 14)
-  const state = newGame({ players: 3, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: turns } })
-  const k: Kept = { seed, seat: Number(o.seat ?? 1) - 1, turns, cut: Number(o.cut ?? 8), drawn: 0, curve: [], turn: 0, refused: [], reasons: {}, began: {}, state }
+  const options = o['age-1'] ? { totalHistory: true } : undefined
+  const state = newGame({ players: 3, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: turns } })
+  const k: Kept = { round: { id: o.round ?? 'claude-vs-ai', title: o.title ?? 'Claude against the trained AI', created: new Date().toISOString(), ...(options ? { options } : {}) }, seed, seat: Number(o.seat ?? 1) - 1, turns, cut: Number(o.cut ?? 8), drawn: 0, curve: [], turn: 0, refused: [], reasons: {}, began: {}, state }
   after(k, others(k, numbersFrom(k)))
 } else if (command === 'view') console.log(look(load(), rest))
 else if (command === 'try') {

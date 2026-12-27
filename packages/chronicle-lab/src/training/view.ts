@@ -87,6 +87,7 @@ export interface WatchData {
   candidate: number[]
   /** Who sits where, the seats that weren't the AI's, and why those made their moves (seat.ts). */
   names?: string[]
+  options?: Round['options']
   outside?: number[]
   reasons?: GameResult['reasons']
   /** Whether it is over; while it isn't, the board asks for its new moves. */
@@ -101,7 +102,7 @@ export function trainingGame(id: string, n: number, dir = trainingDir()): WatchD
   const game = readGames(id, dir).find((g) => g.n === n)
   if (!game) throw new Error('There is no such game.')
   if (!game.log) throw new Error('This game was played before the moves were kept, so it can’t be watched.')
-  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: changedSeats(round, n), names: round.names, outside: round.outside, reasons: game.reasons, finished: game.finished, numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
+  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: changedSeats(round, n), names: round.names, options: round.options, outside: round.outside, reasons: game.reasons, finished: game.finished, numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
 }
 
 /** The games of a round, the newest first. */

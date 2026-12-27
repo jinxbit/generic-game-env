@@ -37,6 +37,8 @@ export interface Round {
   candidate?: Partial<Weights>
   /** Who sits where, and the seats the AI didn't play, for a game someone else sat in (seat.ts). */
   names?: string[]
+  /** Room options its games are played with, where they differ from a new room's, e.g. `totalHistory`: start in age 1. */
+  options?: Record<string, unknown>
   outside?: number[]
   /** Set once decided. */
   verdict?: { kept: boolean; text: string; at: string }

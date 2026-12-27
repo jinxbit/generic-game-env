@@ -72,6 +72,43 @@ describe('the computer player', () => {
   })
 })
 
+describe('starting an empire', () => {
+  /** A player may start the Phoenicians, whose only start area, Syria, a rival holds with a fort, a city and `garrison` (Lior's game against the computer, 27 Dec 2026). */
+  const syria = (garrison: string[]) => {
+    const random = testRandom(4)
+    let s = room(2, 4, { endAfterTurn: 12 })
+    const ready = () => s.game.step.kind === 'startEmpire' && Object.values(s.game.empires).some((e) => e.owner !== pendingOf(s.game)[0])
+    for (let i = 0; i < 400 && !ready(); i++) s = play(s, chooseMove(s, pendingOf(s.game)[0]), random)
+    const me = pendingOf(s.game)[0]
+    const rival = Object.values(s.game.empires).find((e) => e.owner !== me)!
+    const area = Object.values(s.game.map.areas).find((a) => a.name === 'Syria')!.id
+    const position = arrange(s, (g) => {
+      g.players[me].hand = [1009]
+      for (const e of Object.values(g.empires)) e.level = 8
+      for (const u of Object.values(g.units)) if (u.area === area) delete g.units[u.id]
+      garrison.forEach((type, i) => (g.units[`s${i}`] = { id: `s${i}`, empireId: rival.id, type, set: rival.counterSet, area, mp: 0 }))
+      Object.assign(g.areas[area], { heldBy: rival.id, city: 1, fort: true })
+    })
+    return { me, area, s: position }
+  }
+
+  it('lands with an army where it has to fight for its land', () => {
+    const { s, me, area } = syria(['spear', 'galley', 'galley'])
+    const start = chooseMove(s, me)
+    expect(start).toMatchObject({ type: 'START_EMPIRE', cardId: 1009 })
+    const begun = play(s, start, testRandom(1))
+    const id = Object.keys(begun.game.empires).find((e) => !s.game.empires[e])!
+    const built = play(begun, chooseMove(begun, me), testRandom(1))
+    expect(built.game.empires[id]).toBeDefined()
+    expect(Object.values(built.game.units).filter((u) => u.empireId === id && u.area === area).length).toBeGreaterThan(3)
+  })
+
+  it('doesn’t start one that would be wiped out', () => {
+    const { s, me } = syria(Array.from({ length: 14 }, () => 'spear'))
+    expect(chooseMove(s, me)).not.toMatchObject({ type: 'START_EMPIRE' })
+  })
+})
+
 describe('what a position is worth', () => {
   const midGame = playOn(room(3, 6, { endAfterTurn: 12 }), [], 6, (s) => s.game.turn === 8)
 

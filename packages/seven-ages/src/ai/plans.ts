@@ -20,11 +20,13 @@ import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
-import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
+/** How many units of one kind are tried at once where a new empire has to fight for its land. */
+const ARMIES = [2, 3, 4, 5, 6, 8, 10, 12]
 
 /** Randomness for looking ahead: never the game's own, so the player can't foresee a draw. */
 export function guess(seed: number): Random {
@@ -57,7 +59,10 @@ export function pastWindows(state: GameState | null, seed = 1): GameState | null
 
 // ---------------------------------------------------------------- builds
 
-/** The builds of a Production or of an empire's set-up, best value for money first: units, forts where a neighbour could strike, elites. */
+/**
+ * The builds of a Production or of an empire's set-up, best value for money first: units, forts where a neighbour could strike, elites.
+ * Where a new empire has to win its land from someone, a unit or two would only be lost, so whole armies are tried too.
+ */
 export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { parts: BuildPlanPart[]; state: GameState } {
   const parts: BuildPlanPart[] = []
   let state = start
@@ -74,6 +79,8 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     if (!upkeep || !take(upkeep)) return { parts, state }
   }
   const refused = new Set<string>()
+  // How many of a kind an area could still be given, once the rules have refused more.
+  const room = new Map<string, number>()
   for (let i = 0; i < 40; i++) {
     const step = state.game.step
     if (step.kind !== 'build' && !(step.kind === 'setup' && step.stage === 'build')) break
@@ -87,8 +94,11 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
     const ctx = contextFor(state, null)
     const e = ctx.g.empires[step.empireId]
     const now = ev.value(ctx)
-    let best: { part: BuildPlanPart; key: string; score: number } | null = null
+    let best: BuildIdea | null = null
+    // The best there is, worth it or not: an empire that ends its set-up without a unit is gone.
+    let army: BuildIdea | null = null
     for (const area of options.areas) {
+      const contested = step.kind === 'setup' && Object.values(ctx.g.units).some((u) => u.area === area.id && u.empireId !== e.id)
       for (const c of area.choices) {
         const key = `${c.id}|${area.id}`
         if (c.kind !== 'unit' || refused.has(key) || unitType(c.id).cls === 'nuke') continue
@@ -100,6 +110,14 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
         delete ctx.g.units.ai
         const score = gain / Math.max(1, c.cost)
         if (gain > WORTHWHILE && (!best || score > best.score)) best = { part: { type: 'BUILD', unitType: c.id, area: area.id }, key, score }
+        if (step.kind !== 'setup') continue
+        for (const count of contested ? [1, ...ARMIES] : [1]) {
+          if (count * c.cost > e.money || count > (room.get(key) ?? Infinity)) break
+          const raised = count === 1 ? gain : withArmy(ctx, ev, e, c.id, area.id, count, c.cost) - now
+          const idea = { part: { type: 'BUILD' as const, unitType: c.id, area: area.id }, key, score: raised / Math.max(1, count * c.cost), count }
+          if (raised > WORTHWHILE && (!best || idea.score > best.score)) best = idea
+          if (!army || raised > army.score) army = { ...idea, score: raised }
+        }
       }
       const fort = area.choices.find((c) => c.kind === 'fort')
       if (!fort || refused.has(`fort|${area.id}`)) continue
@@ -121,10 +139,43 @@ export function planBuilds(start: GameState, me: PlayerId, ev: Evaluator): { par
         if (gain > WORTHWHILE && (!best || gain / price > best.score)) best = { part: { type: 'BUILD_ELITE' }, key: 'elite', score: gain / price }
       }
     }
+    if (!best && !Object.values(ctx.g.units).some((u) => u.empireId === e.id)) best = army
     if (!best) break
-    if (!take(best.part)) refused.add(best.key)
+    if (!best.count || best.count === 1) {
+      if (!take(best.part)) refused.add(best.key)
+      continue
+    }
+    // All of it or none: the rules may have fewer counters left than money buys.
+    const before = { state, parts: parts.length }
+    let raised = 0
+    while (raised < best.count && take(best.part)) raised++
+    if (raised === best.count) continue
+    state = before.state
+    parts.length = before.parts
+    room.set(best.key, raised)
+    if (!raised) refused.add(best.key)
   }
   return { parts, state }
+}
+
+interface BuildIdea {
+  part: BuildPlanPart
+  key: string
+  /** Worth for money. */
+  score: number
+  /** How many of it. */
+  count?: number
+}
+
+/** The position's worth with `count` more units of a kind in an area, paid for. */
+function withArmy(ctx: Ctx, ev: Evaluator, e: Empire, type: string, area: AreaId, count: number, cost: number): number {
+  const ids = Array.from({ length: count }, (_, i) => `ai${i}`)
+  for (const id of ids) ctx.g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area, mp: 0 }
+  e.money -= count * cost
+  const worth = ev.value(ctx)
+  e.money += count * cost
+  for (const id of ids) delete ctx.g.units[id]
+  return worth
 }
 
 /** The units to give up when the treasury can't keep them all: those worth least. */
@@ -353,7 +404,7 @@ export interface StartIdea {
 /** The empires that could be started from the hand, the one with the most glory in it first, each judged with its units on the map. */
 export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick = false): StartIdea[] {
   const ctx = readingContext(state)
-  const ideas: { action: StartIdea['action']; next: GameState; value: number }[] = []
+  const ideas: { action: StartIdea['action']; next: GameState; id: EmpireId | null; value: number }[] = []
   // The three shades of a colour differ only by a point of strength here and there: the first one free will do.
   const counterSet = allowedCounterSets(ctx, me)[0]
   if (!counterSet) return []
@@ -372,7 +423,8 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
         for (const action of choices) {
           const next = pastWindows(after(state, action))
           if (!next) continue
-          ideas.push({ action, next, value: ev.value(readingContext(next)) })
+          const id = Object.keys(next.game.empires).find((x) => !ctx.g.empires[x]) ?? null
+          ideas.push({ action, next, id, value: ev.value(readingContext(next), new Set(), id) })
           break
         }
       }
@@ -383,7 +435,10 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
   ideas.sort((a, b) => b.value - a.value)
   return ideas
     .slice(0, quick ? 3 : 8)
-    .map(({ action, next }) => ({ action, value: ev.value(readingContext(planBuilds(next, me, ev).state)) }))
+    .map(({ action, next, id }) => ({ action, id, built: planBuilds(next, me, ev).state }))
+    // One that would end its set-up without a unit is wiped out at once.
+    .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))
+    .map(({ action, built }) => ({ action, value: ev.value(readingContext(built)) }))
     .sort((a, b) => b.value - a.value)
 }
 

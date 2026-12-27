@@ -683,7 +683,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   offered to the trader on the screen where they choose the partner, not in a
   question of their own before it (Lior 2026-12-23,
   `GameData.tradeCardsAtPartner`). The other players involved are still asked
-  first. Crack Trader keeps its moment, once the partner is chosen (AMBIG-34).
+  first. Crack Trader keeps its moment, once the partner is chosen (AMBIG-34);
+  Gazumped! and four others follow it from version 62 (AMBIG-220).
 - **AMBIG-41 (General AI, Internet and Social Media, rules version 29).** With
   option 16, as the CE living rules print them (`GameData.lastArtefacts`):
   - *General AI*: only on an empire more advanced than every other, with Mars
@@ -1190,6 +1191,25 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   In every rules version, as nothing about a game's course changes: the cadence
   markers are shown only to the First player until the End of turn, and the Free
   State's first leader no longer stops the game when the draw didn't match.
+- **AMBIG-220 (trade cards before the reveal, rules version 62).** Gazumped!
+  says "play on a card being traded ... before cards are revealed"; Grifter,
+  Multilateralism, Rare Commodity ("while its trading") and Joint Venture
+  ("after cards are played but before they are revealed") say much the same.
+  The game offered them only before the trade partner was chosen, so Lior
+  couldn't play Gazumped! with the trade on the table (27 Dec 2026). From
+  version 62 (`GameData.tradeCardsOnTrade`, hotseat rooms as all reactions):
+  - The two sides play them on the screen where they choose the card they put
+    up, until it lies on the table. No question comes before that.
+  - The others involved are asked once the partner is chosen, before any card
+    is put up (the window of AMBIG-34). Joint Venture counts the same: nobody
+    is asked again between the last card and the reveal.
+  - Only the two empires trading can be named, and the partner can't be changed
+    any more. A card counts for that trade, not for a second one (Venetians,
+    Minoans).
+  - A side that plays its last card as an event trades with the top of the
+    deck, as with any empty hand (05.006).
+
+  Sweet Deal, Blind Alley and Cyberthief keep the start of the action.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

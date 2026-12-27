@@ -102,6 +102,8 @@ export interface CeEventEffect {
   can?: (ctx: Ctx, player: PlayerId, moment: EventMoment, acting?: Empire | null) => boolean
   /** A card of the start of a Manoeuvre that only helps the empire moving: from rules version 40 no other player is asked for it (RULES.md AMBIG-50). */
   forMover?: boolean
+  /** A card played on a trade before its cards are revealed (rules version 62, RULES.md AMBIG-220): the two sides play it while choosing the card they put up, so the window before that doesn't ask them. */
+  onTrade?: boolean
 }
 
 // ---------------------------------------------------------------- helpers

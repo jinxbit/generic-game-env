@@ -148,6 +148,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
     },
   },
   { version: 61, note: 'Empires start as their cards print it: the Egyptians, Ottomans and Australians with the set-up number of the age; “or Goths” as a choice to start level with them; one area where the card says “or”; the Byzantines, French, Germans, Abbasid, Ostrogoths and Soviet Union also in the areas of the empires they grow out of, and the Byzantines and Soviets with some of their money. Forts can be bought after the battles of a set-up. A discarded empire’s card goes to the discard pile.', takeOn: ({ g }) => void (g.printedStarts = true) },
+  { version: 62, note: 'Gazumped!, Grifter, Multilateralism, Joint Venture and Rare Commodity are played once the trade partner is chosen, before the cards are revealed: the two sides find them on the screen where they choose their trade card. Each counts for that one trade.', takeOn: ({ g }) => void (g.tradeCardsOnTrade = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

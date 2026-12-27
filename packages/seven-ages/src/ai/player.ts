@@ -35,7 +35,7 @@ import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
+import { after, cardWorth, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { WEIGHTS } from './weights.ts'
 
@@ -47,7 +47,7 @@ export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weig
  * Throws only if nothing at all is accepted, which would be a bug.
  */
 export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): GameAction {
-  for (const action of ideas(state, playerId, seed)) if (action && after(state, action)) return action
+  for (const action of ideas(state, playerId, seed)) if (action && holds(state, action)) return action
   throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
 }
 

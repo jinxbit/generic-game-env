@@ -45,6 +45,28 @@ export function after(state: GameState, action: GameAction, seed = 1): GameState
   }
 }
 
+/** Whether what an action leads to is partly up to chance. */
+export function drawsFor(state: GameState, action: GameAction): boolean {
+  let drew = false
+  const random = guess(1)
+  const counting: Random = {
+    next: () => ((drew = true), random.next()),
+    int: (min, max) => ((drew = true), random.int(min, max)),
+    pick: (items) => ((drew = true), random.pick(items)),
+    shuffle: (items) => ((drew = true), random.shuffle(items)),
+  }
+  try {
+    gameDefinition.applyAction(state, action, counting)
+  } catch {
+    // Refused or not, it had begun to draw by then or it hadn't.
+  }
+  return drew
+}
+
+/** Whether the rules accept an action whatever is drawn, as far as a few draws can tell. */
+export const holds = (state: GameState, action: GameAction): boolean =>
+  after(state, action) !== null && (!drawsFor(state, action) || [2, 3, 4, 5, 6, 7].every((seed) => after(state, action, seed) !== null))
+
 /** Passes the card windows other players are asked at, so that a plan can look past them; null when something else is asked. */
 export function pastWindows(state: GameState | null, seed = 1): GameState | null {
   let s = state
@@ -340,8 +362,8 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
 /**
  * The parts of a Civilise. The stages go one way (engine/civilise.ts STAGES),
  * so each is emptied of what is worth doing before the next. A leader drawn
- * from the cup can't be foreseen: the plan stops there (`draw`), and the rest
- * is planned once it is seen.
+ * from the cup can't be foreseen, nor anything else that is up to chance: the
+ * plan stops there (`draw`), and the rest is planned once it is seen.
  */
 export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { parts: CivilisePart[]; draw: boolean; state: GameState } {
   const parts: CivilisePart[] = []
@@ -381,8 +403,10 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
       if (!best) break
       parts.push(best.part)
       if (listening()) chosen.push({ text: partText(state, best.part).text, worth: best.gain })
+      // What it draws decides what can come after it, so the plan ends there and goes on once that is seen.
+      const drew = drawsFor(state, { ...best.part, playerId: me } as GameAction)
       state = best.next
-      if (state.game.reaction || state.game.window || state.game.choices?.length) {
+      if (drew || state.game.reaction || state.game.window || state.game.choices?.length) {
         tell()
         return { parts, draw: true, state }
       }

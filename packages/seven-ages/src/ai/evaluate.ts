@@ -30,7 +30,7 @@ import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, areaEntries, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
-import type { Assessment } from './goals/goal.ts'
+import type { Assessment, GoalId } from './goals/goal.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Unit } from '../types.ts'
 
@@ -110,6 +110,9 @@ interface Census {
 
 const keyOf = (c: GloryCategory) => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.religion ?? ''}|${c.resource ?? ''}`
 
+/** What a position's worth is made of; a goal's say goes by its id. */
+export type Part = 'glory' | 'harvests' | 'rivals' | 'land' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
+
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
   private readonly slow = new Map<string, number | null>()
@@ -147,25 +150,35 @@ export class Evaluator {
    * `unborn`: one that has yet to build its first units, counted as if it had some.
    */
   value(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): number {
+    let total = 0
+    for (const n of this.parts(ctx, fresh, unborn).values()) total += n
+    return total
+  }
+
+  /** The same, by what it is made of. */
+  parts(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
     const g = ctx.g
     const census = this.census(ctx)
     const income = this.harvest(ctx, census, fresh)
     const horizon = Math.min(this.turns, WEIGHTS.horizon)
     const others = ctx.seats.filter((p) => p !== this.me)
-    let total = this.glory(ctx)
+    const early = this.early()
+    const parts = new Map<Part, number>([['glory', this.glory(ctx)]])
+    const add = (part: Part, n: number) => parts.set(part, (parts.get(part) ?? 0) + n)
     let mine = 0
     for (const e of Object.values(g.empires)) {
       const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
       const n = (income.get(e.id) ?? 0) * horizon * alive
       if (e.owner === this.me) {
         mine += alive
-        total += n + this.means(ctx, e, census) * alive
-      } else total -= (n * WEIGHTS.rivals) / Math.max(1, others.length)
+        add('harvests', n)
+        this.means(ctx, e, census, (part, x) => add(part, x * alive))
+      } else add('rivals', (-n * WEIGHTS.rivals) / Math.max(1, others.length))
     }
-    const early = this.early()
-    total += WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine))
-    total += WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0)
-    return this.goals.reduce((n, goal) => n + goal.worth(ctx), total)
+    add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))
+    add('cards', WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0))
+    for (const goal of this.goals) add(goal.id, goal.worth(ctx))
+    return parts
   }
 
   /** Glory in hand, less a share of the other players'. */
@@ -280,7 +293,7 @@ export class Evaluator {
   }
 
   /** What one of the player's empires has to win more glory with later. */
-  private means(ctx: Ctx, e: Empire, census: Census): number {
+  private means(ctx: Ctx, e: Empire, census: Census, add: (part: Part, glory: number) => void): void {
     const early = this.early()
     const held = census.held.get(e.id) ?? new Map<AreaId, number>()
     const { all: units, might } = census.units.get(e.id) ?? { all: 0, might: 0 }
@@ -301,19 +314,16 @@ export class Evaluator {
     const spend = Math.min(e.money, 30)
     const price = gloryPrice(ctx, e)
     const purse = this.turns <= 2 ? (e.money / price) * 0.9 : spend * Math.max(WEIGHTS.money * early, 0.9 / price) + (e.money - spend) * (0.9 / price)
-    return (
-      early *
-        (WEIGHTS.land * lands +
-          WEIGHTS.income * (income - Math.max(0, units - income)) +
-          WEIGHTS.unit * (units ? (useful * might) / units : 0) +
-          WEIGHTS.level * e.level +
-          WEIGHTS.leader * leaders +
-          WEIGHTS.elite * e.elites +
-          WEIGHTS.artefact * (markers + e.cardArtefacts.length) -
-          WEIGHTS.disorder * disorder +
-          (e.capital ? WEIGHTS.capital * (held.get(e.capital) ?? 0) : 0)) +
-      purse
-    )
+    add('land', early * WEIGHTS.land * lands)
+    add('income', early * WEIGHTS.income * (income - Math.max(0, units - income)))
+    add('units', early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
+    add('progress', early * WEIGHTS.level * e.level)
+    add('leaders', early * WEIGHTS.leader * leaders)
+    add('elites', early * WEIGHTS.elite * e.elites)
+    add('artefacts', early * WEIGHTS.artefact * (markers + e.cardArtefacts.length))
+    add('disorder', -early * WEIGHTS.disorder * disorder)
+    add('capital', e.capital ? early * WEIGHTS.capital * (held.get(e.capital) ?? 0) : 0)
+    add('money', purse)
   }
 
   private census(ctx: Ctx): Census {

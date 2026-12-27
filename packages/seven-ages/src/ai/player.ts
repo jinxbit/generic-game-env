@@ -25,7 +25,8 @@ import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
-import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
+import type { Ctx } from '../engine/context.ts'
+import { actionEffect, empiresOf, empire, ix, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -34,9 +35,11 @@ import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
+import { after, cardWorth, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
+import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { WEIGHTS } from './weights.ts'
 
+export { type Change, type Choice, type Option, type Thought } from './thoughts.ts'
 export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weights.ts'
 
 /**
@@ -44,8 +47,16 @@ export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weig
  * Throws only if nothing at all is accepted, which would be a bug.
  */
 export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): GameAction {
-  for (const action of ideas(state, playerId, seed)) if (action && after(state, action)) return action
+  for (const action of ideas(state, playerId, seed)) if (action && holds(state, action)) return action
   throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
+}
+
+/** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */
+export function explain(state: GameState, playerId: PlayerId, made: GameAction | null = null, seed = 0): Thought {
+  return noted(() => {
+    for (const action of ideas(state, playerId, seed)) if (action && after(state, action)) return { action }
+    throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
+  }, made)
 }
 
 /** What it would like to do, best first; then anything the plain bot can think of (../bots.ts), so that it never gets stuck. */
@@ -56,7 +67,11 @@ function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAct
       if (g.plague) {
         const ctx = contextFor(state, null)
         yield* best(state, judge(ctx, me), plagueOptions(ctx, g.plague.last, g.plague.chosen).map((area) => ({ type: 'PLAGUE_AREA', playerId: me, area })))
-      } else if (g.reaction) yield bestReaction(state, me, judge(contextFor(state, null), me))
+      } else if (g.reaction) {
+        const answer = quietly(() => bestReaction(state, me, judge(contextFor(state, null), me)))
+        if (answer) said(() => 'It answers the event because letting it stand would cost it more glory than the card is worth.')
+        yield answer
+      }
       else if (g.window) yield playEvent(state, me, judge(contextFor(state, null), me))
       else yield* wishes(state, me)
     } catch (error) {
@@ -112,6 +127,13 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
       const partner = rankedTradePartners(ctx, e)
         .map((id) => ({ id, gain: tradeGain(state, me, ev, e.id, id) }))
         .sort((a, b) => b.gain - a.gain)[0]
+      compared(() => {
+        const ideas = rankedTradePartners(ctx, e).map((id): Idea => {
+          const x = outlookOf(state, me, ev, e.id, id)
+          return { text: `${ctx.g.empires[id].name}, ${Math.round(100 * x.win)}% to win`, worth: x.gain }
+        }).sort((a, b) => b.worth - a.worth)
+        return { about: 'Whom to trade with', empireId: e.id, options: options(ideas.slice(0, 1), ideas.slice(1)), because: [] }
+      })
       if (s.again && (!partner || partner.gain < 0)) yield { type: 'END_ACTION', playerId: me }
       if (partner) yield { type: 'TRADE_WITH', playerId: me, partner: partner.id }
       yield { type: 'TRADE_WITH', playerId: me, partner: 'deck' }
@@ -120,6 +142,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
     case 'trade':
       if (s.trade.waiting.includes(me)) {
         if (s.trade.round === 3) yield { type: 'TRADE_CARD', playerId: me, prompt: s.trade.prompt, cardId: 'none' }
+        said(() => 'It offers the lowest card that should still win the trade, or its lowest where none would: the other side is paid the card’s value.')
         for (const cardId of tradeCards(state, me, s.trade)) yield { type: 'TRADE_CARD', playerId: me, prompt: s.trade.prompt, cardId }
       } else {
         const keep = [...(s.trade.scientistDraw ?? [])].sort((a, b) => cardWorth(state, me, b) - cardWorth(state, me, a))[0]
@@ -139,9 +162,11 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
       yield* battle(state, me)
       return
     case 'destiny':
+      said(() => 'It gives up the cards worth least to it: those of little value in a trade, with no empire it could start soon.')
       if (!s.kismet) yield { type: 'DESTINY', playerId: me, discard: unwanted(state, me, ev) }
       return
     case 'destinyDiscard':
+      said(() => 'It keeps the cards worth most to it.')
       yield { type: 'DESTINY_DISCARD', playerId: me, discard: worst().slice(0, hand.length - s.limit) }
       return
     case 'civilise': {
@@ -176,11 +201,13 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
           purchases[e.id] = n
         }
       }
+      said(() => (Object.keys(purchases).length ? 'It buys glory with the money its empires have less use for.' : 'Its money is worth more to it in its next Production than as glory.'))
       yield { type: 'BUY_GLORY', playerId: me, purchases }
       return
     }
     case 'bid':
       // The card played decides who goes first; it isn't worth a good one.
+      said(() => 'The card played decides who goes first, which isn’t worth a good one to it.')
       for (const cardId of worst()) yield { type: 'BID', playerId: me, prompt: s.prompt, cardId }
       return
     case 'enhancedDiscard':
@@ -191,7 +218,14 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
 
 /** The event worth playing now, if any (./events.ts). */
 function playEvent(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
-  return eventNow(state, me, ev)?.play ?? null
+  const best = quietly(() => eventNow(state, me, ev))
+  if (!best) return null
+  compared(() => {
+    const card = cardById(best.play.cardId)
+    const on = best.play.target ? state.game.empires[best.play.target]?.name : null
+    return { about: 'Whether to play an event', options: [{ text: `Play ${card.event.name}${on ? ` on the ${on}` : ''}`, worth: best.gain, chosen: true }, { text: 'Keep the card', worth: 0, chosen: false }], because: [] }
+  })
+  return best.play
 }
 
 function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): ReturnType<typeof bestEvent> {
@@ -220,8 +254,10 @@ function best(state: GameState, ev: Evaluator, actions: GameAction[], fresh?: Em
 // ---------------------------------------------------------------- trade
 
 /** Glory a trade with an empire promises. */
-const tradeGain = (state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId): number =>
-  tradeOutlook(contextFor(state, null), ev, empireId, partnerId, Math.max(0, ...state.game.players[me].hand.map((c) => cardById(c).value))).gain
+const tradeGain = (...asked: Parameters<typeof outlookOf>): number => outlookOf(...asked).gain
+
+const outlookOf = (state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId) =>
+  tradeOutlook(contextFor(state, null), ev, empireId, partnerId, Math.max(0, ...state.game.players[me].hand.map((c) => cardById(c).value)))
 
 /** The cards to offer, best first: the least valuable that should still win, else the lowest, since the other side is paid its value. */
 function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId; partner: EmpireId | 'deck' }): number[] {
@@ -252,6 +288,7 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
       const enemy = [...new Set(unitsIn(ctx, area).map((u) => u.empireId))].find((x) => x !== s.empireId)
       return enemy ? winChance(ctx, area, s.empireId, enemy, me) : 1
     }
+    if (s.areas.length > 1) said(() => `It fights the surest battle first, since what it wins may help with the next: ${[...s.areas].sort((a, b) => odds(b) - odds(a)).map((a) => `${ix(ctx).area.get(a)!.name} ${Math.round(100 * odds(a))}%`).join(', ')}.`)
     for (const area of [...s.areas].sort((a, b) => odds(b) - odds(a))) yield { type: 'RESOLVE_CONFLICT', playerId: me, area }
     return
   }
@@ -259,7 +296,9 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
   if (c.sub === 'retreat' && !c.bribe && c.active.empireId !== 'kingdom') {
     const win = winChance(ctx, c.area, c.active.empireId, c.defender.empireId, me)
     // Better a retreat than a lost army, on either side.
-    yield { type: 'RETREAT', playerId: me, retreat: (attacking ? win : 1 - win) < WEIGHTS.retreat }
+    const chance = attacking ? win : 1 - win
+    said(() => `It sees a ${Math.round(100 * chance)}% chance to win this battle, and retreats below ${Math.round(100 * WEIGHTS.retreat)}%.`)
+    yield { type: 'RETREAT', playerId: me, retreat: chance < WEIGHTS.retreat }
     yield { type: 'RETREAT', playerId: me, retreat: false }
     return
   }
@@ -272,11 +311,14 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
   const side = c.active.player === me && !c.active.ready ? c.active : c.defender
   const units = unitsIn(ctx, c.area, side.empireId).filter((u) => !side.setAside.includes(u.id)).map((u) => u.id)
   // Everything at once: units held back only help in a second round that may never come.
+  if (units.length > 1) said(() => 'It sends in everything at once: units held back only help in a second round that may never come.')
   if (commitChoices(ctx, me)?.tactician) yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: units, tactician: true }
   yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: units, tactician: false }
 }
 
 // ---------------------------------------------------------------- action markers
+
+const ACTION_NAMES: Record<ActionKind, string> = { start: 'Start an empire', production: 'Production', trade: 'Trade and progress', manoeuvre: 'Manoeuvre', destiny: 'Destiny', civilise: 'Civilise', discard: 'Discard the empire' }
 
 /** The actions an empire's marker is chosen among. Destiny is the player's, whichever empire does it. */
 const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
@@ -296,7 +338,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
   const worth = seats.map((empireId, i) => {
     // Two loose markers would be judged alike.
     const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
-    return new Map(kinds.map((action) => [action, outlook(state, me, ev, empireId, action)]))
+    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action))]))
   })
   let best: { total: number; picks: { face: MarkerFace; plan?: ActionKind }[] } = { total: -Infinity, picks: [] }
   const share = (i: number, left: MarkerFace[], picks: { face: MarkerFace; plan?: ActionKind }[], total: number): void => {
@@ -314,6 +356,18 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
     }
   }
   share(0, faces, [], 0)
+  if (listening()) {
+    seats.forEach((empireId, i) => {
+      const { face, plan } = best.picks[i]
+      const action = plan ?? (face as ActionKind)
+      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n }))
+      const mine: Idea = { text: ACTION_NAMES[action] ?? face, worth: worth[i].get(action) ?? 0 }
+      let because: Change[] = []
+      if (mine.worth > 0) quietly(() => outlook(state, me, ev, empireId, action, (then, fresh) => (because = changeOf(ev, ctx, then, fresh))))
+      compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, secret: true }))
+    })
+    if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
+  }
   return { type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...best.picks[i] })) }
 }
 
@@ -333,7 +387,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
 }
 
 /** What an action would bring, in glory: the position after it, played out as the player would, less the one now. */
-function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId | null, action: ActionKind): number {
+function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId | null, action: ActionKind, seen: (then: Ctx, fresh: ReadonlySet<EmpireId>) => void = () => {}): number {
   const ctx = readingContext(state)
   const now = ev.value(ctx)
   const marker = (id: string, face: MarkerFace, on: EmpireId | null): ActionMarker => ({ id, owner: me, face, empireId: on, flipped: false, usedAs: null })
@@ -361,7 +415,12 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   const begun = pastWindows(after(trial, { type: 'FLIP', playerId: me, markerId: 'ai-now' }))
   if (!begun || !pendingOf(begun.game).includes(me)) return 0
   const s = begun.game.step
-  const gain = (next: GameState | null, fresh: EmpireId | null = null) => (next ? ev.value(readingContext(next), new Set(fresh ? [fresh] : [])) - now : 0)
+  const gain = (next: GameState | null, only: EmpireId | null = null) => {
+    if (!next) return 0
+    const [then, fresh] = [readingContext(next), new Set(only ? [only] : [])]
+    seen(then, fresh)
+    return ev.value(then, fresh) - now
+  }
   // The best card that needs this action counts towards it.
   const card = s.kind === 'startEmpire' || s.kind === 'tradePartner' ? 0 : (eventNow(begun, me, ev, true)?.gain ?? 0)
   switch (s.kind) {

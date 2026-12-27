@@ -29,6 +29,7 @@ import { entryHeading } from './GameLog.tsx'
 import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
 import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
+import { byComputer, Why } from './Why.tsx'
 import { pastTable } from './WorldHistory.tsx'
 
 /** Boards kept while stepping, so going back is instant. */
@@ -219,9 +220,11 @@ function band(t: Table, entry: LogEntry): CSSProperties {
 const NAV = 'flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm disabled:opacity-40'
 
 /** The panel under the map: a fixed height, so Next stays under the thumb from step to step. */
-export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: Table; recap: Recap; compact?: boolean; hidden?: boolean }) {
+export function RecapPanel({ t, recap, platform, compact = false, hidden = false }: { t: Table; recap: Recap; platform?: PlatformSlots; compact?: boolean; hidden?: boolean }) {
   const { steps, start, at } = recap
   const [details, setDetails] = useState(false)
+  // Stays on from step to step, for going through a computer player's turn by its reasons.
+  const [why, setWhy] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0
@@ -229,10 +232,11 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
   if (!recap.on) return null
   const step = at >= start ? steps[at] : null
   const last = at >= steps.length - 1
+  const theirs = step !== null && step.entry.kind !== 'end' && byComputer(platform, step.beat.from, step.beat.to)
   return (
     <section aria-label="Since your turn" hidden={hidden} className="shrink-0 border-t border-neutral-700 bg-neutral-950 text-sm text-neutral-200">
       <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[26dvh]' : 'h-44'}`}>
-        {step ? <StepStory t={t} recap={recap} step={step} details={details} /> : <Opening t={t} recap={recap} />}
+        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} /> : <Opening t={t} recap={recap} />}
       </div>
       {recap.failed && (
         <p role="alert" className="flex items-center gap-2 px-2 pb-1 text-xs text-amber-300">
@@ -246,7 +250,7 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
         <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!recap.back} onClick={() => recap.back?.()}>
           <PlayerIcon kind="back" className="h-4 w-4" />
         </button>
-        <button type="button" className={`${NAV} w-32 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={() => (last ? recap.close() : recap.go(at + 1))}>
+        <button type="button" className={`${NAV} w-24 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={() => (last ? recap.close() : recap.go(at + 1))}>
           {last ? 'Done' : 'Next'}
           {!last && <PlayerIcon kind="next" className="h-4 w-4" />}
         </button>
@@ -261,7 +265,12 @@ export function RecapPanel({ t, recap, compact = false, hidden = false }: { t: T
             </button>
           )
         )}
-        <span role="status" className="ml-auto text-xs text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''}</span>
+        {theirs && (
+          <button type="button" aria-pressed={why} title="Why the computer player did this" className={`${NAV} px-3 ${why ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setWhy(!why)}>
+            Why
+          </button>
+        )}
+        <span role="status" className="whitespace-nowrap ml-auto text-xs text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''}</span>
         <button type="button" aria-label="Back to now" title="Back to now" className="h-11 px-2 text-neutral-400 hover:text-neutral-100" onClick={recap.close}>
           ✕
         </button>
@@ -311,7 +320,7 @@ function Opening({ t, recap }: { t: Table; recap: Recap }) {
   )
 }
 
-function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: RecapStep; details: boolean }) {
+function StepStory({ t, recap, platform, step, details, why }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean }) {
   const { entry, beat, part } = step
   const { who, what, player } = entryHeading(t, entry)
   const yours = yoursIn(step, t.g, t.me)
@@ -331,6 +340,7 @@ function StepStory({ t, recap, step, details }: { t: Table; recap: Recap; step: 
         </span>
       </h3>
       {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
+      {why && <Why key={beat.from} t={t} platform={platform} from={beat.from} to={beat.to} turn={entry.turn} />}
       <ol className="mt-1 flex flex-col gap-1">
         {beat.bits.map((bit, i) => (
           <li key={i} className="flex items-start gap-1.5">

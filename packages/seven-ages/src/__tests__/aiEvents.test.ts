@@ -6,8 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { buildCase, CASES } from '../../ux/playtestCases.ts'
 import { Evaluator, winChance } from '../ai/evaluate.ts'
 import { judge } from '../ai/goals/index.ts'
-import { planBuilds, planMoves, promising, startable, unwanted } from '../ai/plans.ts'
-import { chooseMove } from '../ai/player.ts'
+import { after, holds, planBuilds, planCivilise, planMoves, promising, startable, unwanted } from '../ai/plans.ts'
+import { chooseMove, tuned } from '../ai/player.ts'
 import { simplestMove } from '../bots.ts'
 import { CE_CARDS } from '../data/cards/ce/index.ts'
 import { ix, landAreasOf } from '../engine/query.ts'
@@ -176,6 +176,43 @@ describe('forts and elites', () => {
     })
     const ctx = contextFor(s, null)
     expect(planBuilds(s, me, new Evaluator(ctx, me)).parts.map((p) => p.type)).toContain('BUILD_ELITE')
+  })
+})
+
+describe('a Civilise that is partly up to chance', () => {
+  it('ends its plan where a draw decides what comes next, and goes on from there', () => {
+    // Christianity throws the capital into disorder, unless Just Rule spares it by a draw: what follows can't be planned before.
+    const { s, me, empireId } = civilising([], (g, player, id) => {
+      const e = g.empires[id]
+      const rival = Object.values(g.empires).find((x) => x.owner !== player)!
+      const capital = Object.keys(g.areas).find((a) => g.areas[a].heldBy === id && g.map.areas.find((x) => x.id === a)?.kind === 'land')!
+      Object.assign(e, { capital, money: 60, level: 20, cardArtefacts: ['justRule'] })
+      for (const a of Object.values(g.areas)) if (a.heldBy === id) a.disordered = false
+      g.areas[capital].capitalOf = id
+      rival.cardArtefacts = ['christianity']
+      rival.level = 30
+      g.christianityUnrest = true
+      // The rival beside it, the leaders done with.
+      const beside = ix(contextFor(midGame, null)).neighbours.get(capital)!.find((a) => g.areas[a] && g.map.areas.find((x) => x.id === a)?.kind === 'land')!
+      for (const u of Object.values(g.units)) if (u.area === beside) delete g.units[u.id]
+      g.units.r = { id: 'r', empireId: rival.id, type: 'spear', set: rival.counterSet, area: beside, mp: 0 }
+      g.areas[beside].heldBy = rival.id
+      Object.assign(g.step, { stage: 2 })
+      const [leader] = Object.values(g.leaders)
+      g.leaders = { l1: { ...leader, id: 'l1', name: 'A leader', types: ['tactician'] as LeaderType[], empireId: id, area: capital } }
+    })
+    const ctx = contextFor(s, null)
+    // The disorder is of no account to it, so that it goes for the glory.
+    const { parts, draw } = tuned({ horizon: 0, disorder: 0, income: 0, land: 0 }, () => planCivilise(s, me, judge(ctx, me)))
+    const adopting = parts.findIndex((p) => p.type === 'ADOPT')
+    expect(adopting).toBeGreaterThanOrEqual(0)
+    expect(parts).toHaveLength(adopting + 1)
+    expect(draw).toBe(true)
+    const paid: GameAction = { type: 'CIVILISE', playerId: me, parts: [...parts, { type: 'PAY_DISORDER', areas: [s.game.empires[empireId].capital!] }] }
+    // Some draws would accept paying for the disorder in the same plan, others not: that one isn't sent.
+    expect(new Set([1, 2, 3, 4, 5, 6, 7].map((seed) => after(s, paid, seed) !== null)).size).toBe(2)
+    expect(holds(s, paid)).toBe(false)
+    expect(holds(s, chooseMove(s, me))).toBe(true)
   })
 })
 

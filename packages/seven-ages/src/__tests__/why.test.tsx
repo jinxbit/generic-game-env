@@ -1,0 +1,105 @@
+// "Why" in "What happened" (../view/table/Why.tsx): a computer player's reasons
+// beside what it did, and the switch for its cards and coming plans.
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { buildGameLogFrom, createGameLogBuilder } from '@game-platform/sdk'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { chooseMove } from '../ai/player.ts'
+import { cardById } from '../data/cards/index.ts'
+import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
+import { newGame, play, simplestMove, testRandom } from '../testing.ts'
+import { GameView } from '../view/GameView.tsx'
+
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+const start = newGame({ players: 3, seed: 4, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: 14 } })
+let live: GameState
+beforeAll(() => {
+  const random = testRandom(4)
+  live = start
+  // To the middle of a turn: p1 to act, p2 with an action still face-down.
+  const there = () => live.game.turn >= 3 && live.game.step.kind !== 'markers' && pendingOf(live.game)[0] === 'p1' && live.game.markers.some((m) => m.owner === 'p2' && !m.flipped) && live.actionHistory[live.actionHistory.length - 1].action.playerId !== 'p1'
+  for (let i = 0; i < 1500 && !there(); i++) {
+    const player = pendingOf(live.game)[0]
+    live = play(live, player === 'p1' ? simplestMove(live, 4) : chooseMove(live, player), random)
+  }
+  expect(there()).toBe(true)
+}, 120_000)
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+function show(computerPlayers: string[]) {
+  const builder = createGameLogBuilder(start)
+  builder.build(live.actionHistory)
+  const stateAfter = async (index: number) => {
+    const steps = builder.stateAfter(index)
+    let step = steps.next()
+    while (!step.done) step = steps.next()
+    return step.value
+  }
+  const platform = { title: 'T', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null, logEvents: buildGameLogFrom(start, live.actionHistory), stateAfter, computerPlayers } as unknown as PlatformSlots
+  render(<GameView state={live} players={live.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#888' }))} myPlayerId="p1" submitting={false} onAction={() => {}} platform={platform} />)
+}
+
+/** Opens "What happened" and goes back from the end to a step that fits. */
+async function walk(until: (panel: HTMLElement) => boolean | Promise<boolean>): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
+  const panel = screen.getByRole('region', { name: 'Since your turn' })
+  for (let i = 0; i < 60; i++) {
+    const next = within(panel).queryByRole('button', { name: 'Next' }) ?? within(panel).queryByRole('button', { name: 'Start' })
+    if (!next) break
+    fireEvent.click(next)
+    if (await until(panel)) return panel
+  }
+  throw new Error('no such step')
+}
+
+describe('why a computer player did it', () => {
+  it('is told beside what it did, from step to step, once asked for', async () => {
+    show(['p2', 'p3'])
+    const panel = await walk(async (p) => {
+      const why = within(p).queryByRole('button', { name: 'Why' })
+      if (!why) return false
+      if (why.getAttribute('aria-pressed') !== 'true') fireEvent.click(why)
+      await waitFor(() => expect(within(p).getByRole('region', { name: 'Why' }).textContent).not.toMatch(/Thinking/), { timeout: 10_000 })
+      return within(p).queryAllByRole('list', { name: 'What it compared' }).length > 0
+    })
+    expect(within(panel).getByRole('region', { name: 'Why' }).textContent).toMatch(/It expected|It saw nothing|It took what/)
+    expect(within(panel).getAllByText('chosen').length).toBeGreaterThan(0)
+  })
+
+  it('is not offered for what people did', async () => {
+    show([])
+    await expect(walk((p) => within(p).queryByRole('button', { name: 'Why' }) !== null)).rejects.toThrow('no such step')
+  })
+})
+
+describe('the switch for the computer’s cards and coming plans', () => {
+  it('is off at first, shows them when on, and is remembered', () => {
+    show(['p2', 'p3'])
+    fireEvent.click(screen.getByRole('tab', { name: 'Goals' }))
+    const goals = screen.getByRole('region', { name: 'Goals' })
+    fireEvent.click(within(goals).getByRole('button', { name: live.players.find((p) => p.id === 'p2')!.displayName }))
+    const cards = live.game.players.p2.hand.map((id) => cardById(id).event.name)
+    expect(cards.length).toBeGreaterThan(0)
+    for (const c of cards) expect(goals.textContent).not.toContain(c)
+    const box = within(goals).getByRole('checkbox', { name: /cards and coming plans/ }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    for (const c of cards) expect(goals.textContent).toContain(c)
+    expect(within(goals).queryByText('None chosen.')).toBeNull()
+    expect(localStorage.getItem('seven-ages:computer-cards-open')).toBe('1')
+    fireEvent.click(box)
+    expect(localStorage.getItem('seven-ages:computer-cards-open')).toBe('0')
+  })
+})

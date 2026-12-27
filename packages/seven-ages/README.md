@@ -134,6 +134,15 @@ returns an action the rules accept.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).
+- `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
+  same move in the same position, so `explain(state, playerId, made)` thinks a
+  past move through again, taking notes of what was compared, what each option
+  was worth and which parts of a position's worth weighed most. Code that
+  chooses among things tells of it with `compared` or `said`, and marks what
+  others may not know. "Why" in "What happened" (`src/view/table/Why.tsx`) shows
+  it; the actions chosen stay hidden until the turn is over, and cards in hand
+  stay unnamed, unless the Goals tab's "Show the computer's cards and coming
+  plans" is on (off at first, kept per device).
 
 Nearly all of a computer game's time is its looking ahead. What only asks about
 a position uses `readingContext` (`rules.ts`), which doesn't copy the game; what

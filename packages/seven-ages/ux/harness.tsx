@@ -17,6 +17,7 @@ import { buildGameLogFrom, createGameLogBuilder, createRandom } from '@game-plat
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { chooseMove } from '../src/ai/player.ts'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
 import { areasOf, landAreasOf, inRangeOfEmpire, stackKey, startsOf } from '../src/engine/query.ts'
@@ -66,7 +67,8 @@ function playUntil(stop: (s: GameState) => boolean, limit = 4000): GameState {
   let s = genesis
   for (let i = 0; i < limit && s.status === 'active'; i++) {
     if (stop(s)) return s
-    s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
+    // The computer player's reasons (view/table/Why.tsx) are for its own moves.
+    s = play(s, scene === 'why' ? chooseMove(s, s.pendingPlayerIds[0]) : eagerMove(s, 1 + (i % 5)), 100 + i)
   }
   return s
 }
@@ -104,6 +106,7 @@ function startableCards(s: GameState): number {
 
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
+  why: (s) => s.game.turn >= 4 && s.game.step.kind === 'flip',
   goals: (s) => s.game.turn >= 6 && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   'half-price': (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
@@ -581,7 +584,7 @@ const platform: PlatformSlots = {
   notices: null,
   chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
   chatUnread: 2,
-  computerPlayers: scene === 'goals' ? state.players.filter((p) => p.id !== seat).map((p) => p.id) : [],
+  computerPlayers: scene === 'goals' || scene === 'why' ? state.players.filter((p) => p.id !== seat).map((p) => p.id) : [],
   pastStates: async () => replayedPast(genesis, state.actionHistory),
   logEvents: buildGameLogFrom(genesis, state.actionHistory),
   stateAfter,

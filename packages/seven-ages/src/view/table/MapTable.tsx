@@ -1082,7 +1082,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
       </div>
       {/* A phone's is under the whole map, out of the corner button's way (MobileTable). */}
       {t.mode === 'history' && !compact && <HistoryTimeline h={history} />}
-      {!compact && <RecapPanel t={t} recap={recap} />}
+      {!compact && <RecapPanel t={t} recap={recap} platform={platform} />}
     </div>
   )
 }
@@ -1544,7 +1544,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
       {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
-      <RecapPanel t={t} recap={recap} compact hidden={open === 'tabs'} />
+      <RecapPanel t={t} recap={recap} platform={platform} compact hidden={open === 'tabs'} />
       <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' || recap.on ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
         {open === 'tabs' ? (
           <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>

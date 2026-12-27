@@ -22,7 +22,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
-import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep } from '../../engine/production.ts'
+import { eliteCost, incomeOf, maintenanceCost, moneyForUpkeep, payingAreas } from '../../engine/production.ts'
 import { policingUnits } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
@@ -1951,7 +1951,7 @@ function Upkeep({ t }: { t: Table }) {
   const head = (
     <>
       Income this turn: <strong className="text-emerald-300">+${income.total}</strong>
-      <span className="text-neutral-500"> from {income.areas.length} area{income.areas.length === 1 ? '' : 's'}{income.halvings.length ? ` · halved: ${income.halvings.join(', ')}` : ''}</span>
+      <span className="text-neutral-500"> from {payingAreas(income)} area{payingAreas(income) === 1 ? '' : 's'}{income.halvings.length ? ` · halved: ${income.halvings.join(', ')}` : ''}</span>
     </>
   )
   if (live.kind === 'build') {

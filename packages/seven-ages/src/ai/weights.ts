@@ -36,15 +36,15 @@ export const WEIGHT_INFO = {
 
   land: s('Means of later glory', 'An area held', 0.05, [0, 0.5, 0.01], 'Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game.'),
   income: s('Means of later glory', 'Income', 0.035, [0, 0.3, 0.005], 'Each $1 of income a turn.'),
-  unit: s('Means of later glory', 'A unit', 0.18, [0, 1, 0.02], 'Each unit on the map, by its strength and movement.'),
+  unit: s('Means of later glory', 'A unit', 0.45, [0, 1, 0.01], 'Each unit on the map, by its strength and movement.'),
   level: s('Means of later glory', 'A Progress level', 0.14, [0, 1, 0.02], 'Each level on the Progress track.'),
   leader: s('Means of later glory', 'A leader', 0.45, [0, 2, 0.05], 'Each leader an empire has.'),
   artefact: s('Means of later glory', 'An artefact', 0.35, [0, 2, 0.05], 'Each artefact an empire has.'),
   elite: s('Means of later glory', 'An elite marker', 0.3, [0, 2, 0.05], 'Each elite marker: +1 in every battle to come.'),
   capital: s('Means of later glory', 'A capital', 0.6, [0, 3, 0.1], 'Having a capital.'),
   disorder: s('Means of later glory', 'Disorder', 0.15, [0, 1, 0.05], 'What each disordered area takes away.'),
-  money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
-  newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
+  money: s('Means of later glory', 'Money', 0.015, [0, 0.3, 0.005], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
+  newEmpire: s('Means of later glory', 'Finding an empire', 4, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
   lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),
@@ -64,11 +64,11 @@ export const WEIGHT_INFO = {
   fullHand: s('Security', 'Cards that make a full hand', 5, [1, 10, 1], 'From how many cards on a rival is taken to be stronger than it looks.'),
   surprise: s('Security', 'Strength of a full hand', 1, [0, 4, 0.5], 'How much stronger (battle strength).'),
 
-  opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
+  opportunity: s('Opportunities', 'Weight of open chances', 0.05, [0, 1, 0.05], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),
   nextChance: s('Opportunities', 'An empire’s next chance', 0.5, [0, 1, 0.1], 'What an empire’s second-best chance counts for, its third for that share again, …'),
 
-  card: s('Cards', 'A card in hand', 0.12, [0, 1, 0.02], 'Each card in hand, up to eight.'),
+  card: s('Cards', 'A card in hand', 0.3, [0, 1, 0.02], 'Each card in hand, up to eight.'),
   // On an empire without an Administrator it costs the turn's free progress.
   wild: s('Cards', 'Spending a Wild marker', 0.25, [0, 2, 0.05], 'What using a Wild marker costs.'),
   playAtLeast: s('Cards', 'Least gain from an event', 0.05, [0, 2, 0.05], 'What an event has to gain before it is played, whatever the card.'),

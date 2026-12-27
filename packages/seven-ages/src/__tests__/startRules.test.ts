@@ -133,7 +133,7 @@ describe('start rules: which areas each card may start in', () => {
     })
     const t = play(atStart(s, 146), startAction(146, ['palestine']))
     const e = t.game.chronicle.find((x) => x.data?.power === 'convertStart')!
-    expect(e.text).toBe('The Crusaders convert the Christian Romans in Palestine, without a battle: 1 unit, the city, the fort and the temple.')
+    expect(e.text).toBe('The Crusaders convert the Christian Romans in Palestine without a battle: 1 spear is now theirs, with the city, the fort and the temple.')
     const log = gameLog([{ id: '0', turn: t.turn, playerId: 'p1', message: '', timestamp: '', entryIndex: 0, data: { ev: [e.seq, e.seq] } }] as never, t)
     expect(log.flatMap((x) => x.beats.flatMap((b) => b.details))).toContain(e.text)
   })

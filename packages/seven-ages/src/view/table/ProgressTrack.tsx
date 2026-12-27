@@ -12,18 +12,20 @@
 // the current empire bigger in the progress chart", "during choose action, the
 // current empire should also have its progress marker doubled").
 //
-// It comes in two forms (Lior, 26 Dec 2026: "The progress track should be
-// different depending if it is opened in the panel or in a full screen peek"):
+// An empire's marker is a small counter in its colours with two letters, no two
+// alike (`markerCodes`); its name and the rest are on its empire card, hovered
+// or held. The track comes in two forms (Lior, 26 Dec 2026: "The progress track
+// should be different depending if it is opened in the panel or in a full
+// screen peek"):
 //  - in a panel, some 230px wide and not much higher on a phone, the compact
-//    one: seven even columns, two letters on a marker, no two alike
-//    (`markerCodes`), a blue artefact as its diamond, named under its row when
-//    tapped, and the 50+ box only once something is in it;
-//  - over the whole screen (./PanelPreview.tsx), `full`: each marker carries
-//    the empire's whole name and its owner's, and each blue artefact its name.
-//    For the names to fit on a phone, the spaces of an age aren't all as wide:
-//    one with names takes what they need from the empty ones, and an age whose
-//    names don't fit on one line even so goes on in a second (`rowText`,
-//    `spaceWidth`).
+//    one: a blue artefact as its diamond, named under its row when tapped, and
+//    the 50+ box only once something is in it;
+//  - over the whole screen (./PanelPreview.tsx), `full`: bigger counters, and
+//    each blue artefact's name in its space. The spaces are even but for those
+//    names: one with a name takes what it needs from the others of its age
+//    (`rowText`, `spaceWidth`). For a day the empires had their whole names
+//    here too, in boxes that stretched the spaces and broke an age over two
+//    lines (Lior, 27 Dec 2026: "Use small counters for the empires").
 // Neither has a list of the empires: it only told apart the markers that shared
 // their letters, Magyars, Manchu and Mapuche all being "Ma" (Lior, 26 Dec 2026:
 // "I don't know if the list of empires in the bottom is needed").
@@ -94,35 +96,38 @@ export function markerCodes(names: string[]): Map<string, string> {
   return codes
 }
 
-/** How wide a name's longest word is in bold, in em (a name goes on to a second line between words). A guess on the wide side, so a word never sticks out. */
+/** How wide a name's longest word is, in em (a name goes on to a second line between words). A guess on the wide side, so a word never sticks out. */
 function wordWidth(name: string): number {
   const em = (c: string) => (/[iljtfrI.'’-]/.test(c) ? 0.42 : /[mwMW]/.test(c) ? 0.95 : /\p{Lu}/u.test(c) ? 0.76 : 0.63)
-  return Math.max(...name.split(/\s+|(?<=\/)/).map((word) => [...word].reduce((sum, c) => sum + em(c), 0)))
+  return Math.max(...name.split(/\s+/).map((word) => [...word].reduce((sum, c) => sum + em(c), 0)))
 }
 
-/** The owner's name under an empire's, against its size. */
-const OWNER_SCALE = 0.8
-/** A blue artefact's name, against an empire's, and its diamond with the gap after it, in em of that. */
-const BLUE_SCALE = 0.95
+/** The full track's counters, the current empire's and the others', in px. */
+const CURRENT_PX = 32
+const COUNTER_PX = 20
+/** A blue artefact's diamond with the gap after it, in em of its name. */
 const DIAMOND_EM = 1.15
-/** The current empire's name is this much bigger than the others'. */
-const CURRENT_SCALE = 1.2
-/** An empty space: its number and the unit gained there. */
-const EMPTY_PX = 27
-/** What a space takes round a name: its own border and padding, and the marker's. */
-const AROUND_PX = 12
+/** What a space takes round what is in it: its border and padding. */
+const AROUND_PX = 6
 const GAP_PX = 2
+/** The least a space of the full track is wide: its number and the unit gained there. */
+const EMPTY_PX = 27
 
-/** One age's text size, from the widest name in each of its spaces (em, 0 where there is none): the largest from 10 to 12px at which its spaces fit on one line of the track (100cqw); at 10px they may wrap. */
-function rowText(widths: number[]): string {
-  const named = widths.filter((w) => w > 0)
-  const fixed = (widths.length - named.length) * EMPTY_PX + named.length * AROUND_PX + (widths.length - 1) * GAP_PX
-  const total = named.reduce((a, b) => a + b, 0)
-  return total > 0 ? `clamp(10px, calc((100cqw - ${fixed}px) / ${(total + 0.05).toFixed(2)}), 12px)` : '12px'
+/** What a space of the full track needs: `px` for its counters, `em` for its widest blue artefact's name (0 for none). */
+interface Need {
+  px: number
+  em: number
 }
 
-/** A space's width: at least its widest name, and twice an empty one's share of what its line has left over, but not all of a line it goes on to alone. */
-const spaceWidth = (w: number) => (w > 0 ? { flex: `2 0 calc(${w.toFixed(2)}em + ${AROUND_PX}px)`, maxWidth: '45%' } : { flex: `1 0 ${EMPTY_PX}px`, maxWidth: '25%' })
+/** The text size of one age's blue artefacts: the largest from 8 to 12px at which its spaces fit on one line of the track (100cqw). */
+function rowText(needs: Need[]): string {
+  const fixed = needs.reduce((sum, n) => sum + (n.em > 0 ? AROUND_PX : n.px), 0) + (needs.length - 1) * GAP_PX
+  const total = needs.reduce((sum, n) => sum + n.em, 0)
+  return total > 0 ? `clamp(8px, calc((100cqw - ${fixed}px) / ${(total + 0.05).toFixed(2)}), 12px)` : '12px'
+}
+
+/** A space's width: an even share of its age's line, but at least what is in it. */
+const spaceWidth = ({ px, em }: Need) => ({ flex: '1 1 0', minWidth: em > 0 ? `max(${px}px, calc(${em.toFixed(2)}em + ${AROUND_PX}px))` : `${px}px` })
 
 /** Unit types by the level that gives them (level 1's are the starting ones). */
 const GAINED = new Map<number, UnitType[]>()
@@ -157,7 +162,7 @@ function Gained({ level }: { level: number }) {
 /** The cell a level is drawn in: 1-49 as printed, anything beyond in the 50+ box. */
 const cellOf = (level: number) => Math.min(Math.max(level, 1), BEYOND)
 
-/** `full`: drawn over the whole screen, with names on the markers. */
+/** `full`: drawn over the whole screen, with bigger counters and the blue artefacts by name. */
 export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean }) {
   // The empire acting, or while choosing an action (placing markers, asked
   // whether to flip one) the one highlighted in Orders.
@@ -202,26 +207,22 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
         aria-label={`${e.name} (${t.name(e.owner)})${current ? ', current empire' : ''}, ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
         title={ghost ? `${e.name} now, before the plan` : undefined}
         data-current={current ? 'true' : undefined}
-        className={`flex flex-col items-center justify-center rounded-sm text-center leading-none font-bold ${full ? 'w-full gap-0.5 px-0.5 py-0.5' : current ? 'w-full' : alone ? 'w-5' : 'w-[calc(50%-1px)] tracking-tighter'} ${current ? 'relative z-10 min-h-8 shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : full ? 'min-h-4.5' : 'h-4'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
-        style={{ background: fillUnderText(bg, current ? 5 : 3), color: inkOn(bg), fontSize: full ? (current ? `${CURRENT_SCALE}em` : '1em') : current ? 13 : alone ? 9 : 8 }}
+        className={`flex shrink-0 items-center justify-center rounded-sm leading-none font-bold ${full ? '' : current ? 'min-h-8 w-full' : alone ? 'h-4 w-5' : 'h-4 w-[calc(50%-1px)] tracking-tighter'} ${current ? 'relative z-10 shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : ''} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        style={{ background: fillUnderText(bg, current ? 5 : 3), color: inkOn(bg), ...(full ? { width: current ? CURRENT_PX : COUNTER_PX, height: current ? CURRENT_PX : COUNTER_PX, fontSize: current ? 15 : 10.5 } : { fontSize: current ? 13 : alone ? 9 : 8 }) }}
       >
-        {full ? (
-          <>
-            {/* A break after a slash: "Hopewell/Algonquin" is one word to the browser. */}
-            <span>{e.name.replace('/', '/\u200b')}</span>
-            <span className="font-normal" style={{ fontSize: `${OWNER_SCALE}em` }}>{t.name(e.owner)}</span>
-          </>
-        ) : (
-          codes.get(e.name)
-        )}
+        {codes.get(e.name)}
       </button>
     )
   }
 
-  /** The widest word on the markers of a level (and, before a plan, those left there), in em; 0 for none. */
-  const widest = (level: number) => {
-    const width = (e: Empire) => Math.max(wordWidth(e.name), wordWidth(t.name(e.owner)) * OWNER_SCALE)
-    return Math.max(0, ...(at.get(level) ?? []).map((e) => width(e) * (e.id === acting ? CURRENT_SCALE : 1)), ...(ghosts.get(level) ?? []).map(width), ...(blue.get(level) ?? []).map((id) => (wordWidth(artefactName(id)) + DIAMOND_EM) * BLUE_SCALE))
+  const need = (level: number): Need => {
+    const here = at.get(level) ?? []
+    const counters = here.length + (ghosts.get(level) ?? []).length
+    const row = here.some((e) => e.id === acting) ? CURRENT_PX : counters > 1 ? 2 * COUNTER_PX + GAP_PX : COUNTER_PX
+    return {
+      px: Math.max(EMPTY_PX, counters > 0 ? row + AROUND_PX : 0),
+      em: Math.max(0, ...(blue.get(level) ?? []).map((id) => wordWidth(artefactName(id)) + DIAMOND_EM)),
+    }
   }
 
   const cell = (level: number, label: string, dark: boolean) => {
@@ -232,8 +233,8 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
     return (
       <div
         key={level}
-        style={!full ? undefined : level === BEYOND ? { flex: 1 } : spaceWidth(widest(level))}
-        className={`relative flex flex-wrap content-start items-start gap-0.5 rounded-sm border ${full ? 'min-h-7 p-0.5 pt-3' : 'min-h-6 p-px pt-3'} ${dark ? 'border-neutral-700 bg-neutral-800 [background-image:repeating-linear-gradient(135deg,transparent_0_4px,rgba(0,0,0,0.35)_4px_6px)]' : 'border-neutral-800 bg-neutral-900'}`}
+        style={full ? spaceWidth(need(level)) : level === BEYOND ? { flex: 1 } : undefined}
+        className={`relative flex flex-wrap content-start items-start gap-0.5 rounded-sm border ${full ? 'min-h-9 p-0.5 pt-3' : 'min-h-6 p-px pt-3'} ${dark ? 'border-neutral-700 bg-neutral-800 [background-image:repeating-linear-gradient(135deg,transparent_0_4px,rgba(0,0,0,0.35)_4px_6px)]' : 'border-neutral-800 bg-neutral-900'}`}
         title={dark ? `Level ${label}: Dark age space` : `Level ${label}`}
       >
         <span className={`absolute top-0 left-0.5 text-[9px] leading-tight ${dark ? 'text-neutral-300' : 'text-neutral-400'}`}>{label}</span>
@@ -242,7 +243,7 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
         {was.map((e) => chip(e, true, alone))}
         {full
           ? blues.map((id) => (
-              <span key={id} className="flex w-full items-baseline gap-[0.3em] px-0.5 leading-tight font-medium text-sky-200" style={{ fontSize: `${BLUE_SCALE}em` }} title={blueTitle(id)} data-blue-marker={id}>
+              <span key={id} className="flex w-full items-baseline gap-[0.3em] leading-tight font-medium text-sky-200" title={blueTitle(id)} data-blue-marker={id}>
                 <ArtefactIcon id={id} />
                 <span>{artefactName(id)}</span>
               </span>
@@ -300,7 +301,7 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
                 <span className="text-[9px] text-neutral-400">city {maxCityValue(age)}</span>
               </div>
               <div className="@container flex min-w-0 flex-1 flex-col gap-0.5">
-                <div className={full ? 'flex flex-wrap gap-0.5' : 'grid grid-cols-7 gap-0.5'} style={full ? { fontSize: rowText(levels.map(widest)) } : undefined}>
+                <div className={full ? 'flex gap-0.5' : 'grid grid-cols-7 gap-0.5'} style={full ? { fontSize: rowText(levels.map(need)) } : undefined}>
                   {levels.map((level) => cell(level, String(level), isDark(level)))}
                 </div>
                 {blueNames(levels)}
@@ -311,7 +312,7 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
         {beyond && <div className="flex gap-1">
           <div className={`${heading} text-[10px] text-neutral-400`}>Beyond</div>
           <div className="@container flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex" style={full ? { fontSize: rowText([widest(BEYOND)]) } : undefined}>
+            <div className="flex" style={full ? { fontSize: rowText([need(BEYOND)]) } : undefined}>
               {cell(BEYOND, `${LAST_LEVEL + 1}+`, false)}
             </div>
             {blueNames([BEYOND])}

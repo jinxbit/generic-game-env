@@ -11,6 +11,7 @@ import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useGameLog } from '../hooks/useGameLog'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
+import { useComputerPlayer } from '../hooks/useComputerPlayer'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { useWarmGameFunctions } from '../hooks/useWarmGameFunctions'
@@ -18,6 +19,7 @@ import { createMovesAhead, type MovesAhead } from '../lib/movesAhead'
 import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
+import { lastPersonToMove, undoPastComputers } from '../lib/computerPlayers'
 import { buildDeltaReplayContextFromState } from '../lib/deltaReplayContext'
 import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
@@ -67,6 +69,8 @@ import { setPendingRedirect } from '../lib/pendingRedirect'
  * the latest state. Capped so a genuinely stuck case still surfaces an error.
  */
 const MAX_WRITE_RETRIES = 3
+
+const NO_COMPUTER_PLAYERS: string[] = []
 
 /** The log of a game that can't be told: one array, so memos over it hold. */
 const NO_EVENTS: GameEvent[] = []
@@ -488,7 +492,16 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const skipHotseatGate = game?.settings.skipHotseatPassGate ?? false
   /** Whichever seated player must act next (@game-platform/sdk's turnOrder.ts). */
   const pendingActorId = gameState ? currentActorId(gameState) : null
-  const needsHotseatGate = isHotseat && !skipHotseatGate && pendingActorId !== null && pendingActorId !== hotseatActivePlayerId
+  const computerPlayers = (isHotseat && game?.settings.computerPlayers) || NO_COMPUTER_PLAYERS
+  /** The computer player whose move is awaited, if it is one's. Nobody is handed the device for it, and the screen stays with the person who had it. */
+  const computerActorId = pendingActorId !== null && computerPlayers.includes(pendingActorId) ? pendingActorId : null
+  const needsHotseatGate = isHotseat && !skipHotseatGate && pendingActorId !== null && !computerActorId && pendingActorId !== hotseatActivePlayerId
+  const hotseatSeatId =
+    computerActorId && gameState && (skipHotseatGate || !hotseatActivePlayerId)
+      ? lastPersonToMove(gameState.actionHistory, players.map((p) => p.id), computerPlayers)
+      : skipHotseatGate
+        ? pendingActorId
+        : hotseatActivePlayerId
 
   /**
    * `me` is "which seated player does this browser act on behalf of" — every
@@ -498,7 +511,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * pending.
    */
   const me = isHotseat
-    ? (players.find((p) => p.id === (skipHotseatGate ? pendingActorId : hotseatActivePlayerId)) ??
+    ? (players.find((p) => p.id === hotseatSeatId) ??
       // Nobody to act (a finished game, or an imported one opened between turns): still a player at this
       // table, so things any seat may do (a game's chronicle, its AI) stay open. Every seat is this account's.
       (pendingActorId === null ? players.find((p) => p.user_id === session?.user.id) : undefined))
@@ -511,6 +524,17 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   // started for it while this browser may act (functionWarmup.ts).
   const mayActNow = Boolean(game?.settings.ruleEnforcementEnabled) && gameState?.status === 'active' && (isHotseat ? gameState.pendingPlayerIds.length > 0 : !!ownSeat && gameState.pendingPlayerIds.includes(ownSeat.id))
   useWarmGameFunctions(mayActNow, version)
+  // The owner's page plays for the computer players (src/lib/computerPlayers.ts).
+  useComputerPlayer({
+    state: gameState,
+    playerId: isCreator ? computerActorId : null,
+    playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
+    submit: submitAction,
+    redo: handleRedo,
+    fail: (message) => setActionError(simpleError(message)),
+  })
+  /** An Undo has somewhere to go: with computer players, a move a person made (handleUndo). */
+  const canUndoHere = historyPointer.canUndo && (!computerPlayers.length || (gameState !== null && undoPastComputers(gameState.actionHistory, computerPlayers) !== null))
   // Chronicle requests sent as batches are collected while the game is open (useChronicleBatches).
   const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion)?.chronicleAI)
   const canConcede = !!me && gameState?.status === 'active' && !gameState.players.find((p) => p.id === me.id)?.eliminated
@@ -807,8 +831,11 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * (undoLockedByReveal above): the server refuses an enforced game's undo itself, and a client-trusted
    * game's is refused here, against the freshest state writeWithRetry has.
    */
-  async function handleUndo(to?: { from: number; historyLength: number }) {
+  async function handleUndo(chosen?: { from: number; historyLength: number }) {
     if (!game) return
+    // With computer players at the table, back to the last person's own move (undoPastComputers).
+    const to = chosen ?? (gameState && computerPlayers.length ? undoPastComputers(gameState.actionHistory, computerPlayers) : undefined)
+    if (to === null) return
     await movesAheadRef.current?.idle()
     setUndoing(true)
     try {
@@ -1347,10 +1374,14 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   )
   const historyNode = (
     <div className="flex flex-wrap items-center gap-2">
-      {(submitting || movesAheadCount > 0) && <span className="text-xs text-neutral-500">Sending…</span>}
+      {computerActorId && !isReviewingHistory && game.status !== 'canceled' ? (
+        <span className="text-xs text-neutral-500">{players.find((p) => p.id === computerActorId)?.display_name} is playing…</span>
+      ) : (
+        (submitting || movesAheadCount > 0) && <span className="text-xs text-neutral-500">Sending…</span>
+      )}
       <button
         type="button"
-        disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal || rulesChangeLocked.undo}
+        disabled={undoing || isReviewingHistory || !gameState || !canUndoHere || undoBlockedByReveal || rulesChangeLocked.undo}
         onClick={() => void handleUndo()}
         title={
           rulesChangeLocked.undo
@@ -1680,7 +1711,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       connectorLink: ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,
       actionError: actionError?.message ?? null,
       log: logNode(true),
-      undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
+      undo: undoing || isReviewingHistory || !gameState || !canUndoHere || undoBlockedByReveal ? null : () => void handleUndo(),
       logEvents: gameLog,
       logReading,
       reviewAt: gameState.actionHistory.length > 0 ? openReviewAfter : null,

@@ -24,6 +24,7 @@ src/chronicle.ts    the chronicle export (Markdown for Claude)
 src/chronicleGuide.ts the chronicler's standing instructions + the empty notebook
 src/expansions.ts   the hook registry for fan expansions
 src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
+src/ai/             the computer player (see below)
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
 ```
 
@@ -87,6 +88,27 @@ action and one log entry**; the map shows the game as the plan leaves it:
 
 The plan actions run their parts through the same rules as the single
 actions, which still work, so games logged before them replay unchanged.
+
+## The computer player
+
+`src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
+language model, no network. It is a first version, written to be replaced: all
+the rest of the site knows is `chooseMove(state, playerId, seed)`, which
+returns an action the rules accept.
+
+- `evaluate.ts`: what a position is worth, in **glory**: the player's own,
+  what their empires would take at the Harvests to come, a little for the means
+  of later glory, less a share of what rivals stand to take. `WEIGHTS` holds
+  every judgement.
+- `plans.ts`: works out an action step by step on a copy, with the rules
+  themselves: builds, moves, Civilise parts, which empire to start.
+- `player.ts`: one choice per step of the turn. For the action markers it tries
+  every action for every empire and shares the markers out for the most glory.
+  What it doesn't handle falls to the test bot (`bots.ts`).
+
+It doesn't look at other players' hands, face-down markers or hidden units. It
+doesn't yet play events or react to them, move leaders, or build forts or
+elites. A hotseat room's lobby seats one with "Add computer player".
 
 ## Where the data came from
 

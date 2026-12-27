@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
 // Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
-// leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -123,6 +123,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
+  kismet: (s) => s.game.turn >= 2 && s.game.step.kind === 'destiny',
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   'adopt-autocracy': civilisingNear,
   'discard-autocracy': civilisingNear,
@@ -351,20 +352,23 @@ if (scene === 'stripes') {
     for (const u of Object.values(state.game.units)) if (u.empireId === e.id) u.set = e.counterSet
   })
 }
-// Progress scene: fourteen empires on the Progress track as in a long game, several to a space, three of them beginning with "Ma"; &crowded puts empires on every space of an age and beyond the track.
+// Progress scene: fourteen empires on the Progress track as in a long game, several to a space, three of them beginning with "Ma"; &crowded puts empires on every space of an age and beyond the track, &early eight of them in age 1.
 if (scene === 'progress') {
   const g = state.game
   const model = Object.values(g.empires)[0]
   const sets = COUNTER_COLOURS.flatMap((c) => SHADES.map((shade) => `${c}-${shade}`))
-  const on: [string, number][] = params.has('crowded')
+  const on: [string, number][] = params.has('early')
+    ? [['Harappans', 7], ['Akkadians', 5], ['Andronovo', 5], ['Pharaonic Egyptians', 5], ['Shang (Yin)', 5], ['Celts, Gauls', 5], ['Xia (Hsia)', 4], ['Pirate State', 3]]
+    : params.has('crowded')
     ? [['Zimbabweans', 29], ['Kingdom of Israel & Judah', 30], ['Teotihuacán, Olmec', 31], ['Carthaginians', 32], ['Hopewell/Algonquin', 33], ['Srivijayans, Majahapit', 34], ['Scythian/Sarmatian', 35], ['Mongols', 53], ['Magyars', 51]]
     : [['Castile & Leon', 38], ['Magyars', 37], ['Hapsburgs', 37], ['Syracusans', 37], ['Mapuche', 36], ['French', 35], ['Swedes', 33], ['Manchu (Qing)', 33], ['Zimbabweans', 33], ['Vietnamese', 33], ['Umayyad', 30], ['The Shogunate', 21], ['Aryans', 21], ['Hopewell/Algonquin', 18]]
   const ids = Object.keys(g.empires)
+  for (const id of ids.slice(on.length)) delete g.empires[id]
   on.forEach(([name, level], i) => {
     const e = g.empires[ids[i]] ?? (g.empires[`hp${i}`] = { ...model, id: `hp${i}`, owner: state.turnOrder[i % state.turnOrder.length] })
     Object.assign(e, { name, level, counterSet: sets[(i * 4) % sets.length], ...(level > 49 ? { passed49At: i } : {}) })
   })
-  g.blueMarkers = { rutters: 21, pavedRoads: 25, renaissance: 25, printing: 34, universalSuffrage: 34 }
+  if (!params.has('early')) g.blueMarkers = { rutters: 21, pavedRoads: 25, renaissance: 25, printing: 34, universalSuffrage: 34 }
 }
 // Modernise scene: a civilising empire advanced enough to have cannons and spears, so its units can go both ways (a downgrade shows in red).
 if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
@@ -406,6 +410,8 @@ if (scene === 'place' && state.game.step.kind === 'civilise' && state.game.step.
   state.game.players[player].hand = [ALL_CARDS.find((c) => c.artefact === 'forum')!.id]
   for (const a of landAreasOf(contextFor(state, null), empireId)) Object.assign(state.game.areas[a], { city: 1, disordered: false })
 }
+// Kismet scene: the first card drawn under Kismet, to keep or throw back.
+if (scene === 'kismet' && state.game.step.kind === 'destiny') state.game.step.kismet = { card: ALL_CARDS.find((c) => c.id > CE_ID_BASE && c.artefact === 'unitedNations')!.id, want: 2, left: 2 }
 // Hidden Treasure scene: the event in hand, the artefact on one empire's card with its counters all on the map.
 if (scene === 'hidden-treasure' && state.game.step.kind === 'civilise') {
   const g = state.game

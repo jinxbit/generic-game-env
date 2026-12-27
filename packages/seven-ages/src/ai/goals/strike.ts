@@ -22,6 +22,8 @@ import { defences, edge, hindered, stackStrength, strengthOf, winOdds } from '..
 /** Units standing in one area that could join a strike. */
 export interface Party {
   from: AreaId
+  /** The area it would come in from: `from` itself, or one on the way. */
+  via: AreaId
   /** How many could go, one staying behind. */
   units: number
   strength: number
@@ -64,8 +66,14 @@ export function stacksOf(ctx: Ctx): Map<EmpireId, Stacks> {
   return out
 }
 
-/** The units an empire could send into an area with one Manoeuvre. */
-export function strikeOf(ctx: Ctx, area: AreaId, stacks: Stacks): Party[] {
+/** The best fighters of a stack: the weakest stays behind. */
+export const best = (stack: readonly Unit[], n: number): Unit[] => [...stack].sort((a, b) => statsOf(b).front - statsOf(a).front).slice(0, n)
+
+/** What units are worth together in an attack on an area. */
+export const forceOf = (ctx: Ctx, area: AreaId, units: Unit[]): Pick<Party, 'strength' | 'siege'> => ({ strength: strengthOf(units, hindered(ctx, area, units[0].empireId)), siege: units.some((u) => Boolean(unitType(u.type).siege)) })
+
+/** The units an empire could send into an area with one Manoeuvre. `open`: the stacks are the player's own, every unit known. */
+export function strikeOf(ctx: Ctx, area: AreaId, stacks: Stacks, open = false): Party[] {
   const m = ix(ctx)
   const near = m.neighbours.get(area) ?? []
   const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
@@ -75,7 +83,7 @@ export function strikeOf(ctx: Ctx, area: AreaId, stacks: Stacks): Party[] {
     const stack = stacks.get(from)
     if (!stack || stack.length < 2 || from === area || parties.has(from)) return 0
     const units = Math.min(stack.length - 1, limit)
-    if (units > 0) parties.set(from, { from, units, strength: strengthOf(Array<Unit>(units).fill(stack[0]), hindered(ctx, area, stack[0].empireId)), over: wayIn(ctx, via, area), siege: Boolean(unitType(stack[0].type).siege) })
+    if (units > 0) parties.set(from, { from, units, via, ...forceOf(ctx, area, open ? best(stack, units) : Array<Unit>(units).fill(stack[0])), over: wayIn(ctx, via, area) })
     return units
   }
   if (!land(area)) {
@@ -104,7 +112,8 @@ export function bound(ctx: Ctx, a: EmpireId, b: EmpireId): boolean {
   return allied(ctx, a, b) || ctx.g.peaceTreaties.some((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a))
 }
 
-function wayIn(ctx: Ctx, from: AreaId, to: AreaId): Party['over'] {
+/** What units coming in from one area to another have to cross. */
+export function wayIn(ctx: Ctx, from: AreaId, to: AreaId): Party['over'] {
   const m = ix(ctx)
   if (m.area.get(to)!.kind !== 'land') return 'land'
   if (m.area.get(from)!.kind !== 'land') return 'sea'
@@ -131,6 +140,28 @@ export const surprise = (ctx: Ctx, rival: Empire): number => ((ctx.g.players[riv
 export function defenceAgainst(ctx: Ctx, area: AreaId, holder: EmpireId | 'kingdom', strike: Strike, rival: Empire, me: PlayerId): number {
   const own = holder === 'kingdom' ? rival : ctx.g.empires[holder]
   return stackStrength(ctx, area, holder, me) + defences(ctx, area, holder, ageOfEmpire(own)) - (strike.siege ? (ctx.g.areas[area]?.city ?? 0) : 0) + strike.entry
+}
+
+/** Units by empire and area, of the places asked about only: the goals' `worth` counts them thousands of times a turn. */
+export class Muster {
+  private readonly of = new Map<string, Map<AreaId, Unit[]>>()
+
+  constructor(places: Iterable<[EmpireId, AreaId]>) {
+    for (const [e, a] of places) {
+      const areas = this.of.get(e)
+      if (areas) areas.set(a, [])
+      else this.of.set(e, new Map([[a, []]]))
+    }
+  }
+
+  count(ctx: Ctx): void {
+    for (const areas of this.of.values()) for (const list of areas.values()) list.length = 0
+    for (const u of Object.values(ctx.g.units)) this.of.get(u.empireId)?.get(u.area)?.push(u)
+  }
+
+  at(e: EmpireId, a: AreaId): readonly Unit[] {
+    return this.of.get(e)!.get(a)!
+  }
 }
 
 /** The chance that a force this much stronger than the defence wins: none if it isn't stronger. */

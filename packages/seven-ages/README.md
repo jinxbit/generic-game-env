@@ -111,13 +111,24 @@ returns an action the rules accept.
 - `goals/`: what the player wants beyond the glory it can count, one file per
   goal. A goal asks a question of each of the player's empires and answers with
   a verdict, the glory at stake and the reasons; the same assessment is added to
-  what a position is worth, so it steers every choice. The first is `security.ts`
-  ("Threat" or "No threat": a threat takes both the capacity to attack and the
-  desire to, `desire.ts`, each judged by itself; a force no stronger than the
-  defence, `strike.ts`, is no capacity, since the defender wins ties). To define another, write its
-  file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal is.
-  The Goals tab (`src/view/table/GoalsPanel.tsx`) shows, for each computer
-  player, its verdicts in the order it puts them, also for past positions.
+  what a position is worth, so it steers every choice. To define another, write
+  its file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal
+  is. There are two:
+  - `security.ts`, "Threat" or "No threat" (`dangers.ts`): a threat takes both
+    the capacity to attack and the desire to (`desire.ts`), each judged by
+    itself; a force no stronger than the defence (`strike.ts`) is no capacity,
+    since the defender wins ties;
+  - `opportunities.ts`, what would bring the empire more glory, income or
+    progress (`chances.ts`): an area to take, a city to build, order to restore,
+    a trade to win.
+
+  Both are weighed over the empire's life (`life.ts`): the glory it would earn
+  at the Harvests left to it. An empire is over when it ranks low by glory at a
+  Harvest and can't come back, not when its ages end, so each is also told to be
+  rising, holding, behind, slipping or finished. The Goals tab
+  (`src/view/table/GoalsPanel.tsx`) shows, for each computer player, its empires'
+  lives and its verdicts in the order it puts them, also for past positions.
+- `trades.ts`: what a trade is likely to bring.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).

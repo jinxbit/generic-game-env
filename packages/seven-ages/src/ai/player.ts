@@ -25,7 +25,7 @@ import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
-import { actionEffect, empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
+import { empiresOf, empire, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -33,6 +33,7 @@ import type { ActionKind, ActionMarker, EmpireId, GameAction, MarkerFace, Player
 import { WEIGHTS, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
+import { AVERAGE_CARD, tradeOutlook } from './trades.ts'
 import { after, cardWorth, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 
 /**
@@ -214,27 +215,9 @@ function best(state: GameState, ev: Evaluator, actions: GameAction[], fresh?: Em
 
 // ---------------------------------------------------------------- trade
 
-const AVERAGE_CARD = 3
-
-/** Glory a trade with an empire promises: the levels it may win and the money the cards bring, against what they give the other side. */
-function tradeGain(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId): number {
-  const ctx = contextFor(state, null)
-  const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
-  const card = Math.max(0, ...ctx.g.players[me].hand.map((c) => cardById(c).value))
-  const lead = tradeValue(ctx, e).total + card * (actionEffect(ctx, e, 'gazumped') ? 2 : 1) - tradeValue(ctx, x).total - AVERAGE_CARD
-  const win = 1 / (1 + Math.exp(-lead / 1.5))
-  const now = ev.value(ctx)
-  // One level for winning, one for having chosen to trade, one more from a more advanced partner (05.009).
-  // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
-  const plain = 2 + (x.level > e.level ? 1 : 0)
-  const levels = plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
-  e.level += levels
-  const won = ev.value(ctx) - now
-  e.level -= levels
-  x.level += 1 + (e.level > x.level ? 1 : 0)
-  const lost = ev.value(ctx) - now
-  return win * won + (1 - win) * (lost + 0.03 * AVERAGE_CARD)
-}
+/** Glory a trade with an empire promises. */
+const tradeGain = (state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId): number =>
+  tradeOutlook(contextFor(state, null), ev, empireId, partnerId, Math.max(0, ...state.game.players[me].hand.map((c) => cardById(c).value))).gain
 
 /** The cards to offer, best first: the least valuable that should still win, else the lowest, since the other side is paid its value. */
 function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId; partner: EmpireId | 'deck' }): number[] {

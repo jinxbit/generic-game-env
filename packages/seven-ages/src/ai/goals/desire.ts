@@ -12,10 +12,10 @@
 // It is what would pay, not what a person feels like doing.
 
 import type { Ctx } from '../../engine/context.ts'
-import { areaIncome, waterIncome } from '../../engine/production.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
 import { Evaluator } from '../evaluate.ts'
+import { Trial } from './prize.ts'
 import { bestStrike, bound, capacityOf, defenceAgainst, strikeOf, type Stacks } from './strike.ts'
 
 /** A pull of this much glory makes a desire of about two thirds; more brings it closer to 1. */
@@ -64,8 +64,7 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
   // Under the top counter could be anything: taken to be like it.
   const units = { ...g.units }
   for (const own of stacks.values()) for (const stack of own.values()) for (const u of stack) units[u.id] = { ...u, type: stack[0].type }
-  const areas = { ...g.areas }
-  const seen: Ctx = { ...ctx, unitsByArea: undefined, g: { ...g, units, areas } }
+  const trial = new Trial(ctx, units)
   const judges = new Map<PlayerId, { ev: Evaluator; now: number }>()
   const known = new Map<string, Desire>()
   for (const [id, wanted] of asked) {
@@ -73,8 +72,8 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
     const own = stacks.get(id)!
     let judge = judges.get(rival.owner)
     if (!judge) {
-      const ev = new Evaluator(seen, rival.owner)
-      judges.set(rival.owner, (judge = { ev, now: ev.value(seen) }))
+      const ev = new Evaluator(trial.ctx, rival.owner)
+      judges.set(rival.owner, (judge = { ev, now: ev.value(trial.ctx) }))
     }
     const targets = new Map<AreaId, Target>()
     const near = new Set([...wanted, ...[...own.keys()].flatMap((a) => m.neighbours.get(a) ?? [])])
@@ -88,16 +87,8 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
       const defence = holder ? defenceAgainst(ctx, area, holder, strike, rival, me) : 0
       const odds = holder ? capacityOf(strike.attack + strike.edge - defence) : 1
       // The position with one of its units there and the defenders gone.
-      const gone = Object.values(units).filter((u) => u.area === area)
-      const raider = Object.values(units).find((u) => u.area === parties[0].from && u.empireId === id)!
-      for (const u of gone) delete units[u.id]
-      units[raider.id] = { ...raider, area }
-      areas[area] = { ...g.areas[area], heldBy: id }
-      const gain = Math.max(0, judge.ev.value(seen) - judge.now)
-      const income = m.area.get(area)!.kind === 'land' ? areaIncome(seen, rival, area) : waterIncome(seen, rival, area)
-      areas[area] = g.areas[area]
-      units[raider.id] = raider
-      for (const u of gone) units[u.id] = u
+      const { ev, now } = judge
+      const [gain, income] = trial.taking(id, area, parties[0].from, () => [Math.max(0, ev.value(trial.ctx) - now), trial.income(rival, area)])
       targets.set(area, { gain, income, defence, odds })
     }
     const ranked = [...targets].sort(([, a], [, b]) => promiseOf(b) - promiseOf(a))

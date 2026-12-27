@@ -373,10 +373,9 @@ const AREA_ENTRIES = new WeakMap<GameData['areas'], [AreaId, AreaState][]>()
  * whatever asks about the artefacts on the map: those checks (holds,
  * hasEffect) go through all areas thousands of times a move, and walking the
  * record itself was most of their time. The list holds the states themselves,
- * so changes made to one show. A game never gains or loses an area, and the
- * rules never replace a state; the computer player does in a trial copy
- * (ai/goals/desire.ts), with one that keeps the same artefacts. So take
- * anything but artefacts from `g.areas`.
+ * so changes made to one show. A game never gains or loses an area, and
+ * nothing may replace a state: the rules don't, and the computer player's
+ * trial copies (ai/goals/prize.ts) change theirs in place too.
  */
 export function areaEntries(g: GameData): readonly [AreaId, AreaState][] {
   let list = AREA_ENTRIES.get(g.areas)

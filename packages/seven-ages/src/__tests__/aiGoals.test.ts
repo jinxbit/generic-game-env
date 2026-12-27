@@ -2,8 +2,11 @@
 // the findings are ranked, and that they steer its moves.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { judge, rankedGoals } from '../ai/goals/index.ts'
+import { judge, livesOf, rankedGoals } from '../ai/goals/index.ts'
 import type { Goal } from '../ai/goals/goal.ts'
+import { chancesOf } from '../ai/goals/chances.ts'
+import { lastGoodRank } from '../ai/goals/life.ts'
+import { Evaluator } from '../ai/evaluate.ts'
 import { bestStrike, type Party } from '../ai/goals/strike.ts'
 import { planBuilds } from '../ai/plans.ts'
 import { simplestMove } from '../bots.ts'
@@ -107,6 +110,7 @@ describe('goals', () => {
       id,
       name: id,
       question: '?',
+      stake: '',
       verdicts: [{ id: 'v', label: 'V', tone: alarm ? 'alarm' : 'calm', means: '' }],
       assess: () => ({ findings: [{ empireId: 'e', verdict: 'v', stake, reasons: [] }], worth: () => 0 }),
     })
@@ -117,7 +121,7 @@ describe('goals', () => {
   it('counts a goal in what a position is worth', () => {
     const { s, me } = border(0)
     const ctx = contextFor(s, null)
-    const goal: Goal = { id: 'x', name: 'x', question: '?', verdicts: [], assess: () => ({ findings: [], worth: () => 5 }) }
+    const goal: Goal = { id: 'x', name: 'x', question: '?', stake: '', verdicts: [], assess: () => ({ findings: [], worth: () => 5 }) }
     expect(judge(ctx, me, [goal]).value(ctx)).toBeCloseTo(judge(ctx, me, []).value(ctx) + 5)
   })
 })
@@ -175,7 +179,7 @@ describe('capacity and desire', () => {
 
   it('sends somebody, and leaves out those whose landing helps the defence more than they add', () => {
     const { s, rival, empireId } = border(2)
-    const party = (over: Party['over'], strength: number): Party => ({ from: over, units: 1, strength, over, siege: false })
+    const party = (over: Party['over'], strength: number): Party => ({ from: over, via: over, units: 1, strength, over, siege: false })
     const best = (...parties: Party[]) => bestStrike(contextFor(s, null), parties, rival, s.game.empires[empireId])
     expect(best(party('sea', 1))).toMatchObject({ parties: [{ from: 'sea' }], attack: 1, entry: 2 })
     expect(best(party('land', 4), party('sea', 1))).toMatchObject({ parties: [{ from: 'land' }], attack: 4, entry: 0 })
@@ -189,5 +193,129 @@ describe('capacity and desire', () => {
     })
     expect(s.game.empires[rival.id].owner).toBe(me)
     expect(securityOf(s, me, empireId)).toMatchObject({ verdict: 'none', stake: 0, reasons: [] })
+  })
+})
+
+describe('opportunities', () => {
+  const foundIn = (s: GameState, me: string, empireId: string) => rankedGoals(s, me).find((f) => f.goal.id === 'opportunities' && f.empireId === empireId)!
+  const chancesIn = (s: GameState, me: string) => {
+    const ctx = contextFor(s, null)
+    const ev = new Evaluator(ctx, me)
+    return chancesOf(ctx, me, ev, ev.harvest(ctx))
+  }
+
+  it('sees open land beside its units, and none it already holds', () => {
+    const { s, me, empireId, back, front } = border(0)
+    const land = chancesIn(s, me).filter((c) => c.how === 'take')
+    expect(land.length).toBeGreaterThan(0)
+    for (const c of land) {
+      expect(c).toMatchObject({ empireId, chance: 1, sum: 'nobody to fight' })
+      expect([front, back]).not.toContain(c.areas[0])
+    }
+  })
+
+  it('takes an enemy’s land for an opportunity only with the stronger force', () => {
+    const attack = (n: number) => {
+      const { s, me, rival, front, beside, empireId } = border(2, (g) => {
+        const from = Object.keys(g.areas).find((a) => g.areas[a].capitalOf)!
+        for (let i = 2; i < n; i++) g.units[`x${i}`] = { ...Object.values(g.units).find((u) => u.area === from)!, id: `x${i}` }
+      })
+      expect(s.game.areas[front].heldBy).toBe(empireId)
+      return chancesIn(s, me).find((c) => c.rival === rival.id && c.how === 'take' && c.areas[0] === beside)
+    }
+    expect(attack(2)).toBeUndefined()
+    expect(attack(12)!.chance).toBeGreaterThan(0.5)
+  })
+
+  it('never offers the land of the player’s own other empires', () => {
+    const { s, me } = border(1, (g) => {
+      const step = g.step as { player: string }
+      for (const e of Object.values(g.empires)) e.owner = step.player
+      for (let i = 0; i < 9; i++) {
+        const from = Object.keys(g.areas).find((a) => g.areas[a].capitalOf)!
+        g.units[`x${i}`] = { ...Object.values(g.units).find((u) => u.area === from)!, id: `x${i}` }
+      }
+    })
+    expect(chancesIn(s, me).filter((c) => c.how === 'take' && s.game.areas[c.areas[0]].heldBy)).toEqual([])
+  })
+
+  it('offers to restore order only where it can be paid for', () => {
+    const disordered = (money: number) => {
+      const { s, me, empireId } = border(0, (g) => {
+        const front = Object.keys(g.areas).find((a) => g.areas[a].capitalOf)!
+        g.areas[front].disordered = true
+        g.empires[g.areas[front].heldBy!].money = money
+      })
+      return chancesIn(s, me).filter((c) => c.how === 'order' && c.empireId === empireId)
+    }
+    expect(disordered(30)).toHaveLength(1)
+    expect(disordered(30)[0].change.money).toBeLessThan(0)
+    expect(disordered(0)).toEqual([])
+  })
+
+  it('names the best chance of each kind, with what it brings', () => {
+    const { s, me, empireId } = border(0)
+    const found = foundIn(s, me, empireId)
+    expect(found.reasons.length).toBeLessThanOrEqual(3)
+    const labels = found.reasons.flatMap((r) => r.parts.map((p) => p.label))
+    expect(labels).toContain('Chance')
+    expect(labels).toContain('Worth')
+    expect(found.reasons.some((r) => r.parts.some((p) => p.label === 'Income' || p.label === 'Glory' || p.label === 'Progress'))).toBe(true)
+  })
+
+  it('leaves the position as it was, and takes nothing from the player’s hand into what it says', () => {
+    const { s, me } = border(4)
+    const before = JSON.stringify(s.game)
+    const shown = rankedGoals(s, me)
+    expect(JSON.stringify(s.game)).toBe(before)
+    const other = arrange(s, (g) => (g.players[me].hand = g.players[me].hand.map(() => 0)))
+    expect(rankedGoals(other, me)).toEqual(shown)
+  })
+})
+
+describe('an empire’s life', () => {
+  /** The producing empire's life with its rivals strong or gone, late in the game or not. */
+  const life = (edit: (g: GameData, mine: string) => void, turnsLeft: number) => {
+    const { s, me, empireId } = border(0, (g) => edit(g, (g.step as { empireId: string }).empireId))
+    const late: GameState = { ...s, game: { ...s.game, turn: 15 - turnsLeft } }
+    return Object.fromEntries(livesOf(late, me))[empireId]
+  }
+
+  it('counts the lowest third as low, with three empires or more', () => {
+    expect([1, 2, 3, 6, 13].map(lastGoodRank)).toEqual([1, 2, 2, 4, 9])
+  })
+
+  it('goes on while it ranks well, till the game ends', () => {
+    const first = life(() => {}, 5)
+    expect(['holding', 'rising']).toContain(first.course)
+    expect(first.harvests).toBe(5)
+  })
+
+  it('is over when it ranks low and can’t come back: fewer turns left, less chance to', () => {
+    // Nothing of its own but one unit far behind, the others with plenty.
+    const outranked = (g: GameData, mine: string) => {
+      for (const u of Object.values(g.units)) delete g.units[u.id]
+      const areas = Object.keys(g.areas)
+      Object.values(g.empires).filter((e) => e.id !== mine).forEach((e, n) => {
+        for (let i = 0; i < 12; i++) {
+          const area = i || !e.homeland ? areas[(n * 12 + i) * 3 % areas.length] : e.homeland
+          const id = `${e.id}-${i}`
+          g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area, mp: 0 }
+          Object.assign(g.areas[area], { heldBy: e.id, city: 2 })
+        }
+        e.level = 30
+        e.money = 60
+      })
+    }
+    const [early, late] = [life(outranked, 9), life(outranked, 1)]
+    expect(late.rank).toBeGreaterThan(lastGoodRank(late.empires))
+    expect(late.course).toBe('finished')
+    expect(late.harvests).toBe(1)
+    expect(['behind', 'finished']).toContain(early.course)
+  })
+
+  it('makes the same gain worth more with a long life ahead', () => {
+    const [long, short] = [life(() => {}, 9), life(() => {}, 2)]
+    for (const change of [{ glory: 1 }, { income: 5 }, { levels: 2 }]) expect(long.worth(change)).toBeGreaterThan(short.worth(change))
   })
 })

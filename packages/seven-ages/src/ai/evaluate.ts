@@ -8,8 +8,8 @@
 //   + what their empires would take at the Harvests to come
 //   + a little for the means of future glory (income, units, levels, cards)
 //   − a share of what the other players stand to take
-//   + what the player's goals make of it (./goals/goal.ts): so far, less what
-//     threatens to be lost.
+//   + what the player's goals make of it (./goals/goal.ts): less what
+//     threatens to be lost, and a share of what there is to win.
 //
 // A Harvest pays places, so its raw score is a staircase: nine cities against
 // a rival's ten is worth the same as one. The places here are blurred
@@ -55,6 +55,8 @@ export const WEIGHTS = {
   elite: 0.3,
   /** What the glory a threat could cost counts for, its capacity and desire already weighed in (./goals/security.ts). */
   threat: 1,
+  /** What the glory an open opportunity promises counts for until it is taken (./goals/opportunities.ts). */
+  opportunity: 0.3,
   /** Finding an empire that could be started next turn, where the hand has none. */
   newEmpire: 2,
   /** Room for one more empire. */

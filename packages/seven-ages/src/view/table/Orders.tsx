@@ -2013,6 +2013,8 @@ function Upkeep({ t }: { t: Table }) {
           </>
         )}
       </p>
+      {/* A card has brought the money since: every unit is to be paid, and none may be left. */}
+      {short <= 0 && !picked.length && <Act t={t} kind="primary" action={{ type: 'DISBAND', unitIds: [] }}>Pay every unit</Act>}
       <div className="flex flex-col gap-1">
         {areas.map((a) => (
           <div key={a} className="flex flex-wrap items-center gap-1">

@@ -17,7 +17,7 @@ import { borderBetween } from '../../engine/map.ts'
 import { canalBetween } from '../../engine/rivers.ts'
 import { ageOfEmpire, allied, ix, stackOf, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../../types.ts'
-import { defences, edge, hindered, stackStrength, strengthOf, winOdds } from '../evaluate.ts'
+import { defences, edge, hindered, sorted, stackStrength, strengthOf, winOdds } from '../evaluate.ts'
 import { WEIGHTS } from '../weights.ts'
 
 /** Units standing in one area that could join a strike. */
@@ -54,11 +54,12 @@ const isShip = (u: Unit) => unitType(u.type).cls === 'ship'
 /** The stacks of each empire, counted once. */
 export function stacksOf(ctx: Ctx): Map<EmpireId, Stacks> {
   const out = new Map<EmpireId, Stacks>()
+  const { unitsByArea } = sorted(ctx)
   for (const u of Object.values(ctx.g.units)) {
     if (u.empireId === 'kingdom') continue
     let areas = out.get(u.empireId)
     if (!areas) out.set(u.empireId, (areas = new Map()))
-    if (!areas.has(u.area)) areas.set(u.area, stackOf(ctx.g, u.area, u.empireId))
+    if (!areas.has(u.area)) areas.set(u.area, stackOf(ctx.g, u.area, u.empireId, unitsByArea!.get(u.area)))
   }
   return out
 }
@@ -152,8 +153,8 @@ export class Muster {
   }
 
   count(ctx: Ctx): void {
-    for (const areas of this.of.values()) for (const list of areas.values()) list.length = 0
-    for (const u of Object.values(ctx.g.units)) this.of.get(u.empireId)?.get(u.area)?.push(u)
+    const { unitsByArea } = sorted(ctx)
+    for (const [e, areas] of this.of) for (const a of areas.keys()) areas.set(a, unitsByArea!.get(a)?.filter((u) => u.empireId === e) ?? [])
   }
 
   at(e: EmpireId, a: AreaId): readonly Unit[] {

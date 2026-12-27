@@ -630,6 +630,21 @@ describe('map table', () => {
     expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
   })
 
+  it('pays every unit where a card has brought the money for it since', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active' && s.game.step.kind !== 'build'; i++) s = play(s, simplestMove(s, 1), i)
+    const st = s.game.step
+    if (st.kind !== 'build') throw new Error('no Production reached')
+    s = arrange(s, (g) => {
+      g.step = { kind: 'maintain', marker: st.marker, player: st.player, empireId: st.empireId }
+      g.empires[st.empireId].money = 40
+    })
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a as GameAction)} platform={platform} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pay every unit' }))
+    expect(play(s, sent[0]).game.step.kind).toBe('build')
+  })
+
   it('opens a Manoeuvre on the Contents map, where each area shows what it holds (Lior, 17 Dec 2026)', () => {
     let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
     for (let i = 0; i < 3000 && s.status === 'active'; i++) {

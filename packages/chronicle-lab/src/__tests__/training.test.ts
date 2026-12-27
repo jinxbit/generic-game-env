@@ -1,0 +1,122 @@
+// The training of the 7 Ages computer player (src/training): a round survives
+// being cut off, its games are the same wherever they are played, today's
+// numbers are left as they were, and what it says of a change is sound.
+import { appendFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { WEIGHT_INFO, WEIGHTS } from '@game-platform/seven-ages/training'
+import { describe, expect, it } from 'vitest'
+import { playGame } from '../training/play.ts'
+import { candidateSeats, jobOf, numbers } from '../training/rounds.ts'
+import { effects, estimate, lessons, testResult } from '../training/stats.ts'
+import { addGame, listRounds, readGames, saveRound } from '../training/store.ts'
+import type { GameResult, Round } from '../training/types.ts'
+import { trainingGames, trainingView } from '../training/view.ts'
+
+const round = (more: Partial<Round>): Round => ({ id: 'r', kind: 'test', title: 'A round', created: '2026-12-27T12:00:00.000Z', turns: 2, players: 3, games: 60, seed: 5, base: { ...WEIGHTS }, candidate: { unit: 0.4 }, ...more })
+
+/** A made-up game: only the glory matters. */
+const played = (n: number, glory: number[], more: Partial<GameResult> = {}): GameResult => ({ n, seed: n, seats: glory.map(() => ({})), glory, curve: [glory.map(() => 0), glory], empires: [], turns: 2, moves: 1, finished: true, seconds: 1, at: new Date(Date.UTC(2026, 11, 27, 12, n)).toISOString(), ...more })
+
+describe('a training game', () => {
+  const job = { n: 0, seed: 3, turns: 2, seats: [{ unit: 0.5 }, {}, { horizon: 1 }], positions: true }
+
+  it('plays the same again, by the rules, and leaves the AI’s numbers as they were', { timeout: 60_000 }, () => {
+    const before = { ...WEIGHTS }
+    const a = playGame(job)
+    const b = playGame(job)
+    const { seconds: _a, at: _b, ...one } = a
+    const { seconds: _c, at: _d, ...two } = b
+    expect(one).toEqual(two)
+    expect(WEIGHTS).toEqual(before)
+    expect(a.finished).toBe(true)
+    expect(a.curve.at(-1)).toEqual(a.glory)
+    // Every Harvest an empire was seen before is accounted for.
+    for (const look of a.looks!) expect(look.later).toHaveLength(2 - look.turn + 1)
+    expect(a.empires.length).toBeGreaterThan(2)
+  })
+})
+
+describe('the design of a round', () => {
+  it('gives the candidate every seat as often as today’s AI, over the same deal', () => {
+    const counts = [0, 0, 0]
+    for (let n = 0; n < 6; n++) for (const i of candidateSeats(n, 3)) counts[i] += 1
+    expect(counts).toEqual([3, 3, 3])
+    expect(new Set(Array.from({ length: 6 }, (_, n) => jobOf(round({}), n).seed)).size).toBe(1)
+    expect(jobOf(round({}), 6).seed).toBe(6)
+  })
+
+  it('shakes each chosen number up or down, the same way every time', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['unit', 'land'], spread: 2 })
+    const job = jobOf(learn, 4)
+    expect(job).toEqual(jobOf(learn, 4))
+    for (const seat of job.seats) {
+      expect(Object.keys(seat)).toEqual(['unit', 'land'])
+      expect([WEIGHT_INFO.unit.value * 2, WEIGHT_INFO.unit.value / 2]).toContain(seat.unit)
+    }
+  })
+})
+
+describe('what a round says', () => {
+  it('finds a gain that is there, and none where there is none', () => {
+    const roll = numbers(9)
+    const games = (gain: number) => Array.from({ length: 120 }, (_, n) => played(n, [0, 1, 2].map((i) => 100 + 30 * (roll() - 0.5) + (candidateSeats(n, 3).includes(i) ? gain : 0))))
+    const better = testResult(round({}), games(10))
+    expect(better.deals).toBe(20)
+    expect(better.margin.value - better.margin.give!).toBeGreaterThan(0)
+    expect(better.sure).toBeGreaterThan(0.99)
+    const same = testResult(round({}), games(0))
+    expect(Math.abs(same.margin.value)).toBeLessThan(same.margin.give! * 1.5)
+  })
+
+  it('tells which number brought the glory', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['unit', 'land', 'income'], spread: 2 })
+    const roll = numbers(2)
+    const games = Array.from({ length: 80 }, (_, n) => {
+      const { seats } = jobOf(learn, n)
+      return played(n, seats.map((s) => 100 + 20 * (roll() - 0.5) + (s.unit! > WEIGHTS.unit ? 12 : 0) - (s.land! > WEIGHTS.land ? 8 : 0)), { seats })
+    })
+    const [unit, land, income] = effects(learn, games)
+    expect(unit.value).toBeGreaterThan(9)
+    expect(unit.value).toBeLessThan(15)
+    expect(land.value).toBeLessThan(-5)
+    expect(Math.abs(income.value)).toBeLessThan(4)
+  })
+
+  it('reads what followed from what empires had', () => {
+    const roll = numbers(4)
+    const games = Array.from({ length: 20 }, (_, n) => played(n, [0, 0, 0], {
+      looks: Array.from({ length: 30 }, (_, k) => {
+        const [rate, unit] = [5 * roll(), 10 * roll()]
+        return { turn: 1, empire: `e${k}`, seat: 0, rate, has: { unit }, later: [2 * rate + 0.3 * unit + roll(), 0] }
+      }),
+    }))
+    const found = lessons(games, 2, ['unit'])
+    expect(found[0].value).toBeCloseTo(2, 0)
+    expect(found[1].value).toBeCloseTo(0.3, 1)
+  })
+
+  it('claims nothing from two games', () => {
+    expect(estimate([1, 2]).give).toBeNull()
+  })
+})
+
+describe('the training folder', () => {
+  it('goes on after a line was cut off, takes two machines’ games as one round, and shows them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'training-'))
+    saveRound(round({}), dir)
+    addGame('r', played(0, [3, 2, 1]), 'nic', dir)
+    appendFileSync(join(dir, 'r', 'games-nic.jsonl'), '{"n":1,"glo')
+    addGame('r', played(2, [5, 5, 5]), 'nic', dir)
+    addGame('r', played(2, [5, 5, 5]), 'cloud', dir)
+    addGame('r', played(3, [1, 5, 5]), 'cloud', dir)
+    expect(readGames('r', dir).map((g) => g.n)).toEqual([0, 2, 3])
+    expect(listRounds(dir)).toHaveLength(1)
+    const { rounds } = trainingView(dir)
+    expect(rounds[0].played).toBe(3)
+    expect(rounds[0].test?.games).toBe(3)
+    expect(trainingGames('r', dir).map((g) => [g.n, g.candidate])).toEqual([[3, [1, 2]], [2, [2]], [0, [0]]])
+    expect(trainingGames('nothing', dir)).toEqual([])
+    expect(() => trainingGames('../r', dir)).toThrow()
+  })
+})

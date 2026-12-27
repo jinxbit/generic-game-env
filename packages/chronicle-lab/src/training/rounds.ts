@@ -15,11 +15,15 @@ export function numbers(seed: number): () => number {
   }
 }
 
-/** Seats of a test game that the candidate takes: each seat alone, then each pair, over the same deal. */
+/**
+ * Seats of a test game that the candidate takes, over the same deal: at a table of three each seat alone, then each
+ * pair; at a bigger one about half the seats, moved round the table, then the others.
+ */
 export function candidateSeats(n: number, players: number): number[] {
   const k = n % (2 * players)
   const seats = Array.from({ length: players }, (_, i) => i)
-  return k < players ? [k] : seats.filter((i) => i !== k - players)
+  const mine = Array.from({ length: Math.floor(players / 2) }, (_, i) => ((k % players) + 2 * i) % players)
+  return seats.filter((i) => mine.includes(i) === k < players)
 }
 
 /** Games of a test that share a deal: compared with each other, they take most of its luck out. */

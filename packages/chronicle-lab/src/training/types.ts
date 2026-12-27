@@ -20,8 +20,8 @@ export interface Round {
    */
   cut?: number
   carry?: number
-  /** Room options its games have beside a new room's, such as Total History. */
-  options?: Record<string, boolean>
+  /** Room options its games have beside a new room's, such as Total History or a most of three empires each. */
+  options?: Record<string, boolean | number>
   players: number
   /** Games it wants, and the seed the first one is played with. */
   games: number

@@ -49,6 +49,10 @@ describe('the design of a round', () => {
     const counts = [0, 0, 0]
     for (let n = 0; n < 6; n++) for (const i of candidateSeats(n, 3)) counts[i] += 1
     expect(counts).toEqual([3, 3, 3])
+    const five = Array.from({ length: 10 }, (_, n) => candidateSeats(n, 5))
+    expect(five.map((x) => x.length)).toEqual([2, 2, 2, 2, 2, 3, 3, 3, 3, 3])
+    for (const i of [0, 1, 2, 3, 4]) expect(five.filter((x) => x.includes(i))).toHaveLength(5)
+    expect(Array.from({ length: 6 }, (_, n) => candidateSeats(n, 3))).toEqual([[0], [1], [2], [1, 2], [0, 2], [0, 1]])
     expect(new Set(Array.from({ length: 6 }, (_, n) => jobOf(round({}), n).seed)).size).toBe(1)
     expect(jobOf(round({}), 6).seed).toBe(6)
   })

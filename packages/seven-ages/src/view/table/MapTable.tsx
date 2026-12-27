@@ -68,6 +68,7 @@ import { HoverCard } from './HoverCard.tsx'
 import { AreaDetails, PeekTips } from './PeekTips.tsx'
 import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
+import { GoalsPanel } from './GoalsPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, StartPanel } from './Orders.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
@@ -731,6 +732,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <AreaPanel t={t} shown={history.past ?? t} />
       case 'past':
         return <EmpireHistoryPanel t={t} history={history} pick={past} setPick={setPast} />
+      case 'goals':
+        return <GoalsPanel t={t} computers={platform?.computerPlayers ?? NO_COMPUTERS} />
       case 'log':
         return platform?.logEvents || typeof platform?.logReading === 'number' ? <GameLog t={t} platform={platform} /> : platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -772,7 +775,7 @@ function StripButton({ id, badge, open }: { id: PanelId; badge?: number; open: (
   const peek = usePanelPeek()(id)
   return (
     <button type="button" title={peek.onMouseEnter ? undefined : PANEL_TITLE[id]} aria-label={`Open ${PANEL_TITLE[id]}`} {...peek} className="relative h-7 w-7 rounded text-sm text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100" onClick={open}>
-      {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
+      {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'reference' ? <ReferenceIcon /> : id === 'area' ? <AreaIcon /> : id === 'past' ? <PastIcon /> : id === 'goals' ? <GoalsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
       {badge ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badge}</span> : null}
     </button>
   )
@@ -843,6 +846,17 @@ function PastIcon() {
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
       <path d="M1.5 14h13" />
       <path d="M3 9h2v3H3ZM7 6h2v6H7ZM11 2.5h2V12h-2Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** A target, drawn like the others: the computer players' Goals. */
+function GoalsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+      <circle cx="8" cy="8" r="6" />
+      <circle cx="8" cy="8" r="3" />
+      <circle cx="8" cy="8" r="0.8" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -1050,9 +1064,14 @@ function hasDock(api: TableLayoutApi, dock: 'left' | 'right' | 'bottom'): boolea
   return panelsIn(api.layout, dock).length > 0
 }
 
+const NO_COMPUTERS: string[] = []
+/** The panels of a room without a computer player leave out its Goals. */
+const WITHOUT_COMPUTERS: readonly PanelId[] = ['goals']
+
 export function MapTable(props: Props) {
   const t = useTable(props)
-  const api = useTableLayout(GAME_TYPE)
+  const computers = props.platform?.computerPlayers ?? NO_COMPUTERS
+  const api = useTableLayout(GAME_TYPE, computers.length ? undefined : WITHOUT_COMPUTERS)
   // Every request to Claude goes out with the table's settings for its step (chronicleClaude.ts).
   const askClaude = useTableClaude(t.state, props.platform?.askClaude ?? null)
   const platform = props.platform && { ...props.platform, askClaude }
@@ -1340,6 +1359,8 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     // Governments, religions and artefacts to look up (Lior, 26 Dec 2026).
     { id: 'reference', label: 'Reference', render: () => <ReferencePanel t={t} /> },
     { id: 'past', label: 'Empire history', render: () => render('past') },
+    // What the computer players make of their goals (Lior, 27 Dec 2026).
+    Boolean(platform?.computerPlayers?.length) && { id: 'goals', label: 'Goals', render: () => render('goals') },
     !choosing && harvestTab,
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },

@@ -10,7 +10,7 @@
 import { gzipSync } from 'node:zlib'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
 import { chooseMove, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
-import type { EmpireRow, GameResult, TurnRow } from './types.ts'
+import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
@@ -20,6 +20,7 @@ export interface Job {
   turns: number
   /** Stop after this turn, the AI not knowing. */
   cut?: number
+  options?: Round['options']
   /** What each seat's weights differ in from today's. */
   seats: Partial<Weights>[]
   /** Also keep what each empire looked like at the start of each turn (the learning rounds). */
@@ -32,7 +33,7 @@ export function playGame(job: Job): GameResult {
   const began = Date.now()
   const today = { ...WEIGHTS }
   const random = testRandom(job.seed)
-  let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: job.turns } })
+  let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...job.options, endAfterTurn: job.turns } })
   const ids = Object.keys(s.game.players).sort()
   const curve: number[][] = []
   const looks: TurnRow[] = []

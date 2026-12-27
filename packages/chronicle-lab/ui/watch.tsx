@@ -37,7 +37,7 @@ async function ungzip(b64: string): Promise<LoggedAction[]> {
 }
 
 const genesisOf = (d: WatchData): GameState =>
-  newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: d.turns } })
+  newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...d.options, endAfterTurn: d.turns } })
 
 const say = (text: string): ReactNode => <p className="m-auto max-w-md p-6 text-center text-neutral-300">{text}</p>
 

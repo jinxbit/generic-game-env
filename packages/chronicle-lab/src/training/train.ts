@@ -12,10 +12,11 @@ import { effects, lessons, proposal, testResult } from './stats.ts'
 import { addGame, listRounds, readGames, readRound, saveRound, trainingDir } from './store.ts'
 import type { GameResult, Round } from './types.ts'
 import { MEANS } from './look.ts'
+import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
 const HELP = `Training the 7 Ages computer player.
 
-  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--note <text>]
+  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--options totalHistory] [--note <text>]
       A round to learn from: every seat plays with its own weights, each half or double today's.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
@@ -29,7 +30,7 @@ const HELP = `Training the 7 Ages computer player.
 
 const { positionals, values: o } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against'].map((k) => [k, { type: 'string' as const }])),
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against', 'options'].map((k) => [k, { type: 'string' as const }])),
 })
 const text = (k: string) => o[k] as string | undefined
 const number = (k: string, fallback: number) => {
@@ -40,6 +41,11 @@ const number = (k: string, fallback: number) => {
 const weight = (k: string): keyof Weights & string => {
   if (!(k in WEIGHTS)) throw new Error(`The AI has no number called "${k}". It has: ${Object.keys(WEIGHTS).join(', ')}.`)
   return k as keyof Weights & string
+}
+
+const option = (k: string): string => {
+  if (typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== 'boolean') throw new Error(`A room has no option "${k}" to switch on.`)
+  return k
 }
 
 function code(): string | undefined {
@@ -68,6 +74,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     created: new Date().toISOString(),
     turns: number('turns', 12),
     ...(text('cut') ? { cut: number('cut', 0), carry: number('carry', 3) } : {}),
+    ...(text('options') ? { options: Object.fromEntries(text('options')!.split(',').map((k) => [option(k), true])) } : {}),
     players: number('players', 3),
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),

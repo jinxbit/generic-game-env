@@ -81,6 +81,7 @@ export interface WatchData {
   players: number
   turns: number
   rulesVersion?: number
+  options?: Round['options']
   candidate: number[]
   /** The numbers each seat played with. */
   numbers: GameResult['seats']
@@ -92,7 +93,7 @@ export function trainingGame(id: string, n: number, dir = trainingDir()): WatchD
   const game = readGames(id, dir).find((g) => g.n === n)
   if (!game) throw new Error('There is no such game.')
   if (!game.log) throw new Error('This game was played before the moves were kept, so it can’t be watched.')
-  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: round.kind === 'test' ? candidateSeats(n, round.players) : [], numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
+  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, options: round.options, candidate: round.kind === 'test' ? candidateSeats(n, round.players) : [], numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
 }
 
 /** The games of a round, the newest first. */

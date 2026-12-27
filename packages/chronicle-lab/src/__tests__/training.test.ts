@@ -35,6 +35,13 @@ describe('a training game', () => {
     for (const look of a.looks!) expect(look.later).toHaveLength(2 - look.turn + 1)
     expect(a.empires.length).toBeGreaterThan(2)
   })
+
+  it('goes by the room options of its round: Total History starts in age 1', { timeout: 60_000 }, () => {
+    const ages = (n: number, options?: Round['options']) => playGame(jobOf(round({ turns: 1, options }), n)).empires.map((e) => e.age!)
+    // Six deals on, the same table begins later without it.
+    const n = [0, 6, 12, 18, 24].find((k) => Math.min(...ages(k)) > 1)!
+    expect(Math.min(...ages(n, { totalHistory: true }))).toBe(1)
+  })
 })
 
 describe('the design of a round', () => {

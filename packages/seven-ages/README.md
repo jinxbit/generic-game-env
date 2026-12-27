@@ -102,7 +102,11 @@ returns an action the rules accept.
   make of it. Each empire is ranked in the categories on its own card against all
   others, who can keep it from scoring whether they score there or not. Coming
   nearer to a place still out of reach counts a little (`nearPlaces`), for its own
-  empires and, against it, for rivals'. Rivals' glory counts for more when it is
+  empires and, against it, for rivals'. Units its empires can spare count for the
+  free areas they could step into that the empire's card scores (`reach.ts`): a
+  ship in port for an empire that wants sea zones. So does being near the
+  religion that card scores. What temples bring counts for
+  Harvests of its own number, since they stay. Rivals' glory counts for more when it is
   ahead (`rivalry`).
 - `weights.ts`: every judgement that is a number, with what it decides and its
   range; the lab's Computer player page changes them, the game never does.

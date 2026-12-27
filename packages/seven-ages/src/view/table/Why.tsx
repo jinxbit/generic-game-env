@@ -22,6 +22,7 @@ const PARTS: Record<string, [name: string, more: string, less: string]> = {
   approach: ['Nearer to scoring', 'getting nearer to places on its card', 'falling back from places on its card'],
   rivals: ['What rivals earn', 'less glory for its rivals', 'more glory for its rivals'],
   land: ['Land', 'more land', 'less land'],
+  cities: ['Cities', 'bigger cities', 'smaller cities'],
   income: ['Income', 'more income', 'less income'],
   units: ['Units', 'a stronger army', 'a weaker army'],
   progress: ['Progress', 'more progress', 'less progress'],

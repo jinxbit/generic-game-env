@@ -386,6 +386,19 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   return cards + WEIGHTS.newEmpire * early * found
 }
 
+/** The position once a Manoeuvre has also brought order where that pays, area by area. */
+function inOrder(state: GameState, me: PlayerId, ev: Evaluator): GameState {
+  const { step, areas } = state.game
+  if (step.kind !== 'move') return state
+  let done = state
+  for (const area of landAreasOf(readingContext(state), step.empireId)) {
+    if (!areas[area].disordered) continue
+    const next = after(done, { type: 'REMOVE_DISORDER', playerId: me, area })
+    if (next && ev.value(readingContext(next)) > ev.value(readingContext(done))) done = next
+  }
+  return done
+}
+
 /** What an action would bring, in glory: the position after it, played out as the player would, less the one now. */
 function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId | null, action: ActionKind, seen: (then: Ctx, fresh: ReadonlySet<EmpireId>) => void = () => {}): number {
   const ctx = readingContext(state)
@@ -432,7 +445,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     case 'build':
       return gain(planBuilds(begun, me, ev).state) + card
     case 'move':
-      return gain(planMoves(begun, me, ev, true).state) + card
+      return gain(inOrder(planMoves(begun, me, ev, true).state, me, ev)) + card
     case 'civilise': {
       const plan = planCivilise(begun, me, ev, true)
       // The quick plan leaves out what needs the hand or the cup.

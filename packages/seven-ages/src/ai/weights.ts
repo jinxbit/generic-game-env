@@ -30,12 +30,14 @@ const s = (group: Group, label: string, value: number, [min, max, step]: [number
 /** The weights by their names in the code. Glory unless it says otherwise. */
 export const WEIGHT_INFO = {
   horizon: s('Glory', 'Harvests ahead', 1.5, [0.5, 8, 0.5], 'How many Harvests ahead an empire’s present standing is trusted.'),
+  temples: s('Glory', 'Harvests ahead for temples', 3, [1, 10, 0.5], 'The same for what its temples and holy sites bring: they stay when places in the other categories change hands.'),
   rivals: s('Glory', 'Rivals’ glory', 1, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
   leading: s('Glory', 'Holding rivals back when ahead', 0.25, [0, 1, 0.05], 'How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing.'),
   approach: s('Glory', 'Getting nearer to a place', 1, [0, 4, 0.25], 'What each step towards a scoring place still out of reach counts for, in the categories on the cards of its empires; and, against it, the same for its rivals.'),
   reach: s('Glory', 'Free areas within reach', 0.5, [0, 3, 0.1], 'What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it.'),
 
   land: s('Means of later glory', 'An area held', 0.05, [0, 0.5, 0.01], 'Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game.'),
+  city: s('Means of later glory', 'A city’s size', 0, [0, 1, 0.05], 'Each point of its cities, beside what they bring in.'),
   income: s('Means of later glory', 'Income', 0.035, [0, 0.3, 0.005], 'Each $1 of income a turn.'),
   unit: s('Means of later glory', 'A unit', 0.7, [0, 1, 0.01], 'Each unit on the map, by its strength and movement.'),
   level: s('Means of later glory', 'A Progress level', 0.14, [0, 1, 0.02], 'Each level on the Progress track.'),

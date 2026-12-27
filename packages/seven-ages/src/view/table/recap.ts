@@ -25,8 +25,10 @@ export function recapSteps(log: LogEntry[]): RecapStep[] {
 /**
  * The first step after `me`'s last turn, looking back from `end`: what `me`
  * did right before it (the action under way, or the turn just ended) is
- * stepped over first, so it always finds what the others did last. Without a
- * seat, the first step of the turn.
+ * stepped over first, so it finds what the others did last. The Harvest is
+ * nobody's: when `me`'s own move brought it on, it is all that came since, and
+ * stepping back from it leads on to the rest. Without a seat, the first step
+ * of the turn.
  */
 export function sinceTurnOf(steps: RecapStep[], me: PlayerId | null, end = steps.length): number {
   let i = end

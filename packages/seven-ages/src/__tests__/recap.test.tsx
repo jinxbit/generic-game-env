@@ -102,6 +102,14 @@ describe('the steps', () => {
     expect(newsFor(upTo, null)).toBe(0)
   })
 
+  it('begin with the Harvest when my own move brought it on', () => {
+    const end = steps.findIndex((s, i) => i > 0 && s.entry.kind === 'end' && steps[i - 1].entry.player)
+    const upTo = steps.slice(0, end + 1)
+    const me = steps[end - 1].entry.player
+    expect(sinceTurnOf(upTo, me)).toBe(end)
+    expect(newsFor(upTo, me)).toBe(1)
+  })
+
   it('draw their marches from where the units stood', () => {
     const marching = steps.filter((s) => s.beat.parts.some((p) => p.startsWith('march from ')))
     expect(marching.length).toBeGreaterThan(2)

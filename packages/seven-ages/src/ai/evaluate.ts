@@ -131,6 +131,8 @@ interface Census {
   held: Map<EmpireId, Map<AreaId, number>>
   /** `might`: the units weighed by how well they fight and march, 1 being an ordinary ancient unit. */
   units: Map<EmpireId, { ships: number; cavalry: number; land: number; all: number; might: number }>
+  /** The chance that an empire is still on the map after those battles: none without a unit. */
+  alive: Map<EmpireId, number>
 }
 
 const keyOf = (c: GloryCategory) => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.religion ?? ''}|${c.resource ?? ''}`
@@ -167,8 +169,11 @@ export class Evaluator {
     }
   }
 
-  /** The position's worth to the player. `fresh`: empires whose artefacts, religions, leaders or card may differ from the base position's. */
-  value(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set()): number {
+  /**
+   * The position's worth to the player. `fresh`: empires whose artefacts, religions, leaders or card may differ from the base position's.
+   * `unborn`: one that has yet to build its first units, counted as if it had some.
+   */
+  value(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): number {
     const g = ctx.g
     const census = this.census(ctx)
     const income = this.harvest(ctx, census, fresh)
@@ -177,10 +182,11 @@ export class Evaluator {
     let total = this.glory(ctx)
     let mine = 0
     for (const e of Object.values(g.empires)) {
-      const n = (income.get(e.id) ?? 0) * horizon
+      const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
+      const n = (income.get(e.id) ?? 0) * horizon * alive
       if (e.owner === this.me) {
-        mine += 1
-        total += n + this.means(ctx, e, census)
+        mine += alive
+        total += n + this.means(ctx, e, census) * alive
       } else total -= (n * WEIGHTS.rivals) / Math.max(1, others.length)
     }
     const early = this.early()
@@ -373,6 +379,8 @@ export class Evaluator {
       odds.set(`${mover}|${a}`, 0.3 + 0.6 * p)
       odds.set(`${enemy}|${a}`, 0.9 - 0.6 * p)
     }
+    const alive = new Map<EmpireId, number>()
+    for (const [a, who] of there) for (const id of who) if (id !== 'kingdom') alive.set(id, 1 - (1 - (alive.get(id) ?? 0)) * (odds.has(`${id}|${a}`) ? 1 - (held.get(id)?.get(a) ?? 0) : 0))
     for (const u of Object.values(g.units)) {
       if (u.empireId === 'kingdom') continue
       let n = units.get(u.empireId)
@@ -386,7 +394,7 @@ export class Evaluator {
       if (cls === 'cavalry' || cls === 'elephant') n.cavalry += sure
       if (cls === 'infantry' || cls === 'missile' || cls === 'cavalry' || cls === 'elephant') n.land += sure
     }
-    return { held, units }
+    return { held, units, alive }
   }
 }
 

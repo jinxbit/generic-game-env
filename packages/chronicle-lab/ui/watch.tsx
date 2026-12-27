@@ -3,14 +3,21 @@
 // the package's own GameView, so everything on it can be opened as in a game;
 // nothing here plays on or changes anything.
 import './watch.css'
-import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
+import { applyLoggedAction, findGameDefinition, registerGame, type LoggedAction } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { newGame } from '@game-platform/seven-ages/testing'
+import * as rules from '@game-platform/seven-ages/rules'
 import { NEW_ROOM_OPTIONS, type GameState } from '@game-platform/seven-ages/rules'
 import { GameView as Board } from '@game-platform/seven-ages/view'
 import { StrictMode, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { WatchData } from '../src/training/view.ts'
+
+// A game kept from before a change of the rules is played back by the rules it was played with.
+for (const [name, d] of Object.entries(rules)) if (/^gameDefinition(V\d+)?$/.test(name)) {
+  const known = d as typeof rules.gameDefinition
+  if (!findGameDefinition(known.id, known.rulesVersion)) registerGame(known)
+}
 
 const params = new URLSearchParams(location.search)
 const [ROUND, GAME] = [params.get('round') ?? '', Number(params.get('game') ?? 0)]

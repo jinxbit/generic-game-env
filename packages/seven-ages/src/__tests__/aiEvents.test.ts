@@ -59,6 +59,16 @@ describe('its own events', () => {
     expect(struck).toBeGreaterThan(0)
   })
 
+  it('infiltrates a disaster to strike a rival’s land', () => {
+    const { s, me } = civilising([cardNamed('Infiltration')], (g) => {
+      for (const e of Object.values(g.empires)) e.cardId = cardNamed('Plague')
+    })
+    const move = chooseMove(s, me)
+    expect(move).toMatchObject({ type: 'PLAY_EVENT', cardId: cardNamed('Infiltration') })
+    const holder = s.game.areas[(move as { target: string }).target]?.heldBy
+    expect(s.game.empires[holder!].owner).not.toBe(me)
+  })
+
   it('doubles the glory of its own best empire at the Harvest, not a rival’s', () => {
     const { s, me } = civilising([cardNamed('La Gloire pour moi!')], (g, player) => {
       g.window = { moment: 'harvest', marker: null, empireId: null, asked: [player], played: [] }

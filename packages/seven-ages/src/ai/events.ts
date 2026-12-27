@@ -40,9 +40,6 @@ const TRIES = 5
 const MOST_PLAYS = 90
 const MOST_AREAS = 45
 
-/** A card that can be played at nearly any moment (Golden Age, at this many) comes up in window after window, and helps the empire it is on: only one's own areas are tried. */
-const ANYWHEN = 8
-
 /** What only the player (./player.ts) knows how to judge. */
 export interface Judges {
   /** Glory an action would bring one of its empires now. */
@@ -223,7 +220,7 @@ class Table {
     const kinds: [string[], string][] = [
       [Object.keys(g.empires), WRONG_TARGET.empire],
       [Object.keys(g.players), WRONG_TARGET.player],
-      [this.areas((effect?.at.length ?? 0) >= ANYWHEN), WRONG_TARGET.area],
+      [this.areas(Boolean(effect?.helpsHolder)), WRONG_TARGET.area],
     ]
     // The refusal of one kind of target names the kind it takes (engine/cardEvents.ts WRONG_TARGET).
     const wanted = kinds.find(([, says]) => bare === says)

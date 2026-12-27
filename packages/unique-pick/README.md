@@ -103,7 +103,9 @@ owns `game`, and keeps these envelope fields accurate:
   pieces instead as `GameViewProps.platform` (menu, history buttons, review
   banner, notices, chat, log), for the view to place itself. 7 Ages' map
   table (`packages/seven-ages/src/view/table/MapTable.tsx`) is the example;
-  keep the view working without `platform` too.
+  keep the view working without `platform` too. `GameUi.ownReview` leaves the
+  platform's "Review history" button out, for a game that steps through its
+  past itself (`PlatformSlots.stateAfter`).
 
 Every game action must carry `playerId: string`; the framework reserves the
 action types `CONCEDE`, `UNDO_ACTION`, `REDO_ACTION`, `SET_ADMIN_MODE`,
@@ -177,9 +179,7 @@ Where fresh numbers come from is the platform's business: for a rule-enforced
 game, a seed that never leaves the server, keyed by the move's position, so
 undoing a move and making it again draws the same numbers. Two things follow
 for a game:
- `ownReview: true` leaves the platform's
-  "Review history" button out, for a game with steps through the past of its
-  own (`PlatformSlots.stateAfter`).
+
 - **Setup may deal secrets.** A hidden-information game's players receive
   genesis as their own view, never the numbers setup drew, so shuffling a
   deck or dealing hands in `setup` is fine as long as `redactGame` masks them.

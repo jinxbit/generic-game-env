@@ -92,6 +92,7 @@ import { eventNumbers } from './recap.ts'
 import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
+import { choiceMark } from '../alongside.ts'
 import { withVacantCleared } from '../vacantAreas.ts'
 import { ZoneKey, zoneTint } from './zones.tsx'
 
@@ -106,19 +107,19 @@ type Props = GameViewProps<GameData, GameOptions, GameAction>
 function useTable({ state: raw, players, myPlayerId, submitting, onAction, platform }: Props): Table & { focus: number | null; setFocus: (id: number | null) => void } {
   const state = raw as GameState
   const g = state.game
-  const at = state.actionHistory.length
+  const at = choiceMark(state, myPlayerId)
   const [selected, setSelected] = useState<AreaId | null>(null)
   const [lastArea, setLastArea] = useState<AreaId | null>(null)
   const select = (a: AreaId | null) => {
     setSelected(a)
     if (a) setLastArea(a)
   }
-  const [buildPicks, setBuildPicks] = useState<{ at: number; ids: AreaId[] }>({ at, ids: [] })
+  const [buildPicks, setBuildPicks] = useState<{ at: string; ids: AreaId[] }>({ at, ids: [] })
   const [mode, setMode] = useState<MapMode>(() => defaultMode(g.map.id))
-  const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
-  const [startColour, setStartColour] = useState<{ at: number; set: string | null }>({ at, set: null })
-  const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
-  const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
+  const [pick, setPick] = useState<{ at: string; ids: number[] }>({ at, ids: [] })
+  const [startColour, setStartColour] = useState<{ at: string; set: string | null }>({ at, set: null })
+  const [converting, setConverting] = useState<{ at: string; on: boolean }>({ at, on: false })
+  const [placing, setPlacing] = useState<{ at: string; p: Placing | null }>({ at, p: null })
   // The Civilise whose holy war was passed on: by turn and empire, as a leader draw in the middle of it moves the history on.
   const civiliseKey = g.step.kind === 'civilise' ? `${g.turn}|${g.step.empireId}` : null
   const [holyWarPass, setHolyWarPass] = useState<string | null>(null)
@@ -126,17 +127,17 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [eventPick, setEventPick] = useState<EventAreaPick | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
-  const [markerFocus, setMarkerFocus] = useState<{ at: number; id: EmpireId | null }>({ at, id: null })
+  const [markerFocus, setMarkerFocus] = useState<{ at: string; id: EmpireId | null }>({ at, id: null })
   const [flash, setFlash] = useState<AreaId[]>([])
   useEffect(() => {
     if (!flash.length) return
     const id = setTimeout(() => setFlash([]), 1600)
     return () => clearTimeout(id)
   }, [flash])
-  const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number; anchor?: Element } | null }>({ at, p: null })
-  const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
-  const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
-  const [ambitionPeek, setAmbitionPeek] = useState<{ at: number; p: AmbitionPeek | null }>({ at, p: null })
+  const [peek, setPeek] = useState<{ at: string; p: { area: AreaId; x: number; y: number; anchor?: Element } | null }>({ at, p: null })
+  const [empirePeek, setEmpirePeek] = useState<{ at: string; p: EmpirePeek | null }>({ at, p: null })
+  const [cardPeek, setCardPeek] = useState<{ at: string; p: CardPeek | null }>({ at, p: null })
+  const [ambitionPeek, setAmbitionPeek] = useState<{ at: string; p: AmbitionPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
   const [battleResult, setBattleResult] = useState<number | null>(null)
   const [harvestView, setHarvestView] = useState<number | null>(null)

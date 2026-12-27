@@ -51,6 +51,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
 import { cardAsked, CardQuestion } from './Orders.tsx'
+import { choiceMark } from '../alongside.ts'
 import { undone } from '../undone.ts'
 import { useKeyHints } from '../keyHints.tsx'
 
@@ -71,19 +72,19 @@ function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: n
 export function CombatBoard({ t }: { t: Table }) {
   const s = t.g.step
   const c = s.kind === 'conflicts' ? s.conflict : null
-  const at = t.state.actionHistory.length
+  const at = choiceMark(t.state, t.me)
   // The plan for this commit: units committed, and the front line if you set one.
-  const [plan, setPlan] = useState<{ at: number; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
+  const [plan, setPlan] = useState<{ at: string; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
   // Pirate State (c98): take a lost ship or 3 money if this sea battle is won.
   const [prize, setPrize] = useState<'ship' | 'money'>('ship')
   // Conflict cards in play for your side (rules version 12): Kamikaze, Outflank, Sun of Austerlitz, Reinforcements.
-  const [cardPlan, setCardPlan] = useState<{ at: number; kamikaze: boolean; outflank: boolean; force: UnitId[]; reinforce: AreaId | null }>({ at, kamikaze: false, outflank: false, force: [], reinforce: null })
+  const [cardPlan, setCardPlan] = useState<{ at: string; kamikaze: boolean; outflank: boolean; force: UnitId[]; reinforce: AreaId | null }>({ at, kamikaze: false, outflank: false, force: [], reinforce: null })
   // After an Undo of this commit (or retreat), start from what was undone.
   const again = undone(t.state, t.me, 'COMMIT')
   const againRetreat = undone(t.state, t.me, 'RETREAT')
   const draft = plan.at === at ? plan : again && c && again.prompt === c.prompt ? { at, committed: again.unitIds, front: again.front ?? null, tactician: again.tactician } : { at, committed: [], front: null, tactician: false }
   // Where each retreating unit goes (unset: the first area it may go to).
-  const [retreatPlan, setRetreatPlan] = useState<{ at: number; to: Record<UnitId, AreaId> }>({ at, to: {} })
+  const [retreatPlan, setRetreatPlan] = useState<{ at: string; to: Record<UnitId, AreaId> }>({ at, to: {} })
   const retreatTo = retreatPlan.at === at ? retreatPlan.to : (againRetreat?.to ?? {})
   // Esc minimises the board: the table's hotkey registry (TopBar.tsx).
   const mine = c ? ([c.active, c.defender].find((x) => x.player === t.me && !x.ready) ?? null) : null

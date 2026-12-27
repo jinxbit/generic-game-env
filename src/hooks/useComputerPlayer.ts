@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Action, GameState } from '@game-platform/sdk'
-import { redoesOwnMove, thinkOfMove } from '../lib/computerPlayers'
+import { accepts, redoesOwnMove, startThought, stillWanted, type Thought } from '../lib/computerPlayers'
 
 /** The least time between a computer player's moves, so that they can be followed on the board. */
 const PAUSE_MS = 400
@@ -10,7 +10,9 @@ const PAUSE_MS = 400
  * nobody's): works its move out from `state` and hands it to `submit`, as if
  * someone had made it on this device. Only while `playing`: not during a
  * review, or while a move or an undo is being sent. A state that changes
- * meanwhile drops the thought and starts over.
+ * meanwhile drops the thought and starts over, unless only the others acting
+ * at the same time have moved: a person who chooses quickly then doesn't wait
+ * for it to think from the beginning.
  *
  * A move of its own that a Redo would bring back is redone (`redo`) instead.
  *
@@ -24,6 +26,7 @@ export function useComputerPlayer(params: { state: GameState | null; playerId: s
   const latest = useRef(params)
   latest.current = params
   const tried = useRef(new Set<string>())
+  const thought = useRef<Thought | null>(null)
   // The log only ever grows, undo and redo included, so its length names a position. All of them are kept: moves are shown before
   // the server confirms them, so a refused one can put back a position several moves ago.
   const position = state && `${state.gameId}:${state.actionHistory.length}`
@@ -38,9 +41,21 @@ export function useComputerPlayer(params: { state: GameState | null; playerId: s
   useEffect(() => {
     if (!state || !playerId || !playing || !visible || (position && tried.current.has(position))) return
     let dropped = false
-    // Its next move was undone and can come back: a null move here is a Redo.
-    const move = redoesOwnMove(state.actionHistory, playerId) ? null : thinkOfMove(state, playerId)
-    void Promise.all([move, new Promise((resolve) => setTimeout(resolve, PAUSE_MS))]).then(
+    const think = async () => {
+      // Its next move was undone and can come back: a null move here is a Redo.
+      if (redoesOwnMove(state.actionHistory, playerId)) return null
+      const held = thought.current && stillWanted(thought.current, state, playerId) ? thought.current : null
+      const now = (thought.current = held ?? startThought(state, playerId))
+      try {
+        const action = await now.move
+        if (dropped || now.state === state || accepts(state, action)) return action
+        return await (thought.current = startThought(state, playerId)).move
+      } catch (error) {
+        if (!dropped) thought.current = null
+        throw error
+      }
+    }
+    void Promise.all([think(), new Promise((resolve) => setTimeout(resolve, PAUSE_MS))]).then(
       ([action]) => {
         if (dropped) return
         tried.current.add(`${state.gameId}:${state.actionHistory.length}`)

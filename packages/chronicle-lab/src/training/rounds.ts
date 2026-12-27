@@ -1,0 +1,38 @@
+// Which game is played with what: the design of a round, all of it a function
+// of the round and the game's number, so any machine can play any game of it.
+import type { Weights } from '@game-platform/seven-ages/training'
+import type { Job } from './play.ts'
+import type { Round } from './types.ts'
+
+/** A small generator of numbers from 0 to 1, for the design only (mulberry32). */
+export function numbers(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Seats of a test game that the candidate takes: each seat alone, then each pair, over the same deal. */
+export function candidateSeats(n: number, players: number): number[] {
+  const k = n % (2 * players)
+  const seats = Array.from({ length: players }, (_, i) => i)
+  return k < players ? [k] : seats.filter((i) => i !== k - players)
+}
+
+/** Games of a test that share a deal: compared with each other, they take most of its luck out. */
+export const dealOf = (n: number, players: number) => Math.floor(n / (2 * players))
+
+export function jobOf(round: Round, n: number): Job {
+  if (round.kind === 'test') {
+    const mine = candidateSeats(n, round.players)
+    return { n, seed: round.seed + dealOf(n, round.players), turns: round.turns, seats: Array.from({ length: round.players }, (_, i) => (mine.includes(i) ? { ...round.candidate } : {})) }
+  }
+  const roll = numbers(round.seed + n * 7919)
+  const spread = round.spread ?? 2
+  const seats = Array.from({ length: round.players }, () =>
+    Object.fromEntries((round.shaken ?? []).map((k) => [k, round.base[k] * (roll() < 0.5 ? spread : 1 / spread)])) as Partial<Weights>)
+  return { n, seed: round.seed + n, turns: round.turns, seats, positions: true }
+}

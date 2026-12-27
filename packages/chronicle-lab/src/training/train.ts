@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// The training program of the 7 Ages computer player: `npm run train -- <command>`.
+// See "Training the computer player" in this package's README.
+import { execSync, fork, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import type { Job } from './play.ts'
+import { jobOf } from './rounds.ts'
+import { effects, lessons, testResult } from './stats.ts'
+import { addGame, listRounds, readGames, readRound, saveRound, trainingDir } from './store.ts'
+import type { GameResult, Round } from './types.ts'
+import { MEANS } from './look.ts'
+
+const HELP = `Training the 7 Ages computer player.
+
+  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--note <text>]
+      A round to learn from: every seat plays with its own weights, each half or double today's.
+  npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
+      A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
+  npm run train -- play [<id>…] [--at-once 3] [--machine <name>] [--from <n>] [--to <n>]
+      Plays the games that are missing, of these rounds or of every undecided one, oldest first.
+      Stop it whenever; it goes on where it was.
+  npm run train -- show [<id>]
+  npm run train -- decide <id> --kept yes|no --text <why>
+`
+
+const { positionals, values: o } = parseArgs({
+  allowPositionals: true,
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead'].map((k) => [k, { type: 'string' as const }])),
+})
+const text = (k: string) => o[k] as string | undefined
+const number = (k: string, fallback: number) => {
+  const n = Number(text(k) ?? fallback)
+  if (!Number.isFinite(n)) throw new Error(`--${k} takes a number.`)
+  return n
+}
+const weight = (k: string): keyof Weights & string => {
+  if (!(k in WEIGHTS)) throw new Error(`The AI has no number called "${k}". It has: ${Object.keys(WEIGHTS).join(', ')}.`)
+  return k as keyof Weights & string
+}
+
+function code(): string | undefined {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: import.meta.dirname, encoding: 'utf8' }).trim()
+  } catch {
+    return undefined
+  }
+}
+
+function start(kind: Round['kind'], id: string | undefined): void {
+  if (!id || !text('title')) throw new Error('A round needs an id and a --title.')
+  if (existsSync(join(trainingDir(), id))) throw new Error(`There is a round "${id}" already.`)
+  const round: Round = {
+    id,
+    kind,
+    title: text('title')!,
+    ...(text('note') ? { note: text('note') } : {}),
+    created: new Date().toISOString(),
+    turns: number('turns', 12),
+    players: number('players', 3),
+    games: number('games', kind === 'learn' ? 200 : 120),
+    seed: number('seed', kind === 'learn' ? 1000 : 500_000),
+    code: code(),
+    base: { ...WEIGHTS },
+  }
+  if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
+  else {
+    const candidate = Object.fromEntries((text('change') ?? '').split(',').filter(Boolean).map((part) => [weight(part.split('=')[0]), Number(part.split('=')[1])]))
+    if (!Object.keys(candidate).length || Object.values(candidate).some((v) => !Number.isFinite(v))) throw new Error('A test needs --change name=number,…')
+    round.candidate = candidate
+  }
+  saveRound(round)
+  console.log(`Round "${id}" is ready: ${round.games} games of ${round.turns} turns.`)
+}
+
+async function playRound(round: Round, atOnce: number): Promise<void> {
+  // The weights a round was made with are today's as far as it is concerned, whatever the code says by now.
+  const have = new Set(readGames(round.id).map((g) => g.n))
+  const todo: Job[] = []
+  for (let n = number('from', 0); n < Math.min(round.games, number('to', Number.MAX_SAFE_INTEGER)); n++) if (!have.has(n)) {
+    const job = jobOf(round, n)
+    todo.push({ ...job, seats: job.seats.map((s) => ({ ...round.base, ...s })) })
+  }
+  console.log(`${round.id}: ${have.size} games played, ${todo.length} to go.`)
+  let failed = 0
+  await Promise.all(Array.from({ length: Math.min(atOnce, todo.length) }, async () => {
+    let child: ChildProcess | null = null
+    for (let job = todo.shift(); job; job = todo.shift()) {
+      child ??= fork(join(import.meta.dirname, 'worker.ts'), { execArgv: ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--max-old-space-size=1500'] })
+      const answer = await ask(child, job)
+      if ('game' in answer) {
+        const { game } = answer
+        addGame(round.id, { ...game, seats: jobOf(round, game.n).seats }, text('machine'))
+        console.log(`${round.id} #${game.n}: ${game.glory.join(' ')} in ${game.seconds}s`)
+      } else {
+        failed += 1
+        console.error(`${round.id} #${job.n} failed: ${answer.error}`)
+        child.kill()
+        child = null
+        // Something is wrong with the AI or the machine, not with one game.
+        if (failed >= 10) todo.length = 0
+      }
+    }
+    child?.kill()
+  }))
+}
+
+/** A game takes a minute or a few; one that takes far longer is given up on. */
+const TOO_LONG = 40 * 60_000
+
+function ask(child: ChildProcess, job: Job): Promise<{ game: GameResult } | { error: string }> {
+  return new Promise((done) => {
+    const end = (answer: { game: GameResult } | { error: string }) => {
+      clearTimeout(timer)
+      child.removeAllListeners()
+      done(answer)
+    }
+    const timer = setTimeout(() => end({ error: 'It took too long.' }), TOO_LONG)
+    child.once('message', (m) => end(m as { game: GameResult } | { error: string }))
+    child.once('error', (e) => end({ error: e.message }))
+    child.once('exit', (c, signal) => end({ error: `The program ended (${signal ?? c}).` }))
+    child.send(job)
+  })
+}
+
+const pm = (e: { value: number; give: number | null }, digits = 1) => `${e.value >= 0 ? '+' : ''}${e.value.toFixed(digits)}${e.give === null ? '' : ` ± ${e.give.toFixed(digits)}`}`
+
+function show(round: Round): void {
+  const games = readGames(round.id)
+  console.log(`\n${round.id} (${round.kind}): ${round.title}\n  ${games.length} of ${round.games} games${round.verdict ? `; ${round.verdict.kept ? 'kept' : 'not kept'}: ${round.verdict.text}` : ''}`)
+  if (!games.length) return
+  if (round.kind === 'test') {
+    const r = testResult(round, games)
+    console.log(`  changes ${JSON.stringify(round.candidate)}\n  glory a seat ${r.candidateGlory.toFixed(1)} against ${r.todayGlory.toFixed(1)}: ${pm(r.margin)} (${r.deals} deals), better with ${r.sure === null ? '?' : Math.round(100 * r.sure)}%\n  glory an empire a Harvest ${pm(r.perHarvest.margin, 2)}; most glory in ${r.wins} games, ${r.fairWins.toFixed(0)} by luck`)
+    return
+  }
+  console.log('  Doubling against halving, in glory a seat a game:')
+  for (const e of effects(round, games).sort((a, b) => b.value - a.value)) console.log(`    ${e.weight.padEnd(14)}${pm(e)}`)
+  const ahead = number('ahead', 5)
+  console.log(`  What the next ${ahead} Harvests paid for each:`)
+  for (const l of lessons(games, ahead, [...MEANS, 'money'])) console.log(`    ${l.weight.padEnd(14)}${pm(l, 3)}   today ${round.base[l.weight]}`)
+}
+
+const [command, ...ids] = positionals
+if (command === 'learn' || command === 'test') start(command, ids[0])
+else if (command === 'play') for (const r of ids.length ? ids.map((id) => readRound(id)) : listRounds().filter((r) => !r.verdict)) await playRound(r, number('at-once', 3))
+else if (command === 'show') for (const r of ids.length ? ids.map((id) => readRound(id)) : listRounds()) show(r)
+else if (command === 'decide' && ids[0]) {
+  const kept = text('kept')
+  if ((kept !== 'yes' && kept !== 'no') || !text('text')) throw new Error('decide takes --kept yes|no and --text.')
+  saveRound({ ...readRound(ids[0]), verdict: { kept: kept === 'yes', text: text('text')!, at: new Date().toISOString() } })
+} else console.log(HELP)

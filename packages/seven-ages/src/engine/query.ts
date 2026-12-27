@@ -993,8 +993,8 @@ export function fortifiedFor(ctx: Ctx, area: AreaId, empireId: EmpireId | 'kingd
   if (ctx.g.areas[area].fort) return true
   if (!ctx.opts.artefactEffects || empireId === 'kingdom') return false
   const m = ix(ctx)
-  for (const [id, a] of Object.entries(ctx.g.areas)) {
-    if (!a.artefacts.some((mk) => mk.id === 'greatWall' && mk.empireId === empireId)) continue
+  for (const [id, a] of areaEntries(ctx.g)) {
+    if (!a.artefacts.length || !a.artefacts.some((mk) => mk.id === 'greatWall' && mk.empireId === empireId)) continue
     if (id === area || ((m.neighbours.get(id) ?? []).includes(area) && isLand(m, area))) return true
   }
   return false

@@ -899,6 +899,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c161 Golden Age: on a land area of an empire with no disorder; an artist, builder, philosopher and scientist there this turn.
   goldenAge: {
     at: ['civilise', 'destiny', 'production', 'productionStart', 'manoeuvreStart', 'tradeStart', 'destinyStart', 'actionEnd', 'freeProgress', 'harvest', 'turnStart', 'markersPlaced'],
+    helpsHolder: true,
     run(ctx, play) {
       const area = play.target
       if (!area || !ctx.g.areas[area] || !isLandArea(ctx, area)) fail('Put the Golden Age marker on a land area.')

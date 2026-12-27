@@ -560,8 +560,9 @@ export interface AmbitionExtra extends TieOutcome {
 }
 
 export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
+  if (!religionsOf(e).length) return []
   const contests = new Map<string, Map<EmpireId, number>>()
-  const rel = religionLines(ctx, (what, _cat, values) => contests.set(what, values)).filter((l) => l.empireId === e.id)
+  const rel = religionLines(ctx, (what, _cat, values) => contests.set(what, values), e)
   const order = playerOrder(ctx)
   const most = new Map<string, number>()
   const unscored: AmbitionExtra[] = []
@@ -651,18 +652,21 @@ function sitesCountFor(ctx: Ctx, e: Empire, r: Religion): boolean {
   return ctx.g.printedGlory || ctx.opts.deusVult || gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion')
 }
 
-/** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). */
-function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
+/** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). `only`: the lines of one empire, with the contests of its religions alone. */
+function religionLines(ctx: Ctx, contest?: ContestSink, only?: Empire): HarvestLine[] {
   const g = ctx.g
   const lines: HarvestLine[] = []
   const religions = new Set<Religion>()
   for (const e of Object.values(g.empires)) for (const r of religionsOf(e)) religions.add(r)
+  const own = only && religionsOf(only)
   for (const r of religions) {
+    if (own && !own.includes(r)) continue
     const faithful = faithfulTo(ctx, r)
     if (ctx.opts.deusVult) {
       const values = new Map(faithful.map((e) => [e.id, religiousValue(ctx, e, r)]))
       contest?.(`temples of ${r}`, { kind: 'religion', religion: r }, values)
       for (const e of faithful) {
+        if (only && e.id !== only.id) continue
         const rank = rankOf(ctx, e, values)
         const detail = { value: values.get(e.id)!, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}), contest: `temples of ${r}` }
         const glory = rank === null ? 0 : templeGlory(faithful.length, rank)
@@ -671,6 +675,7 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
     }
     // Religious sites, Great Temples included; under option 12 only with a temple that counts, until rules version 31 (RULES.md AMBIG-43).
     for (const e of faithful) {
+      if (only && e.id !== only.id) continue
       if (!sitesCountFor(ctx, e, r)) continue
       if (ctx.opts.deusVult && !g.sitesWithoutTemple && religiousValue(ctx, e, r) === 0) continue
       const sites = areasOf(ctx, e.id).filter((a) => (!g.areas[a].disordered || calmedByDiana(ctx, e, a)) && isSiteOf(ctx, a, r)).length

@@ -59,6 +59,16 @@ describe('its own events', () => {
     expect(struck).toBeGreaterThan(0)
   })
 
+  it('infiltrates a disaster to strike a rival’s land', () => {
+    const { s, me } = civilising([cardNamed('Infiltration')], (g) => {
+      for (const e of Object.values(g.empires)) e.cardId = cardNamed('Plague')
+    })
+    const move = chooseMove(s, me)
+    expect(move).toMatchObject({ type: 'PLAY_EVENT', cardId: cardNamed('Infiltration') })
+    const holder = s.game.areas[(move as { target: string }).target]?.heldBy
+    expect(s.game.empires[holder!].owner).not.toBe(me)
+  })
+
   it('doubles the glory of its own best empire at the Harvest, not a rival’s', () => {
     const { s, me } = civilising([cardNamed('La Gloire pour moi!')], (g, player) => {
       g.window = { moment: 'harvest', marker: null, empireId: null, asked: [player], played: [] }
@@ -213,6 +223,22 @@ describe('a Civilise that is partly up to chance', () => {
     expect(new Set([1, 2, 3, 4, 5, 6, 7].map((seed) => after(s, paid, seed) !== null)).size).toBe(2)
     expect(holds(s, paid)).toBe(false)
     expect(holds(s, chooseMove(s, me))).toBe(true)
+  })
+})
+
+describe('choosing a Civilise', () => {
+  it('counts the temple it could build, which only the quick plan is asked about', () => {
+    const { s, me } = civilising([], (g, _player, id) => {
+      const area = Object.keys(g.areas).find((a) => g.areas[a].heldBy === id && g.map.areas.find((x) => x.id === a)?.kind === 'land')!
+      for (const a of Object.values(g.areas)) if (a.heldBy === id) Object.assign(a, { disordered: false, temple: null })
+      Object.assign(g.empires[id], { cardArtefacts: ['pantheism'], money: 60 })
+      Object.assign(g.areas[area], { city: 2 })
+      Object.assign(g.step, { stage: 6 })
+    })
+    const ctx = contextFor(s, null)
+    const types = (quick: boolean) => planCivilise(s, me, judge(ctx, me), quick).parts.map((p) => p.type)
+    expect(types(false)).toContain('BUILD_TEMPLE')
+    expect(types(true)).toContain('BUILD_TEMPLE')
   })
 })
 

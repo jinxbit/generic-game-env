@@ -108,29 +108,69 @@ interface Census {
   alive: Map<EmpireId, number>
 }
 
-const keyOf = (c: GloryCategory) => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.religion ?? ''}|${c.resource ?? ''}`
+/** Categories by what they count, whatever they pay: the same objects are asked about over and over, so each key is made once. */
+const KEYS = new WeakMap<GloryCategory, string>()
+const keyOf = (c: GloryCategory): string => {
+  let key = KEYS.get(c)
+  if (key === undefined) KEYS.set(c, (key = `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.religion ?? ''}|${c.resource ?? ''}`))
+  return key
+}
+
+/** An area an empire holds that a Harvest could count, looked up once for all the categories. */
+interface Counted {
+  a: AreaId
+  sure: number
+  /** What its city counts for. */
+  city: number
+  land: boolean
+  /** Whether it counts as an area at all (deserts and tundra mostly don't). */
+  counts: boolean
+  regions: ReadonlySet<string> | undefined
+}
 
 /** What a position's worth is made of; a goal's say goes by its id. */
-export type Part = 'glory' | 'harvests' | 'rivals' | 'land' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
+export type Part = 'glory' | 'harvests' | 'approach' | 'rivals' | 'land' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
 
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
   private readonly slow = new Map<string, number | null>()
   private readonly extras = new Map<EmpireId, number>()
-  private readonly regions = new Map<string, boolean>()
-  private readonly counts = new Map<string, boolean>()
+  /** Whether a land area counts for an empire of an age: by the two, then by area. */
+  private readonly counts = new Map<string, Map<AreaId, boolean>>()
   private readonly incomes = new Map<string, number>()
   readonly turns: number
   /** The cards worth starting an empire with, kept for the decision (./plans.ts `promising`). */
   promising?: ReadonlySet<number>
   /** What the player's goals add to a position's worth (./goals/index.ts `judge`). */
-  goals: readonly Assessment[] = []
+  private assessed: readonly Assessment[] | (() => readonly Assessment[]) = []
   private readonly me: PlayerId
+  /** What a glory of a rival's counts against one of the player's own: more for a player who is ahead, for whom keeping the gap is enough (Lior, 27 Dec 2026). */
+  readonly rivalry: number
+
+  /** They are assessed when a position is first judged: many decisions (a window with no card for it) judge none. */
+  get goals(): readonly Assessment[] {
+    if (typeof this.assessed === 'function') {
+      const assess = this.assessed
+      // Each is assessed before any of them counts.
+      this.assessed = []
+      this.assessed = assess()
+    }
+    return this.assessed
+  }
+
+  set goals(goals: readonly Assessment[] | (() => readonly Assessment[])) {
+    this.assessed = goals
+  }
 
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
   constructor(base: Ctx, me: PlayerId) {
     this.me = me
     this.turns = turnsLeft(base)
+    const others = base.seats.filter((p) => p !== me).map((p) => base.g.players[p]?.glory ?? 0)
+    const [mine, best] = [base.g.players[me]?.glory ?? 0, Math.max(0, ...others)]
+    // A lead of a third over the best of the others is most of a sure one.
+    const ahead = Math.tanh((mine - best) / (5 + 0.3 * Math.max(mine, best)))
+    this.rivalry = (WEIGHTS.rivals * (1 + WEIGHTS.leading * ahead)) / Math.max(1, others.length)
     for (const e of Object.values(base.g.empires)) {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
@@ -159,9 +199,9 @@ export class Evaluator {
   parts(ctx: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
     const g = ctx.g
     const census = this.census(ctx)
-    const income = this.harvest(ctx, census, fresh)
+    const near = WEIGHTS.approach ? new Map<EmpireId, number>() : null
+    const income = this.harvest(ctx, census, fresh, near)
     const horizon = Math.min(this.turns, WEIGHTS.horizon)
-    const others = ctx.seats.filter((p) => p !== this.me)
     const early = this.early()
     const parts = new Map<Part, number>([['glory', this.glory(ctx)]])
     const add = (part: Part, n: number) => parts.set(part, (parts.get(part) ?? 0) + n)
@@ -169,11 +209,13 @@ export class Evaluator {
     for (const e of Object.values(g.empires)) {
       const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
       const n = (income.get(e.id) ?? 0) * horizon * alive
+      const nearer = (near?.get(e.id) ?? 0) * WEIGHTS.approach * early * alive
       if (e.owner === this.me) {
         mine += alive
         add('harvests', n)
+        add('approach', nearer)
         this.means(ctx, e, census, (part, x) => add(part, x * alive))
-      } else add('rivals', (-n * WEIGHTS.rivals) / Math.max(1, others.length))
+      } else add('rivals', -(n + nearer) * this.rivalry)
     }
     add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))
     add('cards', WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0))
@@ -184,7 +226,7 @@ export class Evaluator {
   /** Glory in hand, less a share of the other players'. */
   glory(ctx: Ctx): number {
     const others = ctx.seats.filter((p) => p !== this.me)
-    return others.reduce((n, p) => n - ((ctx.g.players[p]?.glory ?? 0) * WEIGHTS.rivals) / others.length, ctx.g.players[this.me]?.glory ?? 0)
+    return others.reduce((n, p) => n - (ctx.g.players[p]?.glory ?? 0) * this.rivalry, ctx.g.players[this.me]?.glory ?? 0)
   }
 
   /** How much building for later still matters: 1 with many turns to go, 0 on the last. */
@@ -192,17 +234,21 @@ export class Evaluator {
     return Math.min(1, (this.turns - 1) / 6)
   }
 
-  /** Smoothed glory each empire would take at a Harvest now. */
-  harvest(ctx: Ctx, census: Census = this.census(ctx), fresh: ReadonlySet<EmpireId> = new Set()): Map<EmpireId, number> {
+  /**
+   * Smoothed glory each empire would take at a Harvest now. Every empire is ranked in a category, whether it scores there or not (it can keep others
+   * from scoring). `near` is filled with how far each has come towards the places on its card (`nearPlaces`).
+   */
+  harvest(ctx: Ctx, census: Census = this.census(ctx), fresh: ReadonlySet<EmpireId> = new Set(), near: Map<EmpireId, number> | null = null): Map<EmpireId, number> {
     const empires = Object.values(ctx.g.empires)
     const columns = new Map<string, Map<EmpireId, number>>()
+    const counted = new Map<EmpireId, Counted[]>()
     const column = (c: GloryCategory): Map<EmpireId, number> => {
       const key = keyOf(c)
       let col = columns.get(key)
       if (!col) {
         col = new Map()
         for (const e of empires) {
-          const v = this.categoryOf(ctx, census, e, c, fresh)
+          const v = this.categoryOf(ctx, census, e, c, fresh, counted)
           if (v !== null) col.set(e.id, v)
         }
         columns.set(key, col)
@@ -212,6 +258,7 @@ export class Evaluator {
     const out = new Map<EmpireId, number>()
     for (const e of empires) {
       let n = 0
+      let nearer = 0
       for (const c of this.categoriesOf(ctx, e, fresh)) {
         if (c.kind === 'homeland') n += 2 * (e.homeland ? census.held.get(e.id)?.get(e.homeland) ?? 0 : 0) - 1
         else if (c.kind === 'resource') {
@@ -219,9 +266,13 @@ export class Evaluator {
         } else {
           const col = column(c)
           const v = col.get(e.id)
-          if (v !== undefined) n += expectedPlaces(v, [...col].filter(([id]) => id !== e.id).map(([, x]) => x), c.n ?? 1)
+          if (v === undefined) continue
+          const rivals = [...col].filter(([id]) => id !== e.id).map(([, x]) => x)
+          n += expectedPlaces(v, rivals, c.n ?? 1)
+          if (near) nearer += nearPlaces(v, rivals, c.n ?? 1)
         }
       }
+      near?.set(e.id, nearer)
       out.set(e.id, n + (fresh.has(e.id) || !this.extras.has(e.id) ? extrasOf(ctx, e) : this.extras.get(e.id)!))
     }
     return out
@@ -231,7 +282,7 @@ export class Evaluator {
     return (fresh.has(e.id) ? undefined : this.categories.get(e.id)) ?? gloryCategoriesOf(ctx, e)
   }
 
-  private categoryOf(ctx: Ctx, census: Census, e: Empire, c: GloryCategory, fresh: ReadonlySet<EmpireId>): number | null {
+  private categoryOf(ctx: Ctx, census: Census, e: Empire, c: GloryCategory, fresh: ReadonlySet<EmpireId>, counted: Map<EmpireId, Counted[]>): number | null {
     const units = census.units.get(e.id)
     switch (c.kind) {
       case 'ships':
@@ -250,37 +301,40 @@ export class Evaluator {
         return known === undefined ? categoryValue(ctx, e, c) : known
       }
       case 'nonEuropean':
-        if (!e.capital || !this.inRegion(ctx, e.capital, ctx.g.map.europe)) return null
+        if (!e.capital || !ctx.g.map.europe || !inRegion(ix(ctx), e.capital, ctx.g.map.europe)) return null
     }
+    let areas = counted.get(e.id)
+    if (!areas) counted.set(e.id, (areas = this.countedAreas(ctx, census, e)))
+    const { europe } = ctx.g.map
     let v = 0
-    for (const [a, sure] of census.held.get(e.id) ?? []) {
-      const st = ctx.g.areas[a]
-      if (st?.disordered && a !== e.homeland) continue
-      if (c.kind === 'cities') v += sure * (sure < 1 && st.heldBy !== e.id ? Math.max(0, st.city - 1) : st.city)
+    for (const x of areas) {
+      if (c.kind === 'cities') v += x.sure * x.city
       else {
-        const land = ix(ctx).area.get(a)!.kind === 'land'
-        if ((c.areaKind === 'land' && !land) || (c.areaKind === 'sea' && land)) continue
-        if (land && !this.countsAsArea(ctx, e, a)) continue
-        if (c.kind === 'nonEuropean' ? this.inRegion(ctx, a, ctx.g.map.europe) : c.region && !this.inRegion(ctx, a, c.region)) continue
-        v += sure
+        if ((c.areaKind === 'land' && !x.land) || (c.areaKind === 'sea' && x.land) || !x.counts) continue
+        if (c.kind === 'nonEuropean' ? europe && inside(x, europe) : c.region && !inside(x, c.region)) continue
+        v += x.sure
       }
     }
     return v
   }
 
-  private inRegion(ctx: Ctx, a: AreaId, region: string | undefined): boolean {
-    if (!region) return false
-    const key = `${region}|${a}`
-    let known = this.regions.get(key)
-    if (known === undefined) this.regions.set(key, (known = inRegion(ix(ctx), a, region)))
-    return known
-  }
-
-  private countsAsArea(ctx: Ctx, e: Empire, a: AreaId): boolean {
-    const key = `${e.id}|${ageOfEmpire(e)}|${a}`
+  /** The areas of an empire that its Harvest could count: none in disorder but its homeland. */
+  private countedAreas(ctx: Ctx, census: Census, e: Empire): Counted[] {
+    const m = ix(ctx)
+    const key = `${e.id}|${ageOfEmpire(e)}`
     let known = this.counts.get(key)
-    if (known === undefined) this.counts.set(key, (known = countsAsArea(ctx, e, a)))
-    return known
+    if (!known) this.counts.set(key, (known = new Map()))
+    const out: Counted[] = []
+    for (const [a, sure] of census.held.get(e.id) ?? []) {
+      const st = ctx.g.areas[a]
+      if (st?.disordered && a !== e.homeland) continue
+      let counts = known.get(a)
+      if (counts === undefined) known.set(a, (counts = countsAsArea(ctx, e, a)))
+      // A city taken in battle loses a point.
+      const city = sure < 1 && st.heldBy !== e.id ? Math.max(0, st.city - 1) : st.city
+      out.push({ a, sure, city, land: m.area.get(a)!.kind === 'land', counts, regions: m.regionsOf.get(a) })
+    }
+    return out
   }
 
   private incomeFrom(ctx: Ctx, e: Empire, a: AreaId): number {
@@ -381,6 +435,8 @@ export class Evaluator {
   }
 }
 
+const inside = (x: Counted, region: string): boolean => region === 'world' || (x.regions?.has(region) ?? false)
+
 /** Glory beyond the card's categories: temples, holy sites, Hinduism (engine/harvest.ts). */
 function extrasOf(ctx: Ctx, e: Empire): number {
   return ambitionExtras(ctx, e).reduce((n, x) => n + x.glory, 0)
@@ -400,4 +456,13 @@ export function expectedPlaces(v: number, rivals: number[], places: number): num
   // max(0, x), rounded off at the corner.
   const soft = 0.3
   return x > 6 ? x : soft * Math.log1p(Math.exp(x / soft))
+}
+
+/** The same seen from afar, where every step towards a rival's number counts for something: more the smaller the gap is for what both have. */
+export function nearPlaces(v: number, rivals: number[], places: number): number {
+  if (v <= 0 || places <= 0) return 0
+  let ahead = 0
+  for (const r of rivals) if (r > 0) ahead += sigmoid((r - v) / (0.5 + 0.3 * Math.max(r, v)))
+  const x = places - ahead
+  return x > 20 ? x : Math.log1p(Math.exp(x))
 }

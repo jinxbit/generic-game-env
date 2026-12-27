@@ -14,6 +14,7 @@ import { startOptions } from '../engine/start.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, rejection } from '../testing.ts'
 import type { AreaId, Empire, GameData } from '../types.ts'
+import { gameLog } from '../view/table/gameLog.ts'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -122,6 +123,19 @@ describe('start rules: which areas each card may start in', () => {
     })
     expect(options(led, 146).map(([a]) => a)).not.toContain(sea[0])
     expect(options(led, 144).map(([a]) => a)).toContain(sea[0])
+  })
+
+  it('says why the Crusaders (c146) win a start area over, and what they gain there', () => {
+    const s = arrange(world(), (g) => {
+      const x = raise(g, 12, ['palestine', 'syria'], { age: 3, capital: 'syria' })
+      x.cardArtefacts.push('christianity')
+      Object.assign(g.areas.palestine, { city: 3, fort: true, temple: { religion: 'pantheism', empireId: x.id } })
+    })
+    const t = play(atStart(s, 146), startAction(146, ['palestine']))
+    const e = t.game.chronicle.find((x) => x.data?.power === 'convertStart')!
+    expect(e.text).toBe('The Crusaders convert the Christian Romans in Palestine without a battle: 1 spear is now theirs, with the city, the fort and the temple.')
+    const log = gameLog([{ id: '0', turn: t.turn, playerId: 'p1', message: '', timestamp: '', entryIndex: 0, data: { ev: [e.seq, e.seq] } }] as never, t)
+    expect(log.flatMap((x) => x.beats.flatMap((b) => b.details))).toContain(e.text)
   })
 
   it('Pirate State (c98) needs a neutral coast within 3 areas of an empire that may build ships', () => {

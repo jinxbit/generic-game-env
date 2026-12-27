@@ -11,7 +11,7 @@ import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf, FORT_COST } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition, Unit, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, Religion, StartCondition, Unit, UnitId } from '../types.ts'
 import { chronicle, fail, halve, laterDid, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { adoptableAtSetup, adoptAtSetup, cupContents, namedUnavailable, startWithArtefact } from './civilise.ts'
@@ -523,6 +523,25 @@ export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, ow
   return true
 }
 
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+const and = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/** "1 spear, 2 galleys", of units. */
+function unitNames(units: Unit[]): string {
+  const by = new Map<string, number>()
+  for (const u of units) by.set(u.type, (by.get(u.type) ?? 0) + 1)
+  return and([...by].map(([type, n]) => count(n, UNIT_TYPE[type].name.toLowerCase())))
+}
+
+/** What makes an empire's units convertible, as a word before its name. */
+const FAITHFUL: Partial<Record<Religion, string>> = { christianity: 'Christian', judaism: 'Jewish' }
+
+/** Those converted, with what made them so: "the Christian Akkadians". A rule that names the empires themselves needs no more than the names. */
+function convertedNames(ctx: Ctx, rule: true | ConvertRule, from: Iterable<string>): string {
+  const why = rule === true ? '' : rule.religion ? `${FAITHFUL[rule.religion] ?? ''} ` : rule.leaderless ? 'leaderless ' : ''
+  return and([...from].map((x) => (x === 'kingdom' ? 'the neutral kingdom' : `the ${why.trimStart()}${(ctx.g.empires[x]?.name ?? x).replace(/^The /, '')}`)))
+}
+
 /**
  * 03.014: convert other empires' units in the start areas — all of them, or
  * those the special names (`convertible`). Where nobody else is left, the
@@ -559,9 +578,11 @@ function convertStartAreas(ctx: Ctx, e: Empire, special: true | ConvertRule | nu
     }
     const from = new Set<string>(others.map((u) => convertedFrom.get(u.id) ?? u.empireId))
     if (!g.printedStarts) for (const u of others) takeOver(u, e, false)
+    const where = `${rule !== true && rule.disordered ? 'disordered ' : ''}${ix(ctx).area.get(area)!.name}${friendly.includes(area) ? ' with Friendly Natives' : ''}`
+    const changed = `${unitNames(others)} ${others.length === 1 ? 'is' : 'are'}`
     const st = g.areas[area]
     if (unitsIn(ctx, area).some((u) => u.empireId !== e.id)) {
-      power(ctx, 'convertStart', { text: `The ${e.name} rise in ${ix(ctx).area.get(area)!.name} and win over ${others.length} unit${others.length === 1 ? '' : 's'} of the ${[...from].map((x) => (x === 'kingdom' ? 'kingdom' : (g.empires[x]?.name ?? x))).join(' and ')}.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: false } })
+      power(ctx, 'convertStart', { text: `The ${e.name} convert units of ${convertedNames(ctx, rule, from)} in ${where}: ${changed} now theirs. The units left there must be fought.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: false } })
       continue
     }
     st.heldBy = e.id
@@ -576,11 +597,14 @@ function convertStartAreas(ctx: Ctx, e: Empire, special: true | ConvertRule | nu
     }
     for (const mk of st.artefacts) mk.empireId = e.id
     if (st.temple) st.temple = { ...st.temple, empireId: e.id }
+    let joined = 0
     for (const l of leadersIn(ctx, area)) {
       if (l.empireId === e.id || (rule !== true && !from.has(l.empireId))) continue
       // A named leader the card takes over (Alaric for the Visigoths, c125) joins it.
-      if (!l.named || specialsOf(ctx, e).startWithLeader?.name === l.name) l.empireId = e.id
-      else {
+      if (!l.named || specialsOf(ctx, e).startWithLeader?.name === l.name) {
+        l.empireId = e.id
+        joined++
+      } else {
         // Named leaders move to the nearest area of their empire.
         const home = g.empires[l.empireId]
         const targets = new Set(Object.keys(g.areas).filter((a) => controller(ctx, a) === l.empireId))
@@ -589,7 +613,14 @@ function convertStartAreas(ctx: Ctx, e: Empire, special: true | ConvertRule | nu
         else delete g.leaders[l.id]
       }
     }
-    power(ctx, 'convertStart', { text: `The ${e.name} rise in ${ix(ctx).area.get(area)!.name} and win it over from the ${[...from].map((x) => (x === 'kingdom' ? 'kingdom' : (g.empires[x]?.name ?? x))).join(' and ')}, with ${others.length} unit${others.length === 1 ? '' : 's'}.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: true } })
+    const gained = [
+      ...(st.city ? ['the city'] : []),
+      ...(st.fort ? ['the fort'] : []),
+      ...(st.temple ? ['the temple'] : []),
+      ...st.artefacts.map((mk) => ARTEFACT_BY_ID[mk.id]?.name ?? mk.id),
+      ...(joined ? [count(joined, 'leader')] : []),
+    ]
+    power(ctx, 'convertStart', { text: `The ${e.name} convert ${convertedNames(ctx, rule, from)} in ${where} without a battle: ${changed} now theirs${gained.length ? `, with ${and(gained)}` : ''}.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: true } })
   }
   for (const id of Object.keys(g.empires)) {
     const x = g.empires[id]

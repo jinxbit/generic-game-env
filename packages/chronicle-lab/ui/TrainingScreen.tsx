@@ -247,7 +247,7 @@ function Changes({ round }: { round: Round }) {
 /** The AI's numbers: what they were before any training, and what the kept rounds made of them. */
 function Numbers({ rounds }: { rounds: RoundLine[] }) {
   const oldest = rounds.at(-1)?.round
-  const newest = rounds[0]?.round
+  const newest = rounds.find((r) => !r.round.outside)?.round
   if (!oldest || !newest) return null
   const best: Record<string, number> = { ...newest.base }
   for (const { round } of [...rounds].reverse()) if (round.verdict?.kept) Object.assign(best, round.candidate)
@@ -291,7 +291,7 @@ function Games({ round, played }: { round: Round; played: number }) {
   return (
     <section className="panel">
       <h2>Its games</h2>
-      <p className="muted small">Final glory of each player, the newest game first. {round.kind === 'test' && 'Marked: played by the changed AI. '}Tap one to see how it went.</p>
+      <p className="muted small">Final glory of each player, the newest game first. {round.kind === 'test' && !round.outside && 'Marked: played by the changed AI. '}Tap one to see how it went.</p>
       {games.slice(0, most).map((g) => (
         <div key={g.n}>
           <button className="game" aria-expanded={open === g.n} onClick={() => setOpen(open === g.n ? null : g.n)}>
@@ -308,7 +308,7 @@ function Games({ round, played }: { round: Round; played: number }) {
 }
 
 function Game({ game, round }: { game: GameLine; round: Round }) {
-  const [w, h, left, right, top, bottom] = [360, 160, 30, 62, 8, 22]
+  const [w, h, left, right, top, bottom] = [360, 160, 30, round.names ? 84 : 62, 8, 22]
   const most = Math.max(10, ...game.curve.flat())
   const turns = game.curve.length - 1
   const x = (t: number) => left + (t / Math.max(1, turns)) * (w - left - right)
@@ -317,7 +317,7 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
   const ends = game.glory.map((v, i) => ({ i, y: y(v) })).sort((a, b) => a.y - b.y)
   ends.forEach((e, k) => { if (k) e.y = Math.max(e.y, ends[k - 1].y + 13) })
   const spill = Math.max(0, (ends.at(-1)?.y ?? 0) - (h - bottom))
-  const name = (i: number) => `Player ${i + 1}${game.candidate.includes(i) ? '*' : ''}`
+  const name = (i: number) => round.names?.[i] ?? `Player ${i + 1}${game.candidate.includes(i) ? '*' : ''}`
   const seats: ReactNode[] = game.glory.map((v, i) => {
     const own = game.empires.filter((e) => e.seat === i)
     return (
@@ -330,7 +330,7 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
   })
   return (
     <figure>
-      <figcaption>Glory by turn{round.kind === 'test' && <span className="muted small"> (* the changed AI)</span>}</figcaption>
+      <figcaption>Glory by turn{round.kind === 'test' && !round.outside && <span className="muted small"> (* the changed AI)</span>}</figcaption>
       <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Glory by turn">
         {[0, Math.round(most / 2), most].map((v) => <g key={v}><line x1={left} x2={w - right} y1={y(v)} y2={y(v)} className={v ? 'grid' : 'axis'} /><text x={left - 5} y={y(v) + 3.5} textAnchor="end">{v}</text></g>)}
         {game.glory.map((_, i) => <polyline key={i} className={`curve ${SEAT[i]}`} points={game.curve.map((row, t) => `${x(t)},${y(row[i])}`).join(' ')} />)}

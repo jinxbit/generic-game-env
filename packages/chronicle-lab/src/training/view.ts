@@ -34,6 +34,9 @@ export interface GameLine {
   watchable: boolean
 }
 
+/** Seats of a game played by the changed AI; none where somebody else sat at the table. */
+const changedSeats = (round: Round, n: number) => (round.kind === 'test' && !round.outside ? candidateSeats(n, round.players) : [])
+
 const settled = (round: Round, games: GameResult[]): RoundLine['settling'] => {
   const deals = new Map<number, GameResult[]>()
   for (const g of games) deals.set(dealOf(g.n, round.players), [...(deals.get(dealOf(g.n, round.players)) ?? []), g])
@@ -62,7 +65,7 @@ function lineOf(round: Round, dir: string): RoundLine {
     played: games.length,
     last: last === undefined ? null : new Date(last).toISOString(),
     perHour: span > 0.02 ? Math.round((recent.length - 1) / span) : 0,
-    ...(games.length && round.kind === 'test' ? { test: testResult(round, games), settling: settled(round, games) } : {}),
+    ...(games.length && round.kind === 'test' && !round.outside ? { test: testResult(round, games), settling: settled(round, games) } : {}),
     ...(games.length && round.kind === 'learn' ? { effects: effects(round, games) } : {}),
   }
   seen.set(folder, { stamp, line })
@@ -81,8 +84,14 @@ export interface WatchData {
   players: number
   turns: number
   rulesVersion?: number
-  options?: Round['options']
   candidate: number[]
+  /** Who sits where, the seats that weren't the AI's, and why those made their moves (seat.ts). */
+  names?: string[]
+  options?: Round['options']
+  outside?: number[]
+  reasons?: GameResult['reasons']
+  /** Whether it is over; while it isn't, the board asks for its new moves. */
+  finished: boolean
   /** The numbers each seat played with. */
   numbers: GameResult['seats']
   log: string
@@ -93,7 +102,7 @@ export function trainingGame(id: string, n: number, dir = trainingDir()): WatchD
   const game = readGames(id, dir).find((g) => g.n === n)
   if (!game) throw new Error('There is no such game.')
   if (!game.log) throw new Error('This game was played before the moves were kept, so it can’t be watched.')
-  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, options: round.options, candidate: round.kind === 'test' ? candidateSeats(n, round.players) : [], numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
+  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: changedSeats(round, n), names: round.names, options: round.options, outside: round.outside, reasons: game.reasons, finished: game.finished, numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
 }
 
 /** The games of a round, the newest first. */
@@ -102,5 +111,5 @@ export function trainingGames(id: string, dir = trainingDir()): GameLine[] {
   const round = readRound(id, dir)
   return readGames(id, dir)
     .sort((a, b) => b.at.localeCompare(a.at))
-    .map((g) => ({ n: g.n, glory: g.glory, curve: g.curve, candidate: round.kind === 'test' ? candidateSeats(g.n, round.players) : [], empires: g.empires, seconds: g.seconds, at: g.at, changes: g.seats, watchable: Boolean(g.log) }))
+    .map((g) => ({ n: g.n, glory: g.glory, curve: g.curve, candidate: changedSeats(round, g.n), empires: g.empires, seconds: g.seconds, at: g.at, changes: g.seats, watchable: Boolean(g.log) }))
 }

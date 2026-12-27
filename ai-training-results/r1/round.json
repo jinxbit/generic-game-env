@@ -276,5 +276,10 @@
     "battleDoubt",
     "retreat"
   ],
-  "spread": 2.5
+  "spread": 2.5,
+  "verdict": {
+    "kept": true,
+    "text": "Units and cards in hand were worth much more than the AI thought. Five numbers went into the test.",
+    "at": "2026-12-27T15:03:37.775Z"
+  }
 }

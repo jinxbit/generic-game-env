@@ -50,7 +50,7 @@ export const WEIGHT_INFO = {
   money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
   newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
   foothold: s('Means of later glory', 'An empire’s first areas', 0.4, [0, 1.5, 0.1], 'Each of the first four land areas an empire holds, on top of the rest: an empire that stays in one area has nothing to grow from.'),
-  bold: s('Means of later glory', 'Marching and attacking', 0, [0, 2, 0.25], 'How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it.'),
+  bold: s('Means of later glory', 'Marching and attacking', 1, [0, 2, 0.25], 'How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
   lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),

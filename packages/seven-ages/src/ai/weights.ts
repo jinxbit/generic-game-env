@@ -99,6 +99,7 @@ export const WEIGHT_INFO = {
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
+  army: s('Fixes', 'Units beyond what it needs', 0.4, [0, 1, 0.2], 'An empire with more units than its lands need still counts this much of each, so that money becomes an army to march with. 0: they count for nothing, and a rich empire builds none.'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
   rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
   ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),

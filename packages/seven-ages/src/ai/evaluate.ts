@@ -577,8 +577,10 @@ export class Evaluator {
     // One in a battle lives or falls with its side.
     const leaders = Object.values(ctx.g.leaders).reduce((n, l) => n + (l.empireId === e.id ? held.get(l.area) ?? 0 : 0), 0)
     const markers = h.areas.reduce((n, a) => n + (ctx.g.areas[a]?.artefacts.length ? ctx.g.areas[a].artefacts.filter((m) => m.empireId === e.id).length : 0), 0)
-    // Units past what the empire can use or feed are only a cost.
-    const useful = Math.min(units, 1.7 * lands + 3)
+    // Units past what the empire can use or feed are only a cost, unless it can pay for an army beside them.
+    const enough = 1.7 * lands + 3
+    const army = Math.min(Math.max(0, units - enough), lands + 3) * WEIGHTS.army
+    const useful = Math.min(units, enough) + army
     // Half the income is the next Production's to spend; what is over buys glory at the end.
     const spend = Math.min(e.money, 30)
     const price = gloryPrice(ctx, e)

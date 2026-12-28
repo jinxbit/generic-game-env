@@ -29,6 +29,8 @@ export interface Desire {
   income: number
   /** The target the rival would rather go for, if there is one. */
   rather: AreaId | null
+  /** What `value` would be were the area defended this strongly instead, all else as it is. */
+  against: (defence: number) => number
 }
 
 interface Target {
@@ -93,11 +95,12 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
       const now = targets.get(area)
       if (!now) continue
       const lone = alone.get(`${id}|${area}`)
-      const t = lone === undefined ? now : { ...now, defence: lone, odds: capacityOf(now.attack - lone) }
+      const held = (defence: number): Target => ({ ...now, defence, odds: capacityOf(now.attack - defence) })
+      const t = lone === undefined ? now : held(lone)
       const other = ranked.find(([a]) => a !== area)
       const best = other ? promiseOf(other[1]) : 0
-      known.set(`${id}|${area}`, { value: desireFor(t, best), gain: t.gain, income: t.income, rather: best > promiseOf(t) ? other![0] : null })
+      known.set(`${id}|${area}`, { value: desireFor(t, best), gain: t.gain, income: t.income, rather: best > promiseOf(t) ? other![0] : null, against: (defence) => desireFor(held(defence), best) })
     }
   }
-  return (rival, area) => known.get(`${rival}|${area}`) ?? { value: 0, gain: 0, income: 0, rather: null }
+  return (rival, area) => known.get(`${rival}|${area}`) ?? { value: 0, gain: 0, income: 0, rather: null, against: () => 0 }
 }

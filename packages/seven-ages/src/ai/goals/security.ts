@@ -17,7 +17,7 @@
 // peace treaty or an alliance, or the player's own other empires.
 
 import type { Ctx } from '../../engine/context.ts'
-import { ix } from '../../engine/query.ts'
+import { ix, stackOf } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId } from '../../types.ts'
 import { winChance, winOdds } from '../evaluate.ts'
 import type { Danger } from './dangers.ts'
@@ -40,7 +40,7 @@ const EXPOSED = 8
 const likelihood = (danger: number) => (WEIGHTS.calm ? 0.4 * danger * danger : danger)
 
 /** Glory likely to be lost to these dangers. */
-function expectedLoss(dangers: { rival: EmpireId; capacity: number; desire: Desire; loss: number }[]): number {
+function expectedLoss(dangers: { rival: EmpireId; capacity: number; desire: Pick<Desire, 'value'>; loss: number }[]): number {
   let total = 0
   const byRival = new Map<EmpireId, number[]>()
   for (const d of dangers) byRival.set(d.rival, [...(byRival.get(d.rival) ?? []), likelihood(d.capacity * d.desire.value) * d.loss])
@@ -103,6 +103,8 @@ export const security: Goal = {
     const raiders = new Muster(watched.flatMap((d) => d.strike.parties.map((p): [EmpireId, AreaId] => [d.rival, p.from])))
     const mine = Object.values(ctx.g.empires).filter((e) => e.owner === me).map((e) => e.id)
     const places = [...new Set(watched.flatMap((d) => [d.area, ...d.strike.parties.map((p) => p.from)]))]
+    /** How many of the player's own stand where a danger is. */
+    const home = new Map(watched.map((d) => [d.area, stackOf(ctx.g, d.area, d.empireId).length]))
     const own = new Muster(mine.flatMap((e) => places.map((a): [EmpireId, AreaId] => [e, a])))
     return {
       findings: Object.values(ctx.g.empires)
@@ -121,7 +123,13 @@ export const security: Goal = {
           // An area given up is no longer there to lose: its worth went with it.
           if (!rival || !holder || !own.at(holder.id, d.area).length) return []
           const attack = d.strike.parties.reduce((n, p) => n + standing(d.rival, p.from) * p.strength * Math.min(1, Math.max(0, raiders.at(d.rival, p.from).length - 1) / p.units), 0)
-          return attack ? [{ rival: d.rival, capacity: capacityOf(attack + edgeOf(next, rival, holder) - defenceAgainst(next, d.area, holder.id, d.strike, rival, me)), desire: d.desire, loss: d.loss }] : []
+          if (!attack) return []
+          const defence = defenceAgainst(next, d.area, holder.id, d.strike, rival, me)
+          const capacity = capacityOf(attack + edgeOf(next, rival, holder) - defence)
+          if (!WEIGHTS.tempted) return [{ rival: d.rival, capacity, desire: d.desire, loss: d.loss }]
+          // With fewer at home the area tempts the rival more, but those who left aren't lost with it.
+          const gone = d.ifLeft ? 0 : home.get(d.area)! - own.at(holder.id, d.area).length
+          return [{ rival: d.rival, capacity, desire: { value: d.desire.against(defence) }, loss: Math.max(0, d.loss - gone * WEIGHTS.unit * ev.early()) }]
         })
         return -expectedLoss(left)
       },

@@ -33,7 +33,9 @@ export class Reach {
     for (const from of held) {
       const here = ctx.unitsByArea?.get(from)?.filter((u) => u.empireId === e.id && !u.aboard) ?? []
       if (here.length < 2) continue
-      const able = here.map((unit) => ({ unit, to: this.from(ctx, e, unit).filter((a) => {
+      // A ship can also take a unit over with it, while another stays (06.010).
+      const rider = WEIGHTS.ferry && here.length > 2 ? here.find((u) => unitType(u.type).cls === 'infantry') : undefined
+      const able = here.map((unit) => ({ unit, to: this.from(ctx, e, unit, unitType(unit.type).cls === 'ship' ? rider : undefined).filter((a) => {
         if (ctx.unitsByArea!.get(a)?.length) return false
         let n = worth.get(a)
         if (n === undefined) worth.set(a, (n = wants(a)))
@@ -65,10 +67,17 @@ export class Reach {
     return could ? 0.5 : 0
   }
 
-  private from(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
-    const key = `${e.id}|${unit.area}|${unit.type}`
+  private from(ctx: Ctx, e: Empire, unit: Unit, rider?: Unit): AreaId[] {
+    const key = `${e.id}|${unit.area}|${unit.type}|${rider?.type ?? ''}`
     let to = this.known.get(key)
-    if (!to) this.known.set(key, (to = stepsOf(ctx, e, unit)))
+    if (!to) {
+      to = stepsOf(ctx, e, unit)
+      if (rider) {
+        const marching = this.from(ctx, e, rider)
+        to = [...to, ...stepsOf(ctx, e, unit, rider).filter((a) => !marching.includes(a))]
+      }
+      this.known.set(key, to)
+    }
     return to
   }
 }
@@ -79,26 +88,28 @@ function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolea
   return Object.values(ctx.g.empires).some((x) => x.id !== e.id && religionsOf(x).includes(religion) && inRangeOfEmpire(ctx, e, x.id))
 }
 
-function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
+/** The free areas a unit could step into; with a `rider`, the lands a ship could take it to. */
+function stepsOf(ctx: Ctx, e: Empire, unit: Unit, rider?: Unit): AreaId[] {
   const m = ix(ctx)
   const ship = unitType(unit.type).cls === 'ship'
   // Asked as if it hadn't moved yet; one that hasn't is asked about as it is.
-  const tired = unit.mp !== 0 || unit.landed !== undefined
-  const rested: Unit = tired ? { ...unit, mp: 0, landed: undefined } : unit
+  const moving = rider ? [unit, rider] : [unit]
+  const tired = moving.some((u) => u.mp !== 0 || u.landed !== undefined)
+  const rested = new Map(moving.map((u) => [u.id, tired ? { ...u, mp: 0, landed: undefined } : u]))
   const at: Ctx = {
     ...ctx,
-    unitsByArea: tired && ctx.unitsByArea ? new Map(ctx.unitsByArea).set(unit.area, ctx.unitsByArea.get(unit.area)!.map((u) => (u.id === unit.id ? rested : u))) : ctx.unitsByArea,
+    unitsByArea: tired && ctx.unitsByArea ? new Map(ctx.unitsByArea).set(unit.area, ctx.unitsByArea.get(unit.area)!.map((u) => rested.get(u.id) ?? u)) : ctx.unitsByArea,
     known: undefined,
     g: {
       ...ctx.g,
-      units: tired ? { ...ctx.g.units, [unit.id]: rested } : ctx.g.units,
+      units: tired ? { ...ctx.g.units, ...Object.fromEntries(rested) } : ctx.g.units,
       disorderRemovedThisPass: false,
       step: { kind: 'move', marker: 'ai-now', player: e.owner, empireId: e.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [unit.area], invaded: [], crossed: [], censured: false },
     },
   }
   const may = (path: AreaId[]) => {
     try {
-      checkMove(at, e.owner, [unit.id], [], path)
+      checkMove(at, e.owner, moving.map((u) => u.id), [], path)
       return true
     } catch {
       return false
@@ -107,6 +118,11 @@ function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
   // A galley with no coast of its empire's beside it sinks before it could score (06.014).
   const afloat = (a: AreaId) => !WEIGHTS.sinking || !unitType(unit.type).galley || (m.neighbours.get(a) ?? []).some((n) => m.area.get(n)!.kind === 'land' && ctx.g.areas[n]?.heldBy === e.id)
   const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship && (!ship || afloat(a))
+  if (rider) {
+    const [land, sea] = [(a: AreaId) => m.area.get(a)!.kind === 'land', new Set<AreaId>()]
+    for (const via of m.neighbours.get(unit.area) ?? []) if (!land(via)) for (const a of m.neighbours.get(via) ?? []) if (a !== unit.area && land(a) && !sea.has(a) && !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && may([via, a])) sea.add(a)
+    return [...sea]
+  }
   const near = (m.neighbours.get(unit.area) ?? []).filter((a) => free(a) && may([a]))
   if (statsOf(unit).move < 2) return near
   const far = new Set<AreaId>()

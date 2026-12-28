@@ -59,7 +59,7 @@ export const WEIGHT_INFO = {
   // In seven of its own games, low empires gained about 1.3 in five turns, and one 1.6 or more short of a good rank came back in about a quarter of the cases.
   comeback: s('Empires’ lives', 'Coming back, each turn', 0.3, [0, 1.5, 0.05], 'Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner.'),
   comebackTurns: s('Empires’ lives', 'Turns to come back in', 5, [0, 10, 1], 'For how many turns coming back is counted.'),
-  outlived: s('Empires’ lives', 'Giving up one that earns nothing', 1, [0, 2, 0.5], 'With no room for another empire, one that took next to nothing at its last three Harvests is given up when a new one would earn more in the turns left: how much of that counts. 0: it is kept.'),
+  outlived: s('Empires’ lives', 'Giving up one that earns nothing', 0, [0, 2, 0.5], 'With no room for another empire, one that took next to nothing at its last three Harvests is given up when a new one would earn more in the turns left: how much of that counts. 0: it is kept.'),
   soon: s('Empires’ lives', 'Chances and threats counted', 3, [0, 8, 1], 'How many of its best opportunities, and of its worst threats, decide where an empire is heading.'),
 
   threat: s('Security', 'Weight of threats', 1.4, [0, 3, 0.1], 'What the glory a threat could cost counts for in its moves: 0 ignores threats.'),
@@ -99,7 +99,8 @@ export const WEIGHT_INFO = {
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
-  army: s('Fixes', 'Units beyond what it needs', 0.4, [0, 1, 0.2], 'An empire with more units than its lands need still counts this much of each, so that money becomes an army to march with. 0: they count for nothing, and a rich empire builds none.'),
+  ferry: s('Fixes', 'Crossing the sea', 1, [0, 1, 1], '1: it also looks for units to carry over the sea, a ship for each. 0: as before, only for what a unit can reach by itself, so never.'),
+  army: s('Fixes', 'Units beyond what it needs', 0, [0, 1, 0.2], 'An empire with more units than its lands need still counts this much of each, so that money becomes an army to march with. 0: they count for nothing, and a rich empire builds none.'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
   rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
   ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),

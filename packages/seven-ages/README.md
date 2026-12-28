@@ -104,7 +104,8 @@ returns an action the rules accept.
   nearer to a place still out of reach counts a little (`nearPlaces`), for its own
   empires and, against it, for rivals'. Units its empires can spare count for the
   free areas they could step into that the empire's card scores (`reach.ts`): a
-  ship in port for an empire that wants sea zones. So does being near the
+  ship in port for an empire that wants sea zones, or one that could take a
+  unit over to the land it wants. So does being near the
   religion that card scores. What temples bring counts for
   Harvests of its own number, since they stay. Rivals' glory counts for more when it is
   ahead (`rivalry`).
@@ -113,6 +114,7 @@ returns an action the rules accept.
 - `plans.ts`: works out an action step by step on a copy, with the rules
   themselves: builds (units, forts, elites), moves with the leaders who help, attacks
   that only win with several types of unit or from several areas together,
+  units carried over the sea with a ship for each,
   Civilise parts, which empire to start, which cards to give up at a Destiny
   (with room for an empire and none in hand worth starting, all).
 - `outlived.ts`: which of its empires took nothing at its last Harvests and is

@@ -5,11 +5,12 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Evaluator } from '../ai/evaluate.ts'
+import { planMoves } from '../ai/plans.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
-import type { AreaId, UnitId } from '../types.ts'
+import type { AreaId, EmpireId, UnitId } from '../types.ts'
 
 let midGame: GameState
 beforeAll(() => {
@@ -48,5 +49,41 @@ describe('ships of an island empire', () => {
 
   it('count as before where it can march', () => {
     expect(added('mesopotamia', 2)).toBe(0)
+  })
+})
+
+describe('an army on an island', () => {
+  /** A Manoeuvre of an empire with only these units, all in Ireland, and a rival's single Spear in Wales. */
+  const plan = (types: string[], ferry: number) => {
+    const { player: me, empireId } = midGame.game.step as { player: string; empireId: EmpireId }
+    const rival = Object.values(midGame.game.empires).find((e) => e.owner !== me)!
+    const s = arrange(midGame, (g) => {
+      g.units = {}
+      g.leaders = {}
+      for (const st of Object.values(g.areas)) Object.assign(st, { heldBy: null, city: 0, capitalOf: null, artefacts: [], disordered: false, temple: null, fort: false })
+      const put = (id: string, type: string, owner: EmpireId, area: AreaId) => {
+        g.units[id as UnitId] = { id: id as UnitId, empireId: owner, type, set: g.empires[owner].counterSet, area, mp: 0 }
+        g.areas[area].heldBy = owner
+      }
+      types.forEach((type, i) => put(`x${i}`, type, empireId, 'ireland'))
+      put('foe', 'spear', rival.id, 'wales')
+      Object.assign(g.areas.wales, { city: 3, capitalOf: rival.id })
+      g.step = { kind: 'move', marker: (g.step as { marker: string }).marker, player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, startControl: ['ireland'], invaded: [], crossed: [], censured: false }
+    })
+    const { moves } = tuned({ ferry, city: 4 }, () => planMoves(s, me, new Evaluator(contextFor(s, null), me)))
+    return moves.filter((m) => m.path[m.path.length - 1] === 'wales').flatMap((m) => m.unitIds.map((id) => s.game.units[id].type)).sort()
+  }
+  const army = ['spear', 'spear', 'spear', 'spear']
+
+  it('crosses the sea with its ships, one unit in each', () => {
+    expect(plan([...army, 'galley', 'galley', 'galley'], 1)).toEqual(['galley', 'galley', 'galley', 'spear', 'spear', 'spear'])
+  })
+
+  it('stayed at home before, whatever its ships did', () => {
+    expect(plan([...army, 'galley', 'galley', 'galley'], 0)).not.toContain('spear')
+  })
+
+  it('stays without a ship', () => {
+    expect(plan(army, 1)).toEqual([])
   })
 })

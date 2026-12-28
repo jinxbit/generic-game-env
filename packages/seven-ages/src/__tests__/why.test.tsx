@@ -78,6 +78,38 @@ describe('why a computer player did it', () => {
     expect(within(panel).getAllByText('chosen').length).toBeGreaterThan(0)
   })
 
+  it('says why the action was the one chosen, and what another would have changed', async () => {
+    show(['p2', 'p3'])
+    fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
+    const panel = screen.getByRole('region', { name: 'Since your turn' })
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Go to turn' }), { target: { value: '2' } })
+    let choices = 0
+    let actions = 0
+    for (let i = 0; i < 40 && !(choices && actions); i++) {
+      fireEvent.click(within(panel).getByRole('button', { name: 'Next' }))
+      const why = within(panel).queryByRole('button', { name: 'Why' })
+      if (!why) continue
+      if (why.getAttribute('aria-pressed') !== 'true') fireEvent.click(why)
+      await waitFor(() => expect(within(panel).getByRole('region', { name: 'Why' }).textContent).not.toMatch(/Thinking/), { timeout: 20_000 })
+      const text = within(panel).getByRole('region', { name: 'Why' })
+      if (within(panel).queryByText('Choice of actions')) {
+        expect(text.textContent).toMatch(/Its action this turn/)
+        choices++
+        continue
+      }
+      const action = within(text).queryByRole('region', { name: 'Why this action' })
+      if (!action) continue
+      expect(within(action).getAllByText('chosen')).toHaveLength(1)
+      const other = within(action).queryAllByRole('button')[0]
+      if (!other) continue
+      fireEvent.click(other)
+      expect(within(action).getByLabelText(`What ${other.textContent} would have changed`)).toBeTruthy()
+      actions++
+    }
+    expect(choices).toBeGreaterThan(0)
+    expect(actions).toBeGreaterThan(0)
+  }, 60_000)
+
   it('is not offered for what people did', async () => {
     show([])
     await expect(walk((p) => within(p).queryByRole('button', { name: 'Why' }) !== null)).rejects.toThrow('no such step')

@@ -9,8 +9,9 @@
 // the map where it happened (Lior, 27 Dec 2026). Next goes from one board to
 // the next, so sub-steps sent as one move show together; a tap on the list goes
 // straight there. Back goes on past the end of the viewer's turn, step by step
-// to the beginning of the game, and "A turn earlier" starts a turn further
-// back. The steps are the Log tab's entries
+// to the beginning of the game. The row with the turn jumps to any other turn
+// (Lior, 28 Dec 2026), which is then listed, numbered and stepped through by
+// itself; Next at its end goes on to the turn after. The steps are the Log tab's entries
 // (./recap.ts), the boards come from the platform (PlatformSlots.stateAfter).
 //
 // Not the History map (./WorldHistory.tsx), which plays the whole game's
@@ -28,7 +29,7 @@ import { BadMove, type Report } from './BadMove.tsx'
 import { defaultMode, type Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
 import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
-import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, yoursIn, type RecapStep } from './recap.ts'
+import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, turnAround, turnsOf, yoursIn, type RecapStep } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
 import { byComputer, Why } from './Why.tsx'
 import { pastTable } from './WorldHistory.tsx'
@@ -55,8 +56,10 @@ export interface Recap {
   steps: RecapStep[]
   /** The first step of this recap; `at` is one less on its opening page. */
   start: number
+  /** One past its last step: the end of the turn when it shows one turn. */
+  end: number
   at: number
-  /** It starts where the viewer's last turn ended. */
+  /** It starts where the viewer's last turn ended and goes on to now; else it shows one turn. */
   sinceTurn: boolean
   /** The table as it was after the step shown; null while off or until the first board is there. */
   past: Table | null
@@ -70,8 +73,13 @@ export interface Recap {
   go: (at: number) => void
   /** The step before, going on past the opening page into the turn before; null at the beginning of the game. */
   back: (() => void) | null
-  /** Begin a turn further back; null at the beginning of the game. */
-  earlier: (() => void) | null
+  /** The step after, or the opening page of the turn after; null at the end. */
+  next: (() => void) | null
+  /** The turn of the step shown, and every turn there is. */
+  turn: number
+  turns: number[]
+  /** To the opening page of a turn. */
+  toTurn: (turn: number) => void
   retry: () => void
   area: AreaId | null
   setArea: (a: AreaId | null) => void
@@ -103,8 +111,11 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
   })
 
   // An Undo can take the steps shown away: back to the last one left.
-  const start = where ? Math.min(where.start, Math.max(0, steps.length - 1)) : 0
-  const at = where ? Math.max(start - 1, Math.min(where.at, steps.length - 1)) : 0
+  const clamped = where ? Math.min(where.start, Math.max(0, steps.length - 1)) : 0
+  const [turnStart, turnEnd] = useMemo(() => turnAround(steps, clamped), [steps, clamped])
+  const start = where && !where.sinceTurn ? turnStart : clamped
+  const end = where && !where.sinceTurn ? turnEnd : steps.length
+  const at = where ? Math.max(start - 1, Math.min(where.at, end - 1)) : 0
   const on = where !== null && steps.length > 0
   const step = on && at >= start ? steps[at] : null
   const from = on ? (step ?? steps[start]).beat.from - 1 : null
@@ -162,7 +173,9 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     setArea(null)
     setWhere(next)
   }
-  const before = sinceTurnOf(steps, t.me, start)
+  const turns = useMemo(() => turnsOf(steps), [steps])
+  const onTurn = (i: number, at: number) => show({ start: i, at, sinceTurn: false })
+  const further = () => (where?.sinceTurn ? show({ start: sinceTurnOf(steps, t.me, start), at: start - 1, sinceTurn: true }) : onTurn(turnAround(steps, start - 1)[0], start - 1))
   const pastGame = on ? shown?.game : undefined
   return {
     available: canLoad && steps.length > 0,
@@ -170,23 +183,30 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     on,
     steps,
     start,
+    end,
     at,
-    sinceTurn: Boolean(where?.sinceTurn && t.me),
+    sinceTurn: Boolean(where?.sinceTurn),
     past: pastGame ? pastTable(t, { game: pastGame }) : null,
     shown: on ? shown : null,
     loading,
     failed,
-    open: () => show({ start: since, at: since - 1, sinceTurn: true }),
+    open: () => show({ start: since, at: since - 1, sinceTurn: t.me !== null }),
     openAt: (entry) => {
       const i = steps.findIndex((s) => s.entry.from === entry.from && s.entry.kind === entry.kind)
       if (i < 0 || !canLoad) return false
-      show({ start: i, at: i, sinceTurn: false })
+      onTurn(turnAround(steps, i)[0], i)
       return true
     },
     close,
     go: (i) => where && setWhere({ ...where, start, at: i }),
-    back: at >= start ? () => where && setWhere({ ...where, start, at: at - 1 }) : start > 0 ? () => show({ start: before, at: start - 1, sinceTurn: true }) : null,
-    earlier: start > 0 ? () => show({ start: before, at: before - 1, sinceTurn: true }) : null,
+    back: at >= start ? () => where && setWhere({ ...where, start, at: at - 1 }) : start > 0 ? further : null,
+    next: at < end - 1 ? () => where && setWhere({ ...where, start, at: at + 1 }) : end < steps.length ? () => onTurn(end, end - 1) : null,
+    turn: (step ?? steps[start])?.entry.turn ?? 0,
+    turns,
+    toTurn: (turn) => {
+      const i = steps.findIndex((s) => s.entry.turn === turn)
+      if (i >= 0) onTurn(i, i - 1)
+    },
     retry: () => setTries((n) => n + 1),
     area,
     setArea,
@@ -207,10 +227,10 @@ export function RecapButton({ recap }: { recap: Recap }) {
 }
 
 /** "3 of 12", or "3–5 of 12" for a step of several. */
-function counted({ steps, start }: Recap, at: number): string {
+function counted({ steps, start, end }: Recap, at: number): string {
   const first = numberOf(steps, start, at)
   const last = first + steps[at].beat.bits.length - 1
-  return `${first === last ? first : `${first}–${last}`} of ${numberOf(steps, start, steps.length) - 1}`
+  return `${first === last ? first : `${first}–${last}`} of ${numberOf(steps, start, end) - 1}`
 }
 
 function band(t: Table, entry: LogEntry): CSSProperties {
@@ -222,7 +242,7 @@ const NAV = 'flex h-11 items-center justify-center gap-1.5 rounded-lg border tex
 
 /** The panel under the map: a fixed height, so Next stays under the thumb from step to step. */
 export function RecapPanel({ t, recap, platform, compact = false, hidden = false }: { t: Table; recap: Recap; platform?: PlatformSlots; compact?: boolean; hidden?: boolean }) {
-  const { steps, start, at } = recap
+  const { steps, start, at, next } = recap
   const [details, setDetails] = useState(false)
   // Stays on from step to step, for going through a computer player's turn by its reasons.
   const [why, setWhy] = useState(false)
@@ -235,17 +255,16 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
   }, [at, start])
   if (!recap.on) return null
   const step = at >= start ? steps[at] : null
-  const last = at >= steps.length - 1
-  const theirs = step !== null && step.entry.kind !== 'end' && byComputer(platform, step.beat.from, step.beat.to)
+  const theirs = step !== null && step.entry.kind !== 'end' && byComputer(platform, movesOf(step).from, movesOf(step).to)
   // With its time too: after an Undo another move can stand at the same place in the log.
   const key = step ? `${step.beat.from}:${platform?.logEvents?.state.actionHistory[step.beat.from]?.timestamp ?? ''}` : ''
   const badMove = theirs && platform?.reportMove && reporting === key && (
-    <BadMove key={key} platform={platform} from={step.beat.from} to={step.beat.to} report={reports[key] ?? { text: '', saved: false }} onChange={(report) => setReports((x) => ({ ...x, [key]: report }))} onClose={() => setReporting(null)} />
+    <BadMove key={key} platform={platform} {...movesOf(step)} report={reports[key] ?? { text: '', saved: false }} onChange={(report) => setReports((x) => ({ ...x, [key]: report }))} onClose={() => setReporting(null)} />
   )
   return (
     <section aria-label="Since your turn" hidden={hidden} className="shrink-0 border-t border-neutral-700 bg-neutral-950 text-sm text-neutral-200">
-      <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[26dvh]' : 'h-44'}`}>
-        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} badMove={badMove || null} count={compact ? counted(recap, at) : null} /> : <Opening t={t} recap={recap} />}
+      <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[24dvh]' : 'h-44'}`}>
+        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} badMove={badMove || null} /> : <Opening t={t} recap={recap} />}
       </div>
       {recap.failed && (
         <p role="alert" className="flex items-center gap-2 px-2 pb-1 text-xs text-amber-300">
@@ -255,24 +274,19 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
           </button>
         </p>
       )}
-      <div className="flex items-center gap-2 border-t border-neutral-800 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      <TurnRow recap={recap} count={recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''} />
+      <div className="flex items-center gap-2 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!recap.back} onClick={() => recap.back?.()}>
           <PlayerIcon kind="back" className="h-4 w-4" />
         </button>
-        <button type="button" className={`${NAV} w-24 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={() => (last ? recap.close() : recap.go(at + 1))}>
-          {last ? 'Done' : 'Next'}
-          {!last && <PlayerIcon kind="next" className="h-4 w-4" />}
+        <button type="button" className={`${NAV} w-24 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={next ?? recap.close}>
+          {next ? 'Next' : 'Done'}
+          {next && <PlayerIcon kind="next" className="h-4 w-4" />}
         </button>
-        {step ? (
+        {step && (
           <button type="button" aria-pressed={details} className={`${NAV} px-3 ${details ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setDetails(!details)}>
             Details
           </button>
-        ) : (
-          recap.earlier && (
-            <button type="button" className={`${NAV} border-neutral-700 px-3 text-neutral-300`} onClick={recap.earlier}>
-              A turn earlier
-            </button>
-          )
         )}
         {theirs && (
           <button type="button" aria-pressed={why} title="Why the computer player did this" className={`${NAV} px-3 ${why ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setWhy(!why)}>
@@ -285,12 +299,43 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
             {!compact && 'Bad move'}
           </button>
         )}
-        {(!compact || !step) && <span role="status" className="ml-auto text-xs whitespace-nowrap text-neutral-500">{recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''}</span>}
-        <button type="button" aria-label="Back to now" title="Back to now" className={`${compact && step ? 'ml-auto ' : ''}h-11 px-2 text-neutral-400 hover:text-neutral-100`} onClick={recap.close}>
+        <button type="button" aria-label="Back to now" title="Back to now" className="ml-auto h-11 px-2 text-neutral-400 hover:text-neutral-100" onClick={recap.close}>
           ✕
         </button>
       </div>
     </section>
+  )
+}
+
+/** The moves a step's reasons are about: a choice of actions is one move, and what the others answered after it is none of it. */
+const movesOf = ({ beat }: RecapStep) => (beat.choice ? { from: beat.choice.at, to: beat.choice.at } : { from: beat.from, to: beat.to })
+
+const turnName = (turn: number) => (turn < 1 ? 'Set-up' : `Turn ${turn}`)
+
+/** Which turn it is, to jump to another, and where the step stands in what is shown. */
+function TurnRow({ recap, count }: { recap: Recap; count: string }) {
+  const { turn, turns, toTurn } = recap
+  const i = turns.indexOf(turn)
+  const arrow = (to: number | undefined, label: string, kind: 'first' | 'last') => (
+    <button type="button" aria-label={label} title={label} disabled={to === undefined} onClick={() => to !== undefined && toTurn(to)} className="flex h-9 w-11 items-center justify-center rounded-lg border border-neutral-700 text-neutral-300 hover:bg-neutral-800 disabled:opacity-40">
+      <PlayerIcon kind={kind} className="h-3.5 w-3.5" />
+    </button>
+  )
+  return (
+    <div role="group" aria-label="Turn" className="flex items-center gap-2 border-t border-neutral-800 px-2 pt-1.5">
+      {arrow(turns[i - 1], 'The turn before', 'first')}
+      <select aria-label="Go to turn" value={turn} onChange={(e) => toTurn(Number(e.target.value))} className="h-9 w-24 rounded-lg border border-neutral-700 bg-neutral-900 px-1.5 text-base text-neutral-100">
+        {turns.map((x) => (
+          <option key={x} value={x}>
+            {turnName(x)}
+          </option>
+        ))}
+      </select>
+      {arrow(turns[i + 1], 'The turn after', 'last')}
+      <span role="status" className="ml-auto text-xs whitespace-nowrap text-neutral-500">
+        {count}
+      </span>
+    </div>
   )
 }
 
@@ -301,17 +346,17 @@ function EventNumber({ n }: { n: number }) {
 
 /** The opening page: the board before it all, and every action that followed with its sub-steps, numbered as on the map. */
 function Opening({ t, recap }: { t: Table; recap: Recap }) {
-  const { steps, start } = recap
+  const { steps, start, end } = recap
   const entries: { entry: LogEntry; first: number }[] = []
-  for (let i = start; i < steps.length; i++) if (entries[entries.length - 1]?.entry !== steps[i].entry) entries.push({ entry: steps[i].entry, first: i })
+  for (let i = start; i < end; i++) if (entries[entries.length - 1]?.entry !== steps[i].entry) entries.push({ entry: steps[i].entry, first: i })
   return (
     <>
-      <h3 className="font-semibold text-amber-200">{start === 0 ? 'The beginning of the game' : recap.sinceTurn ? 'The end of your turn' : `Turn ${steps[start].entry.turn}`}</h3>
-      <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was then. This followed:</p>
+      <h3 className="font-semibold text-amber-200">{recap.sinceTurn ? (start === 0 ? 'The beginning of the game' : 'The end of your turn') : turnName(recap.turn)}</h3>
+      <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was {recap.sinceTurn ? 'then' : 'before it'}. This followed:</p>
       <ol className="flex flex-col gap-1">
         {entries.map(({ entry, first }, k) => {
           const { who, what } = entryHeading(t, entry)
-          const own = steps.slice(first, entries[k + 1]?.first)
+          const own = steps.slice(first, entries[k + 1]?.first ?? end)
           let n = numberOf(steps, start, first)
           return (
             <li key={first} style={band(t, entry)} className="rounded border border-neutral-800 py-0.5">
@@ -335,10 +380,9 @@ function Opening({ t, recap }: { t: Table; recap: Recap }) {
   )
 }
 
-/** `count`: where the step stands, on a phone, whose row of buttons has no room for it. */
-function StepStory({ t, recap, platform, step, details, why, badMove, count }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean; badMove: ReactNode; count: string | null }) {
+function StepStory({ t, recap, platform, step, details, why, badMove }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean; badMove: ReactNode }) {
   const { entry, beat, part } = step
-  const { who, what, player } = entryHeading(t, entry)
+  const { who, what, player } = beat.choice ? { who: t.name(beat.choice.player), what: 'Choice of actions', player: null } : entryHeading(t, entry)
   const yours = yoursIn(step, t.g, t.me)
   // Glory and the Harvest come with an entry's last beat.
   const closing = part === entry.beats.length - 1
@@ -351,14 +395,12 @@ function StepStory({ t, recap, platform, step, details, why, badMove, count }: {
         <span className="text-base font-semibold text-neutral-50">{who}</span>
         {what && <span className="text-neutral-300">{what}</span>}
         <span className="ml-auto text-xs text-neutral-500">
-          {player ? `${player} · ` : ''}
-          {entry.turn > 0 ? `Turn ${entry.turn}` : 'Set-up'}
-          {count && <> · <span role="status">{count}</span></>}
+          {player}
         </span>
       </h3>
       {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
       {badMove}
-      {why && <Why key={beat.from} t={t} platform={platform} from={beat.from} to={beat.to} turn={entry.turn} />}
+      {why && <Why key={beat.from} t={t} platform={platform} {...movesOf(step)} turn={entry.turn} chosen={recap.steps[recap.at - 1]?.entry !== entry ? entry : null} />}
       <ol className="mt-1 flex flex-col gap-1">
         {beat.bits.map((bit, i) => (
           <li key={i} className="flex items-start gap-1.5">

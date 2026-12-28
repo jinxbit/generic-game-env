@@ -11,7 +11,7 @@ import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { gameLog } from '../view/table/gameLog.ts'
-import { eventNumbers, marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, yoursIn } from '../view/table/recap.ts'
+import { eventNumbers, marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, turnAround, turnsOf, yoursIn } from '../view/table/recap.ts'
 
 if (!('ResizeObserver' in globalThis)) {
   ;(globalThis as Record<string, unknown>).ResizeObserver = class {
@@ -78,6 +78,23 @@ describe('the steps', () => {
     expect(fought.beats[0].parts[0]).toMatch(/^rise in /)
     expect(fought.beats[1].parts[0]).toMatch(/^(beat|lose to|fight) /)
     expect(fought.beats[2].parts[0]).toMatch(/^march from /)
+  })
+
+  it('begin each turn with every player’s choice of actions, named once the turn is over', () => {
+    for (const turn of turnsOf(steps).filter((n) => n >= 1)) {
+      const [start, end] = turnAround(steps, steps.findIndex((s) => s.entry.turn === turn))
+      const own = steps.slice(start, end)
+      const chosen = own.filter((s) => s.beat.choice)
+      expect(own.slice(0, chosen.length)).toEqual(chosen)
+      const placed = live.actionHistory.filter((e) => e.turn === turn && e.action.type === 'PLACE_MARKERS')
+      expect(chosen.map((s) => s.beat.choice!.player)).toEqual(placed.map((e) => e.action.playerId))
+      for (const { beat } of chosen) {
+        expect(live.actionHistory[beat.choice!.at].action).toMatchObject({ type: 'PLACE_MARKERS', playerId: beat.choice!.player })
+        if (turn === live.game.turn) expect(beat.bits[0].text).toMatch(/chooses actions, face-down until they are used$/)
+        else expect(beat.bits[0].text).toMatch(/ chooses .*(Production|Manoeuvre|Civilise|Trade|Destiny|Start|Discard|Wild)/)
+      }
+    }
+    expect(steps.filter((s) => s.beat.choice).length).toBeGreaterThan(8)
   })
 
   it('begin right after my last turn, stepping over the one I am in', () => {
@@ -252,13 +269,40 @@ describe('on the table', () => {
     expect(screen.getByRole('button', { name: /What happened/ })).toBeTruthy()
   }, 30_000)
 
-  it('goes a turn further back, and says when a board cannot be read', async () => {
+  it('jumps to any turn, shows that turn alone and goes on to the next', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
+    const panel = screen.getByRole('region', { name: 'Since your turn' })
+    const button = (name: string) => within(panel).getByRole<HTMLButtonElement>('button', { name })
+    const turn = within(panel).getByRole<HTMLSelectElement>('combobox', { name: 'Go to turn' })
+    expect([...turn.options].map((o) => Number(o.value))).toEqual(turnsOf(steps))
+    const entriesOf = (n: number) => new Set(steps.filter((s) => s.entry.turn === n).map((s) => s.entry)).size
+    fireEvent.change(turn, { target: { value: '3' } })
+    expect(within(panel).getByRole('heading', { name: 'Turn 3' })).toBeTruthy()
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(entriesOf(3))
+    fireEvent.click(button('The turn before'))
+    expect(within(panel).getByRole('heading', { name: 'Turn 2' })).toBeTruthy()
+    // Through the whole turn: Next then opens the one after, and Back returns to its last step.
+    const own = steps.filter((s) => s.entry.turn === 2)
+    const total = own.reduce((n, s) => n + s.beat.bits.length, 0)
+    for (let i = 0; i < own.length; i++) fireEvent.click(button('Next'))
+    await waitFor(() => expect(within(panel).getByRole('status').textContent).toMatch(new RegExp(`${total} of ${total}$`)))
+    expect(turn.value).toBe('2')
+    fireEvent.click(button('Next'))
+    expect(within(panel).getByRole('heading', { name: 'Turn 3' })).toBeTruthy()
+    fireEvent.click(button('Back'))
+    await waitFor(() => expect(within(panel).getByRole('status').textContent).toMatch(new RegExp(`${total} of ${total}$`)))
+    const last = turnsOf(steps).at(-1)!
+    fireEvent.change(turn, { target: { value: `${last}` } })
+    expect(button('The turn after').disabled).toBe(true)
+    for (let i = 0; i < steps.filter((s) => s.entry.turn === last).length; i++) fireEvent.click(button('Next'))
+    expect(button('Done')).toBeTruthy()
+  }, 30_000)
+
+  it('says when a board cannot be read', async () => {
     show({ stateAfter: async () => null })
     fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
     const panel = screen.getByRole('region', { name: 'Since your turn' })
-    const before = within(panel).getAllByRole('listitem').length
-    fireEvent.click(within(panel).getByRole('button', { name: 'A turn earlier' }))
-    expect(within(panel).getAllByRole('listitem').length).toBeGreaterThan(before)
     expect((await within(panel).findByRole('alert')).textContent).toContain('could not be read')
   }, 30_000)
 
@@ -275,7 +319,6 @@ describe('on the table', () => {
     expect(back().disabled).toBe(true)
     expect(within(panel).getByText('The beginning of the game')).toBeTruthy()
     expect(within(panel).getAllByRole('listitem')).toHaveLength(new Set(steps.map((s) => s.entry)).size)
-    expect(within(panel).queryByRole('button', { name: 'A turn earlier' })).toBeNull()
   }, 60_000)
 
   it('is offered on a phone only while the panel is shut', () => {

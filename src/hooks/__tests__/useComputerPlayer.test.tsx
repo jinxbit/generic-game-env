@@ -44,4 +44,15 @@ describe('useComputerPlayer', () => {
       unmount()
     }
   })
+
+  it('lets the other computer players awaited think meanwhile, and uses those thoughts when their turn comes', async () => {
+    Object.assign(rules, { accepted: true, thoughts: [] })
+    const submit = vi.fn(async () => {})
+    const { rerender } = renderHook(({ state, playerId }) => useComputerPlayer({ state, playerId, alongside: ['c', 'd'], playing: true, submit, redo: vi.fn(), fail: vi.fn() }), { initialProps: { state: at(4), playerId: 'c' } })
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    expect(rules.thoughts).toEqual([4, 4])
+    rules.thoughts = []
+    rerender({ state: { ...at(5), alongside: true } as GameState, playerId: 'd' })
+    await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ type: 'MOVE', playerId: 'd', at: 4 }))
+  })
 })

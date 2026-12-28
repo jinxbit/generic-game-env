@@ -62,7 +62,9 @@ const fold = (games: GameResult[], players: number, of: (g: GameResult) => numbe
     const v = of(g)
     if (v !== null) deals.set(dealOf(g.n, players), [...(deals.get(dealOf(g.n, players)) ?? []), v])
   }
-  return [...deals.values()].map(mean)
+  // A deal only partly played hasn't had the candidate in every seat, and would count for as much as a whole one.
+  const whole = [...deals.values()].filter((d) => d.length === 2 * players)
+  return (whole.length > 2 ? whole : [...deals.values()]).map(mean)
 }
 
 export function testResult(round: Round, games: GameResult[]): TestResult {

@@ -82,7 +82,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
     code: code(),
-    base: { ...WEIGHTS, ...numbersOf('against') },
+    base: { ...WEIGHTS, rehearse: 0, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
   if (kind === 'learn') {
@@ -96,7 +96,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     if (Object.keys(levels).length) round.levels = levels
     const still = named?.filter((k) => round.base[k] <= 0 && !levels[k]) ?? []
     if (still.length) throw new Error(`${still.join(', ')}: a number that is 0 or less can't be halved or doubled. Give it a start with --against ${still[0]}=….`)
-    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0), spread: number('spread', 2) })
+    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0 && WEIGHT_INFO[k].group !== 'Fixes'), spread: number('spread', 2) })
   }
   else {
     const candidate = numbersOf('change')
@@ -177,8 +177,13 @@ function show(round: Round): void {
   console.log('  Doubling against halving, in glory a seat a game:')
   for (const e of effects(round, games).sort((a, b) => b.value - a.value)) console.log(`    ${e.weight.padEnd(14)}${pm(e)}`)
   const counted = games.filter((g) => g.battles)
+  const seated = counted.filter((g) => g.battles!.leader)
   if (counted.length) {
-    const other = (['begun', 'won', 'lands'] as const).map((k) => ({ name: { begun: 'battles begun', won: 'battles won', lands: 'land areas at the end' }[k], usual: counted.reduce((n, g) => n + g.battles![k].reduce((a, b) => a + b, 0), 0) / counted.length / round.players, found: effects(round, counted, (g, i) => g.battles![k][i]) }))
+    const other = (['begun', 'won', 'leader', 'lands'] as const).map((k) => {
+      const from = k === 'leader' ? seated : counted
+      const usual = from.reduce((n, g) => n + g.battles![k]!.reduce((a, b) => a + b, 0), 0) / Math.max(1, from.length) / round.players
+      return { name: { begun: 'battles begun', won: 'battles won', leader: 'battles won against the leader', lands: 'land areas at the end' }[k], usual, found: effects(round, from, (g, i) => g.battles![k]![i]) }
+    })
     for (const { name, usual, found } of other) console.log(`  In ${name} (${usual.toFixed(2)} a seat): ${found.map((e) => `${e.weight} ${pm(e, 2)}`).join(', ')}`)
   }
   console.log(`  It proposes: --change ${Object.entries(proposal(round, effects(round, games))).map(([k, v]) => `${k}=${v}`).join(',')}`)

@@ -288,6 +288,15 @@ export class Evaluator {
     return total
   }
 
+  /** The same without what its goals say. */
+  plain(ctx: Ctx): number {
+    const kept = this.assessed
+    this.assessed = []
+    const worth = this.value(ctx)
+    this.assessed = kept
+    return worth
+  }
+
   /** The same, by what it is made of. */
   parts(position: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
     const ctx = sorted(position)
@@ -534,7 +543,7 @@ export class Evaluator {
   private means(ctx: Ctx, e: Empire, census: Census, add: (part: Part, glory: number) => void, h: Holding = this.holdingOf(ctx, census, e, Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7))): void {
     const early = this.early()
     const held = census.held.get(e.id) ?? new Map<AreaId, number>()
-    const { all: units, might } = census.units.get(e.id) ?? { all: 0, might: 0 }
+    const { all: units, might, ships } = census.units.get(e.id) ?? { all: 0, might: 0, ships: 0 }
     const { lands, income, disorder, cities } = (h.sums ??= this.sumsOf(ctx, e, held))
     // One in a battle lives or falls with its side.
     const leaders = Object.values(ctx.g.leaders).reduce((n, l) => n + (l.empireId === e.id ? held.get(l.area) ?? 0 : 0), 0)
@@ -549,6 +558,8 @@ export class Evaluator {
     add('cities', early * WEIGHTS.city * cities)
     add('income', early * WEIGHTS.income * (income - Math.max(0, units - income)))
     add('units', early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
+    // On an island nothing goes anywhere without a ship, and one alone is soon lost to a storm or a rival's fleet.
+    if (WEIGHTS.spareShip && ships && this.cutOff(ctx, held)) add('units', early * WEIGHTS.spareShip * Math.min(2, ships))
     add('progress', early * WEIGHTS.level * e.level)
     add('leaders', early * WEIGHTS.leader * leaders)
     add('elites', early * WEIGHTS.elite * e.elites)
@@ -556,6 +567,19 @@ export class Evaluator {
     add('disorder', -early * WEIGHTS.disorder * disorder)
     add('capital', e.capital ? early * WEIGHTS.capital * (held.get(e.capital) ?? 0) : 0)
     add('money', purse)
+  }
+
+  /** Whether no other land borders what an empire holds. */
+  private cutOff(ctx: Ctx, held: ReadonlyMap<AreaId, number>): boolean {
+    const m = ix(ctx)
+    const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
+    let any = false
+    for (const a of held.keys()) {
+      if (!land(a)) continue
+      any = true
+      for (const b of m.neighbours.get(a) ?? []) if (land(b) && !held.has(b)) return false
+    }
+    return any
   }
 
   /** Its lands, income, disorder and cities, each area by how surely it is held. */

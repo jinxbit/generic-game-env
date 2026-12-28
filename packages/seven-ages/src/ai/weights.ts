@@ -72,7 +72,10 @@ export const WEIGHT_INFO = {
 
   counter: s('Runaway empires', 'Weight of holding one back', 1.1, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
   runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
+  foremost: s('Runaway empires', 'The leader’s best empire', 0.7, [0, 1, 0.1], 'How much the best empire of the player heading for the most glory counts as a runaway, however little it is ahead of the others. 0: only empires far ahead.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
+  pressure: s('Runaway empires', 'Troops at its borders', 4, [0, 10, 1], 'How much of an area’s glory counts as held back once all the troops beside it, of every player but its own, are together as strong as its defence. 0: only attacks of its own count.'),
+  nearing: s('Runaway empires', 'Troops on their way', 0.5, [0, 1, 0.1], 'What each area further from its border leaves of the pressure troops put on it.'),
   hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
   opportunity: s('Opportunities', 'Weight of open chances', 0.05, [0, 1, 0.05], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
@@ -90,11 +93,14 @@ export const WEIGHT_INFO = {
   wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
   redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
-  exposed: s('Fixes', 'What marching away lets in', 1, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already.'),
+  exposed: s('Fixes', 'What marching away lets in', 0, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already. In 15 deals 1 saved no leaders and cost two battles a game.'),
+  spareShip: s('Fixes', 'Ships of an island empire', 2, [0, 6, 1], 'What each of its first two ships is worth to an empire that can only leave over the sea, in glory: with one alone it is stuck once that is lost. 0: as before.'),
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
+  rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
+  ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),
 
   battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),
   battleDoubt: s('Battles', 'Doubt about a battle', 1.8, [0.3, 5, 0.1], 'How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope.'),

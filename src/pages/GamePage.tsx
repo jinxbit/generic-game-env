@@ -532,6 +532,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   useComputerPlayer({
     state: gameState,
     playerId: isCreator ? (toMove?.computer ?? null) : null,
+    alongside: gameState?.pendingPlayerIds.filter((id) => computerPlayers.includes(id)),
     playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
     submit: submitAction,
     redo: handleRedo,

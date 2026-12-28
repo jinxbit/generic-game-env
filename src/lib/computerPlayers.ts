@@ -109,14 +109,24 @@ export function accepts(state: GameState, action: Action): boolean {
   return applyAction(state, action, { random: () => 0 }).ok
 }
 
-let worker: Worker | null = null
+/** At most this many computer players think at once, and one core stays free for the page. */
+const MOST_WORKERS = 4
+/** The workers there are, each with the number of moves it is working out: one after the other. */
+const workers = new Map<Worker, number>()
 let requests = 0
+
+/** An idle worker, a new one while there may be more, else the least busy one. */
+function pickWorker(): Worker {
+  const [least] = [...workers].sort(([, a], [, b]) => a - b)
+  if (least && (least[1] === 0 || workers.size >= Math.max(1, Math.min(MOST_WORKERS, (navigator.hardwareConcurrency || 2) - 1)))) return least[0]
+  return new Worker(new URL('../games/computerPlayer.worker.ts', import.meta.url), { type: 'module' })
+}
 
 /** Works out a computer player's move, in a worker where the browser has them. */
 export async function thinkOfMove(state: GameState, playerId: string): Promise<Action> {
   if (typeof Worker === 'undefined') return (await loadComputerPlayer(state.gameType))(state, playerId, 0)
-  worker ??= new Worker(new URL('../games/computerPlayer.worker.ts', import.meta.url), { type: 'module' })
-  const w = worker
+  const w = pickWorker()
+  workers.set(w, (workers.get(w) ?? 0) + 1)
   const id = ++requests
   return new Promise((resolve, reject) => {
     const done = () => {
@@ -126,6 +136,7 @@ export async function thinkOfMove(state: GameState, playerId: string): Promise<A
     const onMessage = (event: MessageEvent<{ id: number; action?: Action; error?: string }>) => {
       if (event.data.id !== id) return
       done()
+      workers.set(w, workers.get(w)! - 1)
       if (event.data.action) resolve(event.data.action)
       else reject(new Error(event.data.error ?? 'No move came back.'))
     }
@@ -133,7 +144,7 @@ export async function thinkOfMove(state: GameState, playerId: string): Promise<A
       done()
       // It couldn't be loaded, or broke: the next move starts another.
       w.terminate()
-      if (worker === w) worker = null
+      workers.delete(w)
       reject(new Error('The computer player could not be started. Reload the page to try again.'))
     }
     w.addEventListener('message', onMessage)

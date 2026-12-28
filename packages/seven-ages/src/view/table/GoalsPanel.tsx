@@ -23,7 +23,8 @@ const COURSE = {
   holding: { label: 'Holding', look: TONE.calm, means: 'It is likely to keep a good rank by glory income until the game ends.' },
   behind: { label: 'Behind', look: TONE.alarm, means: 'It ranks in the lowest third by glory income, but not so far behind that it couldn’t come back.' },
   slipping: { label: 'Slipping', look: TONE.alarm, means: 'The threats against it would bring it down to the lowest third by glory income.' },
-  finished: { label: 'Finished', look: 'border-neutral-600 bg-neutral-800 text-neutral-300', means: 'It ranks in the lowest third by glory income, and neither what is in its reach nor the turns left would lift it again.' },
+  finished: { label: 'Fading', look: 'border-neutral-600 bg-neutral-800 text-neutral-300', means: 'It ranks in the lowest third by glory income, and neither what is in its reach nor the turns left would lift it again.' },
+  doneFor: { label: 'Done for', look: TONE.alarm, means: 'It can win nothing any more: see Future.' },
 } as const
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 const glory = (n: number) => (n > 0 && n < 0.1 ? 'under 0.1' : String(Math.round(10 * n) / 10))
@@ -78,7 +79,7 @@ function LifeRow({ t, id, life }: { t: Table; id: string; life: Life }) {
   const e = t.g.empires[id]
   if (!e) return null
   const look = empireButton(e.counterSet)
-  const { label, look: tag, means } = COURSE[life.course]
+  const { label, look: tag, means } = COURSE[life.doneFor ? 'doneFor' : life.course]
   return (
     <li className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <button type="button" data-key-role="info" style={look.style} className={`${look.className} px-1.5 py-0.5 font-semibold`} onClick={() => t.showAreas(Object.keys(t.g.areas).filter((a) => t.g.areas[a].heldBy === e.id))} {...empireHover(t, e.id)}>
@@ -88,7 +89,7 @@ function LifeRow({ t, id, life }: { t: Table; id: string; life: Life }) {
         {label}
       </span>
       <span className="text-neutral-400">
-        {nth(life.rank)} of {life.empires} with {glory(life.rate)} glory a Harvest{life.soon !== life.rank && `, heading for ${nth(life.soon)}`}; {life.course === 'finished' ? 'no way back' : `about ${life.harvests} more Harvest${life.harvests === 1 ? '' : 's'}`}
+        {nth(life.rank)} of {life.empires} with {glory(life.rate)} glory a Harvest{life.soon !== life.rank && `, heading for ${nth(life.soon)}`}; {life.doneFor ? 'nothing left to win' : life.course === 'finished' ? 'no way back up' : `about ${life.harvests} more Harvest${life.harvests === 1 ? '' : 's'}`}
       </span>
     </li>
   )

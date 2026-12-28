@@ -701,12 +701,14 @@ export function startable(ctx: Ctx, cardId: number): boolean {
 export function promising(state: GameState, me: PlayerId, ev: Evaluator): ReadonlySet<number> {
   let known = ev.promising
   if (!known) {
-    const ctx = readingContext(state)
+    const full = readingContext(state)
+    const [old] = empiresOf(full, me).length < maxEmpires(full) ? [] : [...ev.futures.keys()].filter((id) => ev.doneFor(id))
+    const ctx = old ? without(state, old) : full
     const marker: ActionMarker = { id: 'ai-start', owner: me, face: 'start', empireId: null, flipped: true, usedAs: 'start' }
     const { window: _, ...g } = ctx.g
     const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker], step: { kind: 'startEmpire', marker: marker.id, player: me } } }
     const now = ev.value(ctx)
-    known = new Set(empiresOf(ctx, me).length < maxEmpires(ctx) ? quietly(() => rankStarts(starting, me, ev, true)).filter((x) => x.value > now).map((x) => x.action.cardId) : [])
+    known = new Set(roomFor(ctx, me, ev) ? quietly(() => rankStarts(starting, me, ev, true)).filter((x) => x.value > now).map((x) => x.action.cardId) : [])
     ev.promising = known
   }
   return known
@@ -722,10 +724,23 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   return card.value / 7 + chance * (0.5 + glory / 12)
 }
 
+/** Whether the player could take another empire: there is room, or one done for to give up for it. */
+const roomFor = (ctx: Ctx, me: PlayerId, ev: Evaluator): boolean => empiresOf(ctx, me).length < maxEmpires(ctx) || [...ev.futures.keys()].some((id) => ev.doneFor(id))
+
+/** The position with an empire given up. */
+export function without(state: GameState, empireId: EmpireId): Ctx {
+  const ctx = contextFor(state, null)
+  const { g } = ctx
+  for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
+  for (const l of leadersOf(ctx, empireId)) delete g.leaders[l.id]
+  delete g.empires[empireId]
+  return ctx
+}
+
 /** Whether the player wants an empire that no card in hand gives, though there is room for one. */
 export function searchesEmpire(state: GameState, me: PlayerId, ev: Evaluator): boolean {
   const ctx = readingContext(state)
-  return empiresOf(ctx, me).length < maxEmpires(ctx) && !promising(state, me, ev).size
+  return roomFor(ctx, me, ev) && !promising(state, me, ev).size
 }
 
 /**

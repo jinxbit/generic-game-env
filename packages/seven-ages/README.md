@@ -140,12 +140,19 @@ returns an action the rules accept.
     Harvest than is usual, what that rests on, and the answers weighed against
     each other: an attack, now or some Manoeuvres ahead, by its chance; a card
     that makes it earn less; an empire more for the player. A plan needn't be
-    sure to work.
+    sure to work;
+  - `pressure.ts`: troops at the border of a runaway empire, whoever they belong
+    to;
+  - `future.ts`: whether an empire is done for, earning next to nothing with no
+    place near or in reach that scores and an income that hardly feeds its
+    units. Its units and progress then count for nothing, so it takes a Destiny
+    or the action nobody else wants, and makes way for a new empire once a card
+    can start one. Judged anew at every decision.
 
   The first two are weighed over the empire's life (`life.ts`): the glory it would earn
   at the Harvests left to it. An empire is over when it ranks low by glory at a
   Harvest and can't come back, not when its ages end, so each is also told to be
-  rising, holding, behind, slipping or finished. The Goals tab
+  rising, holding, behind, slipping or finished ("Fading" in the tab). The Goals tab
   (`src/view/table/GoalsPanel.tsx`) shows, for each computer player, its empires'
   lives and its verdicts in the order it puts them, also for past positions.
 - `trades.ts`: what a trade is likely to bring, against the best card of the

@@ -47,6 +47,8 @@ export type Course = 'rising' | 'holding' | 'behind' | 'slipping' | 'finished'
 
 export interface Life {
   course: Course
+  /** It can win nothing any more (./future.ts), which `finished` alone, being too far behind, doesn't say. */
+  doneFor: boolean
   /** Glory at a Harvest now, and once its opportunities and threats are counted. */
   rate: number
   hopes: number
@@ -78,7 +80,7 @@ const rankOf = (rate: number, others: number[]) => 1 + others.filter((r) => r > 
 /** What `n` Harvests are worth against one: an advantage fades as others answer it. */
 export const lasting = (n: number) => (WEIGHTS.lasting === 1 ? n : (1 - WEIGHTS.lasting ** n) / (1 - WEIGHTS.lasting))
 
-function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chances: Chance[], dangers: Danger[], turns: number): Life {
+function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chances: Chance[], dangers: Danger[], turns: number, doneFor: boolean): Life {
   const rate = rates.get(e.id) ?? 0
   const others = [...rates].filter(([id]) => id !== e.id).map(([, r]) => r)
   const hopes = chances
@@ -94,12 +96,12 @@ function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chanc
   const [rank, soon] = [rankOf(rate, others), rankOf(rate + hopes - fears, others)]
   const last = lastGoodRank(empires)
   const best = rate + hopes - fears + WEIGHTS.comeback * Math.min(WEIGHTS.comebackTurns, turns - 1)
-  const course: Course = soon > last ? (rank <= last ? 'slipping' : rankOf(best, others) > last ? 'finished' : 'behind') : soon < rank ? 'rising' : 'holding'
+  const course: Course = doneFor ? 'finished' : soon > last ? (rank <= last ? 'slipping' : rankOf(best, others) > last ? 'finished' : 'behind') : soon < rank ? 'rising' : 'holding'
   const harvests = Math.max(1, Math.min(turns, course === 'finished' ? 1 : course === 'slipping' ? WEIGHTS.slipping : Infinity))
   const span = lasting(harvests)
   const price = gloryPrice(ctx, e)
   return {
-    course, rate, hopes, fears, rank, soon, empires, harvests,
+    course, doneFor, rate, hopes, fears, rank, soon, empires, harvests,
     worth: ({ glory = 0, block = 0, income = 0, levels = 0, money = 0, means = 0 }) => span * (glory + block + income / price + WEIGHTS.progress * levels) + money / price + means,
   }
 }
@@ -116,9 +118,9 @@ export function prospectsOf(ctx: Ctx, me: PlayerId, ev: Evaluator): Prospects {
   const lives = new Map(
     Object.values(ctx.g.empires)
       .filter((e) => e.owner === me)
-      .map((e) => [e.id, lifeOf(ctx, e, rates, chances.filter((c) => c.empireId === e.id), dangers.filter((d) => d.empireId === e.id), ev.turns)]),
+      .map((e) => [e.id, lifeOf(ctx, e, rates, chances.filter((c) => c.empireId === e.id), dangers.filter((d) => d.empireId === e.id), ev.turns, ev.doneFor(e.id))]),
   )
-  for (const d of all) d.loss = Math.max(0, -lives.get(d.empireId)!.worth(d.change)) * (d.ifLeft ? WEIGHTS.exposed : 1)
+  for (const d of all) d.loss = Math.max(0, -lives.get(d.empireId)!.worth(d.change)) * (d.ifLeft ? WEIGHTS.exposed : 1) * (ev.doneFor(d.empireId) ? 0 : 1)
   for (const c of chances) c.worth = Math.max(0, lives.get(c.empireId)!.worth(c.change))
   dangers.sort((a, b) => nearness(b) - nearness(a))
   exposed.sort((a, b) => nearness(b) - nearness(a))

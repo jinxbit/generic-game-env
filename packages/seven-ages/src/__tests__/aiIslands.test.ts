@@ -19,6 +19,8 @@ beforeAll(() => {
   midGame = s
 }, 60_000)
 
+// These empires have next to nothing on the board, so they would count as done for (aiFuture.test.ts): switched off here, as it is not what is tested.
+
 /** What the rule adds for an empire with a Spear and so many Galleys in one area. */
 function added(area: AreaId, galleys: number): number {
   const step = midGame.game.step
@@ -35,7 +37,7 @@ function added(area: AreaId, galleys: number): number {
     })
     g.areas[area].heldBy = empireId
   })
-  const worth = (spareShip: number) => tuned({ spareShip }, () => new Evaluator(contextFor(s, null), me).value(contextFor(s, null)))
+  const worth = (spareShip: number) => tuned({ spareShip, doneFor: 0 }, () => new Evaluator(contextFor(s, null), me).value(contextFor(s, null)))
   return worth(2) - worth(0)
 }
 
@@ -70,7 +72,7 @@ describe('an army on an island', () => {
       Object.assign(g.areas.wales, { city: 3, capitalOf: rival.id })
       g.step = { kind: 'move', marker: (g.step as { marker: string }).marker, player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, startControl: ['ireland'], invaded: [], crossed: [], censured: false }
     })
-    const { moves } = tuned({ ferry, city: 4 }, () => planMoves(s, me, new Evaluator(contextFor(s, null), me)))
+    const { moves } = tuned({ ferry, city: 4, doneFor: 0 }, () => planMoves(s, me, new Evaluator(contextFor(s, null), me)))
     return moves.filter((m) => m.path[m.path.length - 1] === 'wales').flatMap((m) => m.unitIds.map((id) => s.game.units[id].type)).sort()
   }
   const army = ['spear', 'spear', 'spear', 'spear']

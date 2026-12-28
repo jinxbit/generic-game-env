@@ -8,7 +8,7 @@ import { judge } from '../ai/goals/index.ts'
 import { planMoves } from '../ai/plans.ts'
 import { prospectsOf } from '../ai/goals/life.ts'
 import { chooseMove } from '../ai/player.ts'
-import { tuned } from '../ai/weights.ts'
+import { tuned, type Weights } from '../ai/weights.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { simplestMove } from '../bots.ts'
 import { ix } from '../engine/query.ts'
@@ -58,9 +58,9 @@ function capitalBeside(garrison: number) {
 
 describe('a march out of a capital', () => {
   /** What the threats make of sending these many away, against staying. */
-  const fear = (sent: number, exposed: number, tempted = 0, garrison = 6): number => {
+  const fear = (sent: number, exposed: number, tempted = 0, garrison = 6, more: Weights = {}): number => {
     const { state, me, empireId, home, away } = capitalBeside(garrison)
-    return tuned({ exposed, tempted }, () => {
+    return tuned({ exposed, tempted, ...more }, () => {
       const ev = judge(contextFor(state, null), me)
       const next = contextFor(state, null)
       const before = ev.parts(next).get('security') ?? 0
@@ -85,6 +85,18 @@ describe('a march out of a capital', () => {
     expect(fear(2, 0, 1, 3)).toBeLessThan(fear(2, 0, 0, 3) - 1)
     expect(fear(0, 0, 1, 3)).toBe(0)
   })
+
+  // Young empires of an age 1 game of 28 Dec 2026 stayed at home beside free land: what they won was counted a few Harvests ahead, what they risked over the empire's life.
+  it('counts what it risks by the measure of what it wins', () => {
+    expect(fear(2, 0, 1, 3, { alike: 1 })).toBeGreaterThan(fear(2, 0, 1, 3) + 0.5)
+    expect(fear(2, 0, 1, 3, { alike: 1 })).toBeLessThan(0)
+  })
+
+  // The Mitanni of the same game left their capital to one unit beside four empires, each just too weak to take it even so.
+  it('counts rivals just too weak a little, whether they are now or would be then', () => {
+    expect(fear(5, 1, 1, 8, { nearly: 0.12 })).toBeLessThan(fear(5, 1, 1, 8) - 0.1)
+    expect(fear(0, 1, 1, 8, { nearly: 0.12 })).toBe(0)
+  })
 })
 
 describe('an attack on the leader’s capital', () => {
@@ -105,8 +117,8 @@ describe('an attack on the leader’s capital', () => {
       g.players[rival.owner].glory = g.players[me].glory + 10
       g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [home] }
     })
-    for (const [exposed, tempted] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      const { moves } = tuned({ exposed, tempted }, () => planMoves(s, me, judge(contextFor(s, null), me)))
+    for (const [exposed, tempted, alike, nearly] of [[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0], [1, 1, 0, 0], [0, 1, 1, 0.12], [1, 1, 1, 0.12]]) {
+      const { moves } = tuned({ exposed, tempted, alike, nearly }, () => planMoves(s, me, judge(contextFor(s, null), me)))
       expect(moves.filter((x) => x.path.at(-1) === camp).reduce((n, x) => n + x.unitIds.length, 0)).toBeGreaterThanOrEqual(6)
     }
   })

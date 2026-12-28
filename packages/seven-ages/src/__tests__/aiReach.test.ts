@@ -2,7 +2,8 @@
 // worth more to an empire whose card scores sea zones.
 
 import { beforeAll, expect, it } from 'vitest'
-import { Evaluator } from '../ai/evaluate.ts'
+import { Evaluator, sorted } from '../ai/evaluate.ts'
+import { Reach } from '../ai/reach.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { CARD_SETS } from '../data/cards/index.ts'
@@ -10,7 +11,7 @@ import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { ix } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
-import type { UnitId } from '../types.ts'
+import type { EmpireId, UnitId } from '../types.ts'
 
 let midGame: GameState
 beforeAll(() => {
@@ -70,4 +71,24 @@ it('counts none where every sea zone is taken', () => {
 
 it('counts none for more of what it already leads in', () => {
   expect(reachOf('spear', false)).toBeLessThan(0.1)
+})
+
+it('counts a land over the sea once for each ship with a unit to carry, one unit staying behind', () => {
+  const { empireId } = midGame.game.step as { empireId: EmpireId }
+  const lands = (types: string[]) => {
+    const s = arrange(midGame, (g) => {
+      g.units = {}
+      g.leaders = {}
+      for (const st of Object.values(g.areas)) Object.assign(st, { heldBy: null, city: 0, fort: false, disordered: false, temple: null, capitalOf: null, artefacts: [] })
+      types.forEach((t, i) => (g.units[`u${i}` as UnitId] = { id: `u${i}` as UnitId, empireId, type: t, set: g.empires[empireId].counterSet, area: 'ireland', mp: 0 }))
+      g.areas.ireland.heldBy = empireId
+    })
+    const ctx = sorted(contextFor(s, null))
+    const land = (a: string) => (ix(ctx).area.get(a)!.kind === 'land' ? 1 : 0)
+    return new Reach().within(ctx, ctx.g.empires[empireId], ['ireland'], land).length
+  }
+  expect(lands(['spear', 'spear', 'spear'])).toBe(0)
+  expect(lands(['spear', 'galley', 'galley'])).toBe(1)
+  expect(lands(['spear', 'spear', 'galley', 'galley'])).toBe(1)
+  expect(lands(['spear', 'spear', 'spear', 'galley', 'galley'])).toBe(2)
 })

@@ -28,29 +28,46 @@ export class Reach {
    * `wants`: what an area counts for, the most wanted being taken first; 0 leaves it out. The context must have its units sorted by area.
    */
   within(ctx: Ctx, e: Empire, held: Iterable<AreaId>, wants: (a: AreaId) => number): AreaId[] {
-    const spare: { unit: Unit; to: AreaId[] }[] = []
+    interface Stack { left: number; infantry: Unit[]; used: Set<Unit> }
+    const spare: { unit: Unit; to: AreaId[]; over: AreaId[]; stack: Stack }[] = []
     const worth = new Map<AreaId, number>()
+    const wanted = (a: AreaId) => {
+      if (ctx.unitsByArea!.get(a)?.length) return false
+      let n = worth.get(a)
+      if (n === undefined) worth.set(a, (n = wants(a)))
+      return n > 0
+    }
     for (const from of held) {
       const here = ctx.unitsByArea?.get(from)?.filter((u) => u.empireId === e.id && !u.aboard) ?? []
       if (here.length < 2) continue
+      const infantry = here.filter((u) => unitType(u.type).cls === 'infantry')
+      const stack: Stack = { left: here.length - 1, infantry, used: new Set() }
       // A ship can also take a unit over with it, while another stays (06.010).
-      const rider = WEIGHTS.ferry && here.length > 2 ? here.find((u) => unitType(u.type).cls === 'infantry') : undefined
-      const able = here.map((unit) => ({ unit, to: this.from(ctx, e, unit, unitType(unit.type).cls === 'ship' ? rider : undefined).filter((a) => {
-        if (ctx.unitsByArea!.get(a)?.length) return false
-        let n = worth.get(a)
-        if (n === undefined) worth.set(a, (n = wants(a)))
-        return n > 0
-      }) })).filter((x) => x.to.length)
+      const rider = WEIGHTS.ferry && here.length > 2 ? infantry[0] : undefined
+      const able = here.map((unit) => ({
+        unit,
+        to: this.from(ctx, e, unit).filter(wanted),
+        over: rider && unitType(unit.type).cls === 'ship' ? this.from(ctx, e, unit, rider).filter(wanted) : [],
+        stack,
+      })).filter((x) => x.to.length || x.over.length)
       // The one that has nowhere to go stays; else the one with the fewest places.
-      if (able.length === here.length) able.splice(able.indexOf(able.reduce((a, b) => (b.to.length < a.to.length ? b : a))), 1)
+      if (able.length === here.length) able.splice(able.indexOf(able.reduce((a, b) => (choices(b) < choices(a) ? b : a))), 1)
       spare.push(...able)
     }
     const taken: AreaId[] = []
     // Those with the least choice choose first.
-    spare.sort((a, b) => a.to.length - b.to.length)
-    for (const { to } of spare) {
-      const left = to.filter((a) => !taken.includes(a))
-      if (left.length) taken.push(left.reduce((a, b) => (worth.get(b)! > worth.get(a)! ? b : a)))
+    spare.sort((a, b) => choices(a) - choices(b))
+    for (const { unit, to, over, stack } of spare) {
+      if (stack.used.has(unit) || stack.left < 1) continue
+      // One that marches off by itself, or crossed already, can't be taken over too.
+      const rider = stack.left > 1 ? stack.infantry.findLast((u) => !stack.used.has(u)) : undefined
+      const left = [...to, ...(rider ? over : [])].filter((a) => !taken.includes(a))
+      if (!left.length) continue
+      const goal = left.reduce((a, b) => (worth.get(b)! > worth.get(a)! ? b : a))
+      const gone = to.includes(goal) ? [unit] : [unit, rider!]
+      for (const u of gone) stack.used.add(u)
+      stack.left -= gone.length
+      taken.push(goal)
     }
     return taken
   }
@@ -67,20 +84,23 @@ export class Reach {
     return could ? 0.5 : 0
   }
 
+  /** Where a unit could go by itself; with a `rider`, the lands a ship could take it to that it can't march to. */
   private from(ctx: Ctx, e: Empire, unit: Unit, rider?: Unit): AreaId[] {
     const key = `${e.id}|${unit.area}|${unit.type}|${rider?.type ?? ''}`
     let to = this.known.get(key)
     if (!to) {
-      to = stepsOf(ctx, e, unit)
+      to = stepsOf(ctx, e, unit, rider)
       if (rider) {
         const marching = this.from(ctx, e, rider)
-        to = [...to, ...stepsOf(ctx, e, unit, rider).filter((a) => !marching.includes(a))]
+        to = to.filter((a) => !marching.includes(a))
       }
       this.known.set(key, to)
     }
     return to
   }
 }
+
+const choices = (x: { to: AreaId[]; over: AreaId[] }) => x.to.length + x.over.length
 
 function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolean): boolean {
   const def = Object.values(ARTEFACT_BY_ID).find((x) => x.kind === 'religion' && x.religion === religion)

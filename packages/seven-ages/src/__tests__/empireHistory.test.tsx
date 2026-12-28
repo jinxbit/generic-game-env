@@ -9,7 +9,7 @@ import type { GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf } from '../view/table/empireHistory.ts'
+import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, stopsOf, stopText, tradesOf } from '../view/table/empireHistory.ts'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -98,6 +98,22 @@ describe('one empire’s history', () => {
   })
 })
 
+describe('the moments of one empire', () => {
+  it('are those with something of its own, and tell all of its overview once', async () => {
+    const moments = (await worldHistory().read(past()))!
+    for (const { empire } of everyEmpire(live.game)) {
+      const stops = stopsOf(moments, log, empire.id, false)
+      expect(stops.flatMap((s) => s.events)).toEqual(eventsOf(log, empire.id, 'all', false))
+      expect(stops.map((s) => s.at)).toEqual([...new Set(stops.map((s) => s.at))].sort((a, b) => a - b))
+      const held = (at: number) => Object.keys(moments[at].game.areas).filter((a) => moments[at].game.areas[a].heldBy === empire.id)
+      moments.forEach((_, at) => {
+        if (at && held(at).join() !== held(at - 1).join()) expect(stops.map((s) => s.at)).toContain(at)
+      })
+      for (const s of stops) expect(stopText(moments, s, empire.id, (id) => id).length).toBeGreaterThan(0)
+    }
+  }, 30000)
+})
+
 describe('the Empire history panel', () => {
   const show = (state: GameState, pastStates: PlatformSlots['pastStates']) =>
     render(
@@ -135,6 +151,36 @@ describe('the Empire history panel', () => {
     expect(await screen.findByRole('figure', { name: 'Land areas' }, { timeout: 20000 })).toBeTruthy()
     topic('Money')
     expect(screen.getByRole('figure', { name: 'Money by turn' })).toBeTruthy()
+  }, 40000)
+
+  it('follows the empire on the map, through its own moments only, and back', async () => {
+    show(live, async () => past())
+    open()
+    const { empire, fallen } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
+    fireEvent.click(screen.getByTitle(/^Pick another empire/))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Empire' })).getByRole('button', { name: `${empire.name}${fallen ? ' (fallen)' : ''}` }))
+    const mode = () => within(screen.getByRole('group', { name: 'Map mode' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent
+    const before = mode()
+    fireEvent.click(screen.getByRole('button', { name: 'Follow on the map' }))
+    expect(mode()).toBe('History')
+    const box = screen.getByRole('region', { name: `Following ${empire.name}` })
+    const stops = stopsOf((await worldHistory().read(past()))!, log, empire.id, false)
+    await within(box).findByText(`1 of ${stops.length}`, undefined, { timeout: 20000 })
+    const slider = () => Number((screen.getByRole('slider', { name: 'Moment in history' }) as HTMLInputElement).value)
+    expect(slider()).toBe(stops[0].at)
+    fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+    expect(slider()).toBe(stops[1].at)
+    fireEvent.click(within(box).getByRole('button', { name: 'To its last moment' }))
+    expect(slider()).toBe(stops.at(-1)!.at)
+    // A tap on an event goes to its moment, and marks it in the list.
+    const first = screen.getAllByTitle('Show the map as it was then').at(-1)!
+    fireEvent.click(first)
+    expect(slider()).toBe(stops.find((x) => x.events.length)!.at)
+    expect(first.closest('li')!.getAttribute('aria-current')).toBe('true')
+    fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
+    expect(mode()).toBe(before)
+    expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Follow on the map' })).toBeTruthy()
   }, 40000)
 
   it('has no glory topic while glory is secret, and says when there is no empire yet', () => {

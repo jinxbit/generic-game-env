@@ -13,19 +13,23 @@
 // stops at that move.
 //
 // Different from the History map mode, which shows the whole world at one
-// moment; this is one empire over all of them.
+// moment; this is one empire over all of them. "Follow on the map" (Lior, 28
+// Dec 2026: "follow the history of a specific empire") joins the two: the
+// History map plays or steps through this empire's moments alone, and the
+// controls and what happened are here too, as on a phone this panel stands
+// where the timeline would. Meanwhile a tap on an event or a turn goes there.
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ChronicleEvent, EmpireId } from '../../types.ts'
 import { empireButton } from '../empireButton.ts'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
-import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf, type HistoryTopic, type Outcome, type Other } from './empireHistory.ts'
+import { averageGlory, battlesOf, count, everyEmpire, eventsOf, gloryOf, realmOf, signed, told, tradesOf, type HistoryTopic, type Outcome, type Other } from './empireHistory.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { MONEY_LABEL } from './moneyLedger.ts'
 import { AVERAGE, ChartKey, EVEN, GAIN, LOSS, TurnChart } from './TurnChart.tsx'
-import type { History } from './WorldHistory.tsx'
+import { FollowText, PlayButtons, type History } from './WorldHistory.tsx'
 
 const TOPICS: { id: HistoryTopic; label: string }[] = [
   { id: 'all', label: 'Overview' },
@@ -37,8 +41,6 @@ const TOPICS: { id: HistoryTopic; label: string }[] = [
 ]
 const NOTHING: Record<HistoryTopic, string> = { all: 'Nothing told yet.', battles: 'No battles.', trades: 'No trades.', glory: 'No glory won or lost.', money: 'No money in or out.', realm: 'Nothing changed.' }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const sum = <T,>(rows: T[], of: (x: T) => number) => rows.reduce((n, x) => n + of(x), 0)
 const tally = (rows: { outcome: Outcome }[], outcome: Outcome) => rows.filter((x) => x.outcome === outcome).length
 
@@ -50,28 +52,14 @@ export interface HistoryPick {
   turn: number | null
 }
 
-/** One event, in the empire's own terms where the chronicle's text is about everyone or in prose. */
-function told(e: ChronicleEvent, id: EmpireId, name: (id: EmpireId) => string, short: boolean): string {
-  if (e.kind === 'harvest') {
-    const n = sum(gloryOf([e], id), (r) => sum(r.parts, (p) => p.n))
-    return n ? `Harvest: ${signed(n)} glory.` : 'Harvest: no glory.'
-  }
-  if (e.kind === 'income' && typeof e.data?.total === 'number') return `Production: an income of $${e.data.total}.`
-  // Its full text lists every card put up: the Trades topic has it.
-  if (e.kind === 'trade' && short) {
-    const [r] = tradesOf([e], id)
-    return `Trade with ${r.other === 'deck' ? 'distant lands' : name(r.other)}: ${r.outcome === 'won' ? 'gained the most' : r.outcome === 'lost' ? 'the other side gained more' : 'even'}${r.levels ? `, ${count(r.levels, 'level')}` : ''}.`
-  }
-  return e.text
-}
-
-function Entry({ t, e, id, short }: { t: Table; e: ChronicleEvent; id: EmpireId; short: boolean }) {
+/** `seek`: while the empire is followed, a tap takes the map to that moment. `now`: the moment it shows. */
+function Entry({ t, e, id, short, seek, now }: { t: Table; e: ChronicleEvent; id: EmpireId; short: boolean; seek: (() => void) | null; now: boolean }) {
   const areas = e.areas ?? []
   const text = told(e, id, t.empireName, short)
   return (
-    <li className="flex items-start gap-1.5 py-0.5">
-      {areas.length ? (
-        <button type="button" data-key-role="info" className="min-w-0 flex-1 text-left hover:text-white hover:underline" title="Show it on the map" onClick={() => t.showAreas(areas)} {...(areas.length === 1 ? areaHover(t, areas[0]) : {})}>
+    <li aria-current={now || undefined} className={`flex items-start gap-1.5 py-0.5 ${now ? '-ml-1.5 border-l-2 border-amber-500 pl-1 text-amber-100' : ''}`}>
+      {seek || areas.length ? (
+        <button type="button" data-key-role="info" className="min-w-0 flex-1 text-left hover:text-white hover:underline" title={seek ? 'Show the map as it was then' : 'Show it on the map'} onClick={seek ?? (() => t.showAreas(areas))} {...(areas.length === 1 ? areaHover(t, areas[0]) : {})}>
           {text}
         </button>
       ) : (
@@ -169,7 +157,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
   const { watch } = history
   useEffect(() => watch(), [watch])
   const known = (id: EmpireId | null) => empires.find((x) => x.empire.id === id)
-  const chosen = known(pick.empire) ?? known(actingEmpire(t)) ?? empires.find((x) => x.empire.owner === t.me) ?? empires[0]
+  const chosen = known(history.following?.id ?? null) ?? known(pick.empire) ?? known(actingEmpire(t)) ?? empires.find((x) => x.empire.owner === t.me) ?? empires[0]
   const id = chosen?.empire.id ?? ''
   const secret = g.gloryBank !== null && !g.ended
   const upTo = g.chronicle.at(-1)?.seq ?? 0
@@ -188,7 +176,11 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
   const to = Math.max(from, fell ?? g.turn)
   const turns = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const turn = pick.turn !== null && turns.includes(pick.turn) ? pick.turn : null
-  const setTurn = (x: number | null) => setPick({ empire: id, topic, turn: x })
+  const following = history.following?.id === id ? history.following : null
+  const setTurn = (x: number | null) => {
+    setPick({ empire: id, topic, turn: x })
+    if (following && x !== null) history.follow(id, x)
+  }
   const show = (x: HistoryTopic) => setPick({ empire: id, topic: x, turn })
   const inTurn = <T extends { turn: number }>(rows: T[], x: number | null) => (x === null ? rows : rows.filter((r) => r.turn === x))
   const at = (x: number | null) => (x === null ? 'All turns' : `Turn ${x}`)
@@ -327,6 +319,8 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
                 aria-pressed={e.id === id}
                 onClick={() => {
                   setPick({ empire: e.id, topic, turn: null })
+                  // The next one is followed from the same time on.
+                  if (following) history.follow(e.id, history.moments[history.at]?.turn ?? null)
                   setChoosing(false)
                 }}
                 className={`${look.className} px-1.5 py-0.5 ${fallen ? 'italic' : ''}`}
@@ -340,6 +334,34 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
             )
           })}
         </div>
+      )}
+      {following ? (
+        <section aria-label={`Following ${empire.name}`} className="flex flex-col gap-1 rounded border border-amber-700/70 bg-neutral-900 p-1.5">
+          <div className="flex items-center gap-1">
+            <PlayButtons h={history} />
+            <button type="button" data-key-role="info" className="ml-auto shrink-0 rounded border border-neutral-700 px-2 py-1 text-neutral-300 hover:bg-neutral-800" onClick={() => history.follow(null)} title="Back to the map as it is now">
+              Stop
+            </button>
+          </div>
+          {once(() => (
+            <FollowText h={history} name={t.empireName} />
+          ))}
+        </section>
+      ) : (
+        history.available && (
+          <button
+            type="button"
+            data-key-role="info"
+            className="self-start rounded border border-amber-600 bg-amber-950/50 px-2 py-1 font-semibold text-amber-200 hover:bg-amber-900/60"
+            onClick={() => {
+              setPick({ empire: id, topic, turn })
+              history.follow(id, turn)
+            }}
+            title="Take the map back in time and go through this empire's moments, one after the other"
+          >
+            Follow on the map{turn !== null ? ` from turn ${turn}` : ''}
+          </button>
+        )
       )}
       <div className="flex flex-wrap gap-1" role="group" aria-label="Topic">
         {TOPICS.filter((x) => !(secret && x.id === 'glory')).map((x) => (
@@ -367,7 +389,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
                 .filter((e) => e.turn === x)
                 .reverse()
                 .map((e) => (
-                  <Entry key={e.seq} t={t} e={e} id={id} short={topic === 'all'} />
+                  <Entry key={e.seq} t={t} e={e} id={id} short={topic === 'all'} seek={following && history.moments.length ? () => history.seek(e.seq) : null} now={Boolean(following?.stop?.events.includes(e))} />
                 ))}
             </ul>
           </div>

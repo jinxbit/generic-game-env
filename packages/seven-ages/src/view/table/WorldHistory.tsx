@@ -18,19 +18,25 @@
 // The Empire history panel (./EmpireHistory.tsx) draws from the same reading
 // (`watch`), so the past is also read while that panel is open.
 //
+// One empire can be followed (Lior, 28 Dec 2026), from its Empire history panel:
+// playing and stepping then go through its own moments alone (./empireHistory.ts
+// `stopsOf`), the texts and the outlines on the map keep to what concerned it,
+// and the line of time is marked where they are. The slider still goes anywhere.
+//
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
 // the Orders and the other panels stay in the present.
 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { AreaId } from '../../types.ts'
+import type { AreaId, EmpireId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
-import { makeQueries, type Table } from './context.ts'
+import { makeQueries, type MapMode, type Table } from './context.ts'
+import { stopsOf, stopText, type Stop } from './empireHistory.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
 import { Painted } from '../counterStripes.tsx'
 
@@ -40,6 +46,8 @@ const SPEEDS = [
   { label: '2×', ms: 550 },
   { label: '4×', ms: 275 },
 ]
+/** One empire's moments stay this much longer: there are fewer, and each has more to read. */
+const FOLLOW_SLOWER = 2.5
 /** The charts over the slider. */
 const CHARTS = [
   { id: 'land', label: 'Land', title: 'The land each empire held' },
@@ -49,7 +57,17 @@ const CHARTS = [
 /** How many of a moment's events the timeline tells before "and n more". */
 const TOLD = 3
 
+/** The empire whose moments are gone through. */
+export interface Following {
+  id: EmpireId
+  stops: Stop[]
+  /** The one shown, or null when the slider stands between two. */
+  stop: Stop | null
+}
+
 export interface History {
+  /** The platform can hand over the past. */
+  available: boolean
   /** The table as it was at the moment shown, or null outside History mode and until it has been read. */
   past: Table | null
   moments: WorldMoment[]
@@ -57,6 +75,14 @@ export interface History {
   /** The moment shown; the last is now. */
   at: number
   go: (at: number) => void
+  /** Where playing begins and ends: the first and last moment, or the followed empire's. */
+  first: number
+  last: number
+  following: Following | null
+  /** Take the map back and go through one empire's moments, from its first in `turn` or later (null: its very first); no empire stops it. */
+  follow: (id: EmpireId | null, turn?: number | null) => void
+  /** To the moment a chronicle event is part of. */
+  seek: (seq: number) => void
   /** One moment on (1) or back (-1), gliding to it first if it is out of view or far from its middle. */
   step: (by: number) => void
   /** The map's way to glide to an area, filled by the map drawn. */
@@ -145,16 +171,38 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   useEffect(() => {
     if (on) return
     callOff()
+    setFollowed(null)
     setPlaying(false)
     setArea(null)
   }, [on])
   const end = Math.max(0, moments.length - 1)
   const at = Math.min(index ?? end, end)
+  // `begin`: the turn to start at, until the past has been read that far.
+  const [followed, setFollowed] = useState<{ id: EmpireId; begin: number | null | undefined; back: MapMode } | null>(null)
+  const who = on ? (followed?.id ?? null) : null
+  const chronicle = t.g.chronicle
+  const secret = t.g.gloryBank !== null && !t.g.ended
+  const stops = useMemo(() => (who ? stopsOf(moments, chronicle, who, secret) : null), [moments, chronicle, who, secret])
+  const first = stops?.[0]?.at ?? (stops ? at : 0)
+  const last = stops ? (stops.at(-1)?.at ?? at) : end
+  /** The moment `by` on from `i`, or `i` itself where there is none. */
+  const beside = (i: number, by: number) => (stops ? ((by > 0 ? stops.find((s) => s.at > i) : stops.findLast((s) => s.at < i))?.at ?? i) : Math.min(end, Math.max(0, i + by)))
   const go = (i: number) => setIndex(i >= end ? null : Math.max(0, i))
+  // The first moment of an empire just followed, once the past is there: at once, and the map to where it was.
+  useEffect(() => {
+    if (!stops || !moments.length || followed?.begin === undefined) return
+    const { begin } = followed
+    const s = (begin === null ? stops[0] : stops.find((x) => x.turn >= begin)) ?? stops.at(-1)
+    setFollowed({ ...followed, begin: undefined })
+    if (!s) return
+    callOff()
+    go(s.at)
+    if (s.areas.length) t.showAreas(s.areas)
+  }, [stops, followed]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Show moment `i`, after gliding to where it happened if that is out of view or far from its middle (with an area selected the map stays on it). */
   const show = (i: number) => {
     callOff()
-    const where = area ? undefined : (moments[i]?.changed[0] ?? moments[i]?.battles[0])
+    const where = area ? undefined : (stops ? stops.find((s) => s.at === i)?.areas[0] : (moments[i]?.changed[0] ?? moments[i]?.battles[0]))
     const cancel = where && reach.current?.(where, () => {
       coming.current = null
       go(i)
@@ -166,16 +214,37 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   // One moment at a time, each timed from when it was drawn, so a slow map never falls behind.
   useEffect(() => {
     if (!playing) return
-    if (at >= end) return setPlaying(false)
-    const id = setTimeout(() => showLatest(at + 1), SPEEDS[speed].ms)
+    if (at >= last) return setPlaying(false)
+    const id = setTimeout(() => showLatest(beside(at, 1)), SPEEDS[speed].ms * (stops ? FOLLOW_SLOWER : 1))
     return () => clearTimeout(id)
-  }, [playing, at, end, speed, showLatest])
+  }, [playing, at, last, speed, stops, showLatest]) // eslint-disable-line react-hooks/exhaustive-deps
   const annals = t.g.annals
   const years = useMemo(() => yearsOf(moments, annals ?? []), [moments, annals])
   const shown = on ? moments[at] : undefined
   // Rebuilt with the table (its players, its setters); the heavy part, the map, reads only `game`, which stays the same object.
   const past = shown ? pastTable(t, shown) : null
   return {
+    available: Boolean(platform?.pastStates),
+    first,
+    last,
+    following: stops && who ? { id: who, stops, stop: stops.find((s) => s.at === at) ?? null } : null,
+    follow: (id, turn = null) => {
+      setPlaying(false)
+      if (!id) {
+        callOff()
+        setFollowed(null)
+        if (followed) t.setMode(followed.back)
+        return
+      }
+      setArea(null)
+      setFollowed({ id, begin: turn, back: followed?.back ?? t.mode })
+      t.setMode('history')
+    },
+    seek: (seq) => {
+      setPlaying(false)
+      const i = moments.findIndex((m) => m.seq >= seq)
+      if (i >= 0) show(i)
+    },
     past,
     moments,
     years,
@@ -187,13 +256,13 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     },
     step: (by) => {
       setPlaying(false)
-      show(Math.min(end, Math.max(0, (coming.current?.at ?? at) + by)))
+      show(beside(coming.current?.at ?? at, by))
     },
     reach,
     playing,
     toggle: () => {
       callOff()
-      if (!playing && at >= end) setIndex(0)
+      if (!playing && at >= last) go(first)
       setPlaying(!playing)
     },
     speed,
@@ -207,6 +276,59 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     setArea,
     watch,
   }
+}
+
+const BUTTON = 'flex h-7 w-7 items-center justify-center rounded border border-neutral-700 text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
+
+/** To the first moment, one back, play, one on, to the last: of the world, or of the empire followed. */
+export function PlayButtons({ h }: { h: History }) {
+  const { at, first, last, following } = h
+  const none = first === last
+  const whose = following ? 'its ' : 'the '
+  return (
+    <>
+      <button type="button" className={BUTTON} disabled={at <= first} onClick={() => h.go(first)} aria-label="To the beginning" title={`To ${whose}beginning`}>
+        <PlayerIcon kind="first" className="h-3.5 w-3.5" />
+      </button>
+      <button type="button" className={BUTTON} disabled={at <= first} onClick={() => h.step(-1)} aria-label="One moment back" title="One moment back">
+        <PlayerIcon kind="back" className="h-3.5 w-3.5" />
+      </button>
+      <button type="button" className={`${BUTTON} w-10! border-amber-500! bg-amber-700 text-white`} disabled={none} onClick={h.toggle} aria-label={h.playing ? 'Pause' : 'Play'} title={h.playing ? 'Pause' : at >= last ? 'Play from the beginning' : 'Play'}>
+        <PlayerIcon kind={h.playing ? 'pause' : 'play'} className="h-3.5 w-3.5" />
+      </button>
+      <button type="button" className={BUTTON} disabled={at >= last} onClick={() => h.step(1)} aria-label="One moment on" title="One moment on">
+        <PlayerIcon kind="next" className="h-3.5 w-3.5" />
+      </button>
+      <button type="button" className={BUTTON} disabled={at >= last} onClick={() => h.go(last)} aria-label={following ? 'To its last moment' : 'To now'} title={following ? 'To its last moment' : 'To now'}>
+        <PlayerIcon kind="last" className="h-3.5 w-3.5" />
+      </button>
+    </>
+  )
+}
+
+const whenOf = (m: WorldMoment, turn = m.turn) => (turn > 0 ? `Turn ${turn} · Age ${m.age}` : 'Before the first turn')
+
+/** When the followed empire's moment was and what happened to it there, for its panel (./EmpireHistory.tsx). */
+export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => string }) {
+  const { following, moments, at, years } = h
+  if (!following) return null
+  const { stop, stops, id } = following
+  return (
+    <div>
+      <p className="flex items-baseline gap-2">
+        <strong className="text-amber-200">{years[at] ?? whenOf(moments[at], stop?.turn)}</strong>
+        {years[at] && <span className="min-w-0 truncate text-neutral-400">{whenOf(moments[at], stop?.turn)}</span>}
+        {stop && (
+          <span className="ml-auto shrink-0 text-neutral-500">
+            {stops.indexOf(stop) + 1} of {stops.length}
+          </span>
+        )}
+      </p>
+      <ul className="leading-snug">
+        {stop ? stopText(moments, stop, id, name).map((text, i) => <li key={i}>{text}</li>) : <li className="text-neutral-500">Nothing of its own at this moment.</li>}
+      </ul>
+    </div>
+  )
 }
 
 /** Every empire's land over the moments, stacked in the order they rose: `path` in a box `moments - 1` wide and 100 high. */
@@ -273,10 +395,12 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
   const end = moments.length - 1
   const now = at === end
   const year = h.years[at]
-  const when = m.turn > 0 ? `Turn ${m.turn} · Age ${m.age}` : 'Before the first turn'
-  const told = m.events.length || at === 0 ? m.events.map((e) => eventLine(e, (id) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? id, glorySecret(moments))) : changesText(moments[at - 1].game, m)
+  const { following } = h
+  const stop = following?.stop ?? null
+  const when = whenOf(m, stop?.turn)
+  const nameOf = (id: EmpireId) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? moments[end].game.empires[id]?.name ?? moments[end].game.fallen.find((x) => x.id === id)?.name ?? id
+  const told = following && stop ? stopText(moments, stop, following.id, nameOf) : m.events.length || at === 0 ? m.events.map((e) => eventLine(e, nameOf, glorySecret(moments))) : changesText(moments[at - 1].game, m)
   const pct = (i: number) => (end ? (i / end) * 100 : 0)
-  const button = 'flex h-7 w-7 items-center justify-center rounded border border-neutral-700 text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
   const turns = (
     <div className="relative h-3.5 text-[10px] text-neutral-500" aria-hidden>
       {marks.map((x) => (
@@ -288,6 +412,11 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
   )
   const slider = (
     <>
+      {following && (
+        <svg data-stops viewBox={`0 0 ${Math.max(1, end)} 1`} preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 w-full overflow-visible" aria-hidden>
+          <path d={following.stops.map((s) => `M${s.at},0V1`).join('')} stroke="#fbbf24" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
       <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_3px_#000]" style={{ left: `${pct(at)}%` }} />
       <input
         type="range"
@@ -304,6 +433,17 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
   )
   return (
     <section aria-label="World history" hidden={hidden} className={frame}>
+      {following && (
+        <div className="mb-1 flex items-center gap-2">
+          <span className="min-w-0 truncate">
+            Following <strong className="text-amber-200">{nameOf(following.id)}</strong>
+            {stop && <span className="text-neutral-500"> · {following.stops.indexOf(stop) + 1} of {following.stops.length}</span>}
+          </span>
+          <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800" onClick={() => h.follow(null)}>
+            Stop following
+          </button>
+        </div>
+      )}
       {!h.small && (
         <>
           <div className="flex items-baseline gap-2">
@@ -311,7 +451,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
             {year && <span className="min-w-0 truncate text-neutral-400">{when}</span>}
             {now && <span className="shrink-0 rounded bg-neutral-800 px-1.5 text-neutral-300">Now</span>}
             {/* A phone has no room for the count beside a dated moment and the charts' names. */}
-            <span className="ml-auto shrink-0 text-neutral-500">{compact ? null : `${at + 1} of ${moments.length}`}</span>
+            <span className="ml-auto shrink-0 text-neutral-500">{compact || following ? null : `${at + 1} of ${moments.length}`}</span>
             <div className="flex shrink-0 overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
               {CHARTS.map((c) => (
                 <button key={c.id} type="button" aria-pressed={chart === c.id} onClick={() => setChart(c.id)} title={c.title} className={`px-2 py-0.5 whitespace-nowrap ${chart === c.id ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
@@ -341,7 +481,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
               <svg viewBox={`0 0 ${Math.max(1, end)} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
                 {bands.map((b) => (
                   <Painted key={b.key} colour={b.colour} step={Math.max(1, end) / 80} strong upright>
-                    {(paint) => <path d={b.path} fill={paint} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />}
+                    {(paint) => <path d={b.path} fill={paint} opacity={following && !b.key.startsWith(`${following.id}|`) ? 0.3 : undefined} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />}
                   </Painted>
                 ))}
               </svg>
@@ -352,21 +492,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
         </>
       )}
       <div className={`flex items-center gap-1 ${h.small ? '' : 'mt-1'}`}>
-        <button type="button" className={button} disabled={at === 0} onClick={() => h.go(0)} aria-label="To the beginning" title="To the beginning">
-          <PlayerIcon kind="first" className="h-3.5 w-3.5" />
-        </button>
-        <button type="button" className={button} disabled={at === 0} onClick={() => h.step(-1)} aria-label="One moment back" title="One moment back">
-          <PlayerIcon kind="back" className="h-3.5 w-3.5" />
-        </button>
-        <button type="button" className={`${button} w-10! border-amber-500! bg-amber-700 text-white`} disabled={end === 0} onClick={h.toggle} aria-label={h.playing ? 'Pause' : 'Play'} title={h.playing ? 'Pause' : now ? 'Play from the beginning' : 'Play'}>
-          <PlayerIcon kind={h.playing ? 'pause' : 'play'} className="h-3.5 w-3.5" />
-        </button>
-        <button type="button" className={button} disabled={now} onClick={() => h.step(1)} aria-label="One moment on" title="One moment on">
-          <PlayerIcon kind="next" className="h-3.5 w-3.5" />
-        </button>
-        <button type="button" className={button} disabled={now} onClick={() => h.go(end)} aria-label="To now" title="To now">
-          <PlayerIcon kind="last" className="h-3.5 w-3.5" />
-        </button>
+        <PlayButtons h={h} />
         <span className="mr-auto min-w-0 truncate pl-1 font-semibold text-amber-200">{h.small && (year ?? when)}</span>
         {/* Minimised on a phone, the date has the speeds' place. */}
         {!(h.small && compact) && (
@@ -378,7 +504,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
             ))}
           </div>
         )}
-        <button type="button" className={`${button} ml-1`} onClick={() => h.setSmall(!h.small)} aria-expanded={!h.small} aria-label={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'} title={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'}>
+        <button type="button" className={`${BUTTON} ml-1`} onClick={() => h.setSmall(!h.small)} aria-expanded={!h.small} aria-label={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'} title={h.small ? 'Show the whole history panel' : 'Minimise to the play controls'}>
           {h.small ? '▴' : '▾'}
         </button>
       </div>

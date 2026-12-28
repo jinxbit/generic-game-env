@@ -389,9 +389,14 @@ function stepMarks(t: Table, focus: number | null) {
   return { highlight: [...highlight], choosable, mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
-/** What the History map marks: the areas that changed at this moment, outlined together, and its battles. */
+/** What the History map marks: the areas that changed at this moment, outlined together, and its battles; while an empire is followed, only its own. */
 function momentMarks(h: History): ReturnType<typeof stepMarks> {
   const m = h.moments[h.at]
+  const stop = h.following?.stop
+  if (stop) {
+    const battles = stop.events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? [])
+    return { highlight: stop.areas, choosable: [], mergeHighlight: stop.areas, dimmed: [], badges: Object.fromEntries(battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
+  }
   return { highlight: m.changed, choosable: [], mergeHighlight: m.changed, dimmed: [], badges: Object.fromEntries(m.battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
 }
 

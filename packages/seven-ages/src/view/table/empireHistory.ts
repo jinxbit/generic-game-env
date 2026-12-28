@@ -4,6 +4,10 @@
 // end of each turn from the moments of the past (./worldHistory.ts), which the
 // game doesn't keep.
 //
+// Following an empire through the past (Lior, 28 Dec 2026: "follow the history
+// of a specific empire") goes by its stops: the moments with something of its
+// own in them (`stopsOf`).
+//
 // Everything is counted by the chronicle's numbers (`data`), never by reading
 // its texts.
 //
@@ -11,7 +15,7 @@
 
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData } from '../../types.ts'
-import type { WorldMoment } from './worldHistory.ts'
+import { changesText, type WorldMoment } from './worldHistory.ts'
 
 /** The panel's views; all but the overview have graphs. */
 export type HistoryTopic = 'all' | 'glory' | 'money' | 'realm' | 'battles' | 'trades'
@@ -160,4 +164,64 @@ export function eventsOf(chronicle: ChronicleEvent[], id: EmpireId, topic: Histo
     if (secret && TOPIC[e.kind] === 'glory') return false
     return topic === 'all' ? !ROUTINE.has(e.kind) : TOPIC[e.kind] === topic
   })
+}
+
+/** A moment of the past with something of one empire's in it. */
+export interface Stop {
+  /** The moment's place among them all. */
+  at: number
+  turn: number
+  /** What the chronicle tells of the empire there, oldest first. */
+  events: ChronicleEvent[]
+  /** Areas it took, lost or changed there, and those its events name. */
+  areas: AreaId[]
+}
+
+/**
+ * The moments that concern the empire, oldest first: where the overview tells
+ * something of it, or its land, cities or capital changed. What makes no
+ * moment of its own (a trade, a leader) is told at the next one.
+ */
+export function stopsOf(moments: WorldMoment[], chronicle: ChronicleEvent[], id: EmpireId, secret: boolean): Stop[] {
+  const events = eventsOf(chronicle, id, 'all', secret)
+  const stops: Stop[] = []
+  let next = 0
+  moments.forEach((m, at) => {
+    const from = next
+    while (next < events.length && events[next].seq <= m.seq) next++
+    const own = events.slice(from, next)
+    const before = moments[at - 1]?.game
+    const changed = m.changed.filter((a) => [before?.areas[a], m.game.areas[a]].some((x) => x?.heldBy === id || x?.capitalOf === id))
+    if (!own.length && !changed.length) return
+    // A Harvest closes its own turn, though the next may have begun in the same move.
+    stops.push({ at, turn: own[0]?.turn ?? m.turn, events: own, areas: [...new Set([...changed, ...own.flatMap((e) => e.areas ?? [])])] })
+  })
+  return stops
+}
+
+/** A stop in words: its events in the empire's own terms, then the changes on the map they don't name. */
+export function stopText(moments: WorldMoment[], stop: Stop, id: EmpireId, name: (id: EmpireId) => string): string[] {
+  const m = moments[stop.at]
+  const before = moments[stop.at - 1]?.game
+  const named = new Set(stop.events.flatMap((e) => e.areas ?? []))
+  const changed = m.changed.filter((a) => stop.areas.includes(a) && !named.has(a))
+  return [...stop.events.map((e) => told(e, id, name, true)), ...(before && changed.length ? changesText(before, { ...m, changed }) : [])]
+}
+
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
+export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** One event, in the empire's own terms where the chronicle's text is about everyone or in prose. */
+export function told(e: ChronicleEvent, id: EmpireId, name: (id: EmpireId) => string, short: boolean): string {
+  if (e.kind === 'harvest') {
+    const n = gloryOf([e], id).flatMap((r) => r.parts).reduce((sum, p) => sum + p.n, 0)
+    return n ? `Harvest: ${signed(n)} glory.` : 'Harvest: no glory.'
+  }
+  if (e.kind === 'income' && typeof e.data?.total === 'number') return `Production: an income of $${e.data.total}.`
+  // Its full text lists every card put up: the Trades topic has it.
+  if (e.kind === 'trade' && short) {
+    const [r] = tradesOf([e], id)
+    if (r) return `Trade with ${r.other === 'deck' ? 'distant lands' : name(r.other)}: ${r.outcome === 'won' ? 'gained the most' : r.outcome === 'lost' ? 'the other side gained more' : 'even'}${r.levels ? `, ${count(r.levels, 'level')}` : ''}.`
+  }
+  return e.text
 }

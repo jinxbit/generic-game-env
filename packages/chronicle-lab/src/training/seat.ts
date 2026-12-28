@@ -4,7 +4,9 @@
 // trained computer players have the others (Lior, 27 Dec 2026: Claude against
 // the trained AI). See "Playing a seat against it" in this package's README.
 //
-//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1 --round <id> --title '<title>' [--age-1]
+//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1 --round <id> --title '<title>' [--age-1] [--players 5] [--most-empires 3]
+//   … moves <dir> [turn]      what everybody did, with each move's place in the log
+//   … why <dir> <place>       what a computer player compared when it made that move
 //   … view <dir> [table|faiths|hand|empire <name>|near <area>|to <area>|area <area>|log [n]|do]
 //   … try  <dir> '<action or list of actions>'
 //   … play <dir> '<action or list of actions>' --why '<reason>'
@@ -19,8 +21,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
-import { chooseMove, contextFor, pendingOf, WEIGHTS, type GameState } from '@game-platform/seven-ages/training'
-import { registerGame } from '@game-platform/sdk'
+import { chooseWithCare, contextFor, explain, pendingOf, WEIGHTS, type GameState } from '@game-platform/seven-ages/training'
+import { registerGame, replayActions } from '@game-platform/sdk'
 import { gameDefinition, NEW_ROOM_OPTIONS, redact } from '@game-platform/seven-ages/rules'
 import { cardById } from '../../../seven-ages/src/data/cards/index.ts'
 import { PRINTED_CARDS } from '../../../seven-ages/src/data/cards/ce/printed.ts'
@@ -57,10 +59,12 @@ interface Kept {
   reasons: Record<number, string>
   /** When each turn began, to count what it cost whoever sits there. */
   began: Record<number, string>
+  /** What each move brought about, by its place in the game's log: for looking for the computer players' mistakes afterwards. */
+  told?: Record<number, string[]>
   state: GameState
 }
 
-const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, round: { type: 'string' }, title: { type: 'string' }, 'age-1': { type: 'boolean' }, plain: { type: 'boolean' } } })
+const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, round: { type: 'string' }, title: { type: 'string' }, 'age-1': { type: 'boolean' }, players: { type: 'string' }, 'most-empires': { type: 'string' }, open: { type: 'boolean' }, plain: { type: 'boolean' } } })
 const [command, dir, ...rest] = positionals
 const file = join(resolve(dir ?? '.'), 'seat.json')
 
@@ -91,13 +95,15 @@ function others(k: Kept, random: () => number): string[] {
     }
     const who = pendingOf(g).find((p) => p !== me)
     if (!who) break
-    const wish = chooseMove(k.state, who, k.seed)
+    const wish = chooseWithCare(k.state, who, k.seed)
+    const at = k.state.actionHistory.length
     try {
       k.state = play(k.state, wish, random)
     } catch (error) {
       k.refused.push(`${wish.type}: ${error instanceof Error ? error.message : String(error)}`)
       k.state = play(k.state, simplestMove(k.state, k.seed), random)
     }
+    ;(k.told ??= {})[at] = [`${who} ${wish.type}`, ...k.state.game.lastEvents]
     told.push(...said(k, who, wish))
   }
   return told
@@ -111,7 +117,8 @@ function said(k: Kept, who: string, a: GameAction): string[] {
 
 // ------------------------------------------------------------------ reading
 
-const seen = (k: Kept): GameState => ({ ...k.state, game: redact(k.state, meOf(k)) })
+/** What the seat may see; with --open everything, for judging a game rather than playing it. */
+const seen = (k: Kept): GameState => o.open ? k.state : ({ ...k.state, game: redact(k.state, meOf(k)) })
 
 const unitText = (ctx: Ctx, area: string, x: string, me: string): string => {
   const units = stackOf(ctx.g, area, x)
@@ -294,7 +301,7 @@ export function published(k: Kept): { round: Round; game: GameResult } {
   return {
     round: {
       kind: 'test', ...(k.round ?? { id: 'claude-vs-ai', title: 'Claude against the trained AI', created: '2026-12-27T21:00:00.000Z' }),
-      note: 'Claude plays one seat itself, seeing only what that seat may see; the trained AI has the other two.',
+      note: 'Claude plays one seat itself, seeing only what that seat may see; the trained AI has the others.',
       turns: k.turns, cut: k.cut, carry: 3, players: ids.length, games: 1, seed: k.seed, base: { ...WEIGHTS },
       names: ids.map((_, i) => (i === k.seat ? 'Claude' : `Trained AI ${++ai}`)), outside: [k.seat],
     },
@@ -330,12 +337,32 @@ if (command === 'new') {
   mkdirSync(resolve(dir), { recursive: true })
   const seed = Number(o.seed ?? 1)
   const turns = Number(o.turns ?? 14)
-  const options = o['age-1'] ? { totalHistory: true } : undefined
-  const state = newGame({ players: 3, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: turns } })
+  const own = { ...(o['age-1'] ? { totalHistory: true } : {}), ...(o['most-empires'] ? { maxEmpires: Number(o['most-empires']) } : {}) }
+  const options = Object.keys(own).length ? own : undefined
+  const state = newGame({ players: Number(o.players ?? 3), seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: turns } })
   const k: Kept = { round: { id: o.round ?? 'claude-vs-ai', title: o.title ?? 'Claude against the trained AI', created: new Date().toISOString(), ...(options ? { options } : {}) }, seed, seat: Number(o.seat ?? 1) - 1, turns, cut: Number(o.cut ?? 8), drawn: 0, curve: [], turn: 0, refused: [], reasons: {}, began: {}, state }
   after(k, others(k, numbersFrom(k)))
 } else if (command === 'view') console.log(look(load(), rest))
-else if (command === 'try') {
+else if (command === 'moves') {
+  const k = load()
+  for (const [at, told] of Object.entries(k.told ?? {})) {
+    if (!rest[0] || k.state.actionHistory[Number(at)]?.turn === Number(rest[0])) console.log(`${at} ${told.join(' | ')}`)
+  }
+} else if (command === 'why') {
+  const k = load()
+  const at = Number(rest[0])
+  const made = k.state.actionHistory[at].action as GameAction
+  const start = newGame({ players: idsOf(k.state).length, seed: k.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...k.round?.options, endAfterTurn: k.turns } })
+  const before = replayActions(start, k.state.actionHistory.slice(0, at)) as GameState
+  const thought = explain(before, made.playerId, made, k.seed)
+  console.log(JSON.stringify(made))
+  for (const c of thought.choices) {
+    console.log(`\n${c.about}${c.empireId ? ` [${c.empireId}]` : ''}`)
+    for (const x of c.options) console.log(`  ${x.chosen ? '>' : ' '} ${x.worth.toFixed(2)} ${x.text}`)
+    if (c.because.length) console.log(`  because ${c.because.map((b) => `${b.part} ${b.glory.toFixed(2)}`).join(', ')}`)
+  }
+  for (const x of thought.said) console.log(x)
+} else if (command === 'try') {
   const k = load()
   const random = testRandom(987654)
   for (const a of parse(k, rest[0])) {
@@ -352,7 +379,10 @@ else if (command === 'try') {
     const at = k.state.actionHistory.length
     k.state = play(k.state, a, random)
     if (o.why && !Object.values(k.reasons).slice(-1).includes(o.why)) k.reasons[at] = o.why
+    ;(k.told ??= {})[at] = [`${meOf(k)} ${a.type}`, ...k.state.game.lastEvents]
     told.push(...said(k, meOf(k), a))
+    // Another may answer first, say with a card; then on with the list.
+    if (!pendingOf(k.state.game).includes(meOf(k))) told.push(...others(k, random))
   }
   after(k, [...told, ...others(k, random)])
 } else if (command === 'publish') publish(load())

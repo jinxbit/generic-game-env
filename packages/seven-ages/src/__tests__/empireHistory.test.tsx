@@ -5,12 +5,16 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { applyLoggedAction, resolveHistory } from '@game-platform/sdk'
 import type { PastStates, PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
+import type { Table } from '../view/table/context.ts'
+import { EmpireBattle } from '../view/table/EmpireBattle.tsx'
 import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, linesOf, realmOf, stopsOf, stopText, tradesOf } from '../view/table/empireHistory.ts'
 import { addressOf, askedIn } from '../view/table/historyLink.tsx'
+import type { HarvestData } from '../view/table/HarvestReport.tsx'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -193,10 +197,30 @@ describe('the Empire history panel', () => {
     fireEvent.click(first)
     expect(slider()).toBe(stops.find((x) => x.parts[0].events.length)!.at)
     expect(first.closest('li')!.getAttribute('aria-current')).toBe('true')
+    // Any other mode keeps following: the same moment, and the steps go on (Lior, 28 Dec 2026).
+    const pick = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name }))
+    fireEvent.click(within(box).getByRole('button', { name: 'To the beginning' }))
+    for (const [i, name] of ['Political', 'Religion', 'History'].entries()) {
+      pick(name)
+      expect(mode()).toBe(name)
+      expect(slider()).toBe(stops[i].at)
+      fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+      expect(slider()).toBe(stops[i + 1].at)
+    }
+    // Another turn asked for keeps the mode picked too.
+    pick('Religion')
+    fireEvent.click(first)
+    expect(mode()).toBe('Religion')
+    pick('History')
     fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
     expect(mode()).toBe(before)
     expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Follow on the map' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Follow on the map' }))
+    pick('Religion')
+    expect(screen.getByRole('region', { name: 'World history' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(mode()).toBe('Religion')
+    expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
   }, 40000)
 
   it('opens on the empire and turn in the page’s address, and keeps the address up with what is shown', async () => {
@@ -227,6 +251,8 @@ describe('the Empire history panel', () => {
     await within(box).findByText(new RegExp(` of ${stops.length}$`), undefined, { timeout: 20000 })
     const table = screen.getByRole('table', { name: 'Side by side' })
     expect(within(table).getAllByRole('columnheader').map((x) => x.textContent)).toEqual([a.name, b.name].map((x) => expect.stringContaining(x)))
+    const stood = (id: string) => everyEmpire(live.game).filter((x) => x.empire.id === id).map(({ empire, fallen }) => (fallen ? log.findLast((e) => e.kind === 'empireFalls' && e.empires?.[0] === id)!.turn : live.game.turn) - empire.startedTurn + 1)[0]
+    expect(within(within(table).getByRole('row', { name: /^Turns/ })).getAllByRole('cell').map((x) => Number.parseInt(x.textContent!))).toEqual([stood(a.id), stood(b.id)])
     topic('Glory')
     expect(screen.getByRole('figure', { name: `Glory by turn, ${a.name}` })).toBeTruthy()
     expect(screen.getByRole('figure', { name: `Glory by turn, ${b.name}` })).toBeTruthy()
@@ -235,6 +261,90 @@ describe('the Empire history panel', () => {
     expect(screen.getByRole('region', { name: `Following ${b.name}` })).toBeTruthy()
     expect(screen.getByRole('figure', { name: 'Glory by turn' })).toBeTruthy()
   }, 40000)
+
+  it('writes a Harvest out by category while following, with every empire’s place as it was then', async () => {
+    const moments = (await worldHistory().read(past()))!
+    const harvestOf = (id: string) => stopsOf(moments, log, [id], false).flatMap((stop, i) => stop.parts.flatMap((p) => p.events).filter((e) => e.kind === 'harvest').map((e) => ({ i, stop, e, data: e.data as unknown as HarvestData })))
+    const { empire } = everyEmpire(live.game).findLast((x) => harvestOf(x.empire.id).some(({ data }) => data.lines!.some((l) => l.empireId === x.empire.id && l.contest)))!
+    // Its first Harvest: the ranks since have changed.
+    const { stop, data } = harvestOf(empire.id).find((x) => x.data.lines!.some((l) => l.empireId === empire.id && l.contest))!
+    window.history.replaceState(null, '', `/?empire=${empire.id}&turn=${stop.turn}`)
+    show(live, async () => past())
+    const box = await screen.findByRole('region', { name: `Following ${empire.name}` })
+    await within(box).findByText(/^\d+ of \d+$/, undefined, { timeout: 20000 })
+    for (let i = 0; i < 20 && !within(box).queryByRole('group', { name: /^Harvest of the/ }); i++) fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+    const card = within(box).getByRole('group', { name: `Harvest of the ${empire.name}` })
+    const own = data.lines!.filter((l) => l.empireId === empire.id)
+    expect(within(card).getAllByRole('listitem')).toHaveLength(own.length)
+    const ranked = own.filter((l) => l.contest)
+    const buttons = within(card).getAllByRole('button')
+    expect(buttons).toHaveLength(ranked.length)
+    const at = buttons.findIndex((b) => / of \d+/.test(b.textContent!))
+    expect(at).toBeGreaterThanOrEqual(0)
+    fireEvent.click(buttons[at])
+    const contests = data.contests!.filter((c) => ranked.some((l) => l.contest === c.what)).map((c) => c.competitors.filter((x) => x.rank !== undefined).map((x) => x.value))
+    const rows = within(within(card).getByRole('list', { name: /: every empire$/ })).getAllByRole('listitem')
+    expect(contests).toContainEqual(rows.map((r) => Number(r.querySelector('.tabular-nums')!.textContent)))
+    expect(rows.filter((r) => r.getAttribute('aria-current')).map((r) => r.textContent)).toEqual([expect.stringContaining(empire.name)])
+  }, 40000)
+
+  it('writes a battle out while following: both armies as they began, and what fell', async () => {
+    const moments = (await worldHistory().read(past()))!
+    const fought = log.filter((e) => e.kind === 'battle')
+    expect(fought.length).toBeGreaterThan(0)
+    const armies = Object.assign({}, ...moments.map((m) => m.armies)) as (typeof moments)[number]['armies']
+    for (const e of fought) {
+      const units = e.data!.units as Record<'active' | 'defender', { lived: string[]; fell: string[] }>
+      for (const k of ['active', 'defender'] as const) {
+        expect(armies[e.seq][k].lived).toHaveLength(units[k].lived.length)
+        expect(armies[e.seq][k].fell).toHaveLength(units[k].fell.length)
+        // Every unit is known by its type, the ones that fell in an earlier move of the battle too.
+        expect([...armies[e.seq][k].lived, ...armies[e.seq][k].fell]).not.toContain(null)
+      }
+    }
+    const battle = fought.find((e) => (e.data!.rounds as unknown[]).length)!
+    const { empire } = everyEmpire(live.game).find((x) => x.empire.id === battle.empires![0])!
+    window.history.replaceState(null, '', `/?empire=${empire.id}&turn=${battle.turn}`)
+    show(live, async () => past())
+    const box = await screen.findByRole('region', { name: `Following ${empire.name}` })
+    await within(box).findByText(/^\d+ of \d+$/, undefined, { timeout: 20000 })
+    for (let i = 0; i < 20 && !within(box).queryByText(battle.text); i++) fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+    const told = within(within(box).getByText(battle.text)).getByRole('group', { name: /^Battle of .* in detail$/ })
+    expect(told.textContent).toMatch(new RegExp(`${empire.name} attacked with (an?|\\d+) [A-Z]`))
+    expect(within(within(told).getByRole('list', { name: 'Rounds' })).getAllByRole('listitem')).toHaveLength((battle.data!.rounds as unknown[]).length)
+  }, 40000)
+
+  it('says why a battle without a round cost the winner more', () => {
+    const t = { g: { ...live.game, chronicle: [] }, ctx: {}, areaName: () => 'Austria', name: () => 'Alice' } as unknown as Table
+    const battle = event({
+      seq: 5,
+      kind: 'battle',
+      areas: ['austria'],
+      empires: ['a', 'b'],
+      data: { rounds: [], sides: { active: 'Thracians', defender: 'Celts' }, losses: { active: 4, defender: 1 }, winner: 'active', cards: [{ cardId: CE_ID_BASE + 160, player: 'p1', round: 1, effect: 'scorchedEarth', side: 'defender', text: 'Scorched Earth: the defenders burn what they leave behind and fall back.' }] },
+    })
+    const spears = (n: number) => Array.from({ length: n }, () => 'spear')
+    const army = { active: { lived: spears(3), fell: [...spears(2), 'archer', 'archer'] }, defender: { lived: [], fell: spears(1) } }
+    const { container, rerender } = render(<EmpireBattle t={t} event={battle} army={army} ids={['a']} />)
+    const text = container.textContent!
+    expect(text).toContain('Thracians attacked with 5 Spears and 2 Archers')
+    expect(text).toContain('lost 2 Spears and 2 Archers, 3 Spears left')
+    expect(text).toContain('lost a Spear, none left')
+    expect(text).toContain('Scorched Earth, played by Alice on Celts')
+    expect(text).toContain('each side lost half its units there, rounded up')
+    expect(text).toContain('No round was fought.')
+    // The other side's retreat is told, unless nobody was left to make it.
+    const retreat = (to: Record<string, number>) => ({ ...t, g: { ...t.g, chronicle: [event({ seq: 4, kind: 'retreat', text: 'The Celts retreat.', areas: ['austria'], empires: ['b'], data: { to, pursued: 0, stranded: 0 } }), battle] } })
+    rerender(<EmpireBattle t={retreat({})} event={battle} army={army} ids={['a']} />)
+    expect(container.textContent).not.toContain('retreat.')
+    rerender(<EmpireBattle t={retreat({ alps: 1 })} event={battle} army={army} ids={['a']} />)
+    expect(container.textContent).toContain('The Celts retreat.')
+    // A battle from before the units were kept, or with types nobody may see: the counts alone.
+    rerender(<EmpireBattle t={t} event={battle} army={undefined} ids={['a']} />)
+    expect(container.textContent).toContain('lost 4 units')
+    rerender(<EmpireBattle t={t} event={battle} army={{ ...army, active: { lived: [null], fell: [null, null, null, null] } }} ids={['a']} />)
+    expect(container.textContent).toContain('attacked with 5 units')
+  })
 
   it('opens from an empire’s card', async () => {
     show(live, async () => past())

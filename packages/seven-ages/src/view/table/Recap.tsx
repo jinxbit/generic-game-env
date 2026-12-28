@@ -26,13 +26,13 @@ import { empireBand } from '../empireButton.ts'
 import { PastIcon, PlayerIcon, ThumbDownIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { BadMove, type Report } from './BadMove.tsx'
-import { defaultMode, type Table } from './context.ts'
+import type { Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
 import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
 import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, turnAround, turnsOf, yoursIn, type RecapStep } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
 import { byComputer, Why } from './Why.tsx'
-import { pastTable } from './WorldHistory.tsx'
+import { pastTable, type History } from './WorldHistory.tsx'
 
 /** Boards kept while stepping, so going back is instant. */
 const BOARDS = 60
@@ -85,7 +85,7 @@ export interface Recap {
   setArea: (a: AreaId | null) => void
 }
 
-export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
+export function useRecap(t: Table, platform: PlatformSlots | undefined, world: History): Recap {
   const told = platform?.logEvents
   const steps = useMemo(() => (told ? recapSteps(gameLogOnce(told.events, told.state)) : []), [told])
   const since = useMemo(() => sinceTurnOf(steps, t.me), [steps, t.me])
@@ -163,13 +163,13 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined): Recap {
     boards.current.clear()
   }
   // The other way to look back takes over the map.
-  const mode = t.mode
+  const looking = world.on
   const closeLatest = useLatest(close)
   useEffect(() => {
-    if (mode === 'history') closeLatest()
-  }, [mode, closeLatest])
+    if (looking) closeLatest()
+  }, [looking, closeLatest])
   const show = (next: { start: number; at: number; sinceTurn: boolean }) => {
-    if (t.mode === 'history') t.setMode(defaultMode(t.g.map.id))
+    if (world.on) world.leave()
     setArea(null)
     setWhere(next)
   }

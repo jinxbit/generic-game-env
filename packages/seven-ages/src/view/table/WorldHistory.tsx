@@ -22,6 +22,10 @@
 // playing and stepping then go through their own moments alone (./empireHistory.ts
 // `stopsOf`), the texts and the outlines on the map keep to what concerned them,
 // and the line of time is marked where they are. The slider still goes anywhere.
+// Meanwhile every map mode shows the past, so they can be followed on Contents or the
+// religion map too (Lior, the same day: "if I move to content view, I can't move through
+// the turns"); only "Stop following" brings the present back. Without anyone followed,
+// another mode does.
 //
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
@@ -33,9 +37,11 @@ import type { AreaId, EmpireId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
+import { EmpireBattle } from './EmpireBattle.tsx'
+import { EmpireHarvest } from './EmpireHarvest.tsx'
 import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
-import { makeQueries, type MapMode, type Table } from './context.ts'
+import { defaultMode, makeQueries, type MapMode, type Table } from './context.ts'
 import { stopsOf, stopText, type Stop } from './empireHistory.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
 import { Painted, swatch } from '../counterStripes.tsx'
@@ -66,9 +72,11 @@ export interface Following {
 }
 
 export interface History {
+  /** The map is looking at the past: in History mode, and in every mode while empires are followed. */
+  on: boolean
   /** The platform can hand over the past. */
   available: boolean
-  /** The table as it was at the moment shown, or null outside History mode and until it has been read. */
+  /** The table as it was at the moment shown, or null while the map is in the present (`on`) and until the past has been read. */
   past: Table | null
   moments: WorldMoment[]
   years: (string | null)[]
@@ -81,6 +89,8 @@ export interface History {
   following: Following | null
   /** Take the map back and go through these empires' moments, from the first in `turn` or later (null: the very first); none stops it. */
   follow: (ids: EmpireId[], turn?: number | null) => void
+  /** Back to the present, for something else that takes the map over. */
+  leave: () => void
   /** To the moment a chronicle event is part of. */
   seek: (seq: number) => void
   /** One moment on (1) or back (-1), gliding to it first if it is out of view or far from its middle. */
@@ -119,7 +129,9 @@ function newsKey(t: Table): string {
 }
 
 export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): History {
-  const on = t.mode === 'history'
+  // `begin`: the turn to start at, until the past has been read that far. `back`: the mode it was started from.
+  const [followed, setFollowed] = useState<{ ids: EmpireId[]; begin: number | null | undefined; back: MapMode } | null>(null)
+  const on = t.mode === 'history' || followed !== null
   const reader = useRef<ReturnType<typeof worldHistory> | null>(null)
   const [moments, setMoments] = useState<WorldMoment[]>([])
   const [progress, setProgress] = useState(0)
@@ -171,15 +183,12 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   useEffect(() => {
     if (on) return
     callOff()
-    setFollowed(null)
     setPlaying(false)
     setArea(null)
   }, [on])
   const end = Math.max(0, moments.length - 1)
   const at = Math.min(index ?? end, end)
-  // `begin`: the turn to start at, until the past has been read that far.
-  const [followed, setFollowed] = useState<{ ids: EmpireId[]; begin: number | null | undefined; back: MapMode } | null>(null)
-  const who = on ? (followed?.ids ?? null) : null
+  const who = followed?.ids ?? null
   const chronicle = t.g.chronicle
   const secret = t.g.gloryBank !== null && !t.g.ended
   const stops = useMemo(() => (who ? stopsOf(moments, chronicle, who, secret) : null), [moments, chronicle, who, secret])
@@ -227,6 +236,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   // Rebuilt with the table (its players, its setters); the heavy part, the map, reads only `game`, which stays the same object.
   const past = shown ? pastTable(t, shown) : null
   return {
+    on,
     available: Boolean(platform?.pastStates),
     first,
     last,
@@ -236,12 +246,17 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
       if (!ids.length) {
         callOff()
         setFollowed(null)
-        if (followed) t.setMode(followed.back)
+        // A mode picked meanwhile stays.
+        if (followed && t.mode === 'history') t.setMode(followed.back)
         return
       }
       setArea(null)
       setFollowed({ ids, begin: turn, back: followed?.back ?? t.mode })
-      t.setMode('history')
+      if (!followed) t.setMode('history')
+    },
+    leave: () => {
+      setFollowed(null)
+      if (t.mode === 'history') t.setMode(defaultMode(t.g.map.id))
     },
     seek: (seq) => {
       setPlaying(false)
@@ -328,11 +343,12 @@ export function Whose({ ids, nameOf, setOf }: { ids: EmpireId[]; nameOf: (id: Em
   )
 }
 
-/** When the followed empires' moment was and what happened to them there, for its panel (./EmpireHistory.tsx). */
-export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => string }) {
+/** When the followed empires' moment was and what happened to them there, a battle with its armies and cards (./EmpireBattle.tsx) and a Harvest with every category (./EmpireHarvest.tsx), for its panel (./EmpireHistory.tsx). */
+export function FollowText({ h, t }: { h: History; t: Table }) {
   const { following, moments, at, years } = h
   if (!following) return null
   const { stop, stops, ids } = following
+  const name = t.empireName
   return (
     <div>
       <p className="flex items-baseline gap-2">
@@ -349,6 +365,8 @@ export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => st
           <li key={i}>
             {ids.length > 1 && <Whose ids={x.ids} nameOf={name} setOf={(id) => empireNow(moments, id)?.counterSet} />}
             {x.text}
+            {x.e?.kind === 'battle' && <EmpireBattle t={t} event={x.e} army={moments[at].armies[x.e.seq]} ids={ids} />}
+            {x.e?.kind === 'harvest' && x.ids.map((id) => <EmpireHarvest key={id} t={t} past={h.past} event={x.e!} id={id} ids={ids} />)}
           </li>
         )) : <li className="text-neutral-500">Nothing of {ids.length > 1 ? 'theirs' : 'its own'} at this moment.</li>}
       </ul>

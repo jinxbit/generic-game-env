@@ -22,7 +22,9 @@
 // Dec 2026: "follow the history of a specific empire") joins the two: the
 // History map plays or steps through their moments alone, and the
 // controls and what happened are here too, as on a phone this panel stands
-// where the timeline would. Meanwhile a tap on an event or a turn goes there.
+// where the timeline would. Meanwhile a tap on an event or a turn goes there, and
+// a battle is written out with its armies, cards and rounds (./EmpireBattle.tsx), a
+// Harvest by category (./EmpireHarvest.tsx).
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ChronicleEvent, Empire, EmpireId } from '../../types.ts'
@@ -174,6 +176,8 @@ function dataOf(t: Table, moments: WorldMoment[], { empire, fallen }: { empire: 
   return { id, empire, fallen, fell, from, to, battles: battlesOf(chronicle, id), trades: tradesOf(chronicle, id), glory: gloryOf(chronicle, id), average: averageGlory(chronicle, id, from, fell), realm: realmOf(past, id), ledger: past.at(-1)?.ledger[id] ?? [] }
 }
 type Data = ReturnType<typeof dataOf>
+/** The turns since it was started, the first and the one under way (or its last) included. */
+const turnsIn = (d: Data) => d.to - d.from + 1
 
 export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; history: History; pick: HistoryPick; setPick: (p: HistoryPick) => void }) {
   const g = t.g
@@ -261,6 +265,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
     const realmNow = d.realm.at(-1)
     return (
       <div className="grid grid-cols-2 gap-1.5">
+        <Tile label="Turns" value={String(turnsIn(d))} note={d.fell === null ? `since turn ${d.from}` : `turn ${d.from} to ${d.fell}, when it fell`} onClick={() => show('realm')} />
         <Tile label="Battles" value={String(battles.length)} note={results(battles)} onClick={() => show('battles')} />
         <Tile label="Trades" value={String(trades.length)} note={`${signed(sum(trades, (x) => x.levels))} progress`} onClick={() => show('trades')} />
         {!secret && <Tile label="Glory" value={signed(sum(gloryParts(d, null), (p) => p.n))} note={glory.length ? `best turn: ${signed(Math.max(...glory.map((r) => sum(r.parts, (p) => p.n))))}` : 'none yet'} onClick={() => show('glory')} />}
@@ -396,15 +401,22 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
         </div>
       )}
       {following ? (
-        <section aria-label={`Following ${names}`} className="flex flex-col gap-1 rounded border border-amber-700/70 bg-neutral-900 p-1.5">
-          <div className="flex items-center gap-1">
+        // No box of its own (`contents`), so the buttons stay in reach however far the panel is scrolled (Lior, 28 Dec 2026).
+        <section aria-label={`Following ${names}`} className="contents">
+          <div className="sticky -top-2 z-10 flex w-fit items-center gap-1 rounded border border-amber-700/70 bg-neutral-900 p-1.5">
             <PlayButtons h={history} />
-            <button type="button" data-key-role="info" className={`${small} ml-auto py-1`} onClick={() => history.follow([])} title="Back to the map as it is now">
+            <button type="button" data-key-role="info" className={`${small} ml-1 py-1`} onClick={() => history.follow([])} title="Back to the map as it is now">
               Stop
             </button>
+            {/* Short, so the box stays clear of a phone's notes button, over the panel's top right corner. */}
+            {following.stop && (
+              <strong className="px-1 text-amber-200" title={`Turn ${following.stop.turn}`}>
+                T{following.stop.turn}
+              </strong>
+            )}
           </div>
           {once(() => (
-            <FollowText h={history} name={t.empireName} />
+            <FollowText h={history} t={t} />
           ))}
         </section>
       ) : (
@@ -471,7 +483,7 @@ export function EmpireHistoryPanel({ t, history, pick, setPick }: { t: Table; hi
 function SideBySide({ t, data, secret, show, average }: { t: Table; data: Data[]; secret: boolean; show: (x: HistoryTopic) => void; average: (d: Data) => string }) {
   const outcome = (rows: { outcome: Outcome }[]) => `${tally(rows, 'won')}–${tally(rows, 'even')}–${tally(rows, 'lost')}`
   const rows: { topic: HistoryTopic; label: string; title?: string; of: (d: Data) => string }[] = [
-    { topic: 'all', label: 'Turns', of: (d) => `${d.from}–${d.fell ?? 'now'}` },
+    { topic: 'all', label: 'Turns', title: 'How many it has stood, the one under way too, and which', of: (d) => `${turnsIn(d)} (${d.from}–${d.fell ?? 'now'})` },
     { topic: 'battles', label: 'Battles', title: 'Won, both destroyed, lost', of: (d) => outcome(d.battles) },
     { topic: 'trades', label: 'Trades', title: 'Gained the most, even, gained less', of: (d) => outcome(d.trades) },
     { topic: 'trades', label: 'Trade levels', of: (d) => signed(sum(d.trades, (x) => x.levels)) },

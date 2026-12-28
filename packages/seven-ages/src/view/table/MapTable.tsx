@@ -928,7 +928,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
   // On the History map the marks are the moment's: what changed hands outlined, where it was fought. In "What happened", the step's.
   const past = recap.past ?? history.past
   // The map is only looked at: nothing planned or asked shows on it.
-  const looking = t.mode === 'history' || recap.on
+  const looking = history.on || recap.on
   const drawn = past ?? t
   const marks = recap.past ? recapMarks(recap) : past ? momentMarks(history) : stepMarks(t, focus)
   const highlight = useStable(marks.highlight)
@@ -1067,7 +1067,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           arrows={arrows}
           onArrowClick={t.moving && !looking ? onArrowClick : undefined}
           onArrowDrop={t.moving && !looking ? onArrowDrop : undefined}
-          selected={recap.on ? recap.area : t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
+          selected={recap.on ? recap.area : history.on ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
           onSelect={onSelect}
           onHover={compact ? onHold : setHover}
         />
@@ -1099,7 +1099,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
         {!recap.on && <HarvestOverlay t={t} />}
       </div>
       {/* A phone's is under the whole map, out of the corner button's way (MobileTable). */}
-      {t.mode === 'history' && !compact && <HistoryTimeline h={history} />}
+      {history.on && !compact && <HistoryTimeline h={history} />}
       {!compact && <RecapPanel t={t} recap={recap} platform={platform} />}
     </div>
   )
@@ -1123,7 +1123,7 @@ export function MapTable(props: Props) {
   const platform = props.platform && { ...props.platform, askClaude }
   useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
   const history = useWorldHistory(t, platform)
-  const recap = useRecap(t, platform)
+  const recap = useRecap(t, platform, history)
   const render = usePanelRenderer(t, platform, history, recap)
   // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
   const harvestNew = harvestJustHappened(t)?.seq ?? null
@@ -1389,8 +1389,8 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
     handoverDone()
     setNotesOver(null)
     setCurrent('orders')
-    if (!boardUp && t.mode !== 'history' && !recap.on) setOpen('tabs')
-  }, [handover, handoverDone, resultUp, boardUp, t.mode, recap.on])
+    if (!boardUp && !history.on && !recap.on) setOpen('tabs')
+  }, [handover, handoverDone, resultUp, boardUp, history.on, recap.on])
   // "What happened" takes the panel's place, wherever it was opened from.
   useEffect(() => {
     if (recap.on) setOpen(null)
@@ -1522,7 +1522,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
-    if (a && t.mode !== 'history' && !recap.on && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
+    if (a && !history.on && !recap.on && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
       setNotesOver(null)
       setCurrent('orders')
       setOpen('tabs')
@@ -1536,7 +1536,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
     () => (
       <>
         <MapStage t={t} history={history} recap={recap} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
-        {choosing && t.mode !== 'history' && !recap.on && <HarvestOnMap t={t} />}
+        {choosing && !history.on && !recap.on && <HarvestOnMap t={t} />}
       </>
     ),
     [t, history, recap, api, platform, render, choosing, pickArea],
@@ -1561,7 +1561,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
       <PencilIcon className="h-4 w-4" />
     </button>
   )
-  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && t.mode !== 'history' && !recap.on
+  const showSend = send !== null && !(open === 'tabs' && current === 'plan') && !history.on && !recap.on
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
@@ -1587,9 +1587,9 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
         </div>
       </div>
       {/* The History map's timeline: a panel under the map too. The tabs take its place; an area of the past map shows under it, kept low so the map stays in view. */}
-      {t.mode === 'history' && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
+      {history.on && <HistoryTimeline h={history} compact hidden={open === 'tabs'} />}
       <RecapPanel t={t} recap={recap} platform={platform} compact hidden={open === 'tabs'} />
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (t.mode === 'history' || recap.on ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 overflow-hidden ${open !== 'tabs' ? 'flex-col' : tabsSide === 'right' ? 'flex-row-reverse' : 'flex-row'} rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? (history.on || recap.on ? 'max-h-[24dvh]' : 'max-h-[36dvh]') : tall ? 'h-[80dvh]' : 'h-[36dvh]'}`}>
         {open === 'tabs' ? (
           <div className={`flex w-16 shrink-0 flex-col border-neutral-800 bg-neutral-900 ${tabsSide === 'right' ? 'border-l' : 'border-r'}`}>
             <div className="flex shrink-0 border-b border-neutral-800 text-sm text-neutral-400">

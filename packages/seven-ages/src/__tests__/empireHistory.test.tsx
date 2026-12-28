@@ -193,10 +193,30 @@ describe('the Empire history panel', () => {
     fireEvent.click(first)
     expect(slider()).toBe(stops.find((x) => x.parts[0].events.length)!.at)
     expect(first.closest('li')!.getAttribute('aria-current')).toBe('true')
+    // Any other mode keeps following: the same moment, and the steps go on (Lior, 28 Dec 2026).
+    const pick = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name }))
+    fireEvent.click(within(box).getByRole('button', { name: 'To the beginning' }))
+    for (const [i, name] of ['Political', 'Religion', 'History'].entries()) {
+      pick(name)
+      expect(mode()).toBe(name)
+      expect(slider()).toBe(stops[i].at)
+      fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+      expect(slider()).toBe(stops[i + 1].at)
+    }
+    // Another turn asked for keeps the mode picked too.
+    pick('Religion')
+    fireEvent.click(first)
+    expect(mode()).toBe('Religion')
+    pick('History')
     fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
     expect(mode()).toBe(before)
     expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Follow on the map' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Follow on the map' }))
+    pick('Religion')
+    expect(screen.getByRole('region', { name: 'World history' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(mode()).toBe('Religion')
+    expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
   }, 40000)
 
   it('opens on the empire and turn in the page’s address, and keeps the address up with what is shown', async () => {
@@ -227,6 +247,8 @@ describe('the Empire history panel', () => {
     await within(box).findByText(new RegExp(` of ${stops.length}$`), undefined, { timeout: 20000 })
     const table = screen.getByRole('table', { name: 'Side by side' })
     expect(within(table).getAllByRole('columnheader').map((x) => x.textContent)).toEqual([a.name, b.name].map((x) => expect.stringContaining(x)))
+    const stood = (id: string) => everyEmpire(live.game).filter((x) => x.empire.id === id).map(({ empire, fallen }) => (fallen ? log.findLast((e) => e.kind === 'empireFalls' && e.empires?.[0] === id)!.turn : live.game.turn) - empire.startedTurn + 1)[0]
+    expect(within(within(table).getByRole('row', { name: /^Turns/ })).getAllByRole('cell').map((x) => Number.parseInt(x.textContent!))).toEqual([stood(a.id), stood(b.id)])
     topic('Glory')
     expect(screen.getByRole('figure', { name: `Glory by turn, ${a.name}` })).toBeTruthy()
     expect(screen.getByRole('figure', { name: `Glory by turn, ${b.name}` })).toBeTruthy()

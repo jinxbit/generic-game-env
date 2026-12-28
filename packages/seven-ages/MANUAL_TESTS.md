@@ -153,9 +153,12 @@ Chinese for the endgame.
   Report open their windows, and a line with a place shows it on the map.
   Follow on the map: the map goes back to the empire's first moment (or its
   first in the picked turn), and play and the steps go through its own moments
-  only, with what happened to it under the buttons and its areas outlined. A
+  only, with what happened to it under the buttons and its areas outlined; the
+  buttons stay at the panel's top while it is scrolled. A
   tap on an event or a turn goes there; picking another empire follows that one
-  from the same time; Stop brings back the map mode it began in. An empire's
+  from the same time; Contents and every other map mode show the past too, with
+  the same steps; Stop brings the present back, in the map mode it began in or
+  the one picked meanwhile. An empire's
   card and the Area panel have a History button that opens all this at once,
   and so does the address of the page (`&empire=Assyrians&turn=5`), which
   keeps up with the turn shown and can be copied.

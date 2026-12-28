@@ -59,9 +59,11 @@ describe('the computer player', () => {
       if (player === 'p1' && !seen.has(`${kind}`) && ['markers', 'move', 'build', 'civilise', 'startEmpire', 'trade', 'tradePartner', 'window', 'reaction'].includes(kind)) {
         seen.add(kind)
         const other = arrange(s, (g) => {
+          // Other cards, as many as before: how many somebody holds is for all to see.
           const [a, b] = [g.players.p2.hand, g.players.p3.hand]
-          g.players.p2.hand = b
-          g.players.p3.hand = a
+          const cards = [...b, ...a]
+          g.players.p2.hand = cards.slice(0, a.length)
+          g.players.p3.hand = cards.slice(a.length)
           for (const m of g.markers) if (m.owner !== 'p1' && !m.flipped && m.face !== 'wild') m.face = 'trade'
         })
         expect(chooseMove(other, player)).toEqual(move)

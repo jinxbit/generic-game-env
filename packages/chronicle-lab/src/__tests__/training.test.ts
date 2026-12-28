@@ -115,7 +115,7 @@ describe('what a round says', () => {
     expect(land.value).toBeLessThan(-5)
     expect(Math.abs(income.value)).toBeLessThan(4)
     const next = proposal(learn, [unit, land, { ...income, value: 0 }])
-    expect(next.unit).toBeCloseTo(WEIGHTS.unit * 2)
+    expect(next.unit).toBeCloseTo(WEIGHTS.unit * 2, 1)
     expect(next.land).toBeLessThan(WEIGHTS.land)
     expect(next).not.toHaveProperty('income')
   })

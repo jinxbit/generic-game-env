@@ -12,10 +12,11 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { leaderOutlook, STAGES } from '../engine/civilise.ts'
-import type { Ctx } from '../engine/context.ts'
+import { sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
-import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, statsOf, unitsOf, unitType } from '../engine/query.ts'
+import { mayVacate } from '../engine/manoeuvre.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -24,10 +25,13 @@ import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
+import { WEIGHTS } from './weights.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
 
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
+/** How many stacks may join in one attack. */
+const JOINING = 4
 /** How many units of one kind are tried at once where a new empire has to fight for its land. */
 const ARMIES = [2, 3, 4, 5, 6, 8, 10, 12]
 
@@ -262,6 +266,8 @@ interface PlanMove {
 
 interface MoveIdea extends PlanMove {
   gain: number
+  /** Others who set out with them, or nobody does: a joint attack. */
+  others?: PlanMove[]
 }
 
 /**
@@ -304,18 +310,41 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     return v
   }
   /** What a move would be worth: the units are put where they'd go, without asking the rules. */
-  const worth = (unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): number => {
+  const worth = (unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[], others: PlanMove[] = []): number => {
     const to = path[path.length - 1]
     const pieces = [...unitIds.map((id) => ctx.g.units[id]), ...leaderIds.map((id) => ctx.g.leaders[id])]
     if (pieces.some((u) => !u)) return -Infinity
     const from = pieces.map((u) => u.area)
     for (const u of pieces) u.area = to
-    const v = entering([from[0], ...path], () => ev.value(ctx) - now)
+    const v = entering([from[0], ...path], () => (others.length ? worth(others[0].unitIds, others[0].leaderIds ?? [], others[0].path, others.slice(1)) : ev.value(ctx) - now))
     pieces.forEach((u, i) => (u.area = from[i]))
     return v
   }
   // Every way to send part of a stack somewhere, as the map stands before anyone moves.
   const ideas: MoveIdea[] = []
+  const standing = sorted(readingContext(state)).unitsByArea!
+  /** Who could come to an area held by an enemy: from where, all the units of a type, and by what way. */
+  const arrivals = new Map<AreaId, { from: AreaId; unitIds: UnitId[]; path: AreaId[] }[]>()
+  /**
+   * Attacks with units of several types, or from several areas: each by itself often looks hopeless where together they
+   * would win. The strongest stack goes first, then the next one joins, and so on; one unit stays where the area would be left empty (06.021).
+   */
+  const jointAttacks = (): MoveIdea[] => {
+    const strength = (id: UnitId) => statsOf(ctx.g.units[id]).front + statsOf(ctx.g.units[id]).support / 2
+    return [...arrivals].flatMap(([, coming]) => {
+      const stacks = [...new Set(coming.map((x) => x.from))].map((from) => {
+        const parts = coming.filter((x) => x.from === from)
+        const ids = parts.flatMap((x) => x.unitIds).sort((a, b) => strength(b) - strength(a))
+        const stay = ids.length === unitsOf(ctx, empireId).filter((u) => u.area === from).length && !mayVacate(ctx, ctx.g.empires[empireId]) ? ids[ids.length - 1] : null
+        return { might: ids.reduce((n, id) => n + (id === stay ? 0 : strength(id)), 0), moves: parts.map(({ unitIds, path }): PlanMove => ({ unitIds: unitIds.filter((id) => id !== stay), path })).filter((x) => x.unitIds.length) }
+      }).filter((x) => x.moves.length).sort((a, b) => b.might - a.might)
+      return stacks.slice(0, JOINING).flatMap((_, i): MoveIdea[] => {
+        const [first, ...others] = stacks.slice(0, i + 1).flatMap((x) => x.moves)
+        // Units of one type from one area are looked at anyway.
+        return others.length ? [{ ...first, others, gain: worth(first.unitIds, [], first.path, others) }] : []
+      })
+    })
+  }
   for (const area of new Set(unitsOf(ctx, empireId).map((u) => u.area))) {
     const stack = movableUnits(state.game, area)
     const all = unitsOf(ctx, empireId).filter((u) => u.area === area).length
@@ -324,11 +353,15 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       const sizes = quick ? [1, all - 1] : [1, 2, 3, all - 1, all]
       for (const leaderIds of quick ? escorts(state, area, empireId).slice(0, 1) : escorts(state, area, empireId)) {
         for (const [to, path] of destinations(state, state.game, me, [alike[0]], leaderIds)) {
-          // Marching about in one's own land wins nothing.
+          // Marching about in one's own land wins nothing, but where a threat is to be met (./goals/security.ts), or on the way to somewhere (./goals/runaway.ts).
           // Nor in the land of another empire of one's own, which it never attacks (Lior, 27 Dec 2026).
           const holder = state.game.areas[to]?.heldBy
-          if (holder && state.game.empires[holder]?.owner === me) continue
-          for (const n of new Set(sizes)) {
+          // Who has marched already stays: it would only go to and fro.
+          if (holder && state.game.empires[holder]?.owner === me && !(holder === empireId && ev.onTheWay(to) && alike.every((id) => !state.game.units[id].mp))) continue
+          // All of them, where they'd have to fight.
+          const foes = WEIGHTS.together && standing.get(to)?.some((u) => u.empireId !== empireId)
+          if (foes && !leaderIds.length) arrivals.set(to, [...(arrivals.get(to) ?? []), { from: area, unitIds: alike, path }])
+          for (const n of new Set(foes ? [...sizes, all] : sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)
             ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, path) })
@@ -337,13 +370,15 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       }
     }
   }
+  if (WEIGHTS.together) ideas.push(...jointAttacks())
   // The best first; the gain of the rest only ever needs working out again when it comes to the top.
   const named = (idea: PlanMove, worth: number): Idea => {
     const [from, to] = [start.game.units[idea.unitIds[0]].area, idea.path[idea.path.length - 1]]
     const names = ix(ctx).area
     const kind = unitType(start.game.units[idea.unitIds[0]].type).name
     const leaders = (idea.leaderIds ?? []).map((id) => start.game.leaders[id]?.name).filter(Boolean)
-    return { text: `${idea.unitIds.length} ${kind} from ${names.get(from)!.name} to ${names.get(to)!.name}${leaders.length ? ` with ${leaders.join(' and ')}` : ''}`, worth, key: `${from}|${to}` }
+    const joined = 'others' in idea ? (idea as MoveIdea).others!.reduce((n, x) => n + x.unitIds.length, 0) : 0
+    return { text: `${idea.unitIds.length} ${kind} from ${names.get(from)!.name}${joined ? ` and ${joined} more units` : ''} to ${names.get(to)!.name}${leaders.length ? ` with ${leaders.join(' and ')}` : ''}`, worth, key: `${from}|${to}` }
   }
   const chosen: Idea[] = []
   let left = ideas.filter((i) => i.gain > WORTHWHILE).sort((a, b) => b.gain - a.gain)
@@ -352,27 +387,29 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     left = rest
     // Units already sent are replaced by others of their stack; a leader goes once.
     const gone = new Set(moves.flatMap((m) => m.unitIds))
-    const { leaderIds = [] } = idea
+    const { leaderIds = [], others = [] } = idea
+    if (others.some((x) => x.unitIds.some((id) => gone.has(id)))) continue
     if (leaderIds.some((id) => moves.some((m) => m.leaderIds?.includes(id)))) continue
     let unitIds = idea.unitIds
     if (unitIds.some((id) => gone.has(id))) {
+      if (idea.others) continue
       const u = state.game.units[unitIds[0]] ? start.game.units[unitIds[0]] : null
       const spare = u ? movableUnits(state.game, u.area).filter((x) => x.empireId === empireId && x.type === u.type && !gone.has(x.id)).map((x) => x.id) : []
       if (spare.length < unitIds.length) continue
       unitIds = spare.slice(0, unitIds.length)
     }
-    const gain = worth(unitIds, leaderIds, idea.path)
+    const gain = worth(unitIds, leaderIds, idea.path, others)
     if (gain <= WORTHWHILE) continue
     if (left.length && gain < left[0].gain - 1e-9) {
       left = [...left, { ...idea, unitIds, gain }].sort((a, b) => b.gain - a.gain)
       continue
     }
     const part: PlanMove = { unitIds, ...(leaderIds.length ? { leaderIds } : {}), path: idea.path }
-    const next = after(state, { type: 'MOVE', playerId: me, ...part })
+    const next = [part, ...others].reduce<GameState | null>((s, x) => s && after(s, { type: 'MOVE', playerId: me, ...x }), state)
     // A move can end the movement (a stop, a special): the plan ends with it.
     if (!next) continue
-    moves.push(part)
-    chosen.push(named(part, gain))
+    moves.push(part, ...others)
+    chosen.push(named(others.length ? idea : part, gain))
     state = next
     if (state.game.step.kind !== 'move') break
     ctx = contextFor(state, null)
@@ -587,7 +624,7 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     .map(({ action, next, id }) => ({ action, id, built: quietly(() => planBuilds(next, me, ev)).state }))
     // One that would end its set-up without a unit is wiped out at once.
     .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))
-    .map(({ action, built }) => ({ action, built, value: ev.value(readingContext(built)) }))
+    .map(({ action, id, built }) => ({ action, id, built, value: ev.value(readingContext(built)) }))
     .sort((a, b) => b.value - a.value)
   compared(() => {
     const now = ev.value(ctx)
@@ -641,12 +678,15 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
 /**
  * The cards to give up at a Destiny: with room for another empire and none in
  * the hand worth starting, all that aren't worth more than a card
- * drawn in their place; else only the useless. The best few stay to trade with.
+ * drawn in their place; else only the useless. The best few stay to trade with,
+ * unless there is no empire yet to trade: one player sat through five turns with
+ * six cards that were worth something, and none to start (28 Dec 2026).
  */
 export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
   const ctx = readingContext(state)
   const hand = ctx.g.players[me].hand
   const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
+  if (searching && WEIGHTS.redraw && !empiresOf(ctx, me).length) return [...hand]
   const least = searching ? 0.8 : 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.

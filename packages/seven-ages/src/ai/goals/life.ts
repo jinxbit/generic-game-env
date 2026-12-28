@@ -74,7 +74,7 @@ export const lastGoodRank = (empires: number): number => (empires < 3 ? empires 
 const rankOf = (rate: number, others: number[]) => 1 + others.filter((r) => r > rate + 1e-9).length
 
 /** What `n` Harvests are worth against one: an advantage fades as others answer it. */
-const lasting = (n: number) => (WEIGHTS.lasting === 1 ? n : (1 - WEIGHTS.lasting ** n) / (1 - WEIGHTS.lasting))
+export const lasting = (n: number) => (WEIGHTS.lasting === 1 ? n : (1 - WEIGHTS.lasting ** n) / (1 - WEIGHTS.lasting))
 
 function lifeOf(ctx: Ctx, e: Empire, rates: ReadonlyMap<EmpireId, number>, chances: Chance[], dangers: Danger[], turns: number): Life {
   const rate = rates.get(e.id) ?? 0

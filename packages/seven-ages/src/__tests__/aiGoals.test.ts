@@ -109,6 +109,7 @@ describe('security', () => {
           g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [] }
           for (let i = 0; i < units; i++) g.units[`x${i}` as UnitId] = { id: `x${i}` as UnitId, empireId, type: 'sword', set: g.empires[empireId].counterSet, area: beside, mp: 0 }
         }), null),
+        new Map(),
       )
     expect(sent(0)).toBeLessThan(0)
     expect(sent(1)).toBeCloseTo(sent(0), 1)

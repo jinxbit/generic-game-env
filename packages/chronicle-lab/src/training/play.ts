@@ -88,12 +88,16 @@ export function playGame(job: Job): GameResult {
     return { name: o.name, card: o.card, age: o.age, seat: o.seat, started: o.started, harvests: mine.length, glory: mine.reduce((a, b) => a + b, 0), paid: mine, alive: Boolean(g.empires[id]) }
   })
   const glory = ids.map((p) => g.players[p].glory)
-  const battles = { begun: ids.map(() => 0), won: ids.map(() => 0), lands: ids.map(() => 0) }
+  const battles = { begun: ids.map(() => 0), won: ids.map(() => 0), leader: ids.map(() => 0), lands: ids.map(() => 0) }
   for (const event of g.chronicle) {
     const seat = event.kind === 'battle' ? owners.get(event.empires?.[0] ?? '')?.seat : undefined
     if (seat === undefined) continue
     battles.begun[seat] += 1
-    if ((event.data as { winner: string | null }).winner === 'active') battles.won[seat] += 1
+    if ((event.data as { winner: string | null }).winner !== 'active') continue
+    battles.won[seat] += 1
+    const standing = curve[event.turn - 1] ?? []
+    const against = owners.get(event.empires?.[1] ?? '')?.seat
+    if (against !== undefined && against !== seat && standing[against] > 0 && standing[against] === Math.max(...standing)) battles.leader[seat] += 1
   }
   const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
   for (const [area, { heldBy }] of Object.entries(g.areas)) {

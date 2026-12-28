@@ -81,8 +81,8 @@ export interface GameResult {
   empires: EmpireRow[]
   turns: number
   moves: number
-  /** By seat: battles its empires began, those they won, and the land areas they held at the end. */
-  battles?: { begun: number[]; won: number[]; lands: number[] }
+  /** By seat: battles its empires began, those they won, those won against the player with the most glory as the turn began, and the land areas they held at the end. */
+  battles?: { begun: number[]; won: number[]; leader?: number[]; lands: number[] }
   finished: boolean
   seconds: number
   at: string

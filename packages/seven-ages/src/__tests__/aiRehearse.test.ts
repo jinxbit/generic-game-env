@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { chooseMove, chooseWithCare, explain, markerPlans, tuned } from '../ai/player.ts'
-import { imagined, rehearsed } from '../ai/rehearse.ts'
+import { contenders, imagined, rehearsed } from '../ai/rehearse.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { arrange, newGame, play, testRandom } from '../testing.ts'
 
@@ -53,11 +53,12 @@ describe('playing the turn out before placing markers', () => {
     expect(tuned({ rehearse: 0 }, () => chooseWithCare(s, 'p1'))).toEqual(plans[0].action)
   })
 
-  it('tells of a plan it took over its first judgement', () => {
-    const s = atMarkers(3, 'p1', 0)
+  it('tells of a plan it took over its first judgement', { timeout: 60_000 }, () => {
+    // The first turn with two plans close enough to be played out.
+    const found = [2, 3, 4, 5, 6].map((turn) => atMarkers(turn, 'p1', 0)).find((x) => contenders(markerPlans(x, 'p1')).length > 1)
+    expect(found).toBeDefined()
+    const s = found!
     const [first, second] = markerPlans(s, 'p1')
-    // As close as it takes to be played out.
-    expect(first.total - second.total).toBeLessThan(2)
     const why = explain(s, 'p1', second.action)
     expect(why.same).toBe(true)
     expect(why.said.join(' ')).toContain('played the turn out')

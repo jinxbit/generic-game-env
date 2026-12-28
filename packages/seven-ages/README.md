@@ -127,7 +127,7 @@ returns an action the rules accept.
   a verdict, the glory at stake and the reasons; the same assessment is added to
   what a position is worth, so it steers every choice. To define another, write
   its file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal
-  is. There are three:
+  is. There are six:
   - `security.ts`, "Threat" or "No threat" (`dangers.ts`): a threat takes both
     the capacity to attack and the desire to (`desire.ts`), each judged by
     itself; a force no stronger than the defence (`strike.ts`) is no capacity,
@@ -147,7 +147,15 @@ returns an action the rules accept.
     place near or in reach that scores and an income that hardly feeds its
     units. Its units and progress then count for nothing, so it takes a Destiny
     or the action nobody else wants, and makes way for a new empire once a card
-    can start one. Judged anew at every decision.
+    can start one. Judged anew at every decision;
+  - `standing.ts`: whether an empire earns enough glory, against what empires on
+    the board usually do; if not, which of its glory categories to raise first
+    and by which actions; and if no such plan would lift it over what a new
+    empire is likely to earn, that it is to be replaced. `sources.ts` goes
+    through the categories one by one: what each pays now and at most, what
+    threatens it, and the likeliest way to raise it, a religion to adopt or a
+    temple to build among them. This one only tells so far: it weighs on no move
+    (`judge` in `index.ts` leaves it out).
 
   The first two are weighed over the empire's life (`life.ts`): the glory it would earn
   at the Harvests left to it. An empire is over when it ranks low by glory at a

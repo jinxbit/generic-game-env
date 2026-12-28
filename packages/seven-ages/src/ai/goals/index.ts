@@ -12,15 +12,19 @@ import { opportunities } from './opportunities.ts'
 import { pressure } from './pressure.ts'
 import { runaway } from './runaway.ts'
 import { security } from './security.ts'
+import { standing } from './standing.ts'
 
 export type { Life } from './life.ts'
 export type { Finding, Goal, Reason, ReasonPart, Verdict } from './goal.ts'
 
 /** Every goal, in the order they were defined; what comes first is decided by what is at stake (`rankedGoals`). */
-export const GOALS: Goal[] = [security, opportunities, runaway, pressure, future]
+export const GOALS: Goal[] = [security, opportunities, runaway, pressure, future, standing]
+
+/** Those that weigh on its moves. The others only tell what they find, so no decision spends time on them. */
+const PLAYED = GOALS.filter((goal) => goal !== standing)
 
 /** The judge of a decision: what positions are worth to the player, the goals counted. */
-export function judge(ctx: Ctx, me: PlayerId, goals: Goal[] = GOALS): Evaluator {
+export function judge(ctx: Ctx, me: PlayerId, goals: Goal[] = PLAYED): Evaluator {
   const ev = new Evaluator(ctx, me)
   ev.goals = () => goals.map((goal) => ({ id: goal.id, ...goal.assess(ctx, me, ev) }))
   return ev

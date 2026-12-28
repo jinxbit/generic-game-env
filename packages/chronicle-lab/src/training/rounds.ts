@@ -29,14 +29,19 @@ export function candidateSeats(n: number, players: number): number[] {
 /** Games of a test that share a deal: compared with each other, they take most of its luck out. */
 export const dealOf = (n: number, players: number) => Math.floor(n / (2 * players))
 
+/** The lower and the higher value a learning round tries a number at: half and double, unless it names two. */
+export function triedAt(round: Pick<Round, 'base' | 'spread' | 'levels'>, k: keyof Weights): [low: number, high: number] {
+  const spread = round.spread ?? 2
+  return round.levels?.[k] ?? [round.base[k]! / spread, round.base[k]! * spread]
+}
+
 export function jobOf(round: Round, n: number): Job {
   if (round.kind === 'test') {
     const mine = candidateSeats(n, round.players)
     return { n, seed: round.seed + dealOf(n, round.players), turns: round.turns, cut: round.cut, options: round.options, seats: Array.from({ length: round.players }, (_, i) => (mine.includes(i) ? { ...round.candidate } : {})) }
   }
   const roll = numbers(round.seed + n * 7919)
-  const spread = round.spread ?? 2
   const seats = Array.from({ length: round.players }, () =>
-    Object.fromEntries((round.shaken ?? []).map((k) => [k, round.base[k] * (roll() < 0.5 ? spread : 1 / spread)])) as Partial<Weights>)
+    Object.fromEntries((round.shaken ?? []).map((k) => [k, triedAt(round, k)[roll() < 0.5 ? 1 : 0]])) as Partial<Weights>)
   return { n, seed: round.seed + n, turns: round.turns, cut: round.cut, options: round.options, seats, positions: true }
 }

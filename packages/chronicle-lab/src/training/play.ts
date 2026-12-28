@@ -86,6 +86,18 @@ export function playGame(job: Job): GameResult {
     return { name: o.name, card: o.card, age: o.age, seat: o.seat, started: o.started, harvests: mine.length, glory: mine.reduce((a, b) => a + b, 0), paid: mine, alive: Boolean(g.empires[id]) }
   })
   const glory = ids.map((p) => g.players[p].glory)
+  const battles = { begun: ids.map(() => 0), won: ids.map(() => 0), lands: ids.map(() => 0) }
+  for (const event of g.chronicle) {
+    const seat = event.kind === 'battle' ? owners.get(event.empires?.[0] ?? '')?.seat : undefined
+    if (seat === undefined) continue
+    battles.begun[seat] += 1
+    if ((event.data as { winner: string | null }).winner === 'active') battles.won[seat] += 1
+  }
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  for (const [area, { heldBy }] of Object.entries(g.areas)) {
+    const seat = heldBy ? owners.get(heldBy)?.seat : undefined
+    if (seat !== undefined && land.has(area)) battles.lands[seat] += 1
+  }
   curve.push(glory)
   for (const row of looks) row.later = [...(paid.get(row.empire) ?? [])].filter(([t]) => t >= row.turn).sort(([a], [b]) => a - b).map(([, n]) => n)
   return {
@@ -97,6 +109,7 @@ export function playGame(job: Job): GameResult {
     empires,
     turns: turn,
     moves,
+    battles,
     finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),

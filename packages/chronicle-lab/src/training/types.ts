@@ -35,6 +35,8 @@ export interface Round {
   /** learn: the weights shaken up, each by half to double (`spread` 2). */
   shaken?: (keyof Weights & string)[]
   spread?: number
+  /** learn: the two values of a number tried at others than half and double, such as a new rule off and on. */
+  levels?: Partial<Record<string, [low: number, high: number]>>
   /** test: what the candidate changes. */
   candidate?: Partial<Weights>
   /** Who sits where, and the seats the AI didn't play, for a game someone else sat in (seat.ts). */
@@ -79,6 +81,8 @@ export interface GameResult {
   empires: EmpireRow[]
   turns: number
   moves: number
+  /** By seat: battles its empires began, those they won, and the land areas they held at the end. */
+  battles?: { begun: number[]; won: number[]; lands: number[] }
   finished: boolean
   seconds: number
   at: string

@@ -3,6 +3,7 @@
 // being played now, each round with its result and how sure it is, the AI's
 // numbers and what training made of them, and any game of a round up close.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { triedAt } from '../src/training/rounds.ts'
 import type { GameLine, RoundLine } from '../src/training/view.ts'
 import type { Estimate } from '../src/training/stats.ts'
 import type { Round } from '../src/training/types.ts'
@@ -217,7 +218,7 @@ function Effects({ line, open }: { line: RoundLine; open: boolean }) {
               <span className={`num tone-${v.tone}`}>{v.mark}{signed(e.value)}<span className="muted small"> glory</span></span>
               {told === e.weight && (
                 <span className="means small">
-                  {round.info?.[e.weight]?.means} Tried at {plain(round.base[e.weight as keyof Round['base']] / (round.spread ?? 2))} and at {plain(round.base[e.weight as keyof Round['base']] * (round.spread ?? 2))}: players with the higher one ended {signed(e.value)} glory{e.give !== null && `, give or take ${e.give.toFixed(1)}`}. {v.tone === 'even' ? 'That can still be luck.' : 'That stands clear of luck.'}
+                  {round.info?.[e.weight]?.means} Tried at {plain(triedAt(round, e.weight as keyof Round['base'])[0])} and at {plain(triedAt(round, e.weight as keyof Round['base'])[1])}: players with the higher one ended {signed(e.value)} glory{e.give !== null && `, give or take ${e.give.toFixed(1)}`}. {v.tone === 'even' ? 'That can still be luck.' : 'That stands clear of luck.'}
                 </span>
               )}
             </button>
@@ -226,7 +227,7 @@ function Effects({ line, open }: { line: RoundLine; open: boolean }) {
       </div>
       <p className="muted small">
         {clear.length ? `${clear.length} of ${all.length} stand clear of luck (▲ more is better, ▼ less is better). With this many, about one can still do so by luck.` : `None of the ${all.length} stands clear of luck yet.`}
-        {' '}“More” is {round.spread} times today’s number, against 1/{round.spread} of it.
+        {' '}“More” is {round.spread} times today’s number, against 1/{round.spread} of it{round.levels && ', or a rule switched on against off'}.
       </p>
     </figure>
   )

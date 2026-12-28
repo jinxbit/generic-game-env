@@ -66,6 +66,18 @@ describe('the design of a round', () => {
       expect([WEIGHT_INFO.unit.value * 2, WEIGHT_INFO.unit.value / 2]).toContain(seat.unit)
     }
   })
+
+  it('switches a rule on or off where a round names two values, and proposes the better one', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['city'], levels: { city: [0, 1] } })
+    const games = Array.from({ length: 30 }, (_, n) => {
+      const { seats } = jobOf(learn, n)
+      return played(n, seats.map((s, i) => 10 * s.city! + ((n + i) % 3)), { seats })
+    })
+    expect(new Set(games.flatMap((g) => g.seats.map((s) => s.city)))).toEqual(new Set([0, 1]))
+    const found = effects(learn, games)
+    expect(found[0].value).toBeCloseTo(10, 0)
+    expect(proposal(learn, found)).toEqual({ city: 1 })
+  })
 })
 
 describe('what a round says', () => {

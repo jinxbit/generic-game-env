@@ -661,6 +661,8 @@ npm run train -- decide r1-test --kept yes --text "…"
   weighs them all against the glory each seat earned beside the others at its table. It also reads, from every
   empire at the start of every turn, what it had and what it was paid at the Harvests after: each empire counts as a
   game of its own. Both only propose.
+  `--levels name=low:high,…` tries a number at two values of its own instead, such as a new rule off (0) and on (1):
+  several rules are then judged by the same games. `show` also says what each did to battles and land.
 - A **test round** decides: the candidate against today's AI, on deals neither has played, each deal played six
   times so that both sit in every seat equally often. Deals are what the uncertainty is counted by. A change is kept
   when its 95% range stays above nothing.

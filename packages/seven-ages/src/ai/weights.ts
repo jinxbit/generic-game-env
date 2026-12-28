@@ -90,6 +90,8 @@ export const WEIGHT_INFO = {
   wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
   redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
+  exposed: s('Fixes', 'What marching away lets in', 1, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already.'),
+  shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),

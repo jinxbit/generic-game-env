@@ -35,6 +35,7 @@ import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
+import { prospectsOf } from './goals/life.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -176,7 +177,10 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
     case 'civilise': {
       if (s.lateral || s.assassination) return
       if (s.drawnLeader) {
-        const areas = s.empireId ? landAreasOf(ctx, s.empireId).sort((a, b) => g.areas[b].city - g.areas[a].city) : []
+        // Where it stands changes little else, so the safest come first and win a tie.
+        const { dangers } = prospectsOf(ctx, me, ev)
+        const risk = (a: AreaId) => (WEIGHTS.shelter ? Math.max(0, ...dangers.filter((d) => d.area === a).map((d) => d.capacity * d.desire.value)) : 0)
+        const areas = s.empireId ? landAreasOf(ctx, s.empireId).sort((a, b) => risk(a) - risk(b) || g.areas[b].city - g.areas[a].city) : []
         yield* best(state, ev, areas.slice(0, 6).map((area) => ({ type: 'KEEP_LEADER', playerId: me, keep: true, area })), s.empireId)
         yield { type: 'KEEP_LEADER', playerId: me, keep: false }
         return

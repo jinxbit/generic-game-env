@@ -29,6 +29,8 @@ import { WEIGHTS } from '../weights.ts'
 
 /** How many dangers a decision keeps in view. */
 const WATCHED = 12
+/** And how many that only marching away would call up. */
+const EXPOSED = 8
 
 /**
  * How likely a danger is to come true within a few turns, by capacity times desire. Counted in 12 games of the computer
@@ -94,9 +96,10 @@ export const security: Goal = {
     { id: 'none', label: 'No threat', tone: 'calm', means: 'No rival has both.' },
   ],
   assess(ctx, me, ev) {
-    const { dangers } = prospectsOf(ctx, me, ev)
+    const { dangers, exposed } = prospectsOf(ctx, me, ev)
     // The weightiest only: this is asked thousands of times.
-    const watched = dangers.slice(0, WATCHED)
+    const known = dangers.slice(0, WATCHED)
+    const watched = [...known, ...exposed.slice(0, EXPOSED)]
     const raiders = new Muster(watched.flatMap((d) => d.strike.parties.map((p): [EmpireId, AreaId] => [d.rival, p.from])))
     const mine = Object.values(ctx.g.empires).filter((e) => e.owner === me).map((e) => e.id)
     const places = [...new Set(watched.flatMap((d) => [d.area, ...d.strike.parties.map((p) => p.from)]))]
@@ -106,7 +109,7 @@ export const security: Goal = {
         .filter((e) => e.owner === me)
         .map((e) => findingOf(ctx, e, dangers.filter((d) => d.empireId === e.id))),
       // A stack may march to where a threat is, in the empire's own land too.
-      ...(WEIGHTS.reinforce ? { towards: new Set(watched.map((d) => d.area)) } : {}),
+      ...(WEIGHTS.reinforce ? { towards: new Set(known.map((d) => d.area)) } : {}),
       worth(next) {
         if (!watched.length) return 0
         // What is left of each party: fewer where units fell, and those the player's own have moved in on only if they win that battle: a lone unit sent against an army stops nobody.

@@ -75,6 +75,7 @@ export const WEIGHT_INFO = {
   foremost: s('Runaway empires', 'The leader’s best empire', 0.7, [0, 1, 0.1], 'How much the best empire of the player heading for the most glory counts as a runaway, however little it is ahead of the others. 0: only empires far ahead.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
   pressure: s('Runaway empires', 'Troops at its borders', 4, [0, 10, 1], 'How much of an area’s glory counts as held back once all the troops beside it, of every player but its own, are together as strong as its defence. 0: only attacks of its own count.'),
+  fray: s('Runaway empires', 'Attacks as pressure', 1, [0, 1, 1], '1: troops who marched into a runaway’s area press on it less the more hopeless their attack. 0: as before, as if they still stood at its border.'),
   nearing: s('Runaway empires', 'Troops on their way', 0.5, [0, 1, 0.1], 'What each area further from its border leaves of the pressure troops put on it.'),
   hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
@@ -92,13 +93,14 @@ export const WEIGHT_INFO = {
 
   wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
-  redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
+  redraw: s('Fixes', 'New cards when it needs an empire', 2, [0, 2, 1], '2: with room for an empire and none in hand worth starting, a Destiny changes the whole hand. 1: only with no empire on the map. 0: only the poor cards.'),
   exposed: s('Fixes', 'What marching away lets in', 0, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already. In 15 deals 1 saved no leaders and cost two battles a game.'),
   tempted: s('Fixes', 'What stays behind tempts', 1, [0, 1, 1], '1: when units leave an area, or come to it, it asks anew how much a rival would like to attack it. 0: as before, as if they were still there, so an army left its capital beside a strong neighbour.'),
   spareShip: s('Fixes', 'Ships of an island empire', 2, [0, 6, 1], 'What each of its first two ships is worth to an empire that can only leave over the sea, in glory: with one alone it is stuck once that is lost. 0: as before.'),
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
+  ferry: s('Fixes', 'Crossing the sea', 0, [0, 2, 1], '1: it also looks for units to carry over the sea, a ship for each. 2: and a ship in port counts for the free land it could take a unit to. 0: only for what a unit can reach by itself, so it never crosses. 2 cost about 5 glory a seat (227 games, ± 4).'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
   rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
   ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),

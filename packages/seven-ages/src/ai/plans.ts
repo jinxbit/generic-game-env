@@ -22,7 +22,7 @@ import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
-import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { matchingCounterSet } from './colours.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
@@ -285,6 +285,44 @@ function escorts(state: GameState, area: AreaId, empireId: EmpireId): LeaderId[]
   return [[], ...useful.map((l) => [l.id])]
 }
 
+/**
+ * Units carried over the sea to where they can't march, a ship for each
+ * (06.010). No unit of these goes anywhere by itself, so they have to be
+ * looked for as a load: until 28 Dec 2026 they weren't, and in 2,868 moves of
+ * its own games the computer player never once took a unit across.
+ */
+function crossings(state: GameState, me: PlayerId, empireId: EmpireId, quick: boolean): PlanMove[] {
+  const step = state.game.step
+  if (step.kind !== 'move' || step.strategistOnly) return []
+  const ctx = readingContext(state)
+  const m = ix(ctx)
+  const out: PlanMove[] = []
+  const strength = (u: Unit) => statsOf(u).front + statsOf(u).support / 2
+  for (const area of new Set(unitsOf(ctx, empireId).map((u) => u.area))) {
+    const stack = movableUnits(state.game, area).filter((u) => u.empireId === empireId)
+    const [ships, army] = [stack.filter((u) => unitType(u.type).cls === 'ship'), stack.filter((u) => CARRIED.has(unitType(u.type).cls))]
+    if (!ships.length || !army.length) continue
+    army.sort((a, b) => strength(b) - strength(a) || a.type.localeCompare(b.type))
+    // A few of the weakest to settle, the strongest to fight, as many as there are ships.
+    const most = Math.min(ships.length, army.length)
+    const loads = [...new Set(quick ? [1, most] : [1, 2, most - 1, most])].filter((n) => n >= 1 && n <= most)
+      .map((n) => [...ships.slice(0, n), ...(n < 2 ? army.slice(-1) : army.slice(0, n))].map((u) => u.id))
+    for (const unitIds of loads) {
+      const riders = unitIds.slice(unitIds.length / 2)
+      const marching = destinations(state, state.game, me, [riders[0]], [])
+      for (const [to, path] of destinations(state, state.game, me, unitIds, [])) {
+        const holder = state.game.areas[to]?.heldBy
+        if (m.area.get(to)!.kind !== 'land' || marching.has(to) || (holder && state.game.empires[holder]?.owner === me)) continue
+        out.push({ unitIds, path })
+      }
+    }
+  }
+  return out
+}
+
+/** What a ship can carry. */
+const CARRIED = new Set(['infantry', 'missile', 'cavalry', 'elephant'])
+
 /** The moves of a Manoeuvre, each worth more than staying put once the ones before it are made. */
 export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { moves: PlanMove[]; state: GameState } {
   const moves: PlanMove[] = []
@@ -372,14 +410,20 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     }
   }
   if (WEIGHTS.together) ideas.push(...jointAttacks())
+  if (WEIGHTS.ferry) ideas.push(...crossings(state, me, empireId, quick).map((x) => ({ ...x, gain: worth(x.unitIds, [], x.path) })))
   // The best first; the gain of the rest only ever needs working out again when it comes to the top.
   const named = (idea: PlanMove, worth: number): Idea => {
     const [from, to] = [start.game.units[idea.unitIds[0]].area, idea.path[idea.path.length - 1]]
     const names = ix(ctx).area
-    const kind = unitType(start.game.units[idea.unitIds[0]].type).name
+    const type = (id: UnitId) => unitType(start.game.units[id].type)
+    // A load is told by what lands, not by its ships.
+    const landing = idea.unitIds.filter((id) => type(id).cls !== 'ship')
+    const sailing = landing.length > 0 && landing.length < idea.unitIds.length
+    const told = sailing ? landing : idea.unitIds
+    const kind = new Set(told.map(type)).size > 1 ? 'units' : type(told[0]).name
     const leaders = (idea.leaderIds ?? []).map((id) => start.game.leaders[id]?.name).filter(Boolean)
     const joined = 'others' in idea ? (idea as MoveIdea).others!.reduce((n, x) => n + x.unitIds.length, 0) : 0
-    return { text: `${idea.unitIds.length} ${kind} from ${names.get(from)!.name}${joined ? ` and ${joined} more units` : ''} to ${names.get(to)!.name}${leaders.length ? ` with ${leaders.join(' and ')}` : ''}`, worth, key: `${from}|${to}` }
+    return { text: `${told.length} ${kind} from ${names.get(from)!.name}${sailing ? ' by ship' : ''}${joined ? ` and ${joined} more units` : ''} to ${names.get(to)!.name}${leaders.length ? ` with ${leaders.join(' and ')}` : ''}`, worth, key: `${from}|${to}` }
   }
   const chosen: Idea[] = []
   let left = ideas.filter((i) => i.gain > WORTHWHILE).sort((a, b) => b.gain - a.gain)
@@ -394,10 +438,13 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     let unitIds = idea.unitIds
     if (unitIds.some((id) => gone.has(id))) {
       if (idea.others) continue
-      const u = state.game.units[unitIds[0]] ? start.game.units[unitIds[0]] : null
-      const spare = u ? movableUnits(state.game, u.area).filter((x) => x.empireId === empireId && x.type === u.type && !gone.has(x.id)).map((x) => x.id) : []
-      if (spare.length < unitIds.length) continue
-      unitIds = spare.slice(0, unitIds.length)
+      const spare = state.game.units[unitIds[0]] ? movableUnits(state.game, start.game.units[unitIds[0]].area).filter((x) => x.empireId === empireId && !gone.has(x.id)) : []
+      const others = unitIds.map((id) => {
+        const at = spare.findIndex((x) => x.type === start.game.units[id].type)
+        return at < 0 ? null : spare.splice(at, 1)[0].id
+      })
+      if (others.includes(null)) continue
+      unitIds = others as UnitId[]
     }
     const gain = worth(unitIds, leaderIds, idea.path, others)
     if (gain <= WORTHWHILE) continue
@@ -675,18 +722,24 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   return card.value / 7 + chance * (0.5 + glory / 12)
 }
 
+/** Whether the player wants an empire that no card in hand gives, though there is room for one. */
+export function searchesEmpire(state: GameState, me: PlayerId, ev: Evaluator): boolean {
+  const ctx = readingContext(state)
+  return empiresOf(ctx, me).length < maxEmpires(ctx) && !promising(state, me, ev).size
+}
+
 /**
  * The cards to give up at a Destiny: with room for another empire and none in
- * the hand worth starting, all that aren't worth more than a card
- * drawn in their place; else only the useless. The best few stay to trade with,
- * unless there is no empire yet to trade: one player sat through five turns with
- * six cards that were worth something, and none to start (28 Dec 2026).
+ * the hand worth starting, all of them; else only the useless, and the best few
+ * stay to trade with. In 114 of its own games players with one or two empires
+ * kept their hand in four of ten such turns though none of it could be started
+ * (28 Dec 2026).
  */
 export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
   const ctx = readingContext(state)
   const hand = ctx.g.players[me].hand
-  const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
-  if (searching && WEIGHTS.redraw && !empiresOf(ctx, me).length) return [...hand]
+  const searching = searchesEmpire(state, me, ev)
+  if (searching && (WEIGHTS.redraw >= 2 || (WEIGHTS.redraw && !empiresOf(ctx, me).length))) return [...hand]
   const least = searching ? 0.8 : 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.

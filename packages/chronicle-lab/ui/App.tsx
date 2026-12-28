@@ -13,7 +13,7 @@
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
 // page keeps no state of its own. Beside each action the page shows the
 // command line that does the same (commands.ts).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { apiSettingText, commandFor, EFFORTS, MODELS, stepChosen, type ApiSettings, type StepApi } from '../src/commands.ts'
@@ -31,6 +31,9 @@ import { RunGroups } from './RunGroups.tsx'
 import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 import type { BatchRow } from '../src/batchLog.ts'
+
+/** Loaded when opened: it brings the game's rules with it, to play the game back. */
+const GloryScreen = lazy(() => import('./GloryScreen.tsx').then((m) => ({ default: m.GloryScreen })))
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string; budget?: number }
 
@@ -83,7 +86,7 @@ export function App() {
       ) : route[0] === 'batches' ? (
         <BatchesScreen />
       ) : route[0] === 'training' ? (
-        <TrainingScreen open={route[1]} />
+        route[2] ? <Suspense fallback={<main className="training"><p className="muted">Loading…</p></main>}><GloryScreen key={`${route[1]}/${route[2]}`} round={route[1]} game={Number(route[2])} empire={route[3]} turn={Number(route[4]) || null} /></Suspense> : <TrainingScreen open={route[1]} />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
       ) : route[0] === 'options' ? (

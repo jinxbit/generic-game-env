@@ -10,6 +10,7 @@
     "./ai": "./src/ai/player.ts",
     "./testing": "./src/testing.ts",
     "./training": "./src/training.ts",
+    "./glory": "./src/glory.ts",
     "./chronicle": "./src/chronicle.ts",
     "./lab": "./src/lab.ts"
   },

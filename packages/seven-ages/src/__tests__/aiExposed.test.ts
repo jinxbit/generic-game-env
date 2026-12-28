@@ -98,8 +98,10 @@ describe('an attack on the leader’s capital', () => {
       g.players[rival.owner].glory = g.players[me].glory + 10
       g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [home] }
     })
-    const { moves } = planMoves(s, me, judge(contextFor(s, null), me))
-    expect(moves.filter((x) => x.path.at(-1) === camp).reduce((n, x) => n + x.unitIds.length, 0)).toBeGreaterThanOrEqual(6)
+    for (const exposed of [0, 1]) {
+      const { moves } = tuned({ exposed }, () => planMoves(s, me, judge(contextFor(s, null), me)))
+      expect(moves.filter((x) => x.path.at(-1) === camp).reduce((n, x) => n + x.unitIds.length, 0)).toBeGreaterThanOrEqual(6)
+    }
   })
 })
 
@@ -112,7 +114,7 @@ describe('what a march leaves open', () => {
       for (const u of Object.values(g.units)) if (u.area === home && u.empireId === empireId) delete g.units[u.id]
       g.areas[home].heldBy = null
     })
-    const [risk] = prospectsOf(ctx, me, ev).exposed.filter((d) => d.area === home)
+    const [risk] = tuned({ exposed: 1 }, () => prospectsOf(ctx, me, ev)).exposed.filter((d) => d.area === home)
     expect(risk.loss).toBeGreaterThan(0)
     expect(risk.loss).toBeLessThan(ev.plain(ctx) - ev.plain(contextFor(lost, null)))
   })

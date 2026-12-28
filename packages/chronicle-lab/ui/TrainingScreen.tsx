@@ -413,22 +413,22 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
       {game.watchable && <p className="bar"><a className="button" href={watchPage(round.id, game.n)}>Watch it on the board ›</a> <a className="button" href={gloryPage(round.id, game.n)}>What each action did to the glory ›</a></p>}
       <p className="muted small">{at === null ? 'Glory at the end. Touch a graph to read a turn here.' : at ? `Glory at the end of turn ${at}.` : 'Glory at the start.'}</p>
       <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone){game.watchable && '; tap one for its history'}</th></tr></thead><tbody>{seats}</tbody></table>
-      <PerTurn empires={game.empires} name={name} page={game.watchable ? (empire) => gloryPage(round.id, game.n, empire) : undefined} />
+      <PerTurn empires={game.empires} name={name} pages={game.watchable ? (empire) => ({ history: watchPage(round.id, game.n, empire), glory: gloryPage(round.id, game.n, empire) }) : undefined} />
     </>
   )
 }
 
 /** What each empire earned in all and per turn, the best per turn first: its glory over the turns it was paid in, so a late or a short-lived one compares with the rest. */
-function PerTurn({ empires, name, page }: { empires: GameLine['empires']; name: (seat: number) => string; page?: (empire: string) => string }) {
+function PerTurn({ empires, name, pages }: { empires: GameLine['empires']; name: (seat: number) => string; pages?: (empire: string) => { history: string; glory: string } }) {
   const rows = empires.map((e) => ({ ...e, each: e.harvests ? e.glory / e.harvests : null })).sort((a, b) => (b.each ?? -Infinity) - (a.each ?? -Infinity))
   return (
     <figure>
-      <figcaption>What each empire earned <span className="muted small">(glory / turn: its total divided by its turns in play{page && '; tap one for what each action did to its glory'})</span></figcaption>
+      <figcaption>What each empire earned <span className="muted small">(glory / turn: its total divided by its turns in play{pages && '; tap one for its history'})</span></figcaption>
       <table className="wide">
         <thead><tr><th>Empire</th><th className="num">Total glory</th><th className="num">Turns</th><th className="num">Glory / turn</th></tr></thead>
         <tbody>{rows.map((e, i) => (
           <tr key={i}>
-            <td><i className={`key ${SEAT[e.seat]}`} /> {page ? <a href={page(e.name)}>{e.name}</a> : e.name}{!e.alive && ' †'}<div className="muted small">{name(e.seat)}</div></td>
+            <td><i className={`key ${SEAT[e.seat]}`} /> {pages ? <a href={pages(e.name).history} title="Its history, on the board">{e.name}</a> : e.name}{!e.alive && ' †'}<div className="muted small">{name(e.seat)}{pages && <> · <a href={pages(e.name).glory}>glory by action</a></>}</div></td>
             <td className="num">{String(e.glory).replace('-', '−')}</td>
             <td className="num">{e.harvests}</td>
             <td className="num"><strong>{e.each === null ? '–' : e.each.toFixed(1).replace('-', '−')}</strong></td>

@@ -151,6 +151,17 @@ Chinese for the endgame.
   A picked turn narrows the breakdown and the list under it. Money and Realm
   say how far the reading is in a long game. A battle's Rounds and a Harvest's
   Report open their windows, and a line with a place shows it on the map.
+  Follow on the map: the map goes back to the empire's first moment (or its
+  first in the picked turn), and play and the steps go through its own moments
+  only, with what happened to it under the buttons and its areas outlined. A
+  tap on an event or a turn goes there; picking another empire follows that one
+  from the same time; Stop brings back the map mode it began in. An empire's
+  card and the Area panel have a History button that opens all this at once,
+  and so does the address of the page (`&empire=Assyrians&turn=5`), which
+  keeps up with the turn shown and can be copied.
+  Add empire puts others beside it: a column each in the Overview, graphs to
+  one scale under one another, one list of what happened marked by empire, and
+  Follow goes through the moments of them all (`&empire=…` once for each).
 
 - **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
   desktop and a phone. Drag: the ground stays under the finger, a flick keeps

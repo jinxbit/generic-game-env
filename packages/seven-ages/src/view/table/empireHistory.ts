@@ -4,6 +4,10 @@
 // end of each turn from the moments of the past (./worldHistory.ts), which the
 // game doesn't keep.
 //
+// Following an empire through the past (Lior, 28 Dec 2026: "follow the history
+// of a specific empire"), or several together, goes by its stops: the moments with
+// something of its own in them (`stopsOf`).
+//
 // Everything is counted by the chronicle's numbers (`data`), never by reading
 // its texts.
 //
@@ -11,7 +15,7 @@
 
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData } from '../../types.ts'
-import type { WorldMoment } from './worldHistory.ts'
+import { changesText, type WorldMoment } from './worldHistory.ts'
 
 /** The panel's views; all but the overview have graphs. */
 export type HistoryTopic = 'all' | 'glory' | 'money' | 'realm' | 'battles' | 'trades'
@@ -160,4 +164,107 @@ export function eventsOf(chronicle: ChronicleEvent[], id: EmpireId, topic: Histo
     if (secret && TOPIC[e.kind] === 'glory') return false
     return topic === 'all' ? !ROUTINE.has(e.kind) : TOPIC[e.kind] === topic
   })
+}
+
+/** What one moment of the past held for one empire. */
+interface StopPart {
+  id: EmpireId
+  /** What the chronicle tells of it there, oldest first. */
+  events: ChronicleEvent[]
+  /** Its areas that changed there: taken, lost, a city, a capital. */
+  changed: AreaId[]
+}
+
+/** A moment of the past with something of a followed empire's in it. */
+export interface Stop {
+  /** The moment's place among them all. */
+  at: number
+  turn: number
+  /** The followed empires it concerns. */
+  parts: StopPart[]
+  /** Every area of theirs that changed or that their events name. */
+  areas: AreaId[]
+}
+
+/**
+ * The moments that concern the empires, oldest first: where the overview tells
+ * something of one, or its land, cities or capital changed. What makes no
+ * moment of its own (a trade, a leader) is told at the next one.
+ */
+export function stopsOf(moments: WorldMoment[], chronicle: ChronicleEvent[], ids: EmpireId[], secret: boolean): Stop[] {
+  const own = ids.map((id) => ({ id, events: eventsOf(chronicle, id, 'all', secret), next: 0 }))
+  const stops: Stop[] = []
+  moments.forEach((m, at) => {
+    const before = moments[at - 1]?.game
+    const parts = own.flatMap((x): StopPart[] => {
+      const from = x.next
+      while (x.next < x.events.length && x.events[x.next].seq <= m.seq) x.next++
+      const events = x.events.slice(from, x.next)
+      const changed = m.changed.filter((a) => [before?.areas[a], m.game.areas[a]].some((y) => y?.heldBy === x.id || y?.capitalOf === x.id))
+      return events.length || changed.length ? [{ id: x.id, events, changed }] : []
+    })
+    if (!parts.length) return
+    // A Harvest closes its own turn, though the next may have begun in the same move.
+    const turn = parts.find((p) => p.events.length)?.events[0].turn ?? m.turn
+    stops.push({ at, turn, parts, areas: [...new Set(parts.flatMap((p) => [...p.changed, ...p.events.flatMap((e) => e.areas ?? [])]))] })
+  })
+  return stops
+}
+
+/** One thing told, and the empires it is told of; `e` is missing where only the map changed. */
+export interface Line {
+  ids: EmpireId[]
+  text: string
+  e?: ChronicleEvent
+}
+
+/** The empires' events in the order they happened. One told in the same words of several (a battle between them) is told once; one each has its own words for (a trade, a Harvest) once for each. */
+export function linesOf(own: { id: EmpireId; events: ChronicleEvent[] }[], name: (id: EmpireId) => string, short: boolean): Line[] {
+  const lines = new Map<string, Line & { e: ChronicleEvent }>()
+  for (const { id, events } of own) {
+    for (const e of events) {
+      const text = told(e, id, name, short)
+      const line = lines.get(`${e.seq}|${text}`)
+      if (line) line.ids.push(id)
+      else lines.set(`${e.seq}|${text}`, { ids: [id], text, e })
+    }
+  }
+  return [...lines.values()].sort((a, b) => a.e.seq - b.e.seq)
+}
+
+/** A stop in words: its events in the empires' own terms, then the changes on the map they don't name. */
+export function stopText(moments: WorldMoment[], stop: Stop, name: (id: EmpireId) => string): Line[] {
+  const m = moments[stop.at]
+  const before = moments[stop.at - 1]?.game
+  const named = new Set(stop.parts.flatMap((p) => p.events.flatMap((e) => e.areas ?? [])))
+  const lines = linesOf(stop.parts, name, true)
+  for (const p of stop.parts) {
+    const changed = p.changed.filter((a) => !named.has(a))
+    if (!before || !changed.length) continue
+    for (const text of changesText(before, { ...m, changed })) {
+      // Land that passed from one followed empire to another is told once.
+      const line = lines.find((x) => !x.e && x.text === text)
+      if (line) line.ids.push(p.id)
+      else lines.push({ ids: [p.id], text })
+    }
+  }
+  return lines
+}
+
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
+export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** One event, in the empire's own terms where the chronicle's text is about everyone or in prose. */
+export function told(e: ChronicleEvent, id: EmpireId, name: (id: EmpireId) => string, short: boolean): string {
+  if (e.kind === 'harvest') {
+    const n = gloryOf([e], id).flatMap((r) => r.parts).reduce((sum, p) => sum + p.n, 0)
+    return n ? `Harvest: ${signed(n)} glory.` : 'Harvest: no glory.'
+  }
+  if (e.kind === 'income' && typeof e.data?.total === 'number') return `Production: an income of $${e.data.total}.`
+  // Its full text lists every card put up: the Trades topic has it.
+  if (e.kind === 'trade' && short) {
+    const [r] = tradesOf([e], id)
+    if (r) return `Trade with ${r.other === 'deck' ? 'distant lands' : name(r.other)}: ${r.outcome === 'won' ? 'gained the most' : r.outcome === 'lost' ? 'the other side gained more' : 'even'}${r.levels ? `, ${count(r.levels, 'level')}` : ''}.`
+  }
+  return e.text
 }

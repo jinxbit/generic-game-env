@@ -9,7 +9,8 @@ import type { GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, tradesOf } from '../view/table/empireHistory.ts'
+import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, linesOf, realmOf, stopsOf, stopText, tradesOf } from '../view/table/empireHistory.ts'
+import { addressOf, askedIn } from '../view/table/historyLink.tsx'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -22,6 +23,7 @@ if (!('ResizeObserver' in globalThis)) {
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/')
   localStorage.clear()
 })
 
@@ -98,6 +100,36 @@ describe('one empire’s history', () => {
   })
 })
 
+describe('the moments of one empire', () => {
+  it('are those with something of its own, and tell all of its overview once', async () => {
+    const moments = (await worldHistory().read(past()))!
+    for (const { empire } of everyEmpire(live.game)) {
+      const stops = stopsOf(moments, log, [empire.id], false)
+      expect(stops.flatMap((s) => s.parts.flatMap((p) => p.events))).toEqual(eventsOf(log, empire.id, 'all', false))
+      expect(stops.map((s) => s.at)).toEqual([...new Set(stops.map((s) => s.at))].sort((a, b) => a - b))
+      const held = (at: number) => Object.keys(moments[at].game.areas).filter((a) => moments[at].game.areas[a].heldBy === empire.id)
+      moments.forEach((_, at) => {
+        if (at && held(at).join() !== held(at - 1).join()) expect(stops.map((s) => s.at)).toContain(at)
+      })
+      for (const s of stops) expect(stopText(moments, s, (id) => id).length).toBeGreaterThan(0)
+    }
+  }, 30000)
+})
+
+describe('several empires together', () => {
+  it('tell what they share once, and what each has its own words for once for each', async () => {
+    const battle = event({ seq: 1, kind: 'battle', text: 'A fights B.', empires: ['a', 'b'] })
+    const trade = event({ seq: 2, kind: 'trade', empires: ['a', 'b'], data: { winner: 'a', advanced: { a: 1 } } })
+    const lines = linesOf(['a', 'b'].map((id) => ({ id, events: eventsOf([battle, trade], id, 'all', false) })), (id) => id, true)
+    expect(lines.map((l) => [l.e!.seq, l.ids])).toEqual([[1, ['a', 'b']], [2, ['a']], [2, ['b']]])
+    // Their moments are those of each, and nobody else's.
+    const moments = (await worldHistory().read(past()))!
+    const [a, b] = everyEmpire(live.game).map((x) => x.empire.id)
+    const of = (ids: string[]) => stopsOf(moments, log, ids, false).map((s) => s.at)
+    expect(of([a, b])).toEqual([...new Set([...of([a]), ...of([b])])].sort((x, y) => x - y))
+  }, 30000)
+})
+
 describe('the Empire history panel', () => {
   const show = (state: GameState, pastStates: PlatformSlots['pastStates']) =>
     render(
@@ -136,6 +168,94 @@ describe('the Empire history panel', () => {
     topic('Money')
     expect(screen.getByRole('figure', { name: 'Money by turn' })).toBeTruthy()
   }, 40000)
+
+  it('follows the empire on the map, through its own moments only, and back', async () => {
+    show(live, async () => past())
+    open()
+    const { empire, fallen } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
+    fireEvent.click(screen.getByTitle(/^Pick another empire/))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Empire' })).getByRole('button', { name: `${empire.name}${fallen ? ' (fallen)' : ''}` }))
+    const mode = () => within(screen.getByRole('group', { name: 'Map mode' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent
+    const before = mode()
+    fireEvent.click(screen.getByRole('button', { name: 'Follow on the map' }))
+    expect(mode()).toBe('History')
+    const box = screen.getByRole('region', { name: `Following ${empire.name}` })
+    const stops = stopsOf((await worldHistory().read(past()))!, log, [empire.id], false)
+    await within(box).findByText(`1 of ${stops.length}`, undefined, { timeout: 20000 })
+    const slider = () => Number((screen.getByRole('slider', { name: 'Moment in history' }) as HTMLInputElement).value)
+    expect(slider()).toBe(stops[0].at)
+    fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+    expect(slider()).toBe(stops[1].at)
+    fireEvent.click(within(box).getByRole('button', { name: 'To the last moment' }))
+    expect(slider()).toBe(stops.at(-1)!.at)
+    // A tap on an event goes to its moment, and marks it in the list.
+    const first = screen.getAllByTitle('Show the map as it was then').at(-1)!
+    fireEvent.click(first)
+    expect(slider()).toBe(stops.find((x) => x.parts[0].events.length)!.at)
+    expect(first.closest('li')!.getAttribute('aria-current')).toBe('true')
+    fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
+    expect(mode()).toBe(before)
+    expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Follow on the map' })).toBeTruthy()
+  }, 40000)
+
+  it('opens on the empire and turn in the page’s address, and keeps the address up with what is shown', async () => {
+    const { empire } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
+    const stops = stopsOf((await worldHistory().read(past()))!, log, [empire.id], false)
+    const turn = stops[Math.floor(stops.length / 2)].turn
+    window.history.replaceState(null, '', `/watch.html?round=r1&game=5&empire=${encodeURIComponent(empire.name.toLowerCase())}&turn=${turn}`)
+    show(live, async () => past())
+    const box = await screen.findByRole('region', { name: `Following ${empire.name}` })
+    const at = stops.findIndex((x) => x.turn >= turn)
+    await within(box).findByText(`${at + 1} of ${stops.length}`, undefined, { timeout: 20000 })
+    fireEvent.click(within(box).getByRole('button', { name: 'To the last moment' }))
+    const params = () => new URLSearchParams(window.location.search)
+    expect([params().get('game'), params().get('empire'), params().get('turn')]).toEqual(['5', empire.name, String(stops.at(-1)!.turn)])
+    fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
+    expect(window.location.search).toBe('?round=r1&game=5')
+  }, 40000)
+
+  it('puts empires side by side, follows them together, and leaves one out again', async () => {
+    const [a, b] = everyEmpire(live.game).map((x) => x.empire)
+    window.history.replaceState(null, '', `/?empire=${a.id}`)
+    show(live, async () => past())
+    await screen.findByRole('region', { name: `Following ${a.name}` })
+    fireEvent.click(screen.getByRole('button', { name: /Add empire/ }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Add an empire' })).getByTitle(new RegExp(`^${b.name} of`)))
+    const box = screen.getByRole('region', { name: `Following ${a.name}, ${b.name}` })
+    const stops = stopsOf((await worldHistory().read(past()))!, log, [a.id, b.id], false)
+    await within(box).findByText(new RegExp(` of ${stops.length}$`), undefined, { timeout: 20000 })
+    const table = screen.getByRole('table', { name: 'Side by side' })
+    expect(within(table).getAllByRole('columnheader').map((x) => x.textContent)).toEqual([a.name, b.name].map((x) => expect.stringContaining(x)))
+    topic('Glory')
+    expect(screen.getByRole('figure', { name: `Glory by turn, ${a.name}` })).toBeTruthy()
+    expect(screen.getByRole('figure', { name: `Glory by turn, ${b.name}` })).toBeTruthy()
+    expect(new URLSearchParams(window.location.search).getAll('empire')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: `Leave out ${a.name}` }))
+    expect(screen.getByRole('region', { name: `Following ${b.name}` })).toBeTruthy()
+    expect(screen.getByRole('figure', { name: 'Glory by turn' })).toBeTruthy()
+  }, 40000)
+
+  it('opens from an empire’s card', async () => {
+    show(live, async () => past())
+    const button = screen.getAllByRole('button', { name: /^History of / })[0]
+    fireEvent.click(button)
+    expect(await screen.findByRole('region', { name: `Following ${button.getAttribute('aria-label')!.slice('History of '.length)}` })).toBeTruthy()
+  }, 40000)
+
+  it('reads an address by name or id, and leaves alone one that names no empire of the game', () => {
+    const { empire } = everyEmpire(live.game)[0]
+    expect(askedIn(`?empire=${empire.id}`, live.game)).toMatchObject({ empires: [empire.id], turn: null })
+    expect(askedIn(`?empire=${encodeURIComponent(empire.name.toUpperCase())}&turn=3`, live.game)).toMatchObject({ empires: [empire.id], turn: 3 })
+    expect(askedIn(`?empire=${empire.id}&turn=x`, live.game)).toMatchObject({ turn: null })
+    const other = everyEmpire(live.game)[1].empire
+    expect(askedIn(`?empire=${empire.id}&empire=nobody&empire=${other.id}`, live.game)).toMatchObject({ empires: [empire.id, other.id] })
+    const both = new URL(addressOf('http://x/', live.game, { empires: [empire.id, other.id], turn: 4 }))
+    expect(askedIn(both.search, live.game)).toMatchObject({ empires: [empire.id, other.id], turn: 4 })
+    expect(askedIn('?empire=nobody', live.game)).toBeNull()
+    expect(askedIn('?game=5', live.game)).toBeNull()
+    expect(addressOf('http://x/?a=1&empire=b&turn=2', live.game, null)).toBe('http://x/?a=1')
+  })
 
   it('has no glory topic while glory is secret, and says when there is no empire yet', () => {
     show(arrange(live, (g) => void (g.gloryBank = 50)), null)

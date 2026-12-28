@@ -5,7 +5,8 @@
 // with the reasons, the History map as a film, any entry of the Log (Lior,
 // 27 Dec 2026: "I would be happy to watch the lab games with the full ux",
 // "just use the history function"). It has no controls of its own; nothing
-// here plays on or changes anything.
+// here plays on or changes anything. `&empire=Mitanni&turn=4` opens it on that
+// empire's history (../../seven-ages/src/view/table/historyLink.tsx).
 import './keepPage.ts'
 import './watch.css'
 import { applyLoggedAction, buildGameLogFrom, findGameDefinition, registerGame, type GameEvent, type LoggedAction } from '@game-platform/sdk'

@@ -2,7 +2,7 @@
 // computer player goes, while it goes. Written to be read on a phone: what is
 // being played now, each round with its result and how sure it is, the AI's
 // numbers and what training made of them, and any game of a round up close.
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { empireCurve, triedAt } from '../src/training/rounds.ts'
 import type { GameLine, RoundLine } from '../src/training/view.ts'
 import type { Estimate } from '../src/training/stats.ts'
@@ -365,6 +365,9 @@ function LineChart({ lines, turns, label, right, at, setAt }: { lines: Line[]; t
   )
 }
 
+/** The page that shows a game on its board, or one empire's history in it (packages/seven-ages/src/view/table/historyLink.tsx). */
+const watchPage = (round: string, game: number, empire?: string) => `/watch.html?round=${enc(round)}&game=${game}${empire ? `&empire=${enc(empire)}` : ''}`
+
 /**
  * A game's glory by turn: the players on one graph and, on another, what each empire has earned so far, in its
  * player's colour (Lior, 28 Dec 2026: "can you put the scores of the empires?", then "Put on a different graph").
@@ -388,7 +391,7 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
       <tr key={i} className={one === i ? 'picked' : ''}>
         <td><i className={`key ${SEAT[i]}`} /> {name(i)}</td>
         <td className="num">{game.curve[then][i]}</td>
-        <td className="small">{own.sort((a, b) => b.now - a.now).map((e) => `${e.name} ${e.now}${e.alive || (e.curve && then < e.until) ? '' : ' †'}`).join(', ')}</td>
+        <td className="small">{own.sort((a, b) => b.now - a.now).map((e, k) => <Fragment key={k}>{k > 0 && ', '}{game.watchable ? <a href={watchPage(round.id, game.n, e.name)} title="Its history, on the board">{e.name}</a> : e.name} {e.now}{e.alive || (e.curve && then < e.until) ? '' : ' †'}</Fragment>)}</td>
       </tr>
     )
   })
@@ -409,9 +412,9 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
           {lines.some((l) => l.until < turns) && <p className="muted small">Dashed (†): the empire is gone, its glory stays with the player.</p>}
         </figure>
       )}
-      {game.watchable && <p><a className="button" href={`/watch.html?round=${enc(round.id)}&game=${game.n}`}>Watch it on the board ›</a></p>}
+      {game.watchable && <p><a className="button" href={watchPage(round.id, game.n)}>Watch it on the board ›</a></p>}
       <p className="muted small">{at === null ? 'Glory at the end. Touch a graph to read a turn here.' : at ? `Glory at the end of turn ${at}.` : 'Glory at the start.'}</p>
-      <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone)</th></tr></thead><tbody>{seats}</tbody></table>
+      <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone){game.watchable && '; tap one for its history'}</th></tr></thead><tbody>{seats}</tbody></table>
       <PerTurn empires={game.empires} name={name} />
     </>
   )

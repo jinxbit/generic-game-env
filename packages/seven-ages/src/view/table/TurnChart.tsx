@@ -7,7 +7,7 @@
 // Gains are blue and losses orange in every graph, told apart by side as well
 // as colour.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { gridStep } from './GloryGraph.tsx'
 
 export const GAIN = '#338ced'
@@ -22,8 +22,12 @@ export interface Piece {
   colour: string
 }
 
-export function TurnChart({ title, turns, pieces, read, picked, onPick, height = 'h-24', axis = true, average = null }: {
+export function TurnChart({ title, turns, pieces, read, picked, onPick, height = 'h-24', axis = true, average = null, label = title, scale }: {
   title: string
+  /** The title as shown, where it is more than text. */
+  label?: ReactNode
+  /** How far up and down it reaches at least, so several graphs share a scale. */
+  scale?: { high: number; low: number }
   turns: number[]
   /** A turn's column, from the line outwards. */
   pieces: (turn: number) => Piece[]
@@ -43,8 +47,8 @@ export function TurnChart({ title, turns, pieces, read, picked, onPick, height =
     const sum = (sign: 1 | -1) => all.reduce((n, p) => n + Math.max(0, p.n * sign), 0)
     return { turn, up: all.filter((p) => p.n > 0), down: all.filter((p) => p.n < 0), high: sum(1), low: sum(-1) }
   })
-  const high = Math.max(...columns.map((c) => c.high), columns.some((c) => c.low) ? 0 : 1)
-  const low = Math.max(0, ...columns.map((c) => c.low))
+  const high = Math.max(scale?.high ?? 0, ...columns.map((c) => c.high), columns.some((c) => c.low) ? 0 : 1)
+  const low = Math.max(scale?.low ?? 0, ...columns.map((c) => c.low))
   const span = (high + low) * 1.08 || 1
   const pct = (n: number) => `${(n / span) * 100}%`
   const line = (high / (high + low || 1)) * 100
@@ -58,7 +62,7 @@ export function TurnChart({ title, turns, pieces, read, picked, onPick, height =
   return (
     <figure className="m-0" aria-label={title}>
       <figcaption className="flex items-baseline gap-2">
-        <span className="shrink-0 font-semibold text-neutral-300">{title}</span>
+        <span className="shrink-0 font-semibold text-neutral-300">{label}</span>
         <span className="ml-auto min-w-0 truncate text-neutral-400 tabular-nums" title={read(shown)}>
           {read(shown)}
         </span>

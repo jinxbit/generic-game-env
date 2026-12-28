@@ -2,6 +2,7 @@
 // selection and mode, and the plans being made (a manoeuvre, a hand pick).
 // Built once per render in MapTable.tsx and handed down as one prop.
 
+import type { HistoryAsk } from './historyLink.tsx'
 import type { EmpirePeek } from './EmpireTip.tsx'
 import type { CardPeek } from './CardTip.tsx'
 import type { AmbitionPeek } from './AmbitionTip.tsx'
@@ -81,6 +82,10 @@ export interface Table {
   setBuildPicks: (a: AreaId[]) => void
   mode: MapMode
   setMode: (m: MapMode) => void
+  /** The empire whose history was asked for last, by a button or the page's address (./historyLink.tsx). */
+  historyAsk: HistoryAsk | null
+  /** Open the Empire history on an empire and follow it on the map. */
+  showHistory: (empire: EmpireId, turn?: number | null) => void
   /** The empire Range mode measures from: the acting one, or the viewer's selection. */
   rangeFrom: EmpireId | null
   moving: MovePlan | null

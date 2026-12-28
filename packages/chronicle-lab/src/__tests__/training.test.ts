@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { WEIGHT_INFO, WEIGHTS } from '@game-platform/seven-ages/training'
 import { describe, expect, it } from 'vitest'
 import { playGame } from '../training/play.ts'
-import { candidateSeats, jobOf, numbers } from '../training/rounds.ts'
+import { candidateSeats, empireCurve, jobOf, numbers } from '../training/rounds.ts'
 import { effects, estimate, lessons, proposal, testResult } from '../training/stats.ts'
 import { addGame, listRounds, readGames, saveRound } from '../training/store.ts'
 import type { GameResult, Round } from '../training/types.ts'
@@ -155,5 +155,13 @@ describe('the training folder', () => {
     expect(trainingGames('r', dir).map((g) => [g.n, g.candidate])).toEqual([[3, [1, 2]], [2, [2]], [0, [0]]])
     expect(trainingGames('nothing', dir)).toEqual([])
     expect(() => trainingGames('../r', dir)).toThrow()
+  })
+})
+
+describe('an empire’s glory by turn', () => {
+  it('adds up its Harvests from the turn it began in, and stays where it was once it is gone', () => {
+    expect(empireCurve({ started: 2, paid: [1, 3, 2] }, 4)).toEqual([0, 1, 4, 6])
+    expect(empireCurve({ started: 1, paid: [2, -1] }, 4)).toEqual([0, 2, 1, 1, 1])
+    expect(empireCurve({ started: 1 }, 4)).toBeUndefined()
   })
 })

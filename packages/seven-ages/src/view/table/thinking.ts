@@ -108,6 +108,16 @@ export function useThoughts(platform: PlatformSlots | undefined, computers: Play
   return found?.key === key ? found : { thoughts: null, failed: false }
 }
 
+/** Where in the log the player of an action placed the markers it came from; -1 if nowhere. */
+export function markersBefore(platform: PlatformSlots | undefined, { player, from, turn }: { player: PlayerId | null; from: number; turn: number }): number {
+  const history = platform?.logEvents?.state.actionHistory ?? []
+  const effective = new Set(resolveHistory(history).effective)
+  for (let i = Math.min(from, history.length - 1); i >= 0 && history[i].turn >= turn; i--) {
+    if (history[i].action.type === 'PLACE_MARKERS' && history[i].action.playerId === player && effective.has(history[i])) return i
+  }
+  return -1
+}
+
 const OPEN_KEY = 'seven-ages:computer-cards-open'
 const listeners = new Set<() => void>()
 let open: boolean | null = null

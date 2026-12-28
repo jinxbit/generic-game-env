@@ -30,7 +30,7 @@ import type { Ctx } from '../engine/context.ts'
 import { actionEffect, empiresOf, empire, ix, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
-import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
+import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
@@ -119,6 +119,9 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
       return
     case 'preAction':
       yield powerFirst(state, me, ev)
+      return
+    case 'heresyVote':
+      if (!s.proposal) yield atonement(state, me, ev)
       return
     case 'flip': {
       for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
@@ -402,10 +405,13 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   const ctx = readingContext(state)
   const faces = markerFaces(ctx, me)
   const seats: (EmpireId | null)[] = [...empiresOf(ctx, me).map((e) => e.id), ...Array<null>(nonEmpireAllowance(ctx, me)).fill(null)]
+  /** What each action would change, noted only when somebody asks why. */
+  const changes = seats.map(() => new Map<ActionKind, Change[]>())
+  const asked = listening()
   const worth = seats.map((empireId, i) => {
     // Two loose markers would be judged alike.
     const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
-    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action))]))
+    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
   })
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
   let best: { total: number; picks: Picks } = { total: -Infinity, picks: [] }
@@ -431,6 +437,8 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   const placing = (picks: Picks): GameAction => ({ type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...picks[i] })) })
   const plans = (): MarkerPlan[] => [...ways.values()].sort((a, b) => b.total - a.total).map(({ total, picks }) => ({ total, action: placing(picks) }))
   tell?.(plans())
+  /** The placement its reasons are about: the one it made, also where it would choose another now. */
+  let told = best.picks
   // Asked why it placed other markers than it would at first judgement: having played the turn out, if they were among the ones it plays out.
   if (made?.type === 'PLACE_MARKERS') {
     const placed = (x: GameAction) => (x.type === 'PLACE_MARKERS' ? x.placements.map((m) => `${m.empireId}:${m.face}:${m.plan ?? ''}`).join() : '')
@@ -439,16 +447,19 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       best = [...ways.values()].sort((a, b) => b.total - a.total)[same]
       said(() => 'At first judgement another choice looked a little better. It then played the turn out in its head for its best few, and this one left it best off.')
     }
+    told = best.picks
+    const loose = made.placements.filter((m) => !m.empireId)
+    const theirs = seats.map((id) => (id ? made.placements.find((m) => m.empireId === id) : loose.shift()))
+    if (theirs.every((x) => x !== undefined)) told = theirs.map(({ face, plan }) => ({ face, ...(plan ? { plan } : {}) }))
   }
-  if (listening()) {
+  if (asked) {
     seats.forEach((empireId, i) => {
-      const { face, plan } = best.picks[i]
+      const { face, plan } = told[i]
       const action = plan ?? (face as ActionKind)
-      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n }))
+      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n, because: changes[i].get(kind) }))
       const mine: Idea = { text: ACTION_NAMES[action] ?? face, worth: worth[i].get(action) ?? 0 }
-      let because: Change[] = []
-      if (mine.worth > 0) quietly(() => outlook(state, me, ev, empireId, action, (then, fresh) => (because = changeOf(ev, ctx, then, fresh))))
-      compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, secret: true }))
+      const because = (mine.worth > 0 && changes[i].get(action)) || []
+      compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, action, secret: true }))
     })
     if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
   }
@@ -462,6 +473,36 @@ export function markerPlans(state: GameState, me: PlayerId): MarkerPlan[] {
   return found
 }
 
+
+/**
+ * How to settle a Heresy: whoever loses levels votes with them, so its own empires take just over half, which
+ * carries the vote whatever the others want, and a rival's the rest. Null with nothing better than the plain bot.
+ */
+function atonement(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+  const ctx = contextFor(state, null)
+  const { step, markers } = ctx.g
+  if (step.kind !== 'heresyVote' || !step.pick) return null
+  const empireId = markers.find((m) => m.id === step.marker)?.empireId
+  if (!empireId) return null
+  const faithful = heresyEmpires(ctx, empire(ctx, empireId))
+  const mine = faithful.filter((e) => e.owner === me)
+  const others = faithful.filter((e) => e.owner !== me)
+  const most = Math.floor(step.pick / 2) + 1
+  const ways: GameAction[] = [{ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: true }]
+  for (const own of mine) {
+    if (!others.length || most === step.pick) ways.push({ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: false, proposal: { [own.id]: step.pick } })
+    else for (const rival of others) ways.push({ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: false, proposal: { [own.id]: most, [rival.id]: step.pick - most } })
+  }
+  let top: { way: GameAction; value: number } | null = null
+  for (const way of ways) {
+    let then = after(state, way)
+    for (let i = 0; then && then.game.step.kind === 'heresyVote' && i < 8; i++) then = after(then, { type: 'HERESY_VOTE', playerId: pendingOf(then.game)[0], prompt: step.prompt, yes: true })
+    if (!then) continue
+    const value = ev.value(readingContext(then))
+    if (!top || value > top.value) top = { way, value }
+  }
+  return top?.way ?? null
+}
 
 /** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
@@ -502,6 +543,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
     for (const l of leadersOf(without, empireId)) delete g.leaders[l.id]
     delete g.empires[empireId]
+    seen(without, new Set())
     const alone = ev.value(without)
     // An empire is only a means to glory: with no room for another, one that has had its day is worth giving
     // up for a better one next turn, though the start has to wait that long.
@@ -510,11 +552,14 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     const [heir] = rankStarts(next, me, ev, true)
     return alone - now + (heir ? 0.7 * Math.max(0, heir.value - alone) : 0)
   }
+  // A Heresy costs only the first of its faithful to act this turn their action, whichever that is (02.013). Left
+  // in, the look ahead would stop at the vote and find every action of all of them worth nothing.
+  const empires = Object.fromEntries(Object.entries(ctx.g.empires).map(([id, e]) => [id, e.heresy ? { ...e, heresy: false } : e]))
   // Only this marker is on the table, and one for later that keeps the turn from ending.
   const trial: GameState = {
     ...state,
     pendingPlayerIds: [me],
-    game: { ...ctx.g, markers: [marker('ai-now', action, empireId), marker('ai-later', 'discard', null)], step: { kind: 'flip', action, player: me, passed: ctx.seats.filter((p) => p !== me) } },
+    game: { ...ctx.g, empires, markers: [marker('ai-now', action, empireId), marker('ai-later', 'discard', null)], step: { kind: 'flip', action, player: me, passed: ctx.seats.filter((p) => p !== me) } },
   }
   let begun = pastWindows(after(trial, { type: 'FLIP', playerId: me, markerId: 'ai-now' }))
   // What its religion or an artefact lets it do first comes with every action, so it makes none better than another.

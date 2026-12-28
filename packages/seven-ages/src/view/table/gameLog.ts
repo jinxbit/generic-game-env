@@ -22,8 +22,9 @@
 import { resolveHistory, type GameEvent, type GameState as PlatformState } from '@game-platform/sdk'
 import type { HarvestLine } from '../../engine/harvest.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
+import { ACTION_LABEL } from '../../engine/turn.ts'
 import type { StepData } from '../../rules.ts'
-import type { ActionKind, AreaId, ChronicleEvent, ConflictRound, Empire, EmpireId, GameData, PlayerId } from '../../types.ts'
+import type { ActionKind, AreaId, ChronicleEvent, ConflictRound, Empire, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
 
 /** One thing done within a beat, with a number of its own in "What happened" (Lior, 27 Dec 2026: "each sub step has its own number"): a march to one place, what was built in one area, a battle, a trade. */
 export interface LogBit {
@@ -51,6 +52,8 @@ export interface LogBeat {
   battles: AreaId[]
   /** Every empire something happened to. */
   empires: EmpireId[]
+  /** Whose choice of actions it is, in an entry of kind 'choose': one beat for each player, with the log position of their markers. */
+  choice?: { player: PlayerId; at: number }
 }
 
 export interface LogEntry {
@@ -230,6 +233,17 @@ function bitsOf(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
   return [{ text: whole, areas: e.kind === 'income' ? [] : (e.areas ?? []), battle: e.kind === 'battle' }]
 }
 
+/** A player's choice of actions in a sentence. Until the turn is over the markers lie face-down (`open` false), and it names none. */
+function choiceOf(a: Extract<GameAction, { type: 'PLACE_MARKERS' }>, player: PlayerId, open: boolean, n: Names): string {
+  const who = n.player(player)
+  if (!open) return `${who} chooses actions, face-down until they are used.`
+  const each = a.placements.map(({ empireId, face, plan }) => {
+    const what = face === 'wild' ? (plan ? `${ACTION_LABEL[plan]} (with the Wild marker)` : 'the Wild marker') : ACTION_LABEL[face]
+    return empireId ? `${what} for ${the(n.empire(empireId))}` : what
+  })
+  return `${who} chooses ${each.length ? list(each) : 'no actions'}.`
+}
+
 function harvestOf(g: GameData, e: ChronicleEvent): { player: PlayerId; n: number }[] {
   const by = new Map<PlayerId, number>()
   for (const l of (e.data?.lines as HarvestLine[] | undefined) ?? []) {
@@ -333,6 +347,14 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     else if (!cur || cur.turn !== logged.turn) open(logged.turn < 1 ? 'setup' : 'choose', logged.turn, index)
     const here = cur!
     here.to = index
+    if (type === 'PLACE_MARKERS' && here.kind === 'choose' && logged.action.playerId) {
+      split = here
+      const mine = beatOf(here)
+      mine.choice = { player: logged.action.playerId, at: index }
+      // Details only: the Log tab's line for the choosing stays short.
+      mine.details.push(choiceOf(logged.action as unknown as Extract<GameAction, { type: 'PLACE_MARKERS' }>, mine.choice.player, Boolean(g.ended) || g.turn > logged.turn, n))
+      split = here
+    }
     const upkeep = /pay (\d+) to maintain/.exec(message)?.[1]
     // From here on the line tells of the turn's end (free progress), whatever move brought it on.
     const free = message.search(FREE)
@@ -348,7 +370,7 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
       tell(AT_END.has(e.kind) || (free >= 0 && message.indexOf(e.text) > free) ? ending() : here, e)
       if (e.kind === 'income' && upkeep) add(beatOf(here), `pay $${upkeep} upkeep`)
     }
-    if (TOLD_BY_LINE.has(type) || (!data.length && said.length && !lineSaysNothing(message, type))) {
+    if (TOLD_BY_LINE.has(type) || (type !== 'PLACE_MARKERS' && !data.length && said.length && !lineSaysNothing(message, type))) {
       // The first sentence is the move's own; a turn's end may follow it.
       const text = message.replaceAll('{player}', n.player(said[0].playerId ?? '')).replace(/(\.) .*$/, '$1')
       beatOf(here).details.push(text)

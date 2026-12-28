@@ -161,7 +161,10 @@ returns an action the rules accept.
   was worth and which parts of a position's worth weighed most. Code that
   chooses among things tells of it with `compared` or `said`, and marks what
   others may not know. "Why" in "What happened" (`src/view/table/Why.tsx`) shows
-  it; the actions chosen stay hidden until the turn is over, and cards in hand
+  it. Each player's choice of actions is a step there, and an action's own step
+  begins with why it was the one chosen for its empire; an option passed over
+  opens on what it would have changed. The actions chosen stay hidden until the
+  turn is over (or they are carried out), and cards in hand
   stay unnamed, unless the Goals tab's "Show the computer's cards and coming
   plans" is on (off at first, kept per device).
 - "Bad move" beside "Why" (`src/view/table/BadMove.tsx`) keeps a move with the

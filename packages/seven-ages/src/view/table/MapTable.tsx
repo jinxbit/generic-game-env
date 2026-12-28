@@ -398,7 +398,7 @@ function momentMarks(h: History): ReturnType<typeof stepMarks> {
 /** What "What happened" marks: the areas the step changed, outlined together, and the events' numbers. */
 function recapMarks(r: Recap): ReturnType<typeof stepMarks> {
   const { changed, at } = r.shown!
-  return { highlight: changed, choosable: [], mergeHighlight: changed, dimmed: [], badges: eventNumbers(r.steps, r.start, at, changed), focusAreas: [] }
+  return { highlight: changed, choosable: [], mergeHighlight: changed, dimmed: [], badges: eventNumbers(r.steps.slice(0, r.end), r.start, at, changed), focusAreas: [] }
 }
 
 /** Range mode: areas in the empire's range darker, the rest lighter: tone, not a colour wash (Lior, 20 Dec 2026). */
@@ -955,7 +955,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
   // A step of "What happened": to where it happened; its opening page: to the first number, not to all of them, which would zoom a phone's map out past reading.
   const stepShown = recap.shown?.n
   useEffect(() => {
-    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? (recap.steps.slice(recap.start).flatMap((x) => x.beat.bits).find((x) => x.areas.length)?.areas ?? []) : recap.shown.changed
+    const areas = !recap.shown ? [] : recap.shown.at < recap.start ? (recap.steps.slice(recap.start, recap.end).flatMap((x) => x.beat.bits).find((x) => x.areas.length)?.areas ?? []) : recap.shown.changed
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [stepShown]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building

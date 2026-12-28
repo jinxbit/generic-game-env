@@ -94,7 +94,8 @@ actions, which still work, so games logged before them replay unchanged.
 `src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
 language model, no network. It is an early version, written to be replaced: all
 the rest of the site knows is `chooseWithCare(state, playerId, seed)`, which
-returns an action the rules accept.
+returns an action the rules accept, and the same choice in pieces (`thinking`,
+`thinkPiece`) that several workers can share.
 
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
   what their empires would take at the Harvests to come, a little for the means

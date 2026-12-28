@@ -131,25 +131,30 @@ function alone(state: GameState, me: PlayerId, empireId: EmpireId, action: Actio
 /** What a position's worth beyond the glory paid counts for in which lines are played on. */
 const PROMISE = 0.3
 /** Destiny leaves the empire as it is: as a first action it tells what waiting a turn costs. */
-const FIRST: ActionKind[] = ['production', 'trade', 'manoeuvre', 'civilise', 'destiny']
+export const FIRST: ActionKind[] = ['production', 'trade', 'manoeuvre', 'civilise', 'destiny']
 const THEN: ActionKind[] = ['production', 'trade', 'manoeuvre', 'civilise']
 
-/** The best plan found for each action an empire could take now, the best first. */
-export function plansAhead(state: GameState, me: PlayerId, empireId: EmpireId, player: Player, seed = 0): Outcome[] {
+/** After the second turn a line goes on with the best this many of the actions tried there: a quarter less to play, and in 26 empires the best first action changed twice, for 0.6 glory. */
+const AGAIN = 2
+
+/** The best plan found that starts with this action. Each is worked out by itself, so that several cores can share them (`thinking` in ./player.ts). */
+export function planAhead(state: GameState, me: PlayerId, empireId: EmpireId, first: ActionKind, player: Player, seed = 0): Outcome {
   const now = contextFor(state, null)
   const left = turnsLeft(now)
   const elsewhere = new Evaluator(now, me).elsewhere(now, empireId)
   const start = (deal: number): Line => ({ state: imagined(state, me, deal), out: { paid: [], others: [], total: 0, actions: [] }, promise: 0 })
-  const better = (a: Line, b: Line) => (b.out.total + PROMISE * b.promise > a.out.total + PROMISE * a.promise ? b : a)
+  const worth = (line: Line) => line.out.total + PROMISE * line.promise
   const next = (line: Line, action: ActionKind, deal: number) => played(line, me, empireId, action, player, deal, left, elsewhere)
   const own = seed * 7919 + state.actionHistory.length * 31
-  let lines = FIRST.map((action) => next(start(own), action, own))
-  for (let i = 1; i < Math.min(WEIGHTS.plans, left); i++) lines = lines.map((line) => THEN.map((action) => next(line, action, own)).reduce(better))
-  return lines
-    .map(({ out }) => {
-      const again = out.actions.reduce((line, action) => next(line, action, own + 17), start(own + 17)).out
-      const both = (a: number[], b: number[]) => a.map((n, i) => (n + b[i]) / 2)
-      return { ...out, paid: both(out.paid, again.paid), others: both(out.others, again.others), total: (out.total + again.total) / 2 }
-    })
-    .sort((a, b) => b.total - a.total)
+  let line = next(start(own), first, own)
+  let tries = THEN
+  for (let i = 1; i < Math.min(WEIGHTS.plans, left); i++) {
+    const ways = tries.map((action) => next(line, action, own)).sort((a, b) => worth(b) - worth(a))
+    tries = ways.slice(0, AGAIN).map(({ out }) => out.actions[i])
+    line = ways[0]
+  }
+  const { out } = line
+  const again = out.actions.reduce((so, action) => next(so, action, own + 17), start(own + 17)).out
+  const both = (a: number[], b: number[]) => a.map((n, i) => (n + b[i]) / 2)
+  return { ...out, paid: both(out.paid, again.paid), others: both(out.others, again.others), total: (out.total + again.total) / 2 }
 }

@@ -34,14 +34,14 @@ import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance 
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
-import { plansAhead, type Outcome } from './ahead.ts'
+import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { prospectsOf } from './goals/life.ts'
 import { standingsOf } from './goals/standing.ts'
-import { contenders, rehearsed, type MarkerPlan } from './rehearse.ts'
+import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, searchesEmpire, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -64,11 +64,35 @@ export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): Game
  * seconds: what the site plays with. Everything else (its training, its tests, the turn it plays out) goes by `chooseMove`.
  */
 export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): GameAction {
+  const thoughts = thinking(state, playerId, seed)
+  let x = thoughts.next([])
+  while (!x.done) x = thoughts.next(x.value.map((piece) => thinkPiece(state, playerId, piece, seed)))
+  return x.value
+}
+
+/** A part of its thinking that needs nothing of the other parts. */
+export type Piece = Rehearsal | { kind: 'plan'; empireId: EmpireId; first: ActionKind }
+
+/**
+ * How `chooseWithCare` thinks, a round of pieces at a time: whoever runs it works each piece out with `thinkPiece`, wherever and in whatever
+ * order, and gives the results back in the order asked. So the site can spread them over the cores there are and always comes to the same move.
+ */
+export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Generator<Piece[], GameAction, unknown[]> {
   const first = chooseMove(state, playerId, seed)
   if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
-  const plans = markerPlans(state, playerId, true)
-  if (WEIGHTS.rehearse) return plans.length < 2 ? first : rehearsed(state, playerId, plans, chooseMove, seed)
+  const ahead = new Map<EmpireId, Outcome[]>()
+  if (WEIGHTS.plans) {
+    const pieces = needPlans(state, playerId).flatMap((empireId) => FIRST.map((action) => ({ kind: 'plan' as const, empireId, first: action })))
+    const outcomes = pieces.length ? ((yield pieces) as Outcome[]) : []
+    pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
+  }
+  const plans = markerPlans(state, playerId, ahead)
+  if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans)
   return plans.find(({ action }) => holds(state, action))?.action ?? first
+}
+
+export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
+  return piece.kind === 'plan' ? quietly(() => planAhead(state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, seed)
 }
 
 /** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */
@@ -406,7 +430,7 @@ const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'c
  * are shared out for the most glory in all, as there is only one of each
  * (01.003) and a Wild card.
  */
-function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void, careful = false): GameAction | null {
+function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void, ahead?: ReadonlyMap<EmpireId, Outcome[]>): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'markers') return null
   const ctx = readingContext(state)
@@ -422,15 +446,12 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     const share = (action: ActionKind) => (empireId && action !== 'destiny' && action !== 'discard' && ev.doneFor(empireId) ? LEFTOVER : 1)
     return new Map(kinds.map((action) => [action, share(action) * quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
   })
-  if (WEIGHTS.plans && careful) {
-    // An empire that earns too little goes by what its plans would bring in the turns to come (./ahead.ts).
-    const standings = standingsOf(ctx, me, ev)
-    seats.forEach((empireId, i) => {
-      if (!empireId || ['good', 'young'].includes(standings.get(empireId)?.verdict ?? 'good')) return
-      const plans = quietly(() => plansOf(state, me, empireId))
-      for (const plan of plans) worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (plans[0].total - plan.total))
-    })
-  }
+  // An empire that earns too little goes by what its plans would bring in the turns to come (./ahead.ts).
+  seats.forEach((empireId, i) => {
+    const plans = (empireId && ahead?.get(empireId)) || []
+    const most = Math.max(...plans.map((x) => x.total))
+    for (const plan of plans) worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (most - plan.total))
+  })
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
@@ -488,12 +509,20 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
 }
 
 /** An empire's best plan for each action it could take now, played some turns ahead, the best first. */
-export const plansOf = (state: GameState, me: PlayerId, empireId: EmpireId, seed = 0): Outcome[] => plansAhead(state, me, empireId, { choose: chooseMove }, seed)
+export const plansOf = (state: GameState, me: PlayerId, empireId: EmpireId, seed = 0): Outcome[] =>
+  FIRST.map((first) => planAhead(state, me, empireId, first, { choose: chooseMove }, seed)).sort((a, b) => b.total - a.total)
 
-/** Its best ways to place its markers, each with other actions than the rest, the best first. `careful`: with what its empires' plans for the next turns would bring (WEIGHTS.plans). */
-export function markerPlans(state: GameState, me: PlayerId, careful = false): MarkerPlan[] {
+/** The player's empires that earn too little, whose plans are worth playing ahead. */
+function needPlans(state: GameState, me: PlayerId): EmpireId[] {
+  const ctx = readingContext(state)
+  const standings = quietly(() => standingsOf(ctx, me, judge(contextFor(state, null), me)))
+  return empiresOf(ctx, me).map((e) => e.id).filter((id) => !['good', 'young'].includes(standings.get(id)?.verdict ?? 'good'))
+}
+
+/** Its best ways to place its markers, each with other actions than the rest, the best first. `ahead`: the plans its empires have for the next turns, which then count too (WEIGHTS.plans). */
+export function markerPlans(state: GameState, me: PlayerId, ahead?: ReadonlyMap<EmpireId, Outcome[]>): MarkerPlan[] {
   let found: MarkerPlan[] = []
-  quietly(() => placeMarkers(state, me, judge(contextFor(state, null), me), null, (plans) => (found = plans), careful))
+  quietly(() => placeMarkers(state, me, judge(contextFor(state, null), me), null, (plans) => (found = plans), ahead))
   return found
 }
 

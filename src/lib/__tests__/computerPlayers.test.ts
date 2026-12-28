@@ -70,7 +70,7 @@ describe('computer players of a hotseat room', () => {
   it('finds the player of a game that has one', async () => {
     expect(hasComputerPlayer('seven-ages')).toBe(true)
     expect(hasComputerPlayer('unique-pick')).toBe(false)
-    expect(typeof (await loadComputerPlayer('seven-ages'))).toBe('function')
+    expect(typeof (await loadComputerPlayer('seven-ages')).choose).toBe('function')
     await expect(loadComputerPlayer('unique-pick')).rejects.toThrow('no computer player')
   })
 })

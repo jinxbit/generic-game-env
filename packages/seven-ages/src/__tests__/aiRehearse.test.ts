@@ -2,8 +2,8 @@
 // what a player may know, comes out the same each time, and tells why.
 
 import { describe, expect, it } from 'vitest'
-import { chooseMove, chooseWithCare, explain, markerPlans, tuned } from '../ai/player.ts'
-import { contenders, imagined, rehearsed } from '../ai/rehearse.ts'
+import { chooseMove, chooseWithCare, explain, markerPlans, thinking, thinkPiece, tuned } from '../ai/player.ts'
+import { contenders, imagined, rehearsals, rehearse } from '../ai/rehearse.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { arrange, newGame, play, testRandom } from '../testing.ts'
 
@@ -69,7 +69,31 @@ describe('playing the turn out before placing markers', () => {
     const s = atMarkers(2, 'p1', 0)
     const [first] = markerPlans(s, 'p1')
     const broken = { total: first.total + 1, action: { ...first.action, placements: [] } as never }
-    expect(tuned({ rehearse: 1 }, () => rehearsed(s, 'p1', [broken, first], chooseMove))).toEqual(first.action)
+    tuned({ rehearse: 1 }, () => {
+      const plays = rehearsals([broken, first])
+      const asked = plays.next().value as Parameters<typeof rehearse>[2][]
+      expect(asked).toHaveLength(2)
+      expect(plays.next(asked.map((x) => rehearse(s, 'p1', x, chooseMove)))).toEqual({ done: true, value: first.action })
+    })
+  })
+
+  it('comes to the same move when its thinking is spread out, in whatever order', { timeout: 60_000 }, () => {
+    const s = atMarkers(4, 'p1', 0)
+    tuned({ rehearse: 2, plans: 1 }, () => {
+      const thoughts = thinking(s, 'p1')
+      let x = thoughts.next([])
+      const rounds: number[] = []
+      while (!x.done) {
+        const pieces = x.value
+        rounds.push(pieces.length)
+        // As another worker would get them: copies, the last first.
+        const results = pieces.map(() => null as unknown)
+        for (let i = pieces.length - 1; i >= 0; i--) results[i] = structuredClone(thinkPiece(structuredClone(s), 'p1', structuredClone(pieces[i])))
+        x = thoughts.next(results)
+      }
+      expect(rounds.length).toBeGreaterThan(0)
+      expect(x.value).toEqual(chooseWithCare(s, 'p1'))
+    })
   })
 })
 

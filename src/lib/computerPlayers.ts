@@ -5,6 +5,7 @@
 // src/hooks/useComputerPlayer.ts.
 
 import { applyAction, isFrameworkAction, pendingActorIds, redoableTail, resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
+import type { ThinkAnswer, ThinkRequest } from '../games/computerPlayerThoughts'
 import { loadComputerPlayer } from '../games/computerPlayers'
 import type { GameSettings } from './dbTypes'
 
@@ -109,46 +110,78 @@ export function accepts(state: GameState, action: Action): boolean {
   return applyAction(state, action, { random: () => 0 }).ok
 }
 
-/** At most this many computer players think at once, and one core stays free for the page. */
+/** At most this many workers think at once, and one core stays free for the page. */
 const MOST_WORKERS = 4
-/** The workers there are, each with the number of moves it is working out: one after the other. */
-const workers = new Map<Worker, number>()
+const room = () => Math.max(1, Math.min(MOST_WORKERS, (navigator.hardwareConcurrency || 2) - 1))
+/** The workers there are, each with what it has been asked and not answered: it does one after the other. */
+const workers = new Map<Worker, Map<number, { resolve: (answer: ThinkAnswer) => void; reject: (error: Error) => void }>>()
 let requests = 0
+
+function startWorker(): Worker {
+  const w = new Worker(new URL('../games/computerPlayer.worker.ts', import.meta.url), { type: 'module' })
+  workers.set(w, new Map())
+  w.addEventListener('message', (event: MessageEvent<{ id: number; answer?: ThinkAnswer; error?: string }>) => {
+    const { id, answer, error } = event.data
+    const asked = workers.get(w)?.get(id)
+    workers.get(w)?.delete(id)
+    if (answer) asked?.resolve(answer)
+    else asked?.reject(new Error(error ?? 'No move came back.'))
+  })
+  w.addEventListener('error', () => {
+    // It couldn't be loaded, or broke: the next move starts another.
+    const asked = [...(workers.get(w)?.values() ?? [])]
+    w.terminate()
+    workers.delete(w)
+    for (const { reject } of asked) reject(new Error('The computer player could not be started. Reload the page to try again.'))
+  })
+  return w
+}
 
 /** An idle worker, a new one while there may be more, else the least busy one. */
 function pickWorker(): Worker {
-  const [least] = [...workers].sort(([, a], [, b]) => a - b)
-  if (least && (least[1] === 0 || workers.size >= Math.max(1, Math.min(MOST_WORKERS, (navigator.hardwareConcurrency || 2) - 1)))) return least[0]
-  return new Worker(new URL('../games/computerPlayer.worker.ts', import.meta.url), { type: 'module' })
+  const [least] = [...workers].sort(([, a], [, b]) => a.size - b.size)
+  return least && (least[1].size === 0 || workers.size >= room()) ? least[0] : startWorker()
 }
 
-/** Works out a computer player's move, in a worker where the browser has them. */
-export async function thinkOfMove(state: GameState, playerId: string): Promise<Action> {
-  if (typeof Worker === 'undefined') return (await loadComputerPlayer(state.gameType))(state, playerId, 0)
-  const w = pickWorker()
-  workers.set(w, (workers.get(w) ?? 0) + 1)
+function ask(w: Worker, request: ThinkRequest): Promise<ThinkAnswer> {
   const id = ++requests
   return new Promise((resolve, reject) => {
-    const done = () => {
-      w.removeEventListener('message', onMessage)
-      w.removeEventListener('error', onError)
-    }
-    const onMessage = (event: MessageEvent<{ id: number; action?: Action; error?: string }>) => {
-      if (event.data.id !== id) return
-      done()
-      workers.set(w, workers.get(w)! - 1)
-      if (event.data.action) resolve(event.data.action)
-      else reject(new Error(event.data.error ?? 'No move came back.'))
-    }
-    const onError = () => {
-      done()
-      // It couldn't be loaded, or broke: the next move starts another.
-      w.terminate()
-      workers.delete(w)
-      reject(new Error('The computer player could not be started. Reload the page to try again.'))
-    }
-    w.addEventListener('message', onMessage)
-    w.addEventListener('error', onError)
-    w.postMessage({ id, state, playerId })
+    const asked = workers.get(w)
+    if (!asked) return reject(new Error('The computer player stopped. Reload the page to try again.'))
+    asked.set(id, { resolve, reject })
+    w.postMessage({ id, request })
   })
+}
+
+/**
+ * Works out a computer player's move, in workers where the browser has them. A game that says how to split its thinking up gets as many of them as there
+ * is room for; the move is the same with any number.
+ */
+export async function thinkOfMove(state: GameState, playerId: string): Promise<Action> {
+  if (typeof Worker === 'undefined') return (await loadComputerPlayer(state.gameType)).choose(state, playerId, 0)
+  const thought = ++requests
+  const first = pickWorker()
+  const hold = new Set([first])
+  try {
+    let said = await ask(first, { type: 'begin', thought, state, playerId })
+    while (!said.action) {
+      const pieces = said.pieces ?? []
+      const results = pieces.map(() => null as unknown)
+      let next = 0
+      const work = async () => {
+        while (next < pieces.length) {
+          const i = next++
+          const w = pickWorker()
+          const known = hold.has(w)
+          hold.add(w)
+          results[i] = (await ask(w, { type: 'piece', thought, playerId, piece: pieces[i], ...(known ? {} : { state }) })).result
+        }
+      }
+      await Promise.all(Array.from({ length: room() }, work))
+      said = await ask(first, { type: 'goOn', thought, results })
+    }
+    return said.action
+  } finally {
+    for (const w of hold) if (workers.has(w)) ask(w, { type: 'forget', thought }).catch(() => {})
+  }
 }

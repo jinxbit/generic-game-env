@@ -19,7 +19,7 @@
 import type { Ctx } from '../../engine/context.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId } from '../../types.ts'
-import { winOdds } from '../evaluate.ts'
+import { winChance, winOdds } from '../evaluate.ts'
 import type { Danger } from './dangers.ts'
 import type { Desire } from './desire.ts'
 import type { Finding, Goal, Reason } from './goal.ts'
@@ -29,12 +29,21 @@ import { WEIGHTS } from '../weights.ts'
 
 /** How many dangers a decision keeps in view. */
 const WATCHED = 12
+/** And how many that only marching away would call up. */
+const EXPOSED = 8
+
+/**
+ * How likely a danger is to come true within a few turns, by capacity times desire. Counted in 12 games of the computer
+ * player with itself (2,831 dangers, 27 Dec 2026): of those at 0.2 to 0.4 it lost the area in 2%, at 0.4 to 0.6 in 10%,
+ * at 0.6 to 0.8 in 11%, above that in 38%. The plain product feared four to seven times too much, and held back its attacks.
+ */
+const likelihood = (danger: number) => (WEIGHTS.calm ? 0.4 * danger * danger : danger)
 
 /** Glory likely to be lost to these dangers. */
 function expectedLoss(dangers: { rival: EmpireId; capacity: number; desire: Desire; loss: number }[]): number {
   let total = 0
   const byRival = new Map<EmpireId, number[]>()
-  for (const d of dangers) byRival.set(d.rival, [...(byRival.get(d.rival) ?? []), d.capacity * d.desire.value * d.loss])
+  for (const d of dangers) byRival.set(d.rival, [...(byRival.get(d.rival) ?? []), likelihood(d.capacity * d.desire.value) * d.loss])
   for (const list of byRival.values()) list.sort((a, b) => b - a).forEach((x, i) => (total += x * WEIGHTS.nextTarget ** i))
   return total * WEIGHTS.threat
 }
@@ -87,9 +96,10 @@ export const security: Goal = {
     { id: 'none', label: 'No threat', tone: 'calm', means: 'No rival has both.' },
   ],
   assess(ctx, me, ev) {
-    const { dangers } = prospectsOf(ctx, me, ev)
+    const { dangers, exposed } = prospectsOf(ctx, me, ev)
     // The weightiest only: this is asked thousands of times.
-    const watched = dangers.slice(0, WATCHED)
+    const known = dangers.slice(0, WATCHED)
+    const watched = [...known, ...exposed.slice(0, EXPOSED)]
     const raiders = new Muster(watched.flatMap((d) => d.strike.parties.map((p): [EmpireId, AreaId] => [d.rival, p.from])))
     const mine = Object.values(ctx.g.empires).filter((e) => e.owner === me).map((e) => e.id)
     const places = [...new Set(watched.flatMap((d) => [d.area, ...d.strike.parties.map((p) => p.from)]))]
@@ -98,17 +108,19 @@ export const security: Goal = {
       findings: Object.values(ctx.g.empires)
         .filter((e) => e.owner === me)
         .map((e) => findingOf(ctx, e, dangers.filter((d) => d.empireId === e.id))),
+      // A stack may march to where a threat is, in the empire's own land too.
+      ...(WEIGHTS.reinforce ? { towards: new Set(known.map((d) => d.area)) } : {}),
       worth(next) {
         if (!watched.length) return 0
-        // What is left of each party: fewer where units fell, less likely to come where the player's own have moved in on them.
+        // What is left of each party: fewer where units fell, and those the player's own have moved in on only if they win that battle: a lone unit sent against an army stops nobody.
         raiders.count(next)
         own.count(next)
-        const invaded = (a: AreaId) => mine.some((e) => own.at(e, a).length)
+        const standing = (rival: EmpireId, a: AreaId) => mine.reduce((n, e) => (own.at(e, a).length ? n * (1 - winChance(next, a, e, rival, me)) : n), 1)
         const left = watched.flatMap((d) => {
           const [rival, holder] = [next.g.empires[d.rival], next.g.empires[d.empireId]]
           // An area given up is no longer there to lose: its worth went with it.
           if (!rival || !holder || !own.at(holder.id, d.area).length) return []
-          const attack = d.strike.parties.reduce((n, p) => n + (invaded(p.from) ? 0.5 : 1) * p.strength * Math.min(1, Math.max(0, raiders.at(d.rival, p.from).length - 1) / p.units), 0)
+          const attack = d.strike.parties.reduce((n, p) => n + standing(d.rival, p.from) * p.strength * Math.min(1, Math.max(0, raiders.at(d.rival, p.from).length - 1) / p.units), 0)
           return attack ? [{ rival: d.rival, capacity: capacityOf(attack + edgeOf(next, rival, holder) - defenceAgainst(next, d.area, holder.id, d.strike, rival, me)), desire: d.desire, loss: d.loss }] : []
         })
         return -expectedLoss(left)

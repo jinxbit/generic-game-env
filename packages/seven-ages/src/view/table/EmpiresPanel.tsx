@@ -131,7 +131,8 @@ function markerText(t: Table, e: Empire): string {
   const m = t.g.markers.find((x) => x.empireId === e.id)
   if (!m) return 'no marker'
   if (m.flipped) return m.usedAs ? `used: ${m.usedAs}` : 'used'
-  if (m.hidden) return 'marker placed'
+  // Secret until flipped, also at a shared table, whose state isn't redacted.
+  if (m.hidden || m.owner !== t.me) return 'marker placed'
   return `marker ${FACE_LETTER[m.face] ?? m.face} · ${m.face}`
 }
 
@@ -586,7 +587,7 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false, still = fal
             ),
           )}
           {empires.length === 0 && <p className="text-xs text-neutral-500">No empire in play.</p>}
-          {loose.length > 0 && <p className="text-[11px] text-neutral-500">In front: {loose.map((m) => (m.flipped ? `${m.usedAs ?? m.face} (used)` : m.hidden ? 'hidden' : m.face)).join(', ')}</p>}
+          {loose.length > 0 && <p className="text-[11px] text-neutral-500">In front: {loose.map((m) => (m.flipped ? `${m.usedAs ?? m.face} (used)` : m.hidden || m.owner !== t.me ? 'hidden' : m.face)).join(', ')}</p>}
         </div>
       )}
     </section>

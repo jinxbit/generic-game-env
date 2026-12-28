@@ -4,7 +4,7 @@
 // trained computer players have the others (Lior, 27 Dec 2026: Claude against
 // the trained AI). See "Playing a seat against it" in this package's README.
 //
-//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1 --round <id> --title '<title>' [--age-1] [--players 5] [--most-empires 3]
+//   node --experimental-strip-types seat.ts new <dir> --seed 1 --seat 1 --round <id> --title '<title>' [--age-1]
 //   … view <dir> [table|faiths|hand|empire <name>|near <area>|to <area>|area <area>|log [n]|do]
 //   … try  <dir> '<action or list of actions>'
 //   … play <dir> '<action or list of actions>' --why '<reason>'
@@ -44,7 +44,7 @@ import type { GameResult, Round } from './types.ts'
 /** What is kept between commands. The generator's place is the count of numbers it has given. */
 interface Kept {
   /** The id and title of its round on the training page. */
-  round?: { id: string; title: string; created: string; options?: Record<string, unknown> }
+  round?: { id: string; title: string; created: string; options?: Record<string, boolean | number> }
   seed: number
   seat: number
   turns: number
@@ -60,7 +60,7 @@ interface Kept {
   state: GameState
 }
 
-const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, round: { type: 'string' }, title: { type: 'string' }, 'age-1': { type: 'boolean' }, players: { type: 'string' }, 'most-empires': { type: 'string' }, plain: { type: 'boolean' } } })
+const { positionals, values: o } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string' }, seat: { type: 'string' }, turns: { type: 'string' }, cut: { type: 'string' }, why: { type: 'string' }, round: { type: 'string' }, title: { type: 'string' }, 'age-1': { type: 'boolean' }, plain: { type: 'boolean' } } })
 const [command, dir, ...rest] = positionals
 const file = join(resolve(dir ?? '.'), 'seat.json')
 
@@ -294,7 +294,7 @@ export function published(k: Kept): { round: Round; game: GameResult } {
   return {
     round: {
       kind: 'test', ...(k.round ?? { id: 'claude-vs-ai', title: 'Claude against the trained AI', created: '2026-12-27T21:00:00.000Z' }),
-      note: 'Claude plays one seat itself, seeing only what that seat may see; the trained AI has the others.',
+      note: 'Claude plays one seat itself, seeing only what that seat may see; the trained AI has the other two.',
       turns: k.turns, cut: k.cut, carry: 3, players: ids.length, games: 1, seed: k.seed, base: { ...WEIGHTS },
       names: ids.map((_, i) => (i === k.seat ? 'Claude' : `Trained AI ${++ai}`)), outside: [k.seat],
     },
@@ -330,9 +330,8 @@ if (command === 'new') {
   mkdirSync(resolve(dir), { recursive: true })
   const seed = Number(o.seed ?? 1)
   const turns = Number(o.turns ?? 14)
-  const own = { ...(o['age-1'] ? { totalHistory: true } : {}), ...(o['most-empires'] ? { maxEmpires: Number(o['most-empires']) } : {}) }
-  const options = Object.keys(own).length ? own : undefined
-  const state = newGame({ players: Number(o.players ?? 3), seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: turns } })
+  const options = o['age-1'] ? { totalHistory: true } : undefined
+  const state = newGame({ players: 3, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: turns } })
   const k: Kept = { round: { id: o.round ?? 'claude-vs-ai', title: o.title ?? 'Claude against the trained AI', created: new Date().toISOString(), ...(options ? { options } : {}) }, seed, seat: Number(o.seat ?? 1) - 1, turns, cut: Number(o.cut ?? 8), drawn: 0, curve: [], turn: 0, refused: [], reasons: {}, began: {}, state }
   after(k, others(k, numbersFrom(k)))
 } else if (command === 'view') console.log(look(load(), rest))
@@ -354,8 +353,6 @@ else if (command === 'try') {
     k.state = play(k.state, a, random)
     if (o.why && !Object.values(k.reasons).slice(-1).includes(o.why)) k.reasons[at] = o.why
     told.push(...said(k, meOf(k), a))
-    // Another may answer first, say with a card; then on with the list.
-    if (!pendingOf(k.state.game).includes(meOf(k))) told.push(...others(k, random))
   }
   after(k, [...told, ...others(k, random)])
 } else if (command === 'publish') publish(load())

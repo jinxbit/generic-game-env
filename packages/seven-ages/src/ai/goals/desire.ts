@@ -37,6 +37,8 @@ interface Target {
   defence: number
   /** The chance to take it. */
   odds: number
+  /** What the rival could send. */
+  attack: number
 }
 
 /** How much a target is wanted for itself, in glory. */
@@ -52,8 +54,8 @@ function desireFor(t: Target, best: number): number {
   return Math.min(1, wanted * inviting * chosen)
 }
 
-/** What each rival makes of the areas asked about, beside everything else it could reach. `me`: who is looking, and sees others' stacks only from above. */
-export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaId>>, stacks: Map<EmpireId, Stacks>): (rival: EmpireId, area: AreaId) => Desire {
+/** What each rival makes of the areas asked about, beside everything else it could reach. `alone`: by `rival|area`, a defence to judge the area by instead of the one it has. `me`: who is looking, and sees others' stacks only from above. */
+export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaId>>, stacks: Map<EmpireId, Stacks>, alone: ReadonlyMap<string, number> = new Map()): (rival: EmpireId, area: AreaId) => Desire {
   const g = ctx.g
   const m = ix(ctx)
   // Under the top counter could be anything: taken to be like it.
@@ -84,12 +86,14 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
       // The position with one of its units there and the defenders gone.
       const { ev, now } = judge
       const [gain, income] = trial.taking(id, area, parties[0].from, () => [Math.max(0, ev.value(trial.ctx) - now), trial.income(rival, area)])
-      targets.set(area, { gain, income, defence, odds })
+      targets.set(area, { gain, income, defence, odds, attack: strike.attack + strike.edge })
     }
     const ranked = [...targets].sort(([, a], [, b]) => promiseOf(b) - promiseOf(a))
     for (const area of wanted) {
-      const t = targets.get(area)
-      if (!t) continue
+      const now = targets.get(area)
+      if (!now) continue
+      const lone = alone.get(`${id}|${area}`)
+      const t = lone === undefined ? now : { ...now, defence: lone, odds: capacityOf(now.attack - lone) }
       const other = ranked.find(([a]) => a !== area)
       const best = other ? promiseOf(other[1]) : 0
       known.set(`${id}|${area}`, { value: desireFor(t, best), gain: t.gain, income: t.income, rather: best > promiseOf(t) ? other![0] : null })

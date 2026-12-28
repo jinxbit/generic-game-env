@@ -93,7 +93,7 @@ actions, which still work, so games logged before them replay unchanged.
 
 `src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
 language model, no network. It is an early version, written to be replaced: all
-the rest of the site knows is `chooseMove(state, playerId, seed)`, which
+the rest of the site knows is `chooseWithCare(state, playerId, seed)`, which
 returns an action the rules accept.
 
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
@@ -111,7 +111,8 @@ returns an action the rules accept.
 - `weights.ts`: every judgement that is a number, with what it decides and its
   range; the lab's Computer player page changes them, the game never does.
 - `plans.ts`: works out an action step by step on a copy, with the rules
-  themselves: builds (units, forts, elites), moves with the leaders who help,
+  themselves: builds (units, forts, elites), moves with the leaders who help, attacks
+  that only win with several types of unit or from several areas together,
   Civilise parts, which empire to start, which cards to give up at a Destiny
   (with room for an empire and none in hand worth starting, nearly all).
 - `events.ts`: when to play an event card, on what, and when to answer
@@ -123,25 +124,37 @@ returns an action the rules accept.
   a verdict, the glory at stake and the reasons; the same assessment is added to
   what a position is worth, so it steers every choice. To define another, write
   its file and add it to `GOALS` in `goals/index.ts`; `goal.ts` says what a goal
-  is. There are two:
+  is. There are three:
   - `security.ts`, "Threat" or "No threat" (`dangers.ts`): a threat takes both
     the capacity to attack and the desire to (`desire.ts`), each judged by
     itself; a force no stronger than the defence (`strike.ts`) is no capacity,
-    since the defender wins ties;
+    since the defender wins ties. A danger counts as often as such dangers came
+    true in its own games, which is far less than its size suggests;
   - `opportunities.ts`, what would bring the empire more glory, income or
     progress (`chances.ts`): an area to take, a city to build, order to restore,
-    a trade to win; also what would keep a rival's empire from scoring.
+    a trade to win; also what would keep a rival's empire from scoring;
+  - `runaway.ts`, about other players' empires: one that earns far more at each
+    Harvest than is usual, what that rests on, and the answers weighed against
+    each other: an attack, now or some Manoeuvres ahead, by its chance; a card
+    that makes it earn less; an empire more for the player. A plan needn't be
+    sure to work.
 
-  Both are weighed over the empire's life (`life.ts`): the glory it would earn
+  The first two are weighed over the empire's life (`life.ts`): the glory it would earn
   at the Harvests left to it. An empire is over when it ranks low by glory at a
   Harvest and can't come back, not when its ages end, so each is also told to be
   rising, holding, behind, slipping or finished. The Goals tab
   (`src/view/table/GoalsPanel.tsx`) shows, for each computer player, its empires'
   lives and its verdicts in the order it puts them, also for past positions.
-- `trades.ts`: what a trade is likely to bring.
+- `trades.ts`: what a trade is likely to bring, against the best card of the
+  other side's whole hand.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).
+- `rehearse.ts`: before it places its markers, `chooseWithCare` plays the turn
+  out for its best few plans, everybody thinking as it does but for event cards,
+  twice, with the cards it can't see dealt anew, and takes the plan that leaves
+  it best off. That takes some seconds, so only the game does it: the
+  training and most tests go by `chooseMove`, which doesn't.
 - `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
   same move in the same position, so `explain(state, playerId, made)` thinks a
   past move through again, taking notes of what was compared, what each option
@@ -151,6 +164,10 @@ returns an action the rules accept.
   it; the actions chosen stay hidden until the turn is over, and cards in hand
   stay unnamed, unless the Goals tab's "Show the computer's cards and coming
   plans" is on (off at first, kept per device).
+- "Bad move" beside "Why" (`src/view/table/BadMove.tsx`) keeps a move with the
+  position it was made in and a person's comment (the platform's
+  `move_reports`). `npm run lab -- reports` writes them to files, each a
+  ready test case for `explain`.
 
 Nearly all of a computer game's time is its looking ahead. What only asks about
 a position uses `readingContext` (`rules.ts`), which doesn't copy the game; what

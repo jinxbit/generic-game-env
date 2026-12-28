@@ -8,7 +8,7 @@ import { CE_MAP } from '../data/maps/ce.ts'
 import { LATE_BORDERS, withLateBorders } from '../engine/map.ts'
 import { gameDefinition } from '../rules.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
-import { gridDistance, gridFor, insetShape, topBand, touching } from '../view/grid/gridLayout.ts'
+import { borderLinks, gridDistance, gridFor, insetShape, topBand, touching } from '../view/grid/gridLayout.ts'
 
 /** The map a new game starts with. */
 const NOW = withLateBorders(CE_MAP, gameDefinition.rulesVersion)
@@ -128,6 +128,29 @@ describe('CE grid map', () => {
     const land = new Set(CE_MAP.areas.filter((a) => a.kind === 'land').map((a) => a.id))
     const apart = CE_MAP.borders.filter((b) => land.has(b.a) && land.has(b.b) && !b.arrow && sharedEdge(b.a, b.b, 0.14) === 0).map((b) => `${b.a}-${b.b}`)
     expect(apart).toEqual([])
+  })
+
+  it('draws Malaya right under Siam, and only the corner of Cambodia near it', () => {
+    expect(sharedEdge('siam', 'malaya', 0.7)).toBeGreaterThan(0)
+    expect(g.anchor.get('malaya')).toEqual([g.anchor.get('siam')![0], g.anchor.get('siam')![1] + 1])
+  })
+
+  it('draws a line along every arm to a neighbour, from tile to tile inside the two areas', () => {
+    const land = new Set(NOW.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+    const links = borderLinks(g, NOW.borders.filter((b) => land.has(b.a) && land.has(b.b)))
+    const pairs = links.map((l) => [l.a, l.b].sort().join('|'))
+    // Round another area, and end-on to the neighbour.
+    for (const p of ['egypt|palestine', 'keewatin|northwestTerritories', 'cisalpine|illyria', 'alps|gaul']) expect(pairs).toContain(p)
+    // Tile to tile, across a corner, and between areas of two squares.
+    for (const p of ['malaya|siam', 'cambodia|siam', 'burma|siam', 'bengal|yunnan']) expect(pairs).not.toContain(p)
+    for (const { a, b, way } of links) {
+      const both = [...edgesOf(a), ...edgesOf(b)]
+      way.slice(1).forEach(([x2, y2], i) => {
+        const [x1, y1] = way[i]
+        // A little aside, clear of the edge the two share: in one of them or the other.
+        for (let t = 0.05; t < 1; t += 0.1) expect(inside(both, x1 + (x2 - x1) * t + 0.013, y1 + (y2 - y1) * t + 0.007), `${a}-${b}`).toBe(true)
+      })
+    }
   })
 
   it('has room in every area for its name at a readable size', () => {

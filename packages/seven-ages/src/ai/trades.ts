@@ -3,7 +3,7 @@
 // (./goals/opportunities.ts).
 
 import type { Ctx } from '../engine/context.ts'
-import { cardById } from '../data/cards/index.ts'
+import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { actionEffect } from '../engine/query.ts'
 import { levelsIfWon, tradeValue } from '../engine/trade.ts'
 import type { Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
@@ -26,12 +26,26 @@ export interface TradeOutlook extends TradeOdds {
   won: number
 }
 
+/** How many cards of the deck are worth less than a value, and how many at most as much. */
+const shareUpTo = (most: number, less: boolean): number => ALL_CARDS.filter((c) => (less ? c.value < most : c.value <= most)).length / ALL_CARDS.length
+
+/**
+ * The chance to win with this lead over the other side before its card. It picks from its whole hand, whose size everybody
+ * sees, and will play the card that wins if it has one: a lead over an average card is worth little against six cards
+ * (Claude's reading of its games, 27 Dec 2026: 3 of 26 trades taken for 79% were won). A tie counts half.
+ */
+export function chanceToWin(lead: number, cards: number): number {
+  if (!WEIGHTS.wholeHand) return 1 / (1 + Math.exp(-(lead - WEIGHTS.averageCard) / WEIGHTS.tradeDoubt))
+  const n = Math.max(1, cards)
+  return (shareUpTo(lead, true) ** n + shareUpTo(lead, false) ** n) / 2
+}
+
 /** How likely a trade is to be won, and what winning makes. `card`: the value of the card the player would offer. */
 export function tradeOdds(ctx: Ctx, empireId: EmpireId, partnerId: EmpireId, card: number): TradeOdds {
   const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
   const mine = tradeValue(ctx, e).total + card * (actionEffect(ctx, e, 'gazumped') ? 2 : 1)
   const theirs = tradeValue(ctx, x).total + WEIGHTS.averageCard
-  const win = 1 / (1 + Math.exp(-(mine - theirs) / WEIGHTS.tradeDoubt))
+  const win = chanceToWin(mine - tradeValue(ctx, x).total, ctx.g.players[x.owner]?.hand.length ?? 1)
   // One level for winning, one for having chosen to trade, one more from a more advanced partner (05.009).
   // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
   const plain = 2 + (x.level > e.level ? 1 : 0)
@@ -65,7 +79,7 @@ export function tradeUnderWay(ctx: Ctx, me: PlayerId, ev: Evaluator, trade: Trad
   const x = other === 'deck' ? null : g.empires[other]
   const card = Math.max(0, ...g.players[me].hand.map((c) => cardById(c).value))
   const side = (y: Empire, c: number) => tradeValue(ctx, y).total + c * (actionEffect(ctx, y, 'gazumped') ? 2 : 1)
-  const win = 1 / (1 + Math.exp(-(side(e, card) - (x ? side(x, WEIGHTS.averageCard) : WEIGHTS.averageCard)) / WEIGHTS.tradeDoubt))
+  const win = chanceToWin(side(e, card) - (x ? side(x, WEIGHTS.averageCard) - WEIGHTS.averageCard : 0), x ? g.players[x.owner].hand.length : 1)
   const now = ev.value(ctx)
   // Joint Venture brings the side that doesn't win a level too.
   const consolation = actionEffect(ctx, g.empires[trade.empireId], 'jointVenture') ? 1 : 0

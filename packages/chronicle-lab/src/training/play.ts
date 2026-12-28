@@ -9,8 +9,8 @@
 // after the game.
 import { gzipSync } from 'node:zlib'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
-import { chooseMove, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
-import type { EmpireRow, GameResult, TurnRow } from './types.ts'
+import { chooseWithCare, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
@@ -20,6 +20,7 @@ export interface Job {
   turns: number
   /** Stop after this turn, the AI not knowing. */
   cut?: number
+  options?: Round['options']
   /** What each seat's weights differ in from today's. */
   seats: Partial<Weights>[]
   /** Also keep what each empire looked like at the start of each turn (the learning rounds). */
@@ -31,8 +32,10 @@ const MOST_MOVES = 20_000
 export function playGame(job: Job): GameResult {
   const began = Date.now()
   const today = { ...WEIGHTS }
+  // Playing turns out in its head takes ten times as long as all the rest: only where the round asks for it.
+  const quick = { ...today, rehearse: 0 }
   const random = testRandom(job.seed)
-  let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: job.turns } })
+  let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...job.options, endAfterTurn: job.turns } })
   const ids = Object.keys(s.game.players).sort()
   const curve: number[][] = []
   const looks: TurnRow[] = []
@@ -54,8 +57,8 @@ export function playGame(job: Job): GameResult {
         }
       }
       const seat = ids.indexOf(me)
-      Object.assign(WEIGHTS, today, job.seats[seat])
-      const wish = chooseMove(s, me, job.seed)
+      Object.assign(WEIGHTS, quick, job.seats[seat])
+      const wish = chooseWithCare(s, me, job.seed)
       try {
         s = play(s, wish, random)
       } catch (error) {
@@ -85,6 +88,22 @@ export function playGame(job: Job): GameResult {
     return { name: o.name, card: o.card, age: o.age, seat: o.seat, started: o.started, harvests: mine.length, glory: mine.reduce((a, b) => a + b, 0), paid: mine, alive: Boolean(g.empires[id]) }
   })
   const glory = ids.map((p) => g.players[p].glory)
+  const battles = { begun: ids.map(() => 0), won: ids.map(() => 0), leader: ids.map(() => 0), lands: ids.map(() => 0) }
+  for (const event of g.chronicle) {
+    const seat = event.kind === 'battle' ? owners.get(event.empires?.[0] ?? '')?.seat : undefined
+    if (seat === undefined) continue
+    battles.begun[seat] += 1
+    if ((event.data as { winner: string | null }).winner !== 'active') continue
+    battles.won[seat] += 1
+    const standing = curve[event.turn - 1] ?? []
+    const against = owners.get(event.empires?.[1] ?? '')?.seat
+    if (against !== undefined && against !== seat && standing[against] > 0 && standing[against] === Math.max(...standing)) battles.leader[seat] += 1
+  }
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  for (const [area, { heldBy }] of Object.entries(g.areas)) {
+    const seat = heldBy ? owners.get(heldBy)?.seat : undefined
+    if (seat !== undefined && land.has(area)) battles.lands[seat] += 1
+  }
   curve.push(glory)
   for (const row of looks) row.later = [...(paid.get(row.empire) ?? [])].filter(([t]) => t >= row.turn).sort(([a], [b]) => a - b).map(([, n]) => n)
   return {
@@ -96,6 +115,7 @@ export function playGame(job: Job): GameResult {
     empires,
     turns: turn,
     moves,
+    battles,
     finished: s.status === 'completed' || Boolean(job.cut && g.turn > job.cut),
     seconds: Math.round((Date.now() - began) / 100) / 10,
     at: new Date().toISOString(),

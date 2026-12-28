@@ -12,10 +12,11 @@ import { effects, lessons, proposal, testResult } from './stats.ts'
 import { addGame, listRounds, readGames, readRound, saveRound, trainingDir } from './store.ts'
 import type { GameResult, Round } from './types.ts'
 import { MEANS } from './look.ts'
+import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
 const HELP = `Training the 7 Ages computer player.
 
-  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--note <text>]
+  npm run train -- learn <id> --title <text> [--games 200] [--turns 12] [--cut 9 --carry 3] [--players 3] [--seed 1000] [--shake land,income,…] [--spread 2] [--levels city=0:0.4,…] [--options totalHistory,maxEmpires=3] [--note <text>]
       A round to learn from: every seat plays with its own weights, each half or double today's.
   npm run train -- test <id> --title <text> --change land=0.1,unit=0.3 [--games 120] [--turns 12] [--players 3] [--seed 500000] [--note <text>]
       A round to judge a candidate by: against today's AI, on deals neither has seen, every seat in turn.
@@ -29,7 +30,7 @@ const HELP = `Training the 7 Ages computer player.
 
 const { positionals, values: o } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against'].map((k) => [k, { type: 'string' as const }])),
+  options: Object.fromEntries(['title', 'note', 'games', 'turns', 'players', 'seed', 'shake', 'spread', 'levels', 'change', 'at-once', 'machine', 'from', 'to', 'kept', 'text', 'ahead', 'cut', 'carry', 'against', 'options'].map((k) => [k, { type: 'string' as const }])),
 })
 const text = (k: string) => o[k] as string | undefined
 const number = (k: string, fallback: number) => {
@@ -41,6 +42,14 @@ const weight = (k: string): keyof Weights & string => {
   if (!(k in WEIGHTS)) throw new Error(`The AI has no number called "${k}". It has: ${Object.keys(WEIGHTS).join(', ')}.`)
   return k as keyof Weights & string
 }
+
+/** Room options given as totalHistory,maxEmpires=3 */
+const optionsOf = (given: string): Round['options'] => Object.fromEntries(given.split(',').map((part) => {
+  const [k, v] = part.split('=')
+  const value = v === undefined ? true : Number(v)
+  if (typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== typeof value || Number.isNaN(value)) throw new Error(`A room has no option "${k}" that can be ${v ?? 'switched on'}.`)
+  return [k, value]
+}))
 
 function code(): string | undefined {
   try {
@@ -68,14 +77,27 @@ function start(kind: Round['kind'], id: string | undefined): void {
     created: new Date().toISOString(),
     turns: number('turns', 12),
     ...(text('cut') ? { cut: number('cut', 0), carry: number('carry', 3) } : {}),
+    ...(text('options') ? { options: optionsOf(text('options')!) } : {}),
     players: number('players', 3),
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
     code: code(),
-    base: { ...WEIGHTS, ...numbersOf('against') },
+    base: { ...WEIGHTS, rehearse: 0, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
-  if (kind === 'learn') Object.assign(round, { shaken: (text('shake')?.split(',') ?? Object.keys(WEIGHTS)).map(weight), spread: number('spread', 2) })
+  if (kind === 'learn') {
+    // Half or double of nothing is nothing: such a number would look the same in every seat, and below nothing halving would count as more.
+    const named = text('shake')?.split(',').map(weight)
+    const levels = Object.fromEntries((text('levels') ?? '').split(',').filter(Boolean).map((part) => {
+      const [k, low, high] = part.split(/[=:]/)
+      if (!(Number(low) < Number(high))) throw new Error('--levels takes name=low:high,…')
+      return [weight(k), [Number(low), Number(high)] as [number, number]]
+    }))
+    if (Object.keys(levels).length) round.levels = levels
+    const still = named?.filter((k) => round.base[k] <= 0 && !levels[k]) ?? []
+    if (still.length) throw new Error(`${still.join(', ')}: a number that is 0 or less can't be halved or doubled. Give it a start with --against ${still[0]}=….`)
+    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0 && WEIGHT_INFO[k].group !== 'Fixes'), spread: number('spread', 2) })
+  }
   else {
     const candidate = numbersOf('change')
     if (!Object.keys(candidate).length) throw new Error('A test needs --change name=number,…')
@@ -154,6 +176,16 @@ function show(round: Round): void {
   }
   console.log('  Doubling against halving, in glory a seat a game:')
   for (const e of effects(round, games).sort((a, b) => b.value - a.value)) console.log(`    ${e.weight.padEnd(14)}${pm(e)}`)
+  const counted = games.filter((g) => g.battles)
+  const seated = counted.filter((g) => g.battles!.leader)
+  if (counted.length) {
+    const other = (['begun', 'won', 'leader', 'lands'] as const).map((k) => {
+      const from = k === 'leader' ? seated : counted
+      const usual = from.reduce((n, g) => n + g.battles![k]!.reduce((a, b) => a + b, 0), 0) / Math.max(1, from.length) / round.players
+      return { name: { begun: 'battles begun', won: 'battles won', leader: 'battles won against the leader', lands: 'land areas at the end' }[k], usual, found: effects(round, from, (g, i) => g.battles![k]![i]) }
+    })
+    for (const { name, usual, found } of other) console.log(`  In ${name} (${usual.toFixed(2)} a seat): ${found.map((e) => `${e.weight} ${pm(e, 2)}`).join(', ')}`)
+  }
   console.log(`  It proposes: --change ${Object.entries(proposal(round, effects(round, games))).map(([k, v]) => `${k}=${v}`).join(',')}`)
   const ahead = number('ahead', 5)
   console.log(`  What the next ${ahead} Harvests paid for each:`)

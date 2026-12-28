@@ -36,6 +36,7 @@ const PARTS: Record<string, [name: string, more: string, less: string]> = {
   cards: ['Cards in hand', 'more cards', 'fewer cards'],
   security: ['Threats', 'fewer threats', 'more threats'],
   opportunities: ['Opportunities', 'better chances to take land', 'chances used up'],
+  runaway: ['Runaway empire', 'holds a runaway empire back', 'leaves a runaway empire to it'],
 }
 const named = (part: string) => PARTS[part] ?? [GOALS.find((x) => x.id === part)?.name ?? part, part, `less ${part}`]
 

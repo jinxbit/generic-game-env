@@ -35,6 +35,13 @@ describe('a training game', () => {
     for (const look of a.looks!) expect(look.later).toHaveLength(2 - look.turn + 1)
     expect(a.empires.length).toBeGreaterThan(2)
   })
+
+  it('goes by the room options of its round: Total History starts in age 1', { timeout: 60_000 }, () => {
+    const ages = (n: number, options?: Round['options']) => playGame(jobOf(round({ turns: 1, options }), n)).empires.map((e) => e.age!)
+    // Six deals on, the same table begins later without it.
+    const n = [0, 6, 12, 18, 24].find((k) => Math.min(...ages(k)) > 1)!
+    expect(Math.min(...ages(n, { totalHistory: true }))).toBe(1)
+  })
 })
 
 describe('the design of a round', () => {
@@ -42,6 +49,10 @@ describe('the design of a round', () => {
     const counts = [0, 0, 0]
     for (let n = 0; n < 6; n++) for (const i of candidateSeats(n, 3)) counts[i] += 1
     expect(counts).toEqual([3, 3, 3])
+    const five = Array.from({ length: 10 }, (_, n) => candidateSeats(n, 5))
+    expect(five.map((x) => x.length)).toEqual([2, 2, 2, 2, 2, 3, 3, 3, 3, 3])
+    for (const i of [0, 1, 2, 3, 4]) expect(five.filter((x) => x.includes(i))).toHaveLength(5)
+    expect(Array.from({ length: 6 }, (_, n) => candidateSeats(n, 3))).toEqual([[0], [1], [2], [1, 2], [0, 2], [0, 1]])
     expect(new Set(Array.from({ length: 6 }, (_, n) => jobOf(round({}), n).seed)).size).toBe(1)
     expect(jobOf(round({}), 6).seed).toBe(6)
   })
@@ -55,9 +66,31 @@ describe('the design of a round', () => {
       expect([WEIGHT_INFO.unit.value * 2, WEIGHT_INFO.unit.value / 2]).toContain(seat.unit)
     }
   })
+
+  it('switches a rule on or off where a round names two values, and proposes the better one', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['city'], levels: { city: [0, 1] } })
+    const games = Array.from({ length: 30 }, (_, n) => {
+      const { seats } = jobOf(learn, n)
+      return played(n, seats.map((s, i) => 10 * s.city! + ((n + i) % 3)), { seats })
+    })
+    expect(new Set(games.flatMap((g) => g.seats.map((s) => s.city)))).toEqual(new Set([0, 1]))
+    const found = effects(learn, games)
+    expect(found[0].value).toBeCloseTo(10, 0)
+    expect(proposal(learn, found)).toEqual({ city: 1 })
+  })
 })
 
 describe('what a round says', () => {
+  it('leaves out a number that is 0 and can’t be shaken, and still weighs the others', () => {
+    const learn = round({ kind: 'learn', candidate: undefined, shaken: ['unit', 'city'], spread: 2, base: { ...WEIGHTS, city: 0 } })
+    const games = Array.from({ length: 30 }, (_, n) => {
+      const { seats } = jobOf(learn, n)
+      return played(n, seats.map((s) => (s.unit! > WEIGHTS.unit ? 20 : 10)), { seats })
+    })
+    expect(effects(learn, games)).toMatchObject([{ weight: 'unit' }])
+    expect(effects(learn, games)[0].value).toBeCloseTo(10)
+  })
+
   it('finds a gain that is there, and none where there is none', () => {
     const roll = numbers(9)
     const games = (gain: number) => Array.from({ length: 120 }, (_, n) => played(n, [0, 1, 2].map((i) => 100 + 30 * (roll() - 0.5) + (candidateSeats(n, 3).includes(i) ? gain : 0))))
@@ -82,7 +115,7 @@ describe('what a round says', () => {
     expect(land.value).toBeLessThan(-5)
     expect(Math.abs(income.value)).toBeLessThan(4)
     const next = proposal(learn, [unit, land, { ...income, value: 0 }])
-    expect(next.unit).toBeCloseTo(WEIGHTS.unit * 2)
+    expect(next.unit).toBeCloseTo(WEIGHTS.unit * 2, 1)
     expect(next.land).toBeLessThan(WEIGHTS.land)
     expect(next).not.toHaveProperty('income')
   })

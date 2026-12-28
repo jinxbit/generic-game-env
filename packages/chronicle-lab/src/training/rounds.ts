@@ -15,24 +15,33 @@ export function numbers(seed: number): () => number {
   }
 }
 
-/** Seats of a test game that the candidate takes: each seat alone, then each pair, over the same deal. */
+/**
+ * Seats of a test game that the candidate takes, over the same deal: at a table of three each seat alone, then each
+ * pair; at a bigger one about half the seats, moved round the table, then the others.
+ */
 export function candidateSeats(n: number, players: number): number[] {
   const k = n % (2 * players)
   const seats = Array.from({ length: players }, (_, i) => i)
-  return k < players ? [k] : seats.filter((i) => i !== k - players)
+  const mine = Array.from({ length: Math.floor(players / 2) }, (_, i) => ((k % players) + 2 * i) % players)
+  return seats.filter((i) => mine.includes(i) === k < players)
 }
 
 /** Games of a test that share a deal: compared with each other, they take most of its luck out. */
 export const dealOf = (n: number, players: number) => Math.floor(n / (2 * players))
 
+/** The lower and the higher value a learning round tries a number at: half and double, unless it names two. */
+export function triedAt(round: Pick<Round, 'base' | 'spread' | 'levels'>, k: keyof Weights): [low: number, high: number] {
+  const spread = round.spread ?? 2
+  return round.levels?.[k] ?? [round.base[k]! / spread, round.base[k]! * spread]
+}
+
 export function jobOf(round: Round, n: number): Job {
   if (round.kind === 'test') {
     const mine = candidateSeats(n, round.players)
-    return { n, seed: round.seed + dealOf(n, round.players), turns: round.turns, cut: round.cut, seats: Array.from({ length: round.players }, (_, i) => (mine.includes(i) ? { ...round.candidate } : {})) }
+    return { n, seed: round.seed + dealOf(n, round.players), turns: round.turns, cut: round.cut, options: round.options, seats: Array.from({ length: round.players }, (_, i) => (mine.includes(i) ? { ...round.candidate } : {})) }
   }
   const roll = numbers(round.seed + n * 7919)
-  const spread = round.spread ?? 2
   const seats = Array.from({ length: round.players }, () =>
-    Object.fromEntries((round.shaken ?? []).map((k) => [k, round.base[k] * (roll() < 0.5 ? spread : 1 / spread)])) as Partial<Weights>)
-  return { n, seed: round.seed + n, turns: round.turns, cut: round.cut, seats, positions: true }
+    Object.fromEntries((round.shaken ?? []).map((k) => [k, triedAt(round, k)[roll() < 0.5 ? 1 : 0]])) as Partial<Weights>)
+  return { n, seed: round.seed + n, turns: round.turns, cut: round.cut, options: round.options, seats, positions: true }
 }

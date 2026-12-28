@@ -61,8 +61,22 @@ function attempt(state: GameState, action: GameAction, seed: number): GameState 
 /** What an event has to bring to be worth its card: less and less as the turns left to use the card run out. */
 const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId)
 
+let glancing = false
+
+/** Thinks with nobody playing an event card, where a turn is only played out in the head (./rehearse.ts): weighing cards takes nearly half of all its time. */
+export function glance<T>(quick: boolean, think: () => T): T {
+  const before = glancing
+  glancing = quick
+  try {
+    return think()
+  } finally {
+    glancing = before
+  }
+}
+
 /** The event most worth playing now, at the player's own moment or in a window they are asked in, with the glory it brings beyond the card's own worth; null for none. `tied`: only among the cards that this kind of action is needed for. */
 export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges: Judges, tied = false): { play: EventPlay; gain: number } | null {
+  if (glancing) return null
   const ctx = readingContext(state)
   const g = ctx.g
   const at = eventMoment(ctx, me)
@@ -89,6 +103,7 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
 
 /** The answer to an event somebody plays: a card that stops or turns it, if that is worth the card; null to let it stand. */
 export function bestReaction(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+  if (glancing) return null
   const ctx = readingContext(state)
   const r = ctx.g.reaction
   if (!r) return null

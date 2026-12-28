@@ -17,6 +17,7 @@ import { artefactProblem } from '../engine/civilise.ts'
 import { checkMove } from '../engine/manoeuvre.ts'
 import { inRangeOfEmpire, ix, religionsOf, statsOf, unitType } from '../engine/query.ts'
 import type { AreaId, Empire, Religion, Unit } from '../types.ts'
+import { WEIGHTS } from './weights.ts'
 
 export class Reach {
   /** Where a unit of a type could go from an area, by empire: asked of the rules once for the decision. */
@@ -81,13 +82,16 @@ function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolea
 function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
   const m = ix(ctx)
   const ship = unitType(unit.type).cls === 'ship'
-  const rested: Unit = { ...unit, mp: 0, landed: undefined }
+  // Asked as if it hadn't moved yet; one that hasn't is asked about as it is.
+  const tired = unit.mp !== 0 || unit.landed !== undefined
+  const rested: Unit = tired ? { ...unit, mp: 0, landed: undefined } : unit
   const at: Ctx = {
     ...ctx,
-    unitsByArea: undefined,
+    unitsByArea: tired && ctx.unitsByArea ? new Map(ctx.unitsByArea).set(unit.area, ctx.unitsByArea.get(unit.area)!.map((u) => (u.id === unit.id ? rested : u))) : ctx.unitsByArea,
+    known: undefined,
     g: {
       ...ctx.g,
-      units: { ...ctx.g.units, [unit.id]: rested },
+      units: tired ? { ...ctx.g.units, [unit.id]: rested } : ctx.g.units,
       disorderRemovedThisPass: false,
       step: { kind: 'move', marker: 'ai-now', player: e.owner, empireId: e.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [unit.area], invaded: [], crossed: [], censured: false },
     },
@@ -100,7 +104,9 @@ function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
       return false
     }
   }
-  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship
+  // A galley with no coast of its empire's beside it sinks before it could score (06.014).
+  const afloat = (a: AreaId) => !WEIGHTS.sinking || !unitType(unit.type).galley || (m.neighbours.get(a) ?? []).some((n) => m.area.get(n)!.kind === 'land' && ctx.g.areas[n]?.heldBy === e.id)
+  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship && (!ship || afloat(a))
   const near = (m.neighbours.get(unit.area) ?? []).filter((a) => free(a) && may([a]))
   if (statsOf(unit).move < 2) return near
   const far = new Set<AreaId>()

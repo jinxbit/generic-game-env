@@ -1,7 +1,7 @@
 // What the games of a round say, and how surely. Everything here is plain
 // arithmetic over the saved games; the page and the command line show the same.
 import type { Weights } from '@game-platform/seven-ages/training'
-import { candidateSeats, dealOf } from './rounds.ts'
+import { candidateSeats, dealOf, triedAt } from './rounds.ts'
 import type { GameResult, Round, TurnRow } from './types.ts'
 
 /** What a seat made of a game: its glory, and in a game cut short what its last Harvests promise for the ones left. */
@@ -62,7 +62,9 @@ const fold = (games: GameResult[], players: number, of: (g: GameResult) => numbe
     const v = of(g)
     if (v !== null) deals.set(dealOf(g.n, players), [...(deals.get(dealOf(g.n, players)) ?? []), v])
   }
-  return [...deals.values()].map(mean)
+  // A deal only partly played hasn't had the candidate in every seat, and would count for as much as a whole one.
+  const whole = [...deals.values()].filter((d) => d.length === 2 * players)
+  return (whole.length > 2 ? whole : [...deals.values()]).map(mean)
 }
 
 export function testResult(round: Round, games: GameResult[]): TestResult {
@@ -117,19 +119,28 @@ export interface Effect extends Estimate {
 }
 
 /** What doubling each weight rather than halving it did to a seat's glory, against the others at its table, all weights weighed together. */
-export function effects(round: Round, games: GameResult[]): Effect[] {
-  const names = round.shaken ?? []
+export function effects(round: Round, games: GameResult[], of: (g: GameResult, seat: number) => number = (g, seat) => scoreOf(round, g, seat)): Effect[] {
+  const shaken = round.shaken ?? []
+  // A number of 0 stays the same however it is shaken, and nothing can be learned of it.
+  const names = shaken.filter((k) => triedAt(round, k)[0] < triedAt(round, k)[1])
   const rows: { x: number[]; y: number; game: number }[] = []
   for (const g of games) {
-    const xs = g.seats.map((s) => names.map((k) => ((s[k] as number) > round.base[k] ? 0.5 : -0.5)))
+    const xs = g.seats.map((s) => names.map((k) => (s[k] === triedAt(round, k)[1] ? 0.5 : -0.5)))
     const at = names.map((_, j) => mean(xs.map((x) => x[j])))
-    const scores = g.glory.map((_, i) => scoreOf(round, g, i))
+    const scores = g.glory.map((_, i) => of(g, i))
     const y = mean(scores)
     scores.forEach((v, i) => rows.push({ x: xs[i].map((v2, j) => v2 - at[j]), y: v - y, game: g.n }))
   }
-  if (games.length * (round.players - 1) < names.length + 5) return names.map((weight) => ({ weight, value: 0, give: null, n: games.length }))
+  const tooFew = () => names.map((weight) => ({ weight, value: 0, give: null, n: games.length }))
+  if (games.length * (round.players - 1) < names.length + 5) return tooFew()
   const xx = names.map((_, i) => names.map((_, j) => rows.reduce((n, r) => n + r.x[i] * r.x[j], 0)))
-  const inverse = invert(xx)
+  let inverse: number[][]
+  try {
+    inverse = invert(xx)
+  } catch {
+    // Two numbers that went the same way in every seat so far: more games tell them apart, and the page shows its other rounds meanwhile.
+    return tooFew()
+  }
   const xy = names.map((_, i) => rows.reduce((n, r) => n + r.x[i] * r.y, 0))
   const b = inverse.map((row) => row.reduce((n, v, j) => n + v * xy[j], 0))
   // Two seats' worth of freedom in a game of three: their glory is counted from the table's mean.
@@ -152,6 +163,11 @@ export function proposal(round: Round, found: Effect[], least = 0.5): Partial<We
     const z = (1.96 * e.value) / e.give
     if (Math.abs(z) < least) continue
     const k = e.weight as keyof Weights
+    // Of two named values, the better one: there is nothing between a rule off and on.
+    if (round.levels?.[k]) {
+      out[k] = triedAt(round, k)[z > 0 ? 1 : 0]
+      continue
+    }
     out[k] = Number((round.base[k] * spread ** Math.max(-1, Math.min(1, z / 2))).toPrecision(2))
   }
   return out

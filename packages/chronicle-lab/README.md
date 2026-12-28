@@ -44,6 +44,7 @@ npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]... [--budget <usd>|none]
 npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--budget <usd>|none] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
+npm run lab -- reports [<folder>]
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
@@ -80,6 +81,12 @@ network addresses, for a dev box whose `.env.local` names its LAN address), with
 `LAB_SUPABASE_SERVICE_KEY`); it refuses a game with hidden information (its
 log is the server's to write) and a game with an undone move waiting to be
 redone (writing would discard it). `src/localGames.ts`.
+
+**Reported moves.** `reports` writes every computer player's move a person
+called bad ("Bad move" in the game's "What happened") on this machine's
+Supabase to `<runs>/bad-moves/`, one JSON file each: the position it was made
+in, the moves as logged, the comment, and what the computer player was
+thinking. A file already there is left alone. `src/moveReports.ts`.
 
 **Slices** narrow what the annals tell, cut once at stage 1 so every later
 stage sees the same cut. Several narrow together.
@@ -654,6 +661,10 @@ npm run train -- decide r1-test --kept yes --text "…"
   weighs them all against the glory each seat earned beside the others at its table. It also reads, from every
   empire at the start of every turn, what it had and what it was paid at the Harvests after: each empire counts as a
   game of its own. Both only propose.
+  `--levels name=low:high,…` tries a number at two values of its own instead, such as a new rule off (0) and on (1):
+  several rules are then judged by the same games. `show` also says what each did to battles and land.
+  In training nobody plays the turn out before placing markers, which takes ten times as long as the rest: a round
+  that wants it names `rehearse`, in `--against` for every seat.
 - A **test round** decides: the candidate against today's AI, on deals neither has played, each deal played six
   times so that both sit in every seat equally often. Deals are what the uncertainty is counted by. A change is kept
   when its 95% range stays above nothing.

@@ -58,9 +58,9 @@ function capitalBeside(garrison: number) {
 
 describe('a march out of a capital', () => {
   /** What the threats make of sending these many away, against staying. */
-  const fear = (sent: number, exposed: number): number => {
-    const { state, me, empireId, home, away } = capitalBeside(6)
-    return tuned({ exposed }, () => {
+  const fear = (sent: number, exposed: number, tempted = 0, garrison = 6): number => {
+    const { state, me, empireId, home, away } = capitalBeside(garrison)
+    return tuned({ exposed, tempted }, () => {
       const ev = judge(contextFor(state, null), me)
       const next = contextFor(state, null)
       const before = ev.parts(next).get('security') ?? 0
@@ -77,6 +77,13 @@ describe('a march out of a capital', () => {
 
   it('fears nothing while enough of them stay', () => {
     expect(fear(1, 1)).toBeGreaterThan(-0.05)
+  })
+
+  // The Sumerians of an age 1 game of 28 Dec 2026 marched four of five Spears out of Mesopotamia beside eight Mitanni units, who took it the same turn:
+  // the danger was known, but what it tempted them was still judged by the garrison that had left.
+  it('counts how tempting the few who stay make it, where a danger is known', () => {
+    expect(fear(2, 0, 1, 3)).toBeLessThan(fear(2, 0, 0, 3) - 1)
+    expect(fear(0, 0, 1, 3)).toBe(0)
   })
 })
 
@@ -98,8 +105,8 @@ describe('an attack on the leader’s capital', () => {
       g.players[rival.owner].glory = g.players[me].glory + 10
       g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [home] }
     })
-    for (const exposed of [0, 1]) {
-      const { moves } = tuned({ exposed }, () => planMoves(s, me, judge(contextFor(s, null), me)))
+    for (const [exposed, tempted] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const { moves } = tuned({ exposed, tempted }, () => planMoves(s, me, judge(contextFor(s, null), me)))
       expect(moves.filter((x) => x.path.at(-1) === camp).reduce((n, x) => n + x.unitIds.length, 0)).toBeGreaterThanOrEqual(6)
     }
   })

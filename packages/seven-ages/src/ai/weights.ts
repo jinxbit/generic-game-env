@@ -94,6 +94,7 @@ export const WEIGHT_INFO = {
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
   redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
   exposed: s('Fixes', 'What marching away lets in', 0, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already. In 15 deals 1 saved no leaders and cost two battles a game.'),
+  tempted: s('Fixes', 'What stays behind tempts', 1, [0, 1, 1], '1: when units leave an area, or come to it, it asks anew how much a rival would like to attack it. 0: as before, as if they were still there, so an army left its capital beside a strong neighbour.'),
   spareShip: s('Fixes', 'Ships of an island empire', 2, [0, 6, 1], 'What each of its first two ships is worth to an empire that can only leave over the sea, in glory: with one alone it is stuck once that is lost. 0: as before.'),
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),
   calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),

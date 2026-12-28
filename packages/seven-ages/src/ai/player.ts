@@ -36,7 +36,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { winChance, type Evaluator } from './evaluate.ts'
+import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
@@ -44,7 +44,7 @@ import { prospectsOf } from './goals/life.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, searchesEmpire, startChance, unwanted, without } from './plans.ts'
+import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { WEIGHTS } from './weights.ts'
 
@@ -85,7 +85,8 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
   if (WEIGHTS.plans) {
-    const pieces = needPlans(state, playerId).flatMap((empireId) => FIRST.map((action) => ({ kind: 'plan' as const, empireId, first: action })))
+    const instead = WEIGHTS.replace && couldReplace(state, playerId)
+    const pieces = needPlans(state, playerId).flatMap((empireId) => [...FIRST, ...(instead ? (['discard'] as const) : [])].map((action) => ({ kind: 'plan' as const, empireId, first: action })))
     const outcomes = pieces.length ? ((yield pieces) as Outcome[]) : []
     pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
   }
@@ -494,7 +495,10 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   seats.forEach((empireId, i) => {
     const plans = (empireId && ahead?.get(empireId)) || []
     const most = Math.max(...plans.map((x) => x.total))
-    for (const plan of plans) worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (most - plan.total))
+    for (const plan of plans) if (plan.actions[0] !== 'discard') worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (most - plan.total))
+    // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
+    const instead = plans.find((x) => x.actions[0] === 'discard')
+    if (instead) worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([, n]) => n)) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
   })
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
@@ -554,7 +558,15 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
 
 /** An empire's best plan for each action it could take now, played some turns ahead, the best first. */
 export const plansOf = (state: GameState, me: PlayerId, empireId: EmpireId, seed = 0): Outcome[] =>
-  FIRST.map((first) => planAhead(state, me, empireId, first, { choose: chooseMove }, seed)).sort((a, b) => b.total - a.total)
+  [...FIRST, ...(WEIGHTS.replace && couldReplace(state, me) ? (['discard'] as const) : [])].map((first) => planAhead(state, me, empireId, first, { choose: chooseMove }, seed)).sort((a, b) => b.total - a.total)
+
+/** Whether giving an empire up now would let it start one from its hand next turn, early enough for that to earn something. */
+function couldReplace(state: GameState, me: PlayerId): boolean {
+  const ctx = readingContext(state)
+  return turnsLeft(ctx) >= NEWCOMER_NEEDS && empiresOf(ctx, me).length >= maxEmpires(ctx) && ctx.g.players[me].hand.some((id) => startable(ctx, id))
+}
+/** Turns a new empire takes to earn more than its start costs, the one spent giving up the old one counted. */
+const NEWCOMER_NEEDS = 4
 
 /** The player's empires that earn too little, whose plans are worth playing ahead. */
 function needPlans(state: GameState, me: PlayerId): EmpireId[] {

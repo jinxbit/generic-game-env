@@ -35,6 +35,7 @@ import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
 import { WORDING_FILE, wordingReport } from './wording.ts'
 import { listenable } from './items.ts'
 import { listenBook } from './listen.ts'
+import { trainingGame, trainingGames, trainingView } from './training/view.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -269,6 +270,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
     }
     // The games on this machine's own Supabase (localGames.ts): list, start a run from one, write a run's annals into one.
+    if (head === 'training' && method === 'GET') return !id ? trainingView() : sub === undefined ? trainingGames(id) : trainingGame(id, Number(sub))
     if (head === 'local-games' && method === 'GET') return listLocalGames()
     if (head === 'local-games' && id && sub === 'push' && method === 'POST') {
       const { run } = ((await body()) ?? {}) as { run?: string }

@@ -9,7 +9,7 @@ import { lastGoodRank } from '../ai/goals/life.ts'
 import { Evaluator, expectedPlaces, nearPlaces, winChance } from '../ai/evaluate.ts'
 import { bestStrike, type Party } from '../ai/goals/strike.ts'
 import { planBuilds } from '../ai/plans.ts'
-import { tuned } from '../ai/weights.ts'
+import { tuned, WEIGHTS } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { ix, statsOf } from '../engine/query.ts'
@@ -384,10 +384,10 @@ describe('the glory sources on the cards', () => {
       })
       return new Evaluator(contextFor(s, null), me).rivalry
     }
-    expect(rivalry(40, 40)).toBeCloseTo(0.25)
+    expect(rivalry(40, 40)).toBeCloseTo(WEIGHTS.rivals / 2)
     expect(rivalry(60, 30)).toBeGreaterThan(rivalry(40, 40))
     expect(rivalry(30, 60)).toBeLessThan(rivalry(40, 40))
-    expect(tuned({ leading: 0 }, () => rivalry(60, 30))).toBeCloseTo(0.25)
+    expect(tuned({ leading: 0 }, () => rivalry(60, 30))).toBeCloseTo(WEIGHTS.rivals / 2)
   })
 
   it('make keeping a rival from scoring an opportunity, also where the empire scores nothing itself', () => {

@@ -643,6 +643,51 @@ A code step's transform can declare switches (`options` in `src/transforms.ts`),
 
 On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 
+## Training the computer player
+
+The lab also trains the computer player of 7 Ages (`packages/seven-ages/src/ai`): it plays against itself with other
+numbers than the ones it goes by (`ai/weights.ts`), and what earns more glory is kept. No Claude, no network. Lior,
+27 Dec 2026: "a UX that allows to explore the progress as you go".
+
+```bash
+npm run train -- learn r1 --title "Which numbers matter" --shake horizon,unit,land --games 200
+npm run train -- test r1-test --title "Round 1 against today's" --change unit=0.36,horizon=5
+npm run train -- play --at-once 3     # plays what is missing; stop and start it whenever
+npm run train -- show
+npm run train -- decide r1-test --kept yes --text "…"
+```
+
+- A **learning round** shakes the chosen numbers up in every seat of every game, each by `--spread` up or down, and
+  weighs them all against the glory each seat earned beside the others at its table. It also reads, from every
+  empire at the start of every turn, what it had and what it was paid at the Harvests after: each empire counts as a
+  game of its own. Both only propose.
+  `--levels name=low:high,…` tries a number at two values of its own instead, such as a new rule off (0) and on (1):
+  several rules are then judged by the same games. `show` also says what each did to battles and land.
+- A **test round** decides: the candidate against today's AI, on deals neither has played, each deal played six
+  times so that both sit in every seat equally often. Deals are what the uncertainty is counted by. A change is kept
+  when its 95% range stays above nothing.
+- Games last `--turns` turns (12 unless said otherwise) and the AI knows it: like Lior's "3 ages can be treated as a full game".
+  `--cut 8 --carry 3` stops them after turn 8 and counts three times the last Harvest on top, which orders the seats
+  nearly as the whole game does for a fraction of the time. `--against name=number,…` starts from other numbers than today's.
+- A round is a folder in `$AI_TRAINING_DIR` (`<runs>/.ai-training` unless set): `round.json`, and `games*.jsonl`, one
+  line per game as it ends. A game is a function of its round and number, so nothing is lost when the program stops,
+  and two machines can play one round (`--machine <name> --from <n> --to <n>`), their files put side by side.
+- The page is **Computer player** (`#/training`), made for the phone too: what is being played, each round with its result and how sure it
+  is, the AI's numbers and what training made of them, any game up close. **Watch it on the board** (`/watch.html?round=r1&game=5`) shows a game on the
+  real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
+  History map. Both only read the folder.
+
+### Playing a seat against it
+
+`src/training/seat.ts` lets somebody who isn't the computer player, such as
+Claude, sit at a table of trained ones, a command at a time (its top lists
+them). It prints only what that seat may see, tries moves on a copy with other
+random numbers, and wants a reason for every move. The game is kept in the
+folder it is given; beside it stands a round of its own (`claude-vs-ai`) for
+`AI_TRAINING_DIR`, written again after every move. The Watch page shows such a
+game with the names of its players, gives the seat's own reasons under "Why",
+and takes in new moves by itself while the game is on.
+
 ## Metrics (always recorded)
 
 - **Cost and time:** tokens in (with cache reads and writes) and out as the

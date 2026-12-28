@@ -5,13 +5,14 @@
 // A plan is an order of actions, one a turn. What the empire builds, where it
 // marches and what it adopts on the way is chosen as at the table, by the rules
 // themselves on a copy of the game, and the plan is worth what the empire is
-// paid at the Harvests. So nobody writes down what a category takes or what
+// paid at the Harvests, and what it brings or costs everybody else there: a religion
+// followed without leading only feeds the others. So nobody writes down what a category takes or what
 // gets in the way of what: temples that cost the Production an expansion needed
 // show in what is paid.
 //
 // Only the empire itself plays. The others stand still on the board, and their
-// standing in each category grows as it usually does (`GROWTH`), so that a place
-// that takes five turns to reach is judged by what it will take then. With
+// standing in each category grows as far as they have room to (./room.ts), so that
+// a place that takes five turns to reach is judged by what it will take then. With
 // everybody playing, each plan would take some twenty times as long.
 //
 // Of the orders of actions the most promising are played on from turn to turn,
@@ -23,17 +24,16 @@ import type { Ctx } from '../engine/context.ts'
 import { ambitionContest, ambitionExtras, ambitionStanding, gloryCategoriesOf } from '../engine/harvest.ts'
 import { contextFor, gameDefinition, pendingOf, type GameState } from '../rules.ts'
 import { templeGlory } from '../data/artefacts.ts'
-import type { ActionKind, ActionMarker, Empire, EmpireId, GameAction, GloryCategory, PlayerId } from '../types.ts'
-import { Evaluator, turnsLeft } from './evaluate.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, GameAction, PlayerId } from '../types.ts'
+import { Evaluator, sorted, turnsLeft } from './evaluate.ts'
 import { glance } from './events.ts'
 import { lasting } from './goals/life.ts'
 import { placed } from './goals/sources.ts'
 import { imagined } from './rehearse.ts'
+import { Room } from './room.ts'
 import { WEIGHTS } from './weights.ts'
 
-/** What the best empires of a category add to it in a turn, as a share of what they have: 60 of its own games of five players, 28 Dec 2026. Progress grows on the copy itself. */
-const GROWTH: Partial<Record<GloryCategory['kind'], number>> = { areas: 0.11, nonEuropean: 0.11, cities: 0.18, landUnits: 0.06, cavalry: 0.12, ships: 0.1, artefacts: 0.1, money: 0.13, religion: 0.15 }
-/** Harvests counted beyond the last turn played, at what it earns then. */
+/** Harvests counted beyond the last turn played, at what it would earn halfway through them. */
 const BEYOND = 4
 /** Moves a turn of one empire never needs. */
 const MOST_MOVES = 60
@@ -47,11 +47,15 @@ export interface Outcome {
   actions: ActionKind[]
   /** Glory at each Harvest played, and in all with those beyond. */
   paid: number[]
+  /** What changes for all the other empires at each: the player's own in full, less the rivals' share. */
+  others: number[]
   total: number
 }
 
-/** What an empire would be paid `turns` from now, the others having grown meanwhile. */
-export function paidThen(ctx: Ctx, e: Empire, turns: number): number {
+/** What an empire would be paid at a Harvest `turns` from now, if it stood still while the others grew as they have room to (./room.ts). */
+export function paidThen(position: Ctx, e: Empire, turns: number, room = new Room(sorted(position))): number {
+  const ctx = sorted(position)
+  const { empires } = ctx.g
   let n = 0
   for (const c of gloryCategoriesOf(ctx, e)) {
     const { line, rows } = c.kind === 'homeland' || c.kind === 'resource' || c.kind === 'religion' ? { line: null, rows: [] } : ambitionContest(ctx, e, c)
@@ -59,17 +63,12 @@ export function paidThen(ctx: Ctx, e: Empire, turns: number): number {
       n += ambitionStanding(ctx, e, c).glory
       continue
     }
-    const grown = (1 + (GROWTH[c.kind] ?? 0)) ** turns
-    n += placed(rows.find((r) => r.empireId === e.id)?.value ?? 0, rows.filter((r) => r.empireId !== e.id).map((r) => r.value * grown), c.n ?? 1)
+    n += placed(rows.find((r) => r.empireId === e.id)?.value ?? 0, rows.filter((r) => r.empireId !== e.id).map((r) => r.value + room.growth(empires[r.empireId], c, turns)), c.n ?? 1)
   }
   for (const x of ambitionExtras(ctx, e)) {
     const own = x.rows.find((r) => r.empireId === e.id)?.value ?? 0
     if (!x.what.startsWith('temples of ') || !own) n += x.glory
-    else {
-      const grown = (1 + GROWTH.religion!) ** turns
-      const ahead = x.rows.filter((r) => r.empireId !== e.id && r.value * grown >= own).length
-      n += templeGlory(x.rows.length, ahead)
-    }
+    else n += templeGlory(x.rows.length, x.rows.filter((r) => r.empireId !== e.id && r.value + room.temples(empires[r.empireId], turns) >= own).length)
   }
   return n
 }
@@ -83,7 +82,7 @@ interface Line {
 }
 
 /** One more turn of a line, the empire taking this action. */
-function played(line: Line, me: PlayerId, empireId: EmpireId, action: ActionKind, player: Player, seed: number, left: number): Line {
+function played(line: Line, me: PlayerId, empireId: EmpireId, action: ActionKind, player: Player, seed: number, left: number, elsewhere: number): Line {
   const i = line.out.paid.length + 1
   // Its own draws, the same for every plan at the same turn.
   const random = createRandom('seven-ages-ahead', seed + i)
@@ -110,9 +109,14 @@ function played(line: Line, me: PlayerId, empireId: EmpireId, action: ActionKind
     }
     const ctx = contextFor(s, null)
     const e = ctx.g.empires[empireId]
-    const paid = [...line.out.paid, e ? paidThen(ctx, e, i) : 0]
-    const total = paid.reduce((a, b) => a + b, 0) + paid[paid.length - 1] * lasting(Math.max(0, Math.min(BEYOND, left - i)))
-    return { state: s, out: { paid, total, actions: [...line.out.actions, action] }, promise: e ? new Evaluator(ctx, me).value(ctx) : 0 }
+    const room = new Room(sorted(ctx))
+    const paid = [...line.out.paid, e ? paidThen(ctx, e, i, room) : 0]
+    const ev = new Evaluator(ctx, me)
+    const others = [...line.out.others, ev.elsewhere(ctx, empireId) - elsewhere]
+    const more = Math.max(0, Math.min(BEYOND, left - i))
+    const beyond = more ? lasting(more) * ((e ? paidThen(ctx, e, i + more / 2, room) : 0) + others[i - 1]) : 0
+    const total = [...paid, ...others].reduce((a, b) => a + b, 0) + beyond
+    return { state: s, out: { paid, others, total, actions: [...line.out.actions, action] }, promise: e ? ev.value(ctx) : 0 }
   })
 }
 
@@ -132,17 +136,20 @@ const THEN: ActionKind[] = ['production', 'trade', 'manoeuvre', 'civilise']
 
 /** The best plan found for each action an empire could take now, the best first. */
 export function plansAhead(state: GameState, me: PlayerId, empireId: EmpireId, player: Player, seed = 0): Outcome[] {
-  const left = turnsLeft(contextFor(state, null))
-  const start = (deal: number): Line => ({ state: imagined(state, me, deal), out: { paid: [], total: 0, actions: [] }, promise: 0 })
+  const now = contextFor(state, null)
+  const left = turnsLeft(now)
+  const elsewhere = new Evaluator(now, me).elsewhere(now, empireId)
+  const start = (deal: number): Line => ({ state: imagined(state, me, deal), out: { paid: [], others: [], total: 0, actions: [] }, promise: 0 })
   const better = (a: Line, b: Line) => (b.out.total + PROMISE * b.promise > a.out.total + PROMISE * a.promise ? b : a)
-  const next = (line: Line, action: ActionKind, deal: number) => played(line, me, empireId, action, player, deal, left)
+  const next = (line: Line, action: ActionKind, deal: number) => played(line, me, empireId, action, player, deal, left, elsewhere)
   const own = seed * 7919 + state.actionHistory.length * 31
   let lines = FIRST.map((action) => next(start(own), action, own))
   for (let i = 1; i < Math.min(WEIGHTS.plans, left); i++) lines = lines.map((line) => THEN.map((action) => next(line, action, own)).reduce(better))
   return lines
     .map(({ out }) => {
       const again = out.actions.reduce((line, action) => next(line, action, own + 17), start(own + 17)).out
-      return { ...out, paid: out.paid.map((n, i) => (n + again.paid[i]) / 2), total: (out.total + again.total) / 2 }
+      const both = (a: number[], b: number[]) => a.map((n, i) => (n + b[i]) / 2)
+      return { ...out, paid: both(out.paid, again.paid), others: both(out.others, again.others), total: (out.total + again.total) / 2 }
     })
     .sort((a, b) => b.total - a.total)
 }

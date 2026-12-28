@@ -552,6 +552,8 @@ function partText(state: GameState, part: CivilisePart): Omit<Idea, 'worth'> {
     }
     case 'ADOPT':
       return { text: `Adopt ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'} from the ${empire(part.fromEmpireId)}` }
+    case 'DISCARD_FAITH':
+      return { text: `Give up ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'}` }
     case 'PROMOTE_NAMED':
       return { text: `Promote ${part.name} in ${area(part.area)}` }
     case 'FOUND_RELIGION':
@@ -595,6 +597,10 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
       // A Religious leader can start one with no card and nobody else's.
       if (e && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) for (const x of Object.values(ARTEFACT_BY_ID)) if (x.kind === 'religion') out.push({ type: 'FOUND_RELIGION', artefact: x.id })
+      break
+    case 'discard':
+      // One it follows without leading may only feed the others. With its card in hand, in peace.
+      if (e && WEIGHTS.fed) for (const artefact of religionsOf(e)) for (const cardId of [undefined, g.players[me].hand.find((c) => cardById(c).artefact === artefact)]) out.push({ type: 'DISCARD_FAITH', artefact, ...(cardId === undefined ? {} : { cardId }) })
       break
     case 'modernise':
       if (!e) break

@@ -173,6 +173,13 @@ returns an action the rules accept.
   twice, with the cards it can't see dealt anew, and takes the plan that leaves
   it best off. That takes some seconds, so only the game does it: the
   training and most tests go by `chooseMove`, which doesn't.
+- `ahead.ts`: for an empire that earns too little it plays orders of actions
+  some turns ahead on a copy of the game, by the rules, and goes by what they
+  pay it and everybody else (weight `plans`, off). Only the empire itself plays;
+  `room.ts` says how much each of the others could grow meanwhile, by its free
+  areas, places for a temple, cities to build up and income to spare.
+- What a religion gives the others who follow it counts with weight `fed` (off
+  until whole games have tried it): one that follows without leading feeds them.
 - `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
   same move in the same position, so `explain(state, playerId, made)` thinks a
   past move through again, taking notes of what was compared, what each option

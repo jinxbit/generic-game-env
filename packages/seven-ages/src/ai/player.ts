@@ -34,11 +34,13 @@ import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance 
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
+import { plansAhead, type Outcome } from './ahead.ts'
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { prospectsOf } from './goals/life.ts'
+import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsed, type MarkerPlan } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, searchesEmpire, startChance, unwanted, without } from './plans.ts'
@@ -63,9 +65,10 @@ export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): Game
  */
 export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): GameAction {
   const first = chooseMove(state, playerId, seed)
-  if (first.type !== 'PLACE_MARKERS' || !WEIGHTS.rehearse) return first
-  const plans = markerPlans(state, playerId)
-  return plans.length < 2 ? first : rehearsed(state, playerId, plans, chooseMove, seed)
+  if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
+  const plans = markerPlans(state, playerId, true)
+  if (WEIGHTS.rehearse) return plans.length < 2 ? first : rehearsed(state, playerId, plans, chooseMove, seed)
+  return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
 
 /** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */
@@ -403,7 +406,7 @@ const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'c
  * are shared out for the most glory in all, as there is only one of each
  * (01.003) and a Wild card.
  */
-function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void): GameAction | null {
+function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void, careful = false): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'markers') return null
   const ctx = readingContext(state)
@@ -419,6 +422,15 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     const share = (action: ActionKind) => (empireId && action !== 'destiny' && action !== 'discard' && ev.doneFor(empireId) ? LEFTOVER : 1)
     return new Map(kinds.map((action) => [action, share(action) * quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
   })
+  if (WEIGHTS.plans && careful) {
+    // An empire that earns too little goes by what its plans would bring in the turns to come (./ahead.ts).
+    const standings = standingsOf(ctx, me, ev)
+    seats.forEach((empireId, i) => {
+      if (!empireId || ['good', 'young'].includes(standings.get(empireId)?.verdict ?? 'good')) return
+      const plans = quietly(() => plansOf(state, me, empireId))
+      for (const plan of plans) worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (plans[0].total - plan.total))
+    })
+  }
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
@@ -475,10 +487,13 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   return placing(best.picks)
 }
 
-/** Its best ways to place its markers, each with other actions than the rest, the best first. */
-export function markerPlans(state: GameState, me: PlayerId): MarkerPlan[] {
+/** An empire's best plan for each action it could take now, played some turns ahead, the best first. */
+export const plansOf = (state: GameState, me: PlayerId, empireId: EmpireId, seed = 0): Outcome[] => plansAhead(state, me, empireId, { choose: chooseMove }, seed)
+
+/** Its best ways to place its markers, each with other actions than the rest, the best first. `careful`: with what its empires' plans for the next turns would bring (WEIGHTS.plans). */
+export function markerPlans(state: GameState, me: PlayerId, careful = false): MarkerPlan[] {
   let found: MarkerPlan[] = []
-  quietly(() => placeMarkers(state, me, judge(contextFor(state, null), me), null, (plans) => (found = plans)))
+  quietly(() => placeMarkers(state, me, judge(contextFor(state, null), me), null, (plans) => (found = plans), careful))
   return found
 }
 

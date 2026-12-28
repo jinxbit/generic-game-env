@@ -105,6 +105,8 @@ export const WEIGHT_INFO = {
   together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
   ferry: s('Fixes', 'Crossing the sea', 0, [0, 2, 1], '1: it also looks for units to carry over the sea, a ship for each. 2: and a ship in port counts for the free land it could take a unit to. 0: only for what a unit can reach by itself, so it never crosses. 2 cost about 5 glory a seat (227 games, ± 4).'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
+  plans: s('Fixes', 'Turns it plays plans ahead', 0, [0, 5, 1], 'For each empire that earns too little it plays orders of actions this many turns ahead, on its own, and goes by what they earn. 0: as before, it looks one action ahead.'),
+  planned: s('Fixes', 'Weight of those plans', 0.5, [0, 2, 0.25], 'What the glory a plan would earn less than the best counts for against starting with it, beside the first judgement of its action.'),
   rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
   ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),
 

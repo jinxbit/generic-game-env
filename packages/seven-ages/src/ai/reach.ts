@@ -43,7 +43,7 @@ export class Reach {
       const infantry = here.filter((u) => unitType(u.type).cls === 'infantry')
       const stack: Stack = { left: here.length - 1, infantry, used: new Set() }
       // A ship can also take a unit over with it, while another stays (06.010).
-      const rider = WEIGHTS.ferry && here.length > 2 ? infantry[0] : undefined
+      const rider = WEIGHTS.ferry >= 2 && here.length > 2 ? infantry[0] : undefined
       const able = here.map((unit) => ({
         unit,
         to: this.from(ctx, e, unit).filter(wanted),

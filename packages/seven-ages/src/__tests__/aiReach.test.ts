@@ -75,7 +75,7 @@ it('counts none for more of what it already leads in', () => {
 
 it('counts a land over the sea once for each ship with a unit to carry, one unit staying behind', () => {
   const { empireId } = midGame.game.step as { empireId: EmpireId }
-  const lands = (types: string[]) => {
+  const lands = (types: string[], ferry = 2) => {
     const s = arrange(midGame, (g) => {
       g.units = {}
       g.leaders = {}
@@ -85,10 +85,12 @@ it('counts a land over the sea once for each ship with a unit to carry, one unit
     })
     const ctx = sorted(contextFor(s, null))
     const land = (a: string) => (ix(ctx).area.get(a)!.kind === 'land' ? 1 : 0)
-    return new Reach().within(ctx, ctx.g.empires[empireId], ['ireland'], land).length
+    return tuned({ ferry }, () => new Reach().within(ctx, ctx.g.empires[empireId], ['ireland'], land).length)
   }
   expect(lands(['spear', 'spear', 'spear'])).toBe(0)
   expect(lands(['spear', 'galley', 'galley'])).toBe(1)
   expect(lands(['spear', 'spear', 'galley', 'galley'])).toBe(1)
   expect(lands(['spear', 'spear', 'spear', 'galley', 'galley'])).toBe(2)
+  // Off unless asked for: it cost glory in its own games (WEIGHTS.ferry).
+  expect(lands(['spear', 'spear', 'spear', 'galley', 'galley'], 1)).toBe(0)
 })

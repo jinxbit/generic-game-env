@@ -76,6 +76,7 @@ export const WEIGHT_INFO = {
   foremost: s('Runaway empires', 'The leader’s best empire', 0.7, [0, 1, 0.1], 'How much the best empire of the player heading for the most glory counts as a runaway, however little it is ahead of the others. 0: only empires far ahead.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
   pressure: s('Runaway empires', 'Troops at its borders', 4, [0, 10, 1], 'How much of an area’s glory counts as held back once all the troops beside it, of every player but its own, are together as strong as its defence. 0: only attacks of its own count.'),
+  fray: s('Runaway empires', 'Attacks as pressure', 1, [0, 1, 1], '1: troops who marched into a runaway’s area press on it less the more hopeless their attack. 0: as before, as if they still stood at its border.'),
   nearing: s('Runaway empires', 'Troops on their way', 0.5, [0, 1, 0.1], 'What each area further from its border leaves of the pressure troops put on it.'),
   hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 

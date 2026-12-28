@@ -17,7 +17,7 @@
 import type { Ctx } from '../../engine/context.ts'
 import { ageOfEmpire, ix, unitType } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../../types.ts'
-import { defences, hindered, sorted, stackStrength, strengthOf, type Evaluator } from '../evaluate.ts'
+import { defences, hindered, sorted, stackStrength, strengthOf, winChance, type Evaluator } from '../evaluate.ts'
 import { WEIGHTS } from '../weights.ts'
 import type { Finding, Goal, Reason } from './goal.ts'
 import { overTime, runawaysOf, type Runaway, type Way } from './runaway.ts'
@@ -25,6 +25,8 @@ import { best, bound } from './strike.ts'
 
 /** How many areas are told of. */
 const TOLD = 3
+/** From this chance to win on, an attack presses with all its strength. */
+const FAIR = 0.4
 
 const tenth = (x: number) => String(Math.round(10 * x) / 10)
 
@@ -89,10 +91,14 @@ function pressureOn(ctx: Ctx, f: Front, me: PlayerId): number {
   const id = f.runaway.empire.id
   // Taken from it: nothing presses harder.
   if (!g.empires[id] || g.areas[f.area]?.heldBy !== id) return 1
-  // Those who marched in press as hard as they did from outside: an attack must not look worse than standing by.
+  const outside = total(f.others) + total(troops(ctx, f.area, f.ways, id, me, (e) => e.owner === me))
+  const defence = defenceOf(ctx, f, me)
   const inside = (unitsByArea!.get(f.area) ?? []).filter((u) => u.empireId !== 'kingdom' && g.empires[u.empireId]?.owner === me)
-  const fighting = inside.length ? strengthOf(inside, hindered(ctx, f.area, inside[0].empireId)) : 0
-  return pressing(total(f.others) + fighting + total(troops(ctx, f.area, f.ways, id, me, (e) => e.owner === me)), defenceOf(ctx, f, me))
+  if (!inside.length) return pressing(outside, defence)
+  // Those who marched in press as hard as they did from outside while they may well win: an attack must not look worse
+  // than standing by. A hopeless one is worth little: one Spear once sailed against five in Egypt to "press" on it.
+  const hope = WEIGHTS.fray ? Math.min(1, winChance(ctx, f.area, inside[0].empireId, id, me) / FAIR) : 1
+  return pressing(outside + hope * strengthOf(inside, hindered(ctx, f.area, inside[0].empireId)), defence)
 }
 
 /** What an area fully pressed on is worth to the player, in glory. */

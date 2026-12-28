@@ -80,4 +80,24 @@ describe('pressure on a runaway empire', () => {
     expect(gain(0.5)).toBeGreaterThan(0)
     expect(gain(0)).toBe(0)
   })
+
+  it('counts a hopeless attack for less than a fair one', () => {
+    /** What the attack adds, with this many of the player's Spears marched into the capital. */
+    const attack = (n: number, fray: number) => {
+      const before = border(0, 0)
+      const { empireId } = midGame.game.step as { empireId: EmpireId }
+      const g = structuredClone(before.ctx.g)
+      const held = g.areas[before.prize].heldBy
+      put(g, empireId, before.prize, n)
+      g.areas[before.prize].heldBy = held
+      const after = contextFor({ ...midGame, game: g }, null)
+      return tuned({ ...watch, pressure: 4, fray }, () => {
+        const goal = judge(before.ctx, before.me, [pressure]).goals[0]
+        return goal.worth(after, new Map()) - goal.worth(before.ctx, new Map())
+      })
+    }
+    expect(attack(1, 0)).toBeGreaterThan(0)
+    expect(attack(1, 1)).toBeLessThan(attack(1, 0) / 4)
+    expect(attack(9, 1)).toBeCloseTo(attack(9, 0))
+  })
 })

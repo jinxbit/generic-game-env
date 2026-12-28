@@ -89,10 +89,6 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   const s = g.step
   const hand = g.players[me].hand
   const ev = judge(ctx, me)
-  ev.nextAction = (then, empireId) => {
-    const at = judge(readingContext(then), me)
-    return quietly(() => Math.max(...FIRST_ACTIONS.map((action) => outlook(then, me, at, empireId, action))))
-  }
   const worst = () => [...hand].sort((a, b) => cardWorth(state, me, a) - cardWorth(state, me, b))
   // A card worth playing is played by itself, and the action planned again with what it brought.
   yield playEvent(state, me, ev)
@@ -366,9 +362,6 @@ const ACTION_NAMES: Record<ActionKind, string> = { start: 'Start an empire', pro
 
 /** What a marker counts for that can do nothing where it lies, such as Start an empire on an empire: any action that at least does no harm is better. */
 const USELESS = -0.01
-
-/** What a new empire may do first that shows what it is good for. */
-const FIRST_ACTIONS: ActionKind[] = ['production', 'manoeuvre', 'civilise']
 
 /** The actions an empire's marker is chosen among. Destiny is the player's, whichever empire does it. */
 const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']

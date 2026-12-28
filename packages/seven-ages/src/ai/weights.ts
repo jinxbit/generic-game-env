@@ -51,7 +51,6 @@ export const WEIGHT_INFO = {
   newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
   foothold: s('Means of later glory', 'An empire’s first areas', 0, [0, 1.5, 0.1], 'Each of the first four land areas an empire holds, on top of the rest: an empire that stays in one area has nothing to grow from.'),
   bold: s('Means of later glory', 'Marching and attacking', 0, [0, 2, 0.25], 'How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it.'),
-  firstAction: s('Means of later glory', 'A new empire’s first action', 0, [0, 1.5, 0.25], 'How much of what the best first action of a new empire would bring counts when one is chosen to start: 0 judges it by its first turn alone.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
   lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),
@@ -74,7 +73,7 @@ export const WEIGHT_INFO = {
   counter: s('Runaway empires', 'Weight of holding one back', 1, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
   runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
-  hurry: s('Runaway empires', 'Starting empires sooner', 0.5, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
+  hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
   opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),
@@ -90,6 +89,8 @@ export const WEIGHT_INFO = {
 
   wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
+  calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
+  together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: a whole stack, Spears and Archers alike, may be sent against an enemy at once. 0: as before, one type of unit at a time.'),
   reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
 
   battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),

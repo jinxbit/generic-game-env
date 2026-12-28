@@ -32,7 +32,6 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
-import type { GameState } from '../rules.ts'
 import { Reach } from './reach.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, AreaState, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
@@ -217,8 +216,6 @@ export class Evaluator {
   readonly turns: number
   /** The cards worth starting an empire with, kept for the decision (./plans.ts `promising`). */
   promising?: ReadonlySet<number>
-  /** What the best action of an empire just started would add to a position (./player.ts), for judging starts (./plans.ts `rankStarts`). */
-  nextAction?: (state: GameState, empireId: EmpireId) => number
   /** What the player's goals add to a position's worth (./goals/index.ts `judge`). */
   private assessed: readonly Assessment[] | (() => readonly Assessment[]) = []
   private readonly me: PlayerId

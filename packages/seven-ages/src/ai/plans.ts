@@ -15,13 +15,13 @@ import { leaderOutlook, STAGES } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
-import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, unitsOf, unitType } from '../engine/query.ts'
+import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, unitsOf, statsOf, unitType } from '../engine/query.ts'
 import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
-import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
+import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
 import { WEIGHTS } from './weights.ts'
@@ -30,8 +30,6 @@ import { changeOf, compared, listening, options as optionsOf, quietly, said, typ
 /** A step must be worth at least this much glory to be taken. */
 const WORTHWHILE = 0.02
 /** How many units of one kind are tried at once where a new empire has to fight for its land. */
-/** For how many of the best starts the first action is looked at too. */
-const FOLLOWED = 4
 const ARMIES = [2, 3, 4, 5, 6, 8, 10, 12]
 
 /** Randomness for looking ahead: never the game's own, so the player can't foresee a draw. */
@@ -265,6 +263,8 @@ interface PlanMove {
 
 interface MoveIdea extends PlanMove {
   gain: number
+  /** Units of several types, who go together or not at all. */
+  mixed?: true
 }
 
 /**
@@ -331,11 +331,28 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
           // Nor in the land of another empire of one's own, which it never attacks (Lior, 27 Dec 2026).
           const holder = state.game.areas[to]?.heldBy
           if (holder && state.game.empires[holder]?.owner === me && !(holder === empireId && ev.onTheWay(to))) continue
-          for (const n of new Set(sizes)) {
+          // All of them, where they'd have to fight.
+          const foes = WEIGHTS.together && ctx.unitsByArea?.get(to)?.some((u) => u.empireId !== empireId)
+          for (const n of new Set(foes ? [...sizes, all] : sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)
             ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, path) })
           }
+        }
+      }
+    }
+    // Spears and Archers strike together: each type by itself would often be too weak.
+    if (WEIGHTS.together && new Set(stack.map((u) => u.type)).size > 1) {
+      const strength = (u: Unit) => statsOf(u).front + statsOf(u).support / 2
+      const best = [...stack].sort((a, b) => strength(b) - strength(a)).map((u) => u.id)
+      for (const n of stack.length === all ? [all - 1, all] : [stack.length]) {
+        const unitIds = best.slice(0, n)
+        if (new Set(unitIds.map((id) => ctx.g.units[id].type)).size < 2) continue
+        const [leaderIds = []] = escorts(state, area, empireId).slice(quick ? 0 : -1)
+        for (const [to, path] of destinations(state, state.game, me, unitIds, leaderIds)) {
+          const foe = ctx.unitsByArea?.get(to)?.[0]?.empireId
+          if (!foe || foe === empireId || state.game.empires[foe]?.owner === me) continue
+          ideas.push({ unitIds, mixed: true, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, path) })
         }
       }
     }
@@ -359,6 +376,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     if (leaderIds.some((id) => moves.some((m) => m.leaderIds?.includes(id)))) continue
     let unitIds = idea.unitIds
     if (unitIds.some((id) => gone.has(id))) {
+      if (idea.mixed) continue
       const u = state.game.units[unitIds[0]] ? start.game.units[unitIds[0]] : null
       const spare = u ? movableUnits(state.game, u.area).filter((x) => x.empireId === empireId && x.type === u.type && !gone.has(x.id)).map((x) => x.id) : []
       if (spare.length < unitIds.length) continue
@@ -592,14 +610,6 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))
     .map(({ action, id, built }) => ({ action, id, built, value: ev.value(readingContext(built)) }))
     .sort((a, b) => b.value - a.value)
-  // What a new empire is worth often shows only with its first action, such as the temple that its card scores. That decides which one it is
-  // to be, but not what starting one is worth against other actions, whose next ones nobody looks at either:
-  // for that it stands in for the one that looks best at once.
-  if (ev.nextAction && WEIGHTS.firstAction && ranked.length > 1) {
-    const soon = new Map(ranked.splice(0, FOLLOWED).map((x) => [x, x.value + WEIGHTS.firstAction * Math.max(0, ev.nextAction!(x.built, x.id!))]))
-    const [first, ...others] = [...soon.keys()].sort((a, b) => soon.get(b)! - soon.get(a)!)
-    ranked.splice(0, Infinity, { ...first, value: Math.max(...[...soon.keys()].map((x) => x.value)) }, ...others)
-  }
   compared(() => {
     const now = ev.value(ctx)
     const names = ranked.map(({ action, value }): Idea => {

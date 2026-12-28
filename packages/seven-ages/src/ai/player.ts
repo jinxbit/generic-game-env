@@ -509,6 +509,12 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     if (instead) worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([, n]) => n)) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
   })
   if (WEIGHTS.foresee || WEIGHTS.greedy) seats.forEach((empireId, i) => empireId && byPotential(state, me, ev, empireId, worth[i], thens[i]))
+  // One card can only take one place: of several empires worth giving up for it, the one that gains most.
+  if (WEIGHTS.greedy) {
+    const gain = worth.map((of, i) => (seats[i] ? (of.get('discard') ?? 0) - Math.max(...[...of].filter(([act]) => act !== 'discard').map(([, n]) => n)) : -Infinity))
+    const first = gain.indexOf(Math.max(...gain))
+    worth.forEach((of, i) => { if (seats[i] && i !== first && gain[i] > 0) of.set('discard', USELESS) })
+  }
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
@@ -703,6 +709,8 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     if (WEIGHTS.greedy) worth.set(act, judged(then, act) - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0))
     else worth.set(act, (worth.get(act) ?? 0) + share * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait))
   }
+  // With nobody to take its place it still earns what it does.
+  if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
   if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS || !ctx.g.players[me].hand.some((id) => startable(ctx, id))) return
   const { g } = without(state, empireId)
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
@@ -712,8 +720,11 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   if (!begun || !first.id || !begun.game.empires[first.id]) return
   const heir = forecast(potentialOf(readingContext(begun), first.id, ev.turns - 1).value, ev.turns - 1, true)
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
-  worth.set('discard', best + share * (heir - forecast(potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)))
+  const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
+  worth.set('discard', best + share * (heir - forecast(potential.first[0].value, ev.turns, young) - (young ? SWITCHING : SWITCHING / 4)))
 }
+/** How much better an heir has to look, in glory over the turns left: the best of several cards mostly looks better than it is, and giving empires up one after the other earns nothing. A quarter of it for an empire that has had its time to spread. */
+const SWITCHING = 4
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5
 

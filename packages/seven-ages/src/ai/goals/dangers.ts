@@ -70,13 +70,16 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
   for (const d of found) asked.set(d.rival, (asked.get(d.rival) ?? new Set()).add(d.area))
   const desire = desiresOf(ctx, me, asked, stacks, new Map(found.filter((d) => d.ifLeft).map((d) => [`${d.rival}|${d.area}`, d.defence])))
   const trial = new Trial(ctx)
-  const losses = new Map([...new Set(found.map((d) => d.area))].map((area) => [area, lossOf(ctx, trial, area, ev, rates)]))
-  return found.map((d) => {
-    const change = losses.get(d.area)!
-    // Those who marched away aren't lost with it.
-    const gone = d.ifLeft ? stackOf(ctx.g, d.area, d.empireId).length - 1 : 0
-    return { ...d, desire: desire(d.rival, d.area), change: gone ? { ...change, means: (change.means ?? 0) + gone * WEIGHTS.unit * ev.early() } : change, loss: 0 }
-  })
+  const losses = new Map([...new Set(found.filter((d) => !d.ifLeft).map((d) => d.area))].map((area) => [area, lossOf(ctx, trial, area, ev, rates)]))
+  const now = found.some((d) => d.ifLeft) ? ev.plain(ctx) : 0
+  // What marching away puts at risk is set against what the march wins, so it is judged by the same measure (../evaluate.ts), not over the
+  // empire's whole life: that would keep an army at home from every conquest. And those who marched away aren't lost with it.
+  const risked = (d: { area: AreaId; empireId: EmpireId }): Change => {
+    const gone = stackOf(ctx.g, d.area, d.empireId).length - 1
+    return { means: Math.min(0, trial.without(d.area, () => ev.plain(trial.ctx)) - now + gone * WEIGHTS.unit * ev.early()) }
+  }
+  const risks = new Map([...new Map(found.filter((d) => d.ifLeft).map((d) => [d.area, d]))].map(([area, d]) => [area, risked(d)]))
+  return found.map((d) => ({ ...d, desire: desire(d.rival, d.area), change: d.ifLeft ? risks.get(d.area)! : losses.get(d.area)!, loss: 0 }))
 }
 
 /** What an empire would be without an area of its own and all who stand in it. */

@@ -17,12 +17,13 @@ import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
 import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, statsOf, unitsOf, unitType } from '../engine/query.ts'
 import { mayVacate } from '../engine/manoeuvre.ts'
-import { allowedCounterSets, picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
+import { picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
 import { maxEmpires } from '../engine/turn.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
+import { matchingCounterSet } from './colours.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
 import { WEIGHTS } from './weights.ts'
@@ -591,8 +592,7 @@ export interface StartIdea {
 export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick = false): StartIdea[] {
   const ctx = readingContext(state)
   const ideas: { action: StartIdea['action']; next: GameState; id: EmpireId | null; value: number }[] = []
-  // The three shades of a colour differ only by a point of strength here and there: the first one free will do.
-  const counterSet = allowedCounterSets(ctx, me)[0]
+  const counterSet = matchingCounterSet(state, me)
   if (!counterSet) return []
   for (const cardId of new Set(ctx.g.players[me].hand)) {
     const card = cardById(cardId)

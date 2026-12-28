@@ -33,6 +33,7 @@ import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
+import { matchingColour } from './colours.ts'
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
@@ -107,6 +108,12 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
   // A card worth playing is played by itself, and the action planned again with what it brought.
   yield playEvent(state, me, ev)
   switch (s.kind) {
+    case 'colour': {
+      const colour = matchingColour(state, me)
+      said(() => 'It takes the counters nearest its own player colour, leaving the others what suits them better.')
+      if (colour) yield { type: 'CHOOSE_COLOUR', playerId: me, colour }
+      return
+    }
     case 'markers':
       yield placeMarkers(state, me, ev, made)
       return

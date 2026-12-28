@@ -21,6 +21,8 @@
 // connector: a connector means you can cross. A crossing arrow between two
 // land areas near each other (an island and its mainland) is drawn instead as
 // a strip of land between them, so land movement across it reads at a glance.
+// Where only a thin arm of one land area reaches the other, a light line runs along
+// it from tile to tile.
 // A thick dark line between two seas is the end of the printed map: no way across.
 //
 // It zooms like the map: see GridScroller.
@@ -36,7 +38,7 @@ import { FertileSign } from '../landMarks.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, touching, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
+import { borderLinks, dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, touching, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
 import { boxEdge, closest, middle, moveRoute, type Box as Spot, type Point } from './moveLine.ts'
@@ -159,7 +161,10 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     // Where two seas meet. Both sides of the wrap, like the barrier.
     const seas = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
     const seams = segPath(touching(g, seas).flatMap(([a, b]) => [...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]))
-    return { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks }
+    // Borders reached only by an arm: a line along it from tile to tile.
+    const land = (id: string) => byId.get(id)?.kind === 'land'
+    const links = g.old ? [] : borderLinks(g, map.borders.filter((b) => land(b.a) && land(b.b)))
+    return { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks, links }
   }, [g, map])
 }
 
@@ -674,7 +679,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks } = useStatic(g, map)
+  const { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks, links } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -990,6 +995,21 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           )
         })}
       </g>
+      {/* Along each arm to a neighbour that isn't beside the tile: a line with a dot on both tiles, so the arm reads as the way between them and not as part of the tile it passes (Lior, 28 Dec 2026: Siam and Malaya). All the dark edges first, so lines sharing an arm join. */}
+      <g pointerEvents="none" strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {[LINK_EDGE, LINK_COLOUR].map((stroke, top) => (
+          <g key={stroke} stroke={stroke}>
+            {links.map(({ a, b, way }) => (
+              <g key={`${a}-${b}`} data-link={top ? `${a}-${b}` : undefined}>
+                <path d={scalePath(`M${way.join(' ')}`, S)} strokeWidth={top ? 0.7 : 1.7} />
+                {[way[0], way[way.length - 1]].map(([x, y], end) => (
+                  <circle key={end} cx={x * S} cy={y * S} r={top ? 0.8 : 1.3} fill={stroke} stroke="none" />
+                ))}
+              </g>
+            ))}
+          </g>
+        ))}
+      </g>
       {/* Rivers along the shared edge, as on the map: a wavy light line on a dark bed, so it is told from the straight outlines on both sides by its shape too, whatever their colours (Lior, 24 Dec 2026: the Rhine was lost beside a blue empire). All the beds first, so none cuts into a river it joins. */}
       <g pointerEvents="none">
         {rivers.map((d, i) => (
@@ -1160,6 +1180,9 @@ function wavyPath(segs: Seg[]): string {
 function bankPath(banks: { other: string; segs: Seg[] }[] | undefined, inside: (other: string) => boolean): string {
   return segPath((banks ?? []).filter((b) => !inside(b.other)).flatMap((b) => b.segs))
 }
+/** The line along an arm to a neighbour, and its dark edge. */
+const LINK_COLOUR = '#f1f5f9'
+const LINK_EDGE = '#0b1220'
 /** A land crossing's strip: its width in drawing units, and its colour (sand, any terrain's neighbour). */
 const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'

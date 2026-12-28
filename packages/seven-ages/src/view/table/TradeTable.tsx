@@ -18,6 +18,7 @@
 // sides scroll and the buttons stay in view.
 
 import { Fragment, useMemo, useState } from 'react'
+import { choiceMark } from '../alongside.ts'
 import { undone } from '../undone.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { giftLimit, levelsIfWon, tradeValue } from '../../engine/trade.ts'
@@ -33,8 +34,8 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
-  const at = t.state.actionHistory.length
-  const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null; swap: UnitId[]; noSwap: boolean }>({ at, gift: 0, advance: null, keep: null, swap: [], noSwap: false })
+  const at = choiceMark(t.state, t.me)
+  const [settle, setSettle] = useState<{ at: string; gift: number; advance: number | null; keep: number | null; swap: UnitId[]; noSwap: boolean }>({ at, gift: 0, advance: null, keep: null, swap: [], noSwap: false })
   const [open, setOpen] = useState(true)
   // The trade cards that can be played on this trade now (Gazumped!…, rules version 62): offered in the Orders panel, named here.
   const events = useMemo(() => (t.me && t.g.tradeCardsOnTrade && t.g.step.kind === 'trade' && t.g.step.trade.waiting.includes(t.me) ? playableEventCards(t.state, t.me, 'trade') : []), [t.state, t.g, t.me])

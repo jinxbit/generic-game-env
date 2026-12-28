@@ -4,7 +4,7 @@
 // src/games/computerPlayers.ts; GamePage.tsx plays their moves through
 // src/hooks/useComputerPlayer.ts.
 
-import { redoableTail, resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
+import { applyAction, isFrameworkAction, pendingActorIds, redoableTail, resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
 import { loadComputerPlayer } from '../games/computerPlayers'
 import type { GameSettings } from './dbTypes'
 
@@ -49,10 +49,64 @@ export function redoesOwnMove(history: LoggedAction[], playerId: string): boolea
   return redoableTail(history)[0]?.action.playerId === playerId
 }
 
+/**
+ * Whose move it is: the first person awaited, and the computer player that
+ * may play now. Both at once where several players act at the same time (7
+ * Ages' action markers, a battle's commitments): the computer then plays
+ * while the person is still choosing, and nobody waits for the other.
+ *
+ * Except after an Undo: while a person's own undone move can still be
+ * redone, a computer player leaves the table to them, as any move of its own
+ * would put that Redo out of reach.
+ */
+export function whoseMove(state: GameState, computerPlayers: string[]): { person: string | null; computer: string | null } {
+  const pending = pendingActorIds(state)
+  const person = pending.find((id) => !computerPlayers.includes(id)) ?? null
+  const computers = pending.filter((id) => computerPlayers.includes(id))
+  if (!computers.length) return { person, computer: null }
+  const undone = redoableTail(state.actionHistory)[0]
+  const redoes = undone && computers.find((id) => id === undone.action.playerId)
+  return { person, computer: redoes ?? (undone && person ? null : computers[0]) }
+}
+
 /** The person whose seat the screen keeps showing while a computer player acts: whoever moved last, else the first person seated. */
 export function lastPersonToMove(history: LoggedAction[], seats: string[], computerPlayers: string[]): string | null {
   const people = seats.filter((id) => !computerPlayers.includes(id))
   return history.findLast((x) => x.action.playerId != null && people.includes(x.action.playerId))?.action.playerId ?? people[0] ?? null
+}
+
+/** A move being worked out, and the position it is worked out from. */
+export interface Thought {
+  state: GameState
+  playerId: string
+  move: Promise<Action>
+}
+
+export function startThought(state: GameState, playerId: string): Thought {
+  return { state, playerId, move: thinkOfMove(state, playerId) }
+}
+
+/**
+ * Whether a move being worked out is still wanted at `state`: at the same
+ * position, or where the others acting at the same time have moved meanwhile.
+ * What they did can't have ended a step that still waits for this player, and
+ * a simultaneous choice is made without knowing theirs. An event card among
+ * their moves may still have made it illegal: ask `accepts`.
+ */
+export function stillWanted(thought: Thought, state: GameState, playerId: string): boolean {
+  if (thought.playerId !== playerId || thought.state.gameId !== state.gameId) return false
+  if (thought.state === state) return true
+  const then = thought.state.actionHistory
+  const now = state.actionHistory
+  const same = (a: LoggedAction | undefined, b: LoggedAction | undefined) => JSON.stringify([a?.action, a?.random]) === JSON.stringify([b?.action, b?.random])
+  if (now.length < then.length || !same(then.at(-1), now[then.length - 1])) return false
+  const since = now.slice(then.length)
+  return since.length === 0 || (pendingActorIds(thought.state).length > 1 && since.every((x) => x.action.playerId !== playerId && !isFrameworkAction(x.action)))
+}
+
+/** Whether the rules accept a move here; what it would draw doesn't matter. */
+export function accepts(state: GameState, action: Action): boolean {
+  return applyAction(state, action, { random: () => 0 }).ok
 }
 
 let worker: Worker | null = null

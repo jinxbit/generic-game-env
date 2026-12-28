@@ -3,7 +3,7 @@
 import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
 import { NEW_ROOM_OPTIONS, type GameState } from '@game-platform/seven-ages/rules'
-import { newGame } from '@game-platform/seven-ages/testing'
+import { arrange, newGame, play } from '@game-platform/seven-ages/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { gloryStory, toldOf, totalOf, type GloryStory } from '../training/glory.ts'
 import { playGame } from '../training/play.ts'
@@ -76,4 +76,37 @@ it('links to an empire and turn by the name the game has it under', () => {
   expect(slug('Zhou (Chou)')).toBe('zhou')
   expect(gloryPage('r1', 5, 'Celts, Gauls', 4)).toBe('/#/training/r1/5/celts-gauls/4')
   expect(gloryPage('r1', 5, null, null)).toBe('/#/training/r1/5')
+})
+
+/** p1's Thracians are about to Civilise, and share their religion with p2's Franks, on whose card a Heresy lies. */
+function heresyAhead(): GameState {
+  const empire = (id: string, owner: string, name: string, cardArtefacts: string[], heresy: boolean) =>
+    ({ id, cardId: 1040, owner, counterSet: 'red-dark', name, level: 20, money: 10, capital: null, homeland: 'palestine', elites: 0, cardArtefacts, heresy, religiousStrife: false, plusGo: 0, plusGoUsedTurn: 0, noCavalry: false, noShips: false, usedWildTurn: 0, tradedTurn: 0, startedTurn: 0, startAge: 3, lostAreaTurn: 0, defendedAgainst: [], renouncedReligions: [], passed49At: null }) as unknown as GameState['game']['empires'][string]
+  return arrange(newGame({ players: 3, seed: 5, playMode: 'hotseat', options: NEW_ROOM_OPTIONS }), (g) => {
+    g.turn = 2
+    g.empires = { e1: empire('e1', 'p1', 'Thracians', ['christianity'], false), e2: empire('e2', 'p2', 'Franks', ['christianity', 'heresy'], true) }
+    for (const [id, area] of [['e1', 'palestine'], ['e2', 'egypt']]) {
+      g.areas[area].heldBy = id
+      g.units[`${id}-u`] = { id: `${id}-u`, empireId: id, type: 'archer', set: 'red-dark', area, mp: 0 }
+    }
+    g.markers = [{ id: 'm1', owner: 'p1', face: 'civilise', empireId: 'e1', flipped: false, usedAs: null }, { id: 'm2', owner: 'p2', face: 'civilise', empireId: 'e2', flipped: false, usedAs: null }] as never
+    g.step = { kind: 'flip', action: 'civilise', player: 'p1', passed: [] }
+  })
+}
+
+it('says what became of an action a Heresy made a vote of, and who lost how many levels', async () => {
+  const states = [heresyAhead()]
+  states.push(states[0])
+  const go = (action: Record<string, unknown>) => states.push(play(states[states.length - 1], action as never, 3))
+  go({ type: 'FLIP', playerId: 'p1', markerId: 'm1' })
+  const { step } = states[states.length - 1].game
+  if (step.kind !== 'heresyVote') throw new Error(`no vote: ${step.kind}`)
+  go({ type: 'HERESY_PROPOSE', playerId: 'p1', removeWithLeader: false, proposal: { e1: step.pick } })
+  go({ type: 'HERESY_VOTE', playerId: 'p1', prompt: step.prompt, yes: true })
+  const told = await gloryStory(states)
+  const [t] = told.turns
+  expect(t.idle.e1).toMatchObject({ action: 'civilise', fate: 'heresy' })
+  expect(t.idle.e1.why).toContain('a Heresy lay on the Franks')
+  expect(t.idle.e1.why).toContain(`the Thracians lose ${step.pick} level`)
+  expect(t.levels).toEqual([{ id: 'e1', by: -step.pick, why: 'atoning for heresy', beforeHarvest: false }])
 })

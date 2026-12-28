@@ -242,6 +242,20 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .glory-cats li > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .training .glory-cats p { margin: 2px 0 0; }
 .training .glory-cats p.change { font-size: 14px; }
+.why { margin: 6px 0 12px; padding-left: 10px; border-left: 3px solid #dcdad3; }
+.why h4 { margin: 12px 0 2px; font-size: 14px; }
+.glory ul.why-options { list-style: none; padding: 0; }
+.glory .why-options li { margin: 0; }
+.why-options summary, .why-options li > div { display: grid; grid-template-columns: minmax(0, 1fr) 64px 44px; align-items: center; gap: 8px; min-height: 34px; }
+.why-options li > div { color: #6b6b70; }
+.why-options summary > span:first-child { text-decoration: underline dotted; text-underline-offset: 3px; }
+.training .why-options details > summary { padding: 0; }
+.why-options summary::-webkit-details-marker { display: none; }
+.why-options .own { font-weight: 600; color: #1d1d1f; }
+.why-options i { height: 6px; border-radius: 3px; background: #e6e4de; overflow: hidden; }
+.why-options b { display: block; height: 100%; background: #a9a69d; }
+.why-options b.own { background: #1c7a8c; }
+.why-options .num { text-align: right; }
 .training svg.glory-map { background: #dfeaf0; border-radius: 6px; }
 .glory-map path { stroke: #fff; fill: #eef1ec; }
 .glory-map path.water { fill: #dfeaf0; }

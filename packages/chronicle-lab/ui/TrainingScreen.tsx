@@ -3,7 +3,7 @@
 // being played now, each round with its result and how sure it is, the AI's
 // numbers and what training made of them, and any game of a round up close.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { triedAt } from '../src/training/rounds.ts'
+import { empireCurve, triedAt } from '../src/training/rounds.ts'
 import type { GameLine, RoundLine } from '../src/training/view.ts'
 import type { Estimate } from '../src/training/stats.ts'
 import type { Round } from '../src/training/types.ts'
@@ -308,37 +308,86 @@ function Games({ round, played }: { round: Round; played: number }) {
   )
 }
 
+/** End labels a line apart, each as near its line's end as it can be. */
+function spread<T extends { y: number }>(labels: T[], gap: number, bottom: number): T[] {
+  const list = labels.map((l) => ({ ...l })).sort((a, b) => a.y - b.y)
+  list.forEach((l, k) => { if (k) l.y = Math.max(l.y, list[k - 1].y + gap) })
+  for (let k = list.length - 1, most = bottom; k >= 0; k--, most -= gap) list[k].y = Math.min(list[k].y, most)
+  return list
+}
+
+/**
+ * A game's glory by turn: each player's line, and under it in the same colour what each of its empires has earned so
+ * far (Lior, 28 Dec 2026: "on the graph, can you put the scores of the empires?"). With five players that is some
+ * twenty lines, so one player can be picked to see its empires alone. The table reads out the turn touched.
+ */
 function Game({ game, round }: { game: GameLine; round: Round }) {
-  const [w, h, left, right, top, bottom] = [360, 160, 30, round.names ? 84 : 62, 8, 22]
-  const most = Math.max(10, ...game.curve.flat())
+  const [one, setOne] = useState<number | null>(null)
+  const [at, setAt] = useState<number | null>(null)
   const turns = game.curve.length - 1
-  const x = (t: number) => left + (t / Math.max(1, turns)) * (w - left - right)
-  const y = (v: number) => top + (1 - v / most) * (h - top - bottom)
-  // End labels kept a line apart.
-  const ends = game.glory.map((v, i) => ({ i, y: y(v) })).sort((a, b) => a.y - b.y)
-  ends.forEach((e, k) => { if (k) e.y = Math.max(e.y, ends[k - 1].y + 13) })
-  const spill = Math.max(0, (ends.at(-1)?.y ?? 0) - (h - bottom))
   const name = (i: number) => round.names?.[i] ?? `Player ${i + 1}${game.candidate.includes(i) ? '*' : ''}`
-  const seats: ReactNode[] = game.glory.map((v, i) => {
-    const own = game.empires.filter((e) => e.seat === i)
+  const empires = game.empires.map((e) => ({ ...e, curve: empireCurve(e, turns) }))
+  // Games kept before each Harvest was have the players' lines only.
+  const known = empires.some((e) => e.curve)
+  const seen = (seat: number) => one === null || one === seat
+  const lines = [
+    ...empires.flatMap((e, i) => (e.curve && seen(e.seat) ? [{ id: `e${i}`, seat: e.seat, name: e.name, gone: !e.alive, from: e.started - 1, until: e.alive ? turns : e.started - 1 + e.paid!.length, values: e.curve, player: false }] : [])),
+    ...game.glory.flatMap((_, i) => (seen(i) ? [{ id: `p${i}`, seat: i, name: name(i), gone: false, from: 0, until: turns, values: game.curve.map((row) => row[i]), player: true }] : [])),
+  ]
+  const gap = 12
+  const [w, left, right, top, bottom] = [360, 30, known ? 138 : round.names ? 84 : 62, 10, 22]
+  const h = Math.max(known ? 230 : 160, top + bottom + lines.length * gap)
+  const values = lines.flatMap((l) => l.values)
+  const [least, most] = [Math.min(0, ...values), Math.max(10, ...values)]
+  const x = (t: number) => left + (t / Math.max(1, turns)) * (w - left - right)
+  const y = (v: number) => top + ((most - v) / (most - least)) * (h - top - bottom)
+  const ends = spread(lines.map((l) => ({ ...l, end: y(l.values.at(-1)!), y: y(l.values.at(-1)!) })), gap, h - bottom)
+  const points = (l: (typeof lines)[number], from: number, until: number) => l.values.slice(from - l.from, until - l.from + 1).map((v, k) => `${x(from + k)},${y(v)}`).join(' ')
+  const then = at ?? turns
+  const seats: ReactNode[] = game.glory.map((_, i) => {
+    const own = empires.filter((e) => e.seat === i && e.started <= Math.max(1, then)).map((e) => ({ ...e, now: e.curve ? e.curve[then - e.started + 1] ?? 0 : e.glory }))
     return (
-      <tr key={i}>
+      <tr key={i} className={one === i ? 'picked' : ''}>
         <td><i className={`key ${SEAT[i]}`} /> {name(i)}</td>
-        <td className="num">{v}</td>
-        <td className="small">{own.sort((a, b) => b.glory - a.glory).map((e) => `${e.name} ${e.glory}${e.alive ? '' : ' †'}`).join(', ')}</td>
+        <td className="num">{game.curve[then][i]}</td>
+        <td className="small">{own.sort((a, b) => b.now - a.now).map((e) => `${e.name} ${e.now}${e.alive || (e.curve && then < e.started - 1 + e.paid!.length) ? '' : ' †'}`).join(', ')}</td>
       </tr>
     )
   })
   return (
     <figure>
-      <figcaption>Glory by turn{round.kind === 'test' && !round.outside && <span className="muted small"> (* the changed AI)</span>}</figcaption>
-      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Glory by turn">
-        {[0, Math.round(most / 2), most].map((v) => <g key={v}><line x1={left} x2={w - right} y1={y(v)} y2={y(v)} className={v ? 'grid' : 'axis'} /><text x={left - 5} y={y(v) + 3.5} textAnchor="end">{v}</text></g>)}
-        {game.glory.map((_, i) => <polyline key={i} className={`curve ${SEAT[i]}`} points={game.curve.map((row, t) => `${x(t)},${y(row[i])}`).join(' ')} />)}
-        {ends.map((e) => <text key={e.i} x={w - right + 5} y={e.y + 3.5 - spill}>{name(e.i)}</text>)}
+      <figcaption>Glory by turn{known && ', of players (thick) and their empires (thin)'}{round.kind === 'test' && !round.outside && <span className="muted small"> (* the changed AI)</span>}</figcaption>
+      {known && (
+        <div className="bar" role="group" aria-label="Whose empires to show">
+          <button type="button" aria-pressed={one === null} onClick={() => setOne(null)}>All</button>
+          {game.glory.map((_, i) => <button key={i} type="button" aria-pressed={one === i} onClick={() => setOne(one === i ? null : i)}><i className={`key ${SEAT[i]}`} /> {name(i)}</button>)}
+        </div>
+      )}
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Glory by turn; the table below has the numbers"
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const t = Math.round(((((e.clientX - box.left) / box.width) * w - left) / (w - left - right)) * turns)
+          setAt(t < 0 || t > turns ? null : t)
+        }}
+        onPointerLeave={() => setAt(null)}>
+        {[...new Set([least, 0, Math.round(most / 2), most])].map((v) => <g key={v}><line x1={left} x2={w - right} y1={y(v)} y2={y(v)} className={v ? 'grid' : 'axis'} /><text x={left - 5} y={y(v) + 3.5} textAnchor="end">{v}</text></g>)}
+        {at !== null && <line x1={x(at)} x2={x(at)} y1={top} y2={h - bottom} className="axis" />}
+        {lines.map((l) => (
+          <g key={l.id} className={l.player ? '' : 'empire'}>
+            <polyline className={`curve ${SEAT[l.seat]}`} points={points(l, l.from, l.until)} />
+            {l.until < turns && <polyline className={`curve gone ${SEAT[l.seat]}`} points={points(l, l.until, turns)} />}
+          </g>
+        ))}
+        {ends.map((e) => (
+          <g key={e.id} className={e.player ? '' : 'empire'}>
+            <polyline className={`curve lead ${SEAT[e.seat]}`} points={`${w - right},${e.end} ${w - right + 9},${e.y}`} />
+            <text x={w - right + 12} y={e.y + 3.5} className={e.player ? 'who' : ''}>{e.name} {e.values.at(-1)}{e.gone && ' †'}</text>
+          </g>
+        ))}
         <text x={left} y={h - 5}>start</text>
         <text x={w - right} y={h - 5} textAnchor="end">end of turn {turns}</text>
       </svg>
+      {known && <p className="muted small">{at === null ? 'Touch the graph to read a turn in the table. ' : at ? `The table shows the end of turn ${at}. ` : 'The table shows the start. '}Dashed: the empire is gone, its glory stays with the player.</p>}
       {game.watchable && <p><a className="button" href={`/watch.html?round=${enc(round.id)}&game=${game.n}`}>Watch it on the board ›</a></p>}
       <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone)</th></tr></thead><tbody>{seats}</tbody></table>
     </figure>

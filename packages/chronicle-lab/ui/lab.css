@@ -181,9 +181,21 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .training svg .line { fill: none; stroke: #257de0; stroke-width: 2; }
 .training svg .point { fill: #257de0; stroke: #fff; stroke-width: 2; }
 .training svg .curve { fill: none; stroke-width: 2; stroke: #8a877f; }
-.training svg .s1 { stroke: #257de0; } .training svg .s2 { stroke: #f47230; } .training svg .s3 { stroke: #00b894; }
-.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #8a877f; }
-.key.s1 { background: #257de0; } .key.s2 { background: #f47230; } .key.s3 { background: #00b894; }
+.training svg .empire .curve { stroke-width: 1.25; }
+.training svg .curve.gone { stroke-dasharray: 3 3; }
+.training svg .curve.lead { stroke-width: 1; opacity: 0.6; }
+.training svg .who { font-weight: 600; fill: #1d1d1f; }
+.training .bar { gap: 6px; }
+.training .bar button { padding: 6px 9px; }
+.training .bar button[aria-pressed='true'] { background: #efede8; border-color: #6b6b70; }
+.training svg .s1 { stroke: #257de0; } .key.s1 { background: #257de0; }
+.training svg .s2 { stroke: #f47230; } .key.s2 { background: #f47230; }
+.training svg .s3 { stroke: #00b894; } .key.s3 { background: #00b894; }
+.training svg .s4 { stroke: #f2a600; } .key.s4 { background: #f2a600; }
+.training svg .s5 { stroke: #ee7fac; } .key.s5 { background: #ee7fac; }
+.training svg .s6 { stroke: #008a17; } .key.s6 { background: #008a17; }
+.training svg .s7 { stroke: #6a4ce2; } .key.s7 { background: #6a4ce2; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .effect { display: grid; width: 100%; grid-template-columns: minmax(105px, 1.2fr) minmax(90px, 2fr) auto; gap: 8px; align-items: center; padding: 7px 0; border: none; border-top: 1px solid #f1efe9; border-radius: 0; background: none; text-align: left; font-weight: inherit; }
 .effect .num { min-width: 92px; }
 .effect .means { grid-column: 1 / -1; color: #55524b; }

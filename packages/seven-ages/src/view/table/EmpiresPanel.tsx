@@ -26,7 +26,8 @@
 // map with its types, and the named leaders it could still raise (with their
 // abilities); then its artefacts, those from the Progress track included
 // (./ArtefactLine.tsx; Lior, 21 and 25 Dec 2026). Its name
-// glides the map to the capital, and its "Areas" list to any area it holds,
+// glides the map to the capital, "History" beside it follows the empire through
+// the past (./historyLink.tsx; Lior, 28 Dec 2026), and its "Areas" list to any area it holds,
 // each row with what the area pays at Production, its leaders' types and its
 // artefacts by name (Lior, 21 Dec 2026; hovering a row lights the area and
 // shows its hover card). Collapsed, the dock is a
@@ -72,6 +73,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { stepEmpire } from '../landNow.ts'
 import { ArtefactLine } from './ArtefactLine.tsx'
 import { HalfPriceLine } from './HalfPrice.tsx'
+import { HistoryButton } from './historyLink.tsx'
 import type { Table } from './context.ts'
 import { swatch } from '../counterStripes.tsx'
 
@@ -448,7 +450,10 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
         ) : (
           <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
             <span>{markerText(t, e)}</span>
-            <button type="button" className="ml-auto text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
+            <HistoryButton t={t} empire={e.id} className="ml-auto text-neutral-400">
+              History
+            </HistoryButton>
+            <button type="button" className="text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
               {more ? '▾ Less' : '▸ More'}
             </button>
           </div>
@@ -483,6 +488,11 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
           <button type="button" className="shrink-0 text-xs text-neutral-500 hover:text-amber-200" onClick={() => t.goTo(home)} aria-label={`Go to ${e.name}’s capital`} title={`Go to ${t.areaName(home)}`}>
             ⌖
           </button>
+        )}
+        {!still && (
+          <HistoryButton t={t} empire={e.id} className="shrink-0 text-xs text-neutral-500 underline hover:text-amber-200">
+            History
+          </HistoryButton>
         )}
         <DarkAgeBadge dark={dark} className="ml-auto" />
         {acting && <span className={`${dark.dark ? '' : 'ml-auto '}rounded bg-amber-600 px-1 text-[10px] font-semibold text-white`}>acting</span>}

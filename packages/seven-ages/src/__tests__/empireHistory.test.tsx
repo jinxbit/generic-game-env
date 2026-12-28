@@ -10,6 +10,7 @@ import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, realmOf, stopsOf, stopText, tradesOf } from '../view/table/empireHistory.ts'
+import { addressOf, askedIn } from '../view/table/historyLink.tsx'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -22,6 +23,7 @@ if (!('ResizeObserver' in globalThis)) {
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/')
   localStorage.clear()
 })
 
@@ -182,6 +184,39 @@ describe('the Empire history panel', () => {
     expect(screen.queryByRole('region', { name: 'World history' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Follow on the map' })).toBeTruthy()
   }, 40000)
+
+  it('opens on the empire and turn in the page’s address, and keeps the address up with what is shown', async () => {
+    const { empire } = everyEmpire(live.game).findLast((x) => gloryOf(log, x.empire.id).length)!
+    const stops = stopsOf((await worldHistory().read(past()))!, log, empire.id, false)
+    const turn = stops[Math.floor(stops.length / 2)].turn
+    window.history.replaceState(null, '', `/watch.html?round=r1&game=5&empire=${encodeURIComponent(empire.name.toLowerCase())}&turn=${turn}`)
+    show(live, async () => past())
+    const box = await screen.findByRole('region', { name: `Following ${empire.name}` })
+    const at = stops.findIndex((x) => x.turn >= turn)
+    await within(box).findByText(`${at + 1} of ${stops.length}`, undefined, { timeout: 20000 })
+    fireEvent.click(within(box).getByRole('button', { name: 'To its last moment' }))
+    const params = () => new URLSearchParams(window.location.search)
+    expect([params().get('game'), params().get('empire'), params().get('turn')]).toEqual(['5', empire.name, String(stops.at(-1)!.turn)])
+    fireEvent.click(within(box).getByRole('button', { name: 'Stop' }))
+    expect(window.location.search).toBe('?round=r1&game=5')
+  }, 40000)
+
+  it('opens from an empire’s card', async () => {
+    show(live, async () => past())
+    const button = screen.getAllByRole('button', { name: /^History of / })[0]
+    fireEvent.click(button)
+    expect(await screen.findByRole('region', { name: `Following ${button.getAttribute('aria-label')!.slice('History of '.length)}` })).toBeTruthy()
+  }, 40000)
+
+  it('reads an address by name or id, and leaves alone one that names no empire of the game', () => {
+    const { empire } = everyEmpire(live.game)[0]
+    expect(askedIn(`?empire=${empire.id}`, live.game)).toMatchObject({ empire: empire.id, turn: null })
+    expect(askedIn(`?empire=${encodeURIComponent(empire.name.toUpperCase())}&turn=3`, live.game)).toMatchObject({ empire: empire.id, turn: 3 })
+    expect(askedIn(`?empire=${empire.id}&turn=x`, live.game)).toMatchObject({ turn: null })
+    expect(askedIn('?empire=nobody', live.game)).toBeNull()
+    expect(askedIn('?game=5', live.game)).toBeNull()
+    expect(addressOf('http://x/?a=1&empire=b&turn=2', live.game, null)).toBe('http://x/?a=1')
+  })
 
   it('has no glory topic while glory is secret, and says when there is no empire yet', () => {
     show(arrange(live, (g) => void (g.gloryBank = 50)), null)

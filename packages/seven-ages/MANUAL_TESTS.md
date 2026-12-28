@@ -155,7 +155,10 @@ Chinese for the endgame.
   first in the picked turn), and play and the steps go through its own moments
   only, with what happened to it under the buttons and its areas outlined. A
   tap on an event or a turn goes there; picking another empire follows that one
-  from the same time; Stop brings back the map mode it began in.
+  from the same time; Stop brings back the map mode it began in. An empire's
+  card and the Area panel have a History button that opens all this at once,
+  and so does the address of the page (`&empire=Assyrians&turn=5`), which
+  keeps up with the turn shown and can be copied.
 
 - **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
   desktop and a phone. Drag: the ground stays under the finger, a flick keeps

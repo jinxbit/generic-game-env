@@ -90,6 +90,7 @@ import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
 import { eventNumbers } from './recap.ts'
 import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
+import { addressOf, askedIn, HistoryButton, type HistoryAsk } from './historyLink.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
 import { choiceMark } from '../alongside.ts'
@@ -116,6 +117,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   }
   const [buildPicks, setBuildPicks] = useState<{ at: string; ids: AreaId[] }>({ at, ids: [] })
   const [mode, setMode] = useState<MapMode>(() => defaultMode(g.map.id))
+  // The page's address may ask for an empire's history (./historyLink.tsx).
+  const [historyAsk, setHistoryAsk] = useState<HistoryAsk | null>(() => askedIn(window.location.search, g))
   const [pick, setPick] = useState<{ at: string; ids: number[] }>({ at, ids: [] })
   const [startColour, setStartColour] = useState<{ at: string; set: string | null }>({ at, set: null })
   const [converting, setConverting] = useState<{ at: string; on: boolean }>({ at, on: false })
@@ -222,6 +225,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setBuildPicks: (ids) => setBuildPicks({ at, ids }),
     mode,
     setMode,
+    historyAsk,
+    showHistory: (empire, turn = null) => setHistoryAsk((x) => ({ empire, turn, n: (x?.n ?? 0) + 1 })),
     rangeFrom,
     moving,
     disorderAsk,
@@ -705,6 +710,13 @@ function KeyedOrders({ t }: { t: Table }) {
 function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History, recap: Recap): RenderPanel {
   // Held here, so the empire and topic are still there after looking at another tab.
   const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
+  // An empire's history asked for: the panel on that empire, and the map following it where the past can be read. Bringing the panel up is the layout's part (MapTable, MobileTable).
+  const { historyAsk } = t
+  useEffect(() => {
+    if (!historyAsk) return
+    setPast({ empire: historyAsk.empire, topic: 'all', turn: null })
+    if (history.available) history.follow(historyAsk.empire, historyAsk.turn)
+  }, [historyAsk]) // eslint-disable-line react-hooks/exhaustive-deps
   const acting = actingOwnEmpire(t)
   return (id: PanelId): ReactNode => {
     switch (id) {
@@ -1132,6 +1144,23 @@ export function MapTable(props: Props) {
   }, [])
   const left = usePanelRef()
   const [leftCollapsed, setLeftCollapsed] = useState(false)
+  // An empire's history asked for (./historyLink.tsx): its panel comes to the front of its dock, which unfolds.
+  const { historyAsk } = t
+  const historyDock = api.layout.dock.past
+  useEffect(() => {
+    if (!historyAsk || historyDock === 'float') return
+    showTab(historyDock, 'past')
+    if (historyDock === 'left' && left.current?.isCollapsed()) left.current.expand()
+  }, [historyAsk]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The empire followed is in the page's address, to copy or come back to; what the address says is left alone until one has been.
+  const followed = history.following?.id ?? null
+  const followedTurn = history.following?.stop?.turn ?? null
+  const inAddress = useRef(false)
+  useEffect(() => {
+    if (followed ? followedTurn === null : !inAddress.current) return
+    inAddress.current = followed !== null
+    window.history.replaceState(window.history.state, '', addressOf(window.location.href, t.g, followed ? { empire: followed, turn: followedTurn! } : null))
+  }, [followed, followedTurn]) // eslint-disable-line react-hooks/exhaustive-deps
   if (narrow)
     return (
       <PanelPreviewProvider render={panelPreview(t, render, true, recap.past ?? history.past ?? t)}>
@@ -1381,6 +1410,15 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
     setCurrent('orders')
     setOpen('tabs')
   }, [disorderOpen, disorderAsked])
+  // An empire's history asked for (./historyLink.tsx).
+  const { historyAsk } = t
+  useEffect(() => {
+    if (!historyAsk) return
+    setNotesOver(null)
+    setCurrent('past')
+    setOpen('tabs')
+  }, [historyAsk])
+  const areaHolder = area ? (recap.past ?? history.past ?? t).g.areas[area]?.heldBy : null
   const chatUnread = platform?.chatUnread ?? 0
   const handAsked = handPickMode(t) !== null
   // A long press shows what a hover would (../longPress.tsx).
@@ -1594,6 +1632,11 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
         {open === 'area' && area && (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             <AreaDetails t={recap.past ?? history.past ?? t} area={area} />
+            {areaHolder && areaHolder !== 'kingdom' && (
+              <HistoryButton t={t} empire={areaHolder} className="mt-2 rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300">
+                {`History of the ${t.empireName(areaHolder)}`}
+              </HistoryButton>
+            )}
           </div>
         )}
         {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible (and, during a swipe, the one beside it), it scrolls, and a sideways swipe turns to the next.

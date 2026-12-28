@@ -2,7 +2,7 @@
 // computer player goes, while it goes. Written to be read on a phone: what is
 // being played now, each round with its result and how sure it is, the AI's
 // numbers and what training made of them, and any game of a round up close.
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { triedAt } from '../src/training/rounds.ts'
 import type { GameLine, RoundLine } from '../src/training/view.ts'
 import type { Estimate } from '../src/training/stats.ts'
@@ -308,6 +308,9 @@ function Games({ round, played }: { round: Round; played: number }) {
   )
 }
 
+/** The page that shows a game on its board, or one empire's history in it (packages/seven-ages/src/view/table/historyLink.tsx). */
+const watchPage = (round: string, game: number, empire?: string) => `/watch.html?round=${enc(round)}&game=${game}${empire ? `&empire=${enc(empire)}` : ''}`
+
 function Game({ game, round }: { game: GameLine; round: Round }) {
   const [w, h, left, right, top, bottom] = [360, 160, 30, round.names ? 84 : 62, 8, 22]
   const most = Math.max(10, ...game.curve.flat())
@@ -325,7 +328,7 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
       <tr key={i}>
         <td><i className={`key ${SEAT[i]}`} /> {name(i)}</td>
         <td className="num">{v}</td>
-        <td className="small">{own.sort((a, b) => b.glory - a.glory).map((e) => `${e.name} ${e.glory}${e.alive ? '' : ' †'}`).join(', ')}</td>
+        <td className="small">{own.sort((a, b) => b.glory - a.glory).map((e, k) => <Fragment key={k}>{k > 0 && ', '}{game.watchable ? <a href={watchPage(round.id, game.n, e.name)} title="Its history, on the board">{e.name}</a> : e.name} {e.glory}{e.alive ? '' : ' †'}</Fragment>)}</td>
       </tr>
     )
   })
@@ -339,8 +342,8 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
         <text x={left} y={h - 5}>start</text>
         <text x={w - right} y={h - 5} textAnchor="end">end of turn {turns}</text>
       </svg>
-      {game.watchable && <p><a className="button" href={`/watch.html?round=${enc(round.id)}&game=${game.n}`}>Watch it on the board ›</a></p>}
-      <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone)</th></tr></thead><tbody>{seats}</tbody></table>
+      {game.watchable && <p><a className="button" href={watchPage(round.id, game.n)}>Watch it on the board ›</a></p>}
+      <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone){game.watchable && '; tap one for its history'}</th></tr></thead><tbody>{seats}</tbody></table>
     </figure>
   )
 }

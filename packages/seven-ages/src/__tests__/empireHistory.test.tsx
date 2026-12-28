@@ -11,6 +11,7 @@ import type { ChronicleEvent } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { averageGlory, battlesOf, everyEmpire, eventsOf, gloryOf, linesOf, realmOf, stopsOf, stopText, tradesOf } from '../view/table/empireHistory.ts'
 import { addressOf, askedIn } from '../view/table/historyLink.tsx'
+import type { HarvestData } from '../view/table/HarvestReport.tsx'
 import { worldHistory } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -256,6 +257,32 @@ describe('the Empire history panel', () => {
     fireEvent.click(screen.getByRole('button', { name: `Leave out ${a.name}` }))
     expect(screen.getByRole('region', { name: `Following ${b.name}` })).toBeTruthy()
     expect(screen.getByRole('figure', { name: 'Glory by turn' })).toBeTruthy()
+  }, 40000)
+
+  it('writes a Harvest out by category while following, with every empire’s place as it was then', async () => {
+    const moments = (await worldHistory().read(past()))!
+    const harvestOf = (id: string) => stopsOf(moments, log, [id], false).flatMap((stop, i) => stop.parts.flatMap((p) => p.events).filter((e) => e.kind === 'harvest').map((e) => ({ i, stop, e, data: e.data as unknown as HarvestData })))
+    const { empire } = everyEmpire(live.game).findLast((x) => harvestOf(x.empire.id).some(({ data }) => data.lines!.some((l) => l.empireId === x.empire.id && l.contest)))!
+    // Its first Harvest: the ranks since have changed.
+    const { stop, data } = harvestOf(empire.id).find((x) => x.data.lines!.some((l) => l.empireId === empire.id && l.contest))!
+    window.history.replaceState(null, '', `/?empire=${empire.id}&turn=${stop.turn}`)
+    show(live, async () => past())
+    const box = await screen.findByRole('region', { name: `Following ${empire.name}` })
+    await within(box).findByText(/^\d+ of \d+$/, undefined, { timeout: 20000 })
+    for (let i = 0; i < 20 && !within(box).queryByRole('group', { name: /^Harvest of the/ }); i++) fireEvent.click(within(box).getByRole('button', { name: 'One moment on' }))
+    const card = within(box).getByRole('group', { name: `Harvest of the ${empire.name}` })
+    const own = data.lines!.filter((l) => l.empireId === empire.id)
+    expect(within(card).getAllByRole('listitem')).toHaveLength(own.length)
+    const ranked = own.filter((l) => l.contest)
+    const buttons = within(card).getAllByRole('button')
+    expect(buttons).toHaveLength(ranked.length)
+    const at = buttons.findIndex((b) => / of \d+/.test(b.textContent!))
+    expect(at).toBeGreaterThanOrEqual(0)
+    fireEvent.click(buttons[at])
+    const contests = data.contests!.filter((c) => ranked.some((l) => l.contest === c.what)).map((c) => c.competitors.filter((x) => x.rank !== undefined).map((x) => x.value))
+    const rows = within(within(card).getByRole('list', { name: /: every empire$/ })).getAllByRole('listitem')
+    expect(contests).toContainEqual(rows.map((r) => Number(r.querySelector('.tabular-nums')!.textContent)))
+    expect(rows.filter((r) => r.getAttribute('aria-current')).map((r) => r.textContent)).toEqual([expect.stringContaining(empire.name)])
   }, 40000)
 
   it('opens from an empire’s card', async () => {

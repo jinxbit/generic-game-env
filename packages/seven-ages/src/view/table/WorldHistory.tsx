@@ -37,6 +37,7 @@ import type { AreaId, EmpireId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
+import { EmpireHarvest } from './EmpireHarvest.tsx'
 import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
 import { defaultMode, makeQueries, type MapMode, type Table } from './context.ts'
@@ -341,11 +342,12 @@ export function Whose({ ids, nameOf, setOf }: { ids: EmpireId[]; nameOf: (id: Em
   )
 }
 
-/** When the followed empires' moment was and what happened to them there, for its panel (./EmpireHistory.tsx). */
-export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => string }) {
+/** When the followed empires' moment was and what happened to them there, a Harvest with every category (./EmpireHarvest.tsx), for its panel (./EmpireHistory.tsx). */
+export function FollowText({ h, t }: { h: History; t: Table }) {
   const { following, moments, at, years } = h
   if (!following) return null
   const { stop, stops, ids } = following
+  const name = t.empireName
   return (
     <div>
       <p className="flex items-baseline gap-2">
@@ -362,6 +364,7 @@ export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => st
           <li key={i}>
             {ids.length > 1 && <Whose ids={x.ids} nameOf={name} setOf={(id) => empireNow(moments, id)?.counterSet} />}
             {x.text}
+            {x.e?.kind === 'harvest' && x.ids.map((id) => <EmpireHarvest key={id} t={t} past={h.past} event={x.e!} id={id} ids={ids} />)}
           </li>
         )) : <li className="text-neutral-500">Nothing of {ids.length > 1 ? 'theirs' : 'its own'} at this moment.</li>}
       </ul>

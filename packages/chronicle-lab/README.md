@@ -679,6 +679,14 @@ npm run train -- decide r1-test --kept yes --text "…"
   real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
   History map. Both only read the folder.
 
+### The speed test in a browser
+
+A page that plays training games in web workers and says how many an hour the device manages: for a tablet, which can't
+run the program above. `node packages/chronicle-lab/browser/build.mjs <folder>` writes it (`index.html`, `worker.js`,
+`games.json`); any web server will do, or a Claude artifact with `db` declared, which then keeps the results. All
+workers play the same three games, and the page says whether they came out as where it was built. To compare with
+an earlier test, build it from the same code: a newer AI takes longer over a game.
+
 ### Playing a seat against it
 
 `src/training/seat.ts` lets somebody who isn't the computer player, such as

@@ -29,7 +29,8 @@ export interface Job {
 
 const MOST_MOVES = 20_000
 
-export function playGame(job: Job): GameResult {
+/** `onMove` is told how many moves are played, after each (the speed test in a browser follows its games by it). */
+export function playGame(job: Job, onMove?: (moves: number) => void): GameResult {
   const began = Date.now()
   const today = { ...WEIGHTS }
   // Playing turns out in its head takes ten times as long as all the rest: only where the round asks for it.
@@ -67,6 +68,7 @@ export function playGame(job: Job): GameResult {
         s = play(s, simplestMove(s, job.seed), random)
       }
       for (const e of Object.values(s.game.empires)) if (!owners.has(e.id)) owners.set(e.id, { seat: ids.indexOf(e.owner), name: e.name, card: e.cardId, age: e.startAge, started: s.game.turn })
+      onMove?.(moves + 1)
     }
   } finally {
     Object.assign(WEIGHTS, today)

@@ -181,10 +181,8 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .training svg .line { fill: none; stroke: #257de0; stroke-width: 2; }
 .training svg .point { fill: #257de0; stroke: #fff; stroke-width: 2; }
 .training svg .curve { fill: none; stroke-width: 2; stroke: #8a877f; }
-.training svg .empire .curve { stroke-width: 1.25; }
 .training svg .curve.gone { stroke-dasharray: 3 3; }
 .training svg .curve.lead { stroke-width: 1; opacity: 0.6; }
-.training svg .who { font-weight: 600; fill: #1d1d1f; }
 .training .bar { gap: 6px; }
 .training .bar button { padding: 6px 9px; }
 .training .bar button[aria-pressed='true'] { background: #efede8; border-color: #6b6b70; }
@@ -208,6 +206,8 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .track .knob.down { background: #ec4647; }
 .training .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .training table.wide { width: 100%; }
+.training table.wide td { overflow-wrap: anywhere; }
+.training th.num { white-space: normal; }
 .training details > summary { cursor: pointer; padding: 8px 0; }
 .game { display: flex; gap: 14px; align-items: baseline; width: 100%; padding: 9px 10px; border: none; border-top: 1px solid #f1efe9; border-radius: 0; text-align: left; font-variant-numeric: tabular-nums; }
 .game span { min-width: 34px; }

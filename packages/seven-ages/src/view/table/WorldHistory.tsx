@@ -18,9 +18,9 @@
 // The Empire history panel (./EmpireHistory.tsx) draws from the same reading
 // (`watch`), so the past is also read while that panel is open.
 //
-// One empire can be followed (Lior, 28 Dec 2026), from its Empire history panel:
-// playing and stepping then go through its own moments alone (./empireHistory.ts
-// `stopsOf`), the texts and the outlines on the map keep to what concerned it,
+// One empire, or several together, can be followed (Lior, 28 Dec 2026), from its Empire history panel:
+// playing and stepping then go through their own moments alone (./empireHistory.ts
+// `stopsOf`), the texts and the outlines on the map keep to what concerned them,
 // and the line of time is marked where they are. The slider still goes anywhere.
 //
 // Different from the platform's history review, which steps through the log
@@ -28,7 +28,7 @@
 // the Orders and the other panels stay in the present.
 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { AreaId, EmpireId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
@@ -38,7 +38,7 @@ import { GloryGraph } from './GloryGraph.tsx'
 import { makeQueries, type MapMode, type Table } from './context.ts'
 import { stopsOf, stopText, type Stop } from './empireHistory.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
-import { Painted } from '../counterStripes.tsx'
+import { Painted, swatch } from '../counterStripes.tsx'
 
 /** How long each moment stays while playing, in ms, by speed. */
 const SPEEDS = [
@@ -57,9 +57,9 @@ const CHARTS = [
 /** How many of a moment's events the timeline tells before "and n more". */
 const TOLD = 3
 
-/** The empire whose moments are gone through. */
+/** The empires whose moments are gone through. */
 export interface Following {
-  id: EmpireId
+  ids: EmpireId[]
   stops: Stop[]
   /** The one shown, or null when the slider stands between two. */
   stop: Stop | null
@@ -79,8 +79,8 @@ export interface History {
   first: number
   last: number
   following: Following | null
-  /** Take the map back and go through one empire's moments, from its first in `turn` or later (null: its very first); no empire stops it. */
-  follow: (id: EmpireId | null, turn?: number | null) => void
+  /** Take the map back and go through these empires' moments, from the first in `turn` or later (null: the very first); none stops it. */
+  follow: (ids: EmpireId[], turn?: number | null) => void
   /** To the moment a chronicle event is part of. */
   seek: (seq: number) => void
   /** One moment on (1) or back (-1), gliding to it first if it is out of view or far from its middle. */
@@ -178,8 +178,8 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   const end = Math.max(0, moments.length - 1)
   const at = Math.min(index ?? end, end)
   // `begin`: the turn to start at, until the past has been read that far.
-  const [followed, setFollowed] = useState<{ id: EmpireId; begin: number | null | undefined; back: MapMode } | null>(null)
-  const who = on ? (followed?.id ?? null) : null
+  const [followed, setFollowed] = useState<{ ids: EmpireId[]; begin: number | null | undefined; back: MapMode } | null>(null)
+  const who = on ? (followed?.ids ?? null) : null
   const chronicle = t.g.chronicle
   const secret = t.g.gloryBank !== null && !t.g.ended
   const stops = useMemo(() => (who ? stopsOf(moments, chronicle, who, secret) : null), [moments, chronicle, who, secret])
@@ -197,7 +197,10 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     if (!s) return
     callOff()
     go(s.at)
-    if (s.areas.length) t.showAreas(s.areas)
+    // A moment with no place of its own (a Harvest): to the land they held.
+    const { areas } = moments[s.at].game
+    const where = s.areas.length ? s.areas : Object.keys(areas).filter((a) => followed.ids.some((id) => areas[a].heldBy === id))
+    if (where.length) t.showAreas(where)
   }, [stops, followed]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Show moment `i`, after gliding to where it happened if that is out of view or far from its middle (with an area selected the map stays on it). */
   const show = (i: number) => {
@@ -227,17 +230,17 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     available: Boolean(platform?.pastStates),
     first,
     last,
-    following: stops && who ? { id: who, stops, stop: stops.find((s) => s.at === at) ?? null } : null,
-    follow: (id, turn = null) => {
+    following: stops && who ? { ids: who, stops, stop: stops.find((s) => s.at === at) ?? null } : null,
+    follow: (ids, turn = null) => {
       setPlaying(false)
-      if (!id) {
+      if (!ids.length) {
         callOff()
         setFollowed(null)
         if (followed) t.setMode(followed.back)
         return
       }
       setArea(null)
-      setFollowed({ id, begin: turn, back: followed?.back ?? t.mode })
+      setFollowed({ ids, begin: turn, back: followed?.back ?? t.mode })
       t.setMode('history')
     },
     seek: (seq) => {
@@ -284,10 +287,9 @@ const BUTTON = 'flex h-7 w-7 items-center justify-center rounded border border-n
 export function PlayButtons({ h }: { h: History }) {
   const { at, first, last, following } = h
   const none = first === last
-  const whose = following ? 'its ' : 'the '
   return (
     <>
-      <button type="button" className={BUTTON} disabled={at <= first} onClick={() => h.go(first)} aria-label="To the beginning" title={`To ${whose}beginning`}>
+      <button type="button" className={BUTTON} disabled={at <= first} onClick={() => h.go(first)} aria-label="To the beginning" title="To the beginning">
         <PlayerIcon kind="first" className="h-3.5 w-3.5" />
       </button>
       <button type="button" className={BUTTON} disabled={at <= first} onClick={() => h.step(-1)} aria-label="One moment back" title="One moment back">
@@ -299,7 +301,7 @@ export function PlayButtons({ h }: { h: History }) {
       <button type="button" className={BUTTON} disabled={at >= last} onClick={() => h.step(1)} aria-label="One moment on" title="One moment on">
         <PlayerIcon kind="next" className="h-3.5 w-3.5" />
       </button>
-      <button type="button" className={BUTTON} disabled={at >= last} onClick={() => h.go(last)} aria-label={following ? 'To its last moment' : 'To now'} title={following ? 'To its last moment' : 'To now'}>
+      <button type="button" className={BUTTON} disabled={at >= last} onClick={() => h.go(last)} aria-label={following ? 'To the last moment' : 'To now'} title={following ? 'To the last moment' : 'To now'}>
         <PlayerIcon kind="last" className="h-3.5 w-3.5" />
       </button>
     </>
@@ -308,11 +310,29 @@ export function PlayButtons({ h }: { h: History }) {
 
 const whenOf = (m: WorldMoment, turn = m.turn) => (turn > 0 ? `Turn ${turn} · Age ${m.age}` : 'Before the first turn')
 
-/** When the followed empire's moment was and what happened to it there, for its panel (./EmpireHistory.tsx). */
+/** An empire as the game knows it now, fallen ones too. */
+const empireNow = (moments: WorldMoment[], id: EmpireId) => {
+  const { empires, fallen } = moments[moments.length - 1].game
+  return empires[id] ?? fallen.find((x) => x.id === id)
+}
+
+/** Whose line it is, where several empires are followed: their colours, and the name when it is one's alone (a line about more names them itself). */
+export function Whose({ ids, nameOf, setOf }: { ids: EmpireId[]; nameOf: (id: EmpireId) => string; setOf: (id: EmpireId) => string | undefined }) {
+  return (
+    <>
+      {ids.map((id) => (
+        <span key={id} title={nameOf(id)} className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-baseline ring-1 ring-black/40" style={{ background: swatch(unitColour(setOf(id) ?? '')) }} />
+      ))}
+      {ids.length === 1 && <strong>{nameOf(ids[0])}: </strong>}
+    </>
+  )
+}
+
+/** When the followed empires' moment was and what happened to them there, for its panel (./EmpireHistory.tsx). */
 export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => string }) {
   const { following, moments, at, years } = h
   if (!following) return null
-  const { stop, stops, id } = following
+  const { stop, stops, ids } = following
   return (
     <div>
       <p className="flex items-baseline gap-2">
@@ -325,7 +345,12 @@ export function FollowText({ h, name }: { h: History; name: (id: EmpireId) => st
         )}
       </p>
       <ul className="leading-snug">
-        {stop ? stopText(moments, stop, id, name).map((text, i) => <li key={i}>{text}</li>) : <li className="text-neutral-500">Nothing of its own at this moment.</li>}
+        {stop ? stopText(moments, stop, name).map((x, i) => (
+          <li key={i}>
+            {ids.length > 1 && <Whose ids={x.ids} nameOf={name} setOf={(id) => empireNow(moments, id)?.counterSet} />}
+            {x.text}
+          </li>
+        )) : <li className="text-neutral-500">Nothing of {ids.length > 1 ? 'theirs' : 'its own'} at this moment.</li>}
       </ul>
     </div>
   )
@@ -398,8 +423,14 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
   const { following } = h
   const stop = following?.stop ?? null
   const when = whenOf(m, stop?.turn)
-  const nameOf = (id: EmpireId) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? moments[end].game.empires[id]?.name ?? moments[end].game.fallen.find((x) => x.id === id)?.name ?? id
-  const told = following && stop ? stopText(moments, stop, following.id, nameOf) : m.events.length || at === 0 ? m.events.map((e) => eventLine(e, nameOf, glorySecret(moments))) : changesText(moments[at - 1].game, m)
+  const nameOf = (id: EmpireId) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? empireNow(moments, id)?.name ?? id
+  const several = following !== null && following.ids.length > 1
+  const told: ReactNode[] = following && stop ? stopText(moments, stop, nameOf).map((x) => (
+    <>
+      {several && <Whose ids={x.ids} nameOf={nameOf} setOf={(id) => empireNow(moments, id)?.counterSet} />}
+      {x.text}
+    </>
+  )) : m.events.length || at === 0 ? m.events.map((e) => eventLine(e, nameOf, glorySecret(moments))) : changesText(moments[at - 1].game, m)
   const pct = (i: number) => (end ? (i / end) * 100 : 0)
   const turns = (
     <div className="relative h-3.5 text-[10px] text-neutral-500" aria-hidden>
@@ -436,10 +467,10 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
       {following && (
         <div className="mb-1 flex items-center gap-2">
           <span className="min-w-0 truncate">
-            Following <strong className="text-amber-200">{nameOf(following.id)}</strong>
+            Following <strong className="text-amber-200">{following.ids.map(nameOf).join(' · ')}</strong>
             {stop && <span className="text-neutral-500"> · {following.stops.indexOf(stop) + 1} of {following.stops.length}</span>}
           </span>
-          <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800" onClick={() => h.follow(null)}>
+          <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800" onClick={() => h.follow([])}>
             Stop following
           </button>
         </div>
@@ -481,7 +512,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
               <svg viewBox={`0 0 ${Math.max(1, end)} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
                 {bands.map((b) => (
                   <Painted key={b.key} colour={b.colour} step={Math.max(1, end) / 80} strong upright>
-                    {(paint) => <path d={b.path} fill={paint} opacity={following && !b.key.startsWith(`${following.id}|`) ? 0.3 : undefined} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />}
+                    {(paint) => <path d={b.path} fill={paint} opacity={following && !following.ids.some((id) => b.key.startsWith(`${id}|`)) ? 0.3 : undefined} stroke="#0b1220" strokeWidth={0.75} vectorEffect="non-scaling-stroke" />}
                   </Painted>
                 ))}
               </svg>

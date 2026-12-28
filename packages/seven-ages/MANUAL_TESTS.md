@@ -159,6 +159,9 @@ Chinese for the endgame.
   card and the Area panel have a History button that opens all this at once,
   and so does the address of the page (`&empire=Assyrians&turn=5`), which
   keeps up with the turn shown and can be copied.
+  Add empire puts others beside it: a column each in the Overview, graphs to
+  one scale under one another, one list of what happened marked by empire, and
+  Follow goes through the moments of them all (`&empire=…` once for each).
 
 - **Globe:** pick Globe beside Map and Grid (UX harness `?view=globe`), on a
   desktop and a phone. Drag: the ground stays under the finger, a flick keeps

@@ -226,7 +226,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     mode,
     setMode,
     historyAsk,
-    showHistory: (empire, turn = null) => setHistoryAsk((x) => ({ empire, turn, n: (x?.n ?? 0) + 1 })),
+    showHistory: (empire, turn = null) => setHistoryAsk((x) => ({ empires: [empire], turn, n: (x?.n ?? 0) + 1 })),
     rangeFrom,
     moving,
     disorderAsk,
@@ -394,12 +394,12 @@ function stepMarks(t: Table, focus: number | null) {
   return { highlight: [...highlight], choosable, mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
-/** What the History map marks: the areas that changed at this moment, outlined together, and its battles; while an empire is followed, only its own. */
+/** What the History map marks: the areas that changed at this moment, outlined together, and its battles; while empires are followed, only theirs. */
 function momentMarks(h: History): ReturnType<typeof stepMarks> {
   const m = h.moments[h.at]
   const stop = h.following?.stop
   if (stop) {
-    const battles = stop.events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? [])
+    const battles = stop.parts.flatMap((p) => p.events).filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? [])
     return { highlight: stop.areas, choosable: [], mergeHighlight: stop.areas, dimmed: [], badges: Object.fromEntries(battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
   }
   return { highlight: m.changed, choosable: [], mergeHighlight: m.changed, dimmed: [], badges: Object.fromEntries(m.battles.map((a) => [a, { text: '⚔', tone: 'danger' as const }])), focusAreas: [] }
@@ -709,13 +709,13 @@ function KeyedOrders({ t }: { t: Table }) {
 
 function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined, history: History, recap: Recap): RenderPanel {
   // Held here, so the empire and topic are still there after looking at another tab.
-  const [past, setPast] = useState<HistoryPick>({ empire: null, topic: 'all', turn: null })
+  const [past, setPast] = useState<HistoryPick>({ empires: [], topic: 'all', turn: null })
   // An empire's history asked for: the panel on that empire, and the map following it where the past can be read. Bringing the panel up is the layout's part (MapTable, MobileTable).
   const { historyAsk } = t
   useEffect(() => {
     if (!historyAsk) return
-    setPast({ empire: historyAsk.empire, topic: 'all', turn: null })
-    if (history.available) history.follow(historyAsk.empire, historyAsk.turn)
+    setPast({ empires: historyAsk.empires, topic: 'all', turn: null })
+    if (history.available) history.follow(historyAsk.empires, historyAsk.turn)
   }, [historyAsk]) // eslint-disable-line react-hooks/exhaustive-deps
   const acting = actingOwnEmpire(t)
   return (id: PanelId): ReactNode => {
@@ -1152,15 +1152,15 @@ export function MapTable(props: Props) {
     showTab(historyDock, 'past')
     if (historyDock === 'left' && left.current?.isCollapsed()) left.current.expand()
   }, [historyAsk]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The empire followed is in the page's address, to copy or come back to; what the address says is left alone until one has been.
-  const followed = history.following?.id ?? null
+  // The empires followed are in the page's address, to copy or come back to; what the address says is left alone until one has been.
+  const followed = history.following?.ids ?? null
   const followedTurn = history.following?.stop?.turn ?? null
   const inAddress = useRef(false)
   useEffect(() => {
     if (followed ? followedTurn === null : !inAddress.current) return
     inAddress.current = followed !== null
-    window.history.replaceState(window.history.state, '', addressOf(window.location.href, t.g, followed ? { empire: followed, turn: followedTurn! } : null))
-  }, [followed, followedTurn]) // eslint-disable-line react-hooks/exhaustive-deps
+    window.history.replaceState(window.history.state, '', addressOf(window.location.href, t.g, followed ? { empires: followed, turn: followedTurn! } : null))
+  }, [followed?.join('|'), followedTurn]) // eslint-disable-line react-hooks/exhaustive-deps
   if (narrow)
     return (
       <PanelPreviewProvider render={panelPreview(t, render, true, recap.past ?? history.past ?? t)}>

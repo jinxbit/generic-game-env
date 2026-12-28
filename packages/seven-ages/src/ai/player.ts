@@ -405,10 +405,13 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   const ctx = readingContext(state)
   const faces = markerFaces(ctx, me)
   const seats: (EmpireId | null)[] = [...empiresOf(ctx, me).map((e) => e.id), ...Array<null>(nonEmpireAllowance(ctx, me)).fill(null)]
+  /** What each action would change, noted only when somebody asks why. */
+  const changes = seats.map(() => new Map<ActionKind, Change[]>())
+  const asked = listening()
   const worth = seats.map((empireId, i) => {
     // Two loose markers would be judged alike.
     const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
-    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action))]))
+    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
   })
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
   let best: { total: number; picks: Picks } = { total: -Infinity, picks: [] }
@@ -434,6 +437,8 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   const placing = (picks: Picks): GameAction => ({ type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...picks[i] })) })
   const plans = (): MarkerPlan[] => [...ways.values()].sort((a, b) => b.total - a.total).map(({ total, picks }) => ({ total, action: placing(picks) }))
   tell?.(plans())
+  /** The placement its reasons are about: the one it made, also where it would choose another now. */
+  let told = best.picks
   // Asked why it placed other markers than it would at first judgement: having played the turn out, if they were among the ones it plays out.
   if (made?.type === 'PLACE_MARKERS') {
     const placed = (x: GameAction) => (x.type === 'PLACE_MARKERS' ? x.placements.map((m) => `${m.empireId}:${m.face}:${m.plan ?? ''}`).join() : '')
@@ -442,16 +447,19 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       best = [...ways.values()].sort((a, b) => b.total - a.total)[same]
       said(() => 'At first judgement another choice looked a little better. It then played the turn out in its head for its best few, and this one left it best off.')
     }
+    told = best.picks
+    const loose = made.placements.filter((m) => !m.empireId)
+    const theirs = seats.map((id) => (id ? made.placements.find((m) => m.empireId === id) : loose.shift()))
+    if (theirs.every((x) => x !== undefined)) told = theirs.map(({ face, plan }) => ({ face, ...(plan ? { plan } : {}) }))
   }
-  if (listening()) {
+  if (asked) {
     seats.forEach((empireId, i) => {
-      const { face, plan } = best.picks[i]
+      const { face, plan } = told[i]
       const action = plan ?? (face as ActionKind)
-      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n }))
+      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n, because: changes[i].get(kind) }))
       const mine: Idea = { text: ACTION_NAMES[action] ?? face, worth: worth[i].get(action) ?? 0 }
-      let because: Change[] = []
-      if (mine.worth > 0) quietly(() => outlook(state, me, ev, empireId, action, (then, fresh) => (because = changeOf(ev, ctx, then, fresh))))
-      compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, secret: true }))
+      const because = (mine.worth > 0 && changes[i].get(action)) || []
+      compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, action, secret: true }))
     })
     if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
   }
@@ -535,6 +543,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
     for (const l of leadersOf(without, empireId)) delete g.leaders[l.id]
     delete g.empires[empireId]
+    seen(without, new Set())
     const alone = ev.value(without)
     // An empire is only a means to glory: with no room for another, one that has had its day is worth giving
     // up for a better one next turn, though the start has to wait that long.

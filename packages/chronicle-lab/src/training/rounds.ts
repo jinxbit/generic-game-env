@@ -2,7 +2,7 @@
 // of the round and the game's number, so any machine can play any game of it.
 import type { Weights } from '@game-platform/seven-ages/training'
 import type { Job } from './play.ts'
-import type { Round } from './types.ts'
+import type { EmpireRow, Round } from './types.ts'
 
 /** A small generator of numbers from 0 to 1, for the design only (mulberry32). */
 export function numbers(seed: number): () => number {
@@ -44,4 +44,16 @@ export function jobOf(round: Round, n: number): Job {
   const seats = Array.from({ length: round.players }, () =>
     Object.fromEntries((round.shaken ?? []).map((k) => [k, triedAt(round, k)[roll() < 0.5 ? 1 : 0]])) as Partial<Weights>)
   return { n, seed: round.seed + n, turns: round.turns, cut: round.cut, options: round.options, seats, positions: true }
+}
+
+/**
+ * What an empire has earned in all, from the start of the turn it began in to the end of a game of `turns` turns: it
+ * is paid once a turn from its first one on, and keeps its last score once it is gone. Undefined for a game kept
+ * before each Harvest was.
+ */
+export function empireCurve(e: Pick<EmpireRow, 'started' | 'paid'>, turns: number): number[] | undefined {
+  if (!e.paid) return undefined
+  const curve = [0]
+  for (let i = 0; i <= turns - e.started; i++) curve.push(curve[i] + (e.paid[i] ?? 0))
+  return curve
 }

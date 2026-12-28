@@ -15,7 +15,7 @@
 // without it (`openly`), and a choice still face-down is `secret`.
 
 import type { Ctx } from '../engine/context.ts'
-import type { EmpireId, GameAction } from '../types.ts'
+import type { ActionKind, EmpireId, GameAction } from '../types.ts'
 import type { Evaluator, Part } from './evaluate.ts'
 
 export interface Option {
@@ -25,6 +25,8 @@ export interface Option {
   /** Glory it is expected to bring, against doing nothing. */
   worth: number
   chosen: boolean
+  /** What it would have changed, for an option not chosen: why it was worth no more. */
+  because?: Change[]
 }
 
 /** What a move changed for the player, in glory. */
@@ -39,6 +41,8 @@ export interface Choice {
   empireId?: EmpireId
   options: Option[]
   because: Change[]
+  /** The action chosen, where the choice is a marker's: the step that carries it out finds its reason by it. */
+  action?: ActionKind
   /** Not for the others to know until the turn is over. */
   secret?: boolean
 }
@@ -84,6 +88,7 @@ export interface Idea {
   openly?: string
   worth: number
   key?: string
+  because?: Change[]
 }
 
 const OTHERS = 4
@@ -106,7 +111,7 @@ export function options(chosen: Idea[], others: Idea[], most = OTHERS, nothing =
   const times = (n: number, text: string) => (n > 1 ? `${text}, ${n} times` : text)
   return [
     ...[...out.values()].map(({ n, ...x }) => ({ ...x, text: times(n, x.text), ...(x.openly ? { openly: times(n, x.openly) } : {}) })),
-    ...[...rest.values()].sort((a, b) => b.worth - a.worth).slice(0, most).map(({ text, openly, worth }) => ({ text, ...(openly ? { openly } : {}), worth, chosen: false })),
+    ...[...rest.values()].sort((a, b) => b.worth - a.worth).slice(0, most).map(({ text, openly, worth, because }) => ({ text, ...(openly ? { openly } : {}), worth, chosen: false, ...(because?.length ? { because } : {}) })),
   ]
 }
 

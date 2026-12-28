@@ -17,7 +17,7 @@ export interface RecapStep {
   part: number
 }
 
-/** Every step of the game, oldest first. Actions that came to nothing and markers being placed are left out: there is nothing to see. */
+/** Every step of the game, oldest first. Actions that came to nothing are left out: there is nothing to see. Each player's choice of actions is a step (Lior, 28 Dec 2026: to see why an empire chose its action). */
 export function recapSteps(log: LogEntry[]): RecapStep[] {
   return log.flatMap((entry) => entry.beats.flatMap((beat, part) => (beat.parts.length || beat.details.length ? [{ entry, beat, part }] : [])))
 }
@@ -41,11 +41,22 @@ export function sinceTurnOf(steps: RecapStep[], me: PlayerId | null, end = steps
   return i
 }
 
-/** How many sub-steps `me` has not been there for: none when the last thing that happened is theirs. */
+/** How many sub-steps `me` has not been there for: none when the last thing that happened is theirs. Choosing actions is no news: everybody does each turn. */
 export function newsFor(steps: RecapStep[], me: PlayerId | null): number {
   if (!me || steps[steps.length - 1]?.entry.player === me) return 0
-  return bitCount(steps.slice(sinceTurnOf(steps, me)))
+  return bitCount(steps.slice(sinceTurnOf(steps, me)).filter((s) => !s.beat.choice))
 }
+
+/** Where the turn of step `i` begins among the steps, and where the next one does. */
+export function turnAround(steps: RecapStep[], i: number): [start: number, end: number] {
+  const turn = steps[i]?.entry.turn
+  const start = steps.findIndex((s) => s.entry.turn === turn)
+  const next = steps.findIndex((s, k) => k > start && s.entry.turn !== turn)
+  return [Math.max(0, start), next < 0 ? steps.length : next]
+}
+
+/** The turns there is something to see of, the first one first. */
+export const turnsOf = (steps: RecapStep[]): number[] => [...new Set(steps.map((s) => s.entry.turn))]
 
 const bitCount = (steps: RecapStep[]) => steps.reduce((n, s) => n + s.beat.bits.length, 0)
 

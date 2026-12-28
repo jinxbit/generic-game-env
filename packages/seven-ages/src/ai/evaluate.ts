@@ -203,6 +203,21 @@ interface Sides {
 /** What a position's worth is made of; a goal's say goes by its id. */
 export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'cities' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
 
+/** What an empire can still win (`Evaluator.futures`): glory at a Harvest now, for places it is near to, and for free areas in its reach. */
+export interface Future {
+  rate: number
+  near: number
+  reach: number
+  income: number
+  units: number
+  doneFor: boolean
+}
+
+/** Turns before an empire can be done for. */
+const SETTLED = 3
+/** Income beyond one for each unit with which an empire can still build itself up. */
+const SURPLUS = 2
+
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
   private readonly slow = new Map<string, number | null>()
@@ -224,6 +239,38 @@ export class Evaluator {
 
   /** The same by player, where the one in front counts for more than the one behind (WEIGHTS.front): what helps everybody else helps the leader most. */
   private readonly shares = new Map<PlayerId, number>()
+
+  private readonly base: Ctx
+  private seen?: ReadonlyMap<EmpireId, Future>
+
+  /**
+   * What each of the player's empires can still win in the position the decision starts from, and whether it is done for (./goals/future.ts). In nine of its
+   * own games (28 Dec 2026) those done for went on to earn 0.8 at a Harvest and the others 3.3, though what they held had been valued almost alike.
+   */
+  get futures(): ReadonlyMap<EmpireId, Future> {
+    if (this.seen) return this.seen
+    const seen = new Map<EmpireId, Future>()
+    this.seen = seen
+    const mine = Object.values(this.base.g.empires).filter((e) => e.owner === this.me)
+    if (!mine.length || !WEIGHTS.doneFor) return seen
+    const ctx = this.base
+    const census = this.census(ctx)
+    const [near, reach] = [new Map<EmpireId, number>(), new Map<EmpireId, number>()]
+    const rates = this.harvest(ctx, census, new Set(), { near, reach })
+    for (const { id, startedTurn } of mine) {
+      const f = { rate: rates.get(id) ?? 0, near: near.get(id) ?? 0, reach: reach.get(id) ?? 0, income: this.sumsOf(ctx, ctx.g.empires[id], census.held.get(id) ?? new Map()).income, units: census.units.get(id)?.all ?? 0 }
+      seen.set(id, { ...f, doneFor: ctx.g.turn - startedTurn >= SETTLED && f.rate + f.near + 0.7 * f.reach < WEIGHTS.doneFor && f.income - f.units <= SURPLUS })
+    }
+    return seen
+  }
+
+  /** Whether one of the player's empires is done for. */
+  doneFor(id: EmpireId): boolean {
+    return this.futures.get(id)?.doneFor ?? false
+  }
+
+  /** The chance that a Destiny finds an empire to start, once that is worked out (./player.ts `destinyWorth`). */
+  found = 0
 
   /** They are assessed when a position is first judged: many decisions (a window with no card for it) judge none. */
   get goals(): readonly Assessment[] {
@@ -253,6 +300,7 @@ export class Evaluator {
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
   constructor(position: Ctx, me: PlayerId) {
     const base = sorted(position)
+    this.base = base
     this.me = me
     this.turns = turnsLeft(base)
     const others = base.seats.filter((p) => p !== me).map((p) => base.g.players[p]?.glory ?? 0)
@@ -323,7 +371,9 @@ export class Evaluator {
         add('harvests', n)
         add('approach', nearer)
         if (reach?.has(e.id)) add('reach', reach.get(e.id)! * WEIGHTS.reach * early * alive)
-        this.means(ctx, e, census, (part, x) => add(part, x * alive))
+        // Money buys glory whatever becomes of the empire; the rest is only there to win it later.
+        const doneFor = this.doneFor(e.id)
+        this.means(ctx, e, census, (part, x) => doneFor && part !== 'money' ? undefined : add(part, x * alive))
       } else add('rivals', -(n + nearer) * (this.shares.get(e.owner) ?? this.rivalry))
     }
     add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))

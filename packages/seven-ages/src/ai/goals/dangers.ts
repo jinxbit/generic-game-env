@@ -30,6 +30,8 @@ export interface Danger {
   /** What the empire would lose with the area, and the glory it would miss over its life for it (`Life.worth`). */
   change: Change
   loss: number
+  /** The same by the measure its moves are judged by (`Evaluator.plain`), which looks a few Harvests ahead: only with WEIGHTS.alike. */
+  soon?: number
   /** Too far short of the defence to count now, but not if all but one of the units marched away: what `defence`, `capacity`, `desire` and `loss` say is for that one unit. */
   ifLeft?: true
 }
@@ -62,7 +64,7 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
         // The weakest would stay (./strike.ts `best`).
         const last = [...stack].sort((a, b) => statsOf(a).front - statsOf(b).front)[0]
         const lone = defence - stackStrength(ctx, area, own.id, me) + strengthOf([last], hindered(ctx, area, own.id))
-        if (attack > lone) found.push({ ...danger, defence: lone, capacity: capacityOf(attack - lone), ifLeft: true })
+        if (attack - lone > (WEIGHTS.nearly ? REMOTE : 0)) found.push({ ...danger, defence: lone, capacity: capacityOf(attack - lone), ifLeft: true })
       }
     }
   }
@@ -71,7 +73,7 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
   const desire = desiresOf(ctx, me, asked, stacks, new Map(found.filter((d) => d.ifLeft).map((d) => [`${d.rival}|${d.area}`, d.defence])))
   const trial = new Trial(ctx)
   const losses = new Map([...new Set(found.filter((d) => !d.ifLeft).map((d) => d.area))].map((area) => [area, lossOf(ctx, trial, area, ev, rates)]))
-  const now = found.some((d) => d.ifLeft) ? ev.plain(ctx) : 0
+  const now = WEIGHTS.alike || found.some((d) => d.ifLeft) ? ev.plain(ctx) : 0
   // What marching away puts at risk is set against what the march wins, so it is judged by the same measure (../evaluate.ts), not over the
   // empire's whole life: that would keep an army at home from every conquest. And those who marched away aren't lost with it.
   const risked = (d: { area: AreaId; empireId: EmpireId }): Change => {
@@ -79,7 +81,8 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
     return { means: Math.min(0, trial.without(d.area, () => ev.plain(trial.ctx)) - now + gone * WEIGHTS.unit * ev.early()) }
   }
   const risks = new Map([...new Map(found.filter((d) => d.ifLeft).map((d) => [d.area, d]))].map(([area, d]) => [area, risked(d)]))
-  return found.map((d) => ({ ...d, desire: desire(d.rival, d.area), change: d.ifLeft ? risks.get(d.area)! : losses.get(d.area)!, loss: 0 }))
+  const soon = new Map(WEIGHTS.alike ? [...losses.keys()].map((area) => [area, Math.max(0, now - trial.without(area, () => ev.plain(trial.ctx)))]) : [])
+  return found.map((d) => ({ ...d, soon: soon.get(d.area), desire: desire(d.rival, d.area), change: d.ifLeft ? risks.get(d.area)! : losses.get(d.area)!, loss: 0 }))
 }
 
 /** What an empire would be without an area of its own and all who stand in it. */

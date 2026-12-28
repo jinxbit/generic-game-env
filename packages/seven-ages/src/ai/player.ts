@@ -36,11 +36,12 @@ import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace
 import { matchingColour } from './colours.ts'
 import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
+import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { prospectsOf } from './goals/life.ts'
 import { contenders, rehearsed, type MarkerPlan } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, rankStarts, searchesEmpire, startChance, unwanted } from './plans.ts'
+import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, searchesEmpire, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { WEIGHTS } from './weights.ts'
 
@@ -390,6 +391,9 @@ const ACTION_NAMES: Record<ActionKind, string> = { start: 'Start an empire', pro
 /** What a marker counts for that can do nothing where it lies, such as Start an empire on an empire: any action that at least does no harm is better. */
 const USELESS = -0.01
 
+/** What an action of an empire that is done for counts for: enough to pick the best where a marker is left over. */
+const LEFTOVER = 0.1
+
 /** The actions an empire's marker is chosen among. Destiny is the player's, whichever empire does it. */
 const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
 
@@ -411,13 +415,17 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   const worth = seats.map((empireId, i) => {
     // Two loose markers would be judged alike.
     const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
-    return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
+    // One that is done for only gets what no other empire has a use for: "not worth wasting any action on them in this state except of destiny" (Lior, 28 Dec 2026).
+    const share = (action: ActionKind) => (empireId && action !== 'destiny' && action !== 'discard' && ev.doneFor(empireId) ? LEFTOVER : 1)
+    return new Map(kinds.map((action) => [action, share(action) * quietly(() => outlook(state, me, ev, empireId, action, asked ? (then, fresh) => changes[i].set(action, changeOf(ev, ctx, then, fresh)) : undefined))]))
   })
+  /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
+  const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
   let best: { total: number; picks: Picks } = { total: -Infinity, picks: [] }
   /** The best way to come to each set of actions. */
   const ways = new Map<string, { total: number; picks: Picks }>()
-  const share = (i: number, left: MarkerFace[], picks: { face: MarkerFace; plan?: ActionKind }[], total: number): void => {
+  const deal = (i: number, left: MarkerFace[], picks: { face: MarkerFace; plan?: ActionKind }[], total: number): void => {
     if (i === seats.length) {
       if (total > best.total) best = { total, picks }
       const key = picks.map((x) => x.plan ?? x.face).join()
@@ -428,12 +436,12 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       const rest = [...left]
       rest.splice(rest.indexOf(face), 1)
       if (face === 'wild') {
-        for (const [plan, n] of worth[i]) share(i + 1, rest, [...picks, { face, plan }], total + n - WEIGHTS.wild)
+        for (const [plan, n] of worth[i]) deal(i + 1, rest, [...picks, { face, plan }], total + again(picks, plan) * n - WEIGHTS.wild)
         // A marker that does nothing costs nothing either.
-      } else share(i + 1, rest, [...picks, { face }], total + (worth[i].get(face as ActionKind) ?? USELESS))
+      } else deal(i + 1, rest, [...picks, { face }], total + again(picks, face as ActionKind) * (worth[i].get(face as ActionKind) ?? USELESS))
     }
   }
-  share(0, faces, [], 0)
+  deal(0, faces, [], 0)
   const placing = (picks: Picks): GameAction => ({ type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...picks[i] })) })
   const plans = (): MarkerPlan[] => [...ways.values()].sort((a, b) => b.total - a.total).map(({ total, picks }) => ({ total, action: placing(picks) }))
   tell?.(plans())
@@ -461,6 +469,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       const because = (mine.worth > 0 && changes[i].get(action)) || []
       compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, action, secret: true }))
     })
+    for (const id of seats) if (id && ev.doneFor(id)) said(() => doneForText(empire(ctx, id)))
     if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
   }
   return placing(best.picks)
@@ -514,7 +523,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const early = ev.early()
   const cards = WEIGHTS.card * early * drawn
   if (!searchesEmpire(state, me, ev)) return cards
-  const found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length)
+  const found = (ev.found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length))
   return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)
 }
 
@@ -538,16 +547,15 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   const marker = (id: string, face: MarkerFace, on: EmpireId | null): ActionMarker => ({ id, owner: me, face, empireId: on, flipped: false, usedAs: null })
   if (action === 'discard') {
     if (!empireId) return 0
-    const without = contextFor(state, null)
-    const { g } = without
-    for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
-    for (const l of leadersOf(without, empireId)) delete g.leaders[l.id]
-    delete g.empires[empireId]
-    seen(without, new Set())
-    const alone = ev.value(without)
+    const left = without(state, empireId)
+    const { g } = left
+    seen(left, new Set())
+    const alone = ev.value(left)
+    // One that is done for still brings a Destiny each turn, so it stays until there is a card to start another with, and a next turn to start it in.
+    if (ev.doneFor(empireId) && (ev.turns <= 1 || empiresOf(ctx, me).length < maxEmpires(ctx) || !promising(state, me, ev).size)) return USELESS
     // An empire is only a means to glory: with no room for another, one that has had its day is worth giving
     // up for a better one next turn, though the start has to wait that long.
-    if (empiresOf(ctx, me).length < maxEmpires(without)) return alone - now
+    if (empiresOf(ctx, me).length < maxEmpires(left)) return alone - now
     const next: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker('ai-now', 'start', null)], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
     const [heir] = rankStarts(next, me, ev, true)
     return alone - now + (heir ? 0.7 * Math.max(0, heir.value - alone) : 0)

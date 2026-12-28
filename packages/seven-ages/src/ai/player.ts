@@ -30,7 +30,7 @@ import type { Ctx } from '../engine/context.ts'
 import { actionEffect, empiresOf, empire, ix, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
-import { gloryPrice, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
+import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
@@ -119,6 +119,9 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
       return
     case 'preAction':
       yield powerFirst(state, me, ev)
+      return
+    case 'heresyVote':
+      if (!s.proposal) yield atonement(state, me, ev)
       return
     case 'flip': {
       for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
@@ -463,6 +466,36 @@ export function markerPlans(state: GameState, me: PlayerId): MarkerPlan[] {
 }
 
 
+/**
+ * How to settle a Heresy: whoever loses levels votes with them, so its own empires take just over half, which
+ * carries the vote whatever the others want, and a rival's the rest. Null with nothing better than the plain bot.
+ */
+function atonement(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+  const ctx = contextFor(state, null)
+  const { step, markers } = ctx.g
+  if (step.kind !== 'heresyVote' || !step.pick) return null
+  const empireId = markers.find((m) => m.id === step.marker)?.empireId
+  if (!empireId) return null
+  const faithful = heresyEmpires(ctx, empire(ctx, empireId))
+  const mine = faithful.filter((e) => e.owner === me)
+  const others = faithful.filter((e) => e.owner !== me)
+  const most = Math.floor(step.pick / 2) + 1
+  const ways: GameAction[] = [{ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: true }]
+  for (const own of mine) {
+    if (!others.length || most === step.pick) ways.push({ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: false, proposal: { [own.id]: step.pick } })
+    else for (const rival of others) ways.push({ type: 'HERESY_PROPOSE', playerId: me, removeWithLeader: false, proposal: { [own.id]: most, [rival.id]: step.pick - most } })
+  }
+  let top: { way: GameAction; value: number } | null = null
+  for (const way of ways) {
+    let then = after(state, way)
+    for (let i = 0; then && then.game.step.kind === 'heresyVote' && i < 8; i++) then = after(then, { type: 'HERESY_VOTE', playerId: pendingOf(then.game)[0], prompt: step.prompt, yes: true })
+    if (!then) continue
+    const value = ev.value(readingContext(then))
+    if (!top || value > top.value) top = { way, value }
+  }
+  return top?.way ?? null
+}
+
 /** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const step = state.game.step
@@ -510,11 +543,14 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     const [heir] = rankStarts(next, me, ev, true)
     return alone - now + (heir ? 0.7 * Math.max(0, heir.value - alone) : 0)
   }
+  // A Heresy costs only the first of its faithful to act this turn their action, whichever that is (02.013). Left
+  // in, the look ahead would stop at the vote and find every action of all of them worth nothing.
+  const empires = Object.fromEntries(Object.entries(ctx.g.empires).map(([id, e]) => [id, e.heresy ? { ...e, heresy: false } : e]))
   // Only this marker is on the table, and one for later that keeps the turn from ending.
   const trial: GameState = {
     ...state,
     pendingPlayerIds: [me],
-    game: { ...ctx.g, markers: [marker('ai-now', action, empireId), marker('ai-later', 'discard', null)], step: { kind: 'flip', action, player: me, passed: ctx.seats.filter((p) => p !== me) } },
+    game: { ...ctx.g, empires, markers: [marker('ai-now', action, empireId), marker('ai-later', 'discard', null)], step: { kind: 'flip', action, player: me, passed: ctx.seats.filter((p) => p !== me) } },
   }
   let begun = pastWindows(after(trial, { type: 'FLIP', playerId: me, markerId: 'ai-now' }))
   // What its religion or an artefact lets it do first comes with every action, so it makes none better than another.

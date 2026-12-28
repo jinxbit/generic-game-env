@@ -94,7 +94,8 @@ actions, which still work, so games logged before them replay unchanged.
 `src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
 language model, no network. It is an early version, written to be replaced: all
 the rest of the site knows is `chooseWithCare(state, playerId, seed)`, which
-returns an action the rules accept.
+returns an action the rules accept, and the same choice in pieces (`thinking`,
+`thinkPiece`) that several workers can share.
 
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
   what their empires would take at the Harvests to come, a little for the means
@@ -173,6 +174,17 @@ returns an action the rules accept.
   twice, with the cards it can't see dealt anew, and takes the plan that leaves
   it best off. That takes some seconds, so only the game does it: the
   training and most tests go by `chooseMove`, which doesn't.
+- `ahead.ts`: for an empire that earns too little it plays orders of actions
+  some turns ahead on a copy of the game, by the rules, and goes by what they
+  pay it and everybody else (weight `plans`, off). Only the empire itself plays;
+  `room.ts` says how much each of the others could grow meanwhile, by its free
+  areas, places for a temple, cities to build up and income to spare.
+- What a religion gives the others who follow it counts with weight `fed` (off
+  until whole games have tried it): one that follows without leading feeds them.
+- Leaders: with `plans` on, a drawn leader stays or goes back, and one of several
+  by name is chosen, by the empire's best plan with each (`leaderByPlans` in
+  `player.ts`). `marshal` (off) takes a Strategist along with units that can
+  march on.
 - `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
   same move in the same position, so `explain(state, playerId, made)` thinks a
   past move through again, taking notes of what was compared, what each option

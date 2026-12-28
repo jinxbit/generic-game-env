@@ -149,7 +149,9 @@ A game can offer computer players in hotseat rooms: export a
 from `rules`, which the server loads) and list it in the site's
 `src/games/computerPlayers.ts`. It runs in a worker in the owner's browser, must
 return an action the rules accept, and must return the same one for the same
-state and seed. `packages/seven-ages/src/ai` is the example.
+state and seed. One that thinks for seconds can also say how to split that into
+pieces (`ComputerPlayer.thinking` there), which the site spreads over the
+device's cores. `packages/seven-ages/src/ai` is the example.
 
 ## Randomness
 

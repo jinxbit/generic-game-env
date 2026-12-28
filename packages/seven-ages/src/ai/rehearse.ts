@@ -50,19 +50,32 @@ export function imagined(state: GameState, me: PlayerId, seed: number): GameStat
   return { ...state, game: g, pendingPlayerIds: pendingOf(g) }
 }
 
-/** The best of a few plans, once each has been played out. `choose` is how everybody plays meanwhile. */
-export function rehearsed(state: GameState, me: PlayerId, plans: MarkerPlan[], choose: (state: GameState, player: PlayerId, seed: number) => GameAction, seed = 0): GameAction {
+/** One plan to be played out in one deal of the hidden cards. */
+export interface Rehearsal {
+  kind: 'rehearsal'
+  action: GameAction
+  deal: number
+}
+
+/** The best of a few plans, once each has been played out. Asks for the plays of one deal at a time, each of which is worked out by itself (`rehearse`), and is given what they came to. */
+export function* rehearsals(plans: MarkerPlan[]): Generator<Rehearsal[], GameAction, unknown[]> {
   const close = contenders(plans)
   const sums = close.map(() => 0)
   for (let deal = 0; deal < WEIGHTS.rehearse; deal++) {
     const best = Math.max(...sums)
     for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
     if (sums.filter((x) => x > -Infinity).length < 2) break
-    const own = seed * 7919 + state.actionHistory.length * 31 + deal
-    const from = imagined(state, me, own)
-    for (const [i, { action }] of close.entries()) if (sums[i] > -Infinity) sums[i] += playedOut(from, me, action, own, choose)
+    const live = [...sums.keys()].filter((i) => sums[i] > -Infinity)
+    const worth = (yield live.map((i): Rehearsal => ({ kind: 'rehearsal', action: close[i].action, deal }))) as number[]
+    live.forEach((i, k) => (sums[i] += worth[k]))
   }
   return close[sums.indexOf(Math.max(...sums))].action
+}
+
+/** What one play of a plan comes to. `choose` is how everybody plays meanwhile. */
+export function rehearse(state: GameState, me: PlayerId, { action, deal }: Rehearsal, choose: (state: GameState, player: PlayerId, seed: number) => GameAction, seed = 0): number {
+  const own = seed * 7919 + state.actionHistory.length * 31 + deal
+  return playedOut(imagined(state, me, own), me, action, own, choose)
 }
 
 /** What the position is worth to the player at the start of the next turn (or as many turns ahead as `ahead` says), or the end of the game; -Infinity if the plan can't be carried out. */

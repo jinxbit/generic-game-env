@@ -24,12 +24,12 @@
 // the empire is named in `fresh`. ai.test.ts checks it against the rules.
 
 import { sorted, type Ctx } from '../engine/context.ts'
-import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, resourceCounts } from '../engine/harvest.ts'
+import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, religiousValue, resourceCounts } from '../engine/harvest.ts'
 import { crossingDefence } from '../engine/manoeuvre.ts'
 import { inRegion } from '../engine/map.ts'
 import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
-import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
+import { ageOfEmpire, allied, fortifiedFor, ix, religionsOf, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
 import { Reach } from './reach.ts'
@@ -222,6 +222,8 @@ export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
   private readonly slow = new Map<string, number | null>()
   private readonly extras = new Map<EmpireId, number>()
+  /** What each empire brings to the religions it follows, at the start. */
+  private readonly devotion = new Map<EmpireId, string>()
   /** Whether a land area counts for an empire of an age: by the two, then by area. */
   private readonly counts = new Map<string, Map<AreaId, boolean>>()
   private readonly incomes = new Map<string, number>()
@@ -315,6 +317,7 @@ export class Evaluator {
     for (const e of Object.values(base.g.empires)) {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
+      if (WEIGHTS.fed) this.devotion.set(e.id, devotionOf(base, e))
     }
     this.slowValues(base)
   }
@@ -388,6 +391,16 @@ export class Evaluator {
     return others.reduce((n, p) => n - (ctx.g.players[p]?.glory ?? 0) * (this.shares.get(p) ?? this.rivalry), ctx.g.players[this.me]?.glory ?? 0)
   }
 
+  /** What all the other empires would take at a Harvest now: the player's own in full, less the rivals' share. */
+  elsewhere(ctx: Ctx, than: EmpireId): number {
+    let n = 0
+    for (const [id, glory] of this.harvest(ctx)) {
+      const owner = ctx.g.empires[id].owner
+      if (id !== than) n += owner === this.me ? glory : -glory * (this.shares.get(owner) ?? this.rivalry)
+    }
+    return n
+  }
+
   /** How much building for later still matters: 1 with many turns to go, 0 on the last. */
   early(): number {
     return Math.min(1, (this.turns - 1) / 6)
@@ -410,6 +423,7 @@ export class Evaluator {
       return col
     }
     const out = new Map<EmpireId, number>()
+    const moved = WEIGHTS.fed ? this.religionsMoved(ctx, fresh) : null
     empires.forEach((e, i) => {
       let n = 0
       let nearer = 0
@@ -425,11 +439,26 @@ export class Evaluator {
       }
       near?.set(e.id, nearer)
       if (reach && e.owner === this.me) reach.set(e.id, this.reachOf(ctx, census, e, i, fresh, column))
-      const extras = fresh.has(e.id) || !this.extras.has(e.id) ? extrasOf(ctx, e) : this.extras.get(e.id)!
+      const extras = fresh.has(e.id) || !this.extras.has(e.id) || (moved?.size && religionsOf(e).some((r) => moved.has(r))) ? extrasOf(ctx, e) : this.extras.get(e.id)!
       lasting?.set(e.id, extras)
       out.set(e.id, n + extras)
     })
     return out
+  }
+
+  /**
+   * The religions whose glory is shared out anew, because an empire took one up, gave it up, left the map or changed what its temples count for. The
+   * table pays the leaders more the more follow a religion, so one that follows without leading only feeds the others (Lior, 28 Dec 2026).
+   */
+  private religionsMoved(ctx: Ctx, fresh: ReadonlySet<EmpireId>): Set<string> {
+    const moved = new Set<string>()
+    for (const [id, was] of this.devotion) {
+      const e = ctx.g.empires[id]
+      if (e && !fresh.has(id)) continue
+      const is = e ? devotionOf(ctx, e) : ''
+      if (is !== was) for (const r of [...religionsOf(this.base.g.empires[id]), ...(e ? religionsOf(e) : [])]) moved.add(r)
+    }
+    return moved
   }
 
   /** What each empire holds in this position, from an earlier one where that is the same. */
@@ -732,6 +761,9 @@ const scoresAs = (c: GloryCategory, x: Pick<Counted, 'land' | 'counts' | 'region
   x.counts && !(c.areaKind === 'land' && !x.land) && !(c.areaKind === 'sea' && x.land) && !(c.kind === 'nonEuropean' ? europe && inside(x, europe) : c.region && !inside(x, c.region))
 
 const inside = (x: Pick<Counted, 'regions'>, region: string): boolean => region === 'world' || (x.regions?.has(region) ?? false)
+
+/** The religions an empire follows, and what its temples of each count for. */
+const devotionOf = (ctx: Ctx, e: Empire): string => religionsOf(e).map((r) => (e.renouncedReligions.includes(r) ? r : `${r} ${religiousValue(ctx, e, r)}`)).join()
 
 /** Glory beyond the card's categories: temples, holy sites, Hinduism (engine/harvest.ts). */
 function extrasOf(ctx: Ctx, e: Empire): number {

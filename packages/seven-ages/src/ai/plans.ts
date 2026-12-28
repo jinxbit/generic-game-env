@@ -359,6 +359,22 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     pieces.forEach((u, i) => (u.area = from[i]))
     return v
   }
+  /**
+   * What units with a Strategist could win on top by marching on: units with one move again once everybody has (06.074). One stays to hold where
+   * they came to.
+   */
+  const marchingOn = (unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[], gain: number): number => {
+    if (!WEIGHTS.marshal || step.strategistOnly || unitIds.length < 2 || !leaderIds.some((id) => state.game.leaders[id]?.types.includes('strategist'))) return 0
+    const m = ix(ctx)
+    const to = path[path.length - 1]
+    let most = 0
+    for (const next of m.neighbours.get(to) ?? []) {
+      const holder = state.game.areas[next]?.heldBy
+      if (m.area.get(next)!.kind !== 'land' || wayIn(ctx, to, next) === 'sea' || (holder && state.game.empires[holder]?.owner === me)) continue
+      most = Math.max(most, worth(unitIds.slice(0, 1), [], path, [{ unitIds: unitIds.slice(1), leaderIds, path: [...path, next] }]) - gain)
+    }
+    return WEIGHTS.marshal * most
+  }
   // Every way to send part of a stack somewhere, as the map stands before anyone moves.
   const ideas: MoveIdea[] = []
   const standing = sorted(readingContext(state)).unitsByArea!
@@ -403,7 +419,8 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
           for (const n of new Set(foes ? [...sizes, all] : sizes)) {
             if (n < 1 || n > alike.length) continue
             const unitIds = alike.slice(0, n)
-            ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: worth(unitIds, leaderIds, path) })
+            const gain = worth(unitIds, leaderIds, path)
+            ideas.push({ unitIds, ...(leaderIds.length ? { leaderIds } : {}), path, gain: gain + marchingOn(unitIds, leaderIds, path, gain) })
           }
         }
       }
@@ -446,7 +463,8 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       if (others.includes(null)) continue
       unitIds = others as UnitId[]
     }
-    const gain = worth(unitIds, leaderIds, idea.path, others)
+    const plain = worth(unitIds, leaderIds, idea.path, others)
+    const gain = plain + (others.length ? 0 : marchingOn(unitIds, leaderIds, idea.path, plain))
     if (gain <= WORTHWHILE) continue
     if (left.length && gain < left[0].gain - 1e-9) {
       left = [...left, { ...idea, unitIds, gain }].sort((a, b) => b.gain - a.gain)
@@ -552,6 +570,8 @@ function partText(state: GameState, part: CivilisePart): Omit<Idea, 'worth'> {
     }
     case 'ADOPT':
       return { text: `Adopt ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'} from the ${empire(part.fromEmpireId)}` }
+    case 'DISCARD_FAITH':
+      return { text: `Give up ${ARTEFACT_BY_ID[part.artefact]?.name ?? 'a religion'}` }
     case 'PROMOTE_NAMED':
       return { text: `Promote ${part.name} in ${area(part.area)}` }
     case 'FOUND_RELIGION':
@@ -595,6 +615,10 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
       // A Religious leader can start one with no card and nobody else's.
       if (e && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) for (const x of Object.values(ARTEFACT_BY_ID)) if (x.kind === 'religion') out.push({ type: 'FOUND_RELIGION', artefact: x.id })
+      break
+    case 'discard':
+      // One it follows without leading may only feed the others. With its card in hand, in peace.
+      if (e && WEIGHTS.fed) for (const artefact of religionsOf(e)) for (const cardId of [undefined, g.players[me].hand.find((c) => cardById(c).artefact === artefact)]) out.push({ type: 'DISCARD_FAITH', artefact, ...(cardId === undefined ? {} : { cardId }) })
       break
     case 'modernise':
       if (!e) break

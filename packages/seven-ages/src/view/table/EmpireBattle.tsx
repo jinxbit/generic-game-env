@@ -32,6 +32,9 @@ function ending(chronicle: ChronicleEvent[], event: ChronicleEvent, ids: EmpireI
   for (let i = chronicle.findIndex((e) => e.seq === event.seq) - 1; i >= 0; i--) {
     const e = chronicle[i]
     if (!['retreat', 'nuke', 'leaderLost', 'eliteLost', 'event'].includes(e.kind)) break
+    // Scorched Earth tells of a retreat even where nobody was left to make it.
+    const { to, pursued, stranded } = (e.data ?? {}) as { to?: Record<string, number>; pursued?: number; stranded?: number }
+    if (e.kind === 'retreat' && to && !Object.keys(to).length && !pursued && !stranded) continue
     if ((e.kind === 'retreat' || e.kind === 'nuke') && e.areas?.[0] === event.areas?.[0] && !e.empires?.some((x) => ids.includes(x))) out.unshift(e.text)
   }
   return out

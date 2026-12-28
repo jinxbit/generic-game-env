@@ -333,6 +333,12 @@ describe('the Empire history panel', () => {
     expect(text).toContain('Scorched Earth, played by Alice on Celts')
     expect(text).toContain('each side lost half its units there, rounded up')
     expect(text).toContain('No round was fought.')
+    // The other side's retreat is told, unless nobody was left to make it.
+    const retreat = (to: Record<string, number>) => ({ ...t, g: { ...t.g, chronicle: [event({ seq: 4, kind: 'retreat', text: 'The Celts retreat.', areas: ['austria'], empires: ['b'], data: { to, pursued: 0, stranded: 0 } }), battle] } })
+    rerender(<EmpireBattle t={retreat({})} event={battle} army={army} ids={['a']} />)
+    expect(container.textContent).not.toContain('retreat.')
+    rerender(<EmpireBattle t={retreat({ alps: 1 })} event={battle} army={army} ids={['a']} />)
+    expect(container.textContent).toContain('The Celts retreat.')
     // A battle from before the units were kept, or with types nobody may see: the counts alone.
     rerender(<EmpireBattle t={t} event={battle} army={undefined} ids={['a']} />)
     expect(container.textContent).toContain('lost 4 units')

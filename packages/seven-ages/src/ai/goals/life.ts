@@ -65,6 +65,8 @@ export interface Prospects {
   lives: Map<EmpireId, Life>
   /** The weightiest first. */
   dangers: Danger[]
+  /** Those that only marching away would call up (`Danger.ifLeft`), the weightiest first. */
+  exposed: Danger[]
   chances: Chance[]
 }
 
@@ -109,16 +111,18 @@ export function prospectsOf(ctx: Ctx, me: PlayerId, ev: Evaluator): Prospects {
   let found = known.get(ev)
   if (found) return found
   const rates = ev.harvest(ctx)
-  const [dangers, chances] = [dangersOf(ctx, me, ev, rates), chancesOf(ctx, me, ev, rates)]
+  const [all, chances] = [dangersOf(ctx, me, ev, rates), chancesOf(ctx, me, ev, rates)]
+  const [dangers, exposed] = [all.filter((d) => !d.ifLeft), all.filter((d) => d.ifLeft)]
   const lives = new Map(
     Object.values(ctx.g.empires)
       .filter((e) => e.owner === me)
       .map((e) => [e.id, lifeOf(ctx, e, rates, chances.filter((c) => c.empireId === e.id), dangers.filter((d) => d.empireId === e.id), ev.turns)]),
   )
-  for (const d of dangers) d.loss = Math.max(0, -lives.get(d.empireId)!.worth(d.change))
+  for (const d of all) d.loss = Math.max(0, -lives.get(d.empireId)!.worth(d.change)) * (d.ifLeft ? WEIGHTS.exposed : 1)
   for (const c of chances) c.worth = Math.max(0, lives.get(c.empireId)!.worth(c.change))
   dangers.sort((a, b) => nearness(b) - nearness(a))
+  exposed.sort((a, b) => nearness(b) - nearness(a))
   chances.sort((a, b) => b.chance * b.worth - a.chance * a.worth)
-  known.set(ev, (found = { lives, dangers, chances }))
+  known.set(ev, (found = { lives, dangers, exposed, chances }))
   return found
 }

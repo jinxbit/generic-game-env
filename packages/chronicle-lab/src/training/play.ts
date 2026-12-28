@@ -9,7 +9,7 @@
 // after the game.
 import { gzipSync } from 'node:zlib'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
-import { chooseMove, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import { chooseWithCare, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
@@ -32,6 +32,8 @@ const MOST_MOVES = 20_000
 export function playGame(job: Job): GameResult {
   const began = Date.now()
   const today = { ...WEIGHTS }
+  // Playing turns out in its head takes ten times as long as all the rest: only where the round asks for it.
+  const quick = { ...today, rehearse: 0 }
   const random = testRandom(job.seed)
   let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...job.options, endAfterTurn: job.turns } })
   const ids = Object.keys(s.game.players).sort()
@@ -55,8 +57,8 @@ export function playGame(job: Job): GameResult {
         }
       }
       const seat = ids.indexOf(me)
-      Object.assign(WEIGHTS, today, job.seats[seat])
-      const wish = chooseMove(s, me, job.seed)
+      Object.assign(WEIGHTS, quick, job.seats[seat])
+      const wish = chooseWithCare(s, me, job.seed)
       try {
         s = play(s, wish, random)
       } catch (error) {

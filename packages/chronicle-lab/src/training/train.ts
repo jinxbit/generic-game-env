@@ -82,7 +82,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     games: number('games', kind === 'learn' ? 200 : 120),
     seed: number('seed', kind === 'learn' ? 1000 : 500_000),
     code: code(),
-    base: { ...WEIGHTS, ...numbersOf('against') },
+    base: { ...WEIGHTS, rehearse: 0, ...numbersOf('against') },
     info: Object.fromEntries(Object.entries(WEIGHT_INFO).map(([k, { label, group, means }]) => [k, { label, group, means }])),
   }
   if (kind === 'learn') {
@@ -96,7 +96,7 @@ function start(kind: Round['kind'], id: string | undefined): void {
     if (Object.keys(levels).length) round.levels = levels
     const still = named?.filter((k) => round.base[k] <= 0 && !levels[k]) ?? []
     if (still.length) throw new Error(`${still.join(', ')}: a number that is 0 or less can't be halved or doubled. Give it a start with --against ${still[0]}=….`)
-    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0), spread: number('spread', 2) })
+    Object.assign(round, { shaken: named ?? (Object.keys(WEIGHTS) as (keyof Weights & string)[]).filter((k) => round.base[k] > 0 && WEIGHT_INFO[k].group !== 'Fixes'), spread: number('spread', 2) })
   }
   else {
     const candidate = numbersOf('change')

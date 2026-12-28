@@ -29,7 +29,7 @@ const CLOSE = 2
 const MOST = 4
 /** Dropped after a deal when it lies this far behind (glory). */
 const BEHIND = 3
-/** More moves than a turn ever took: a turn that doesn't end is judged where it stands. */
+/** More moves than a turn ever took: one that doesn't end is judged where it stands. */
 const MOST_MOVES = 3000
 
 export const contenders = (plans: MarkerPlan[]): MarkerPlan[] => plans.filter((x) => x.total > plans[0].total - CLOSE).slice(0, MOST)
@@ -65,7 +65,7 @@ export function rehearsed(state: GameState, me: PlayerId, plans: MarkerPlan[], c
   return close[sums.indexOf(Math.max(...sums))].action
 }
 
-/** What the position is worth to the player at the start of the next turn, or the end of the game; -Infinity if the plan can't be carried out. */
+/** What the position is worth to the player at the start of the next turn (or as many turns ahead as `ahead` says), or the end of the game; -Infinity if the plan can't be carried out. */
 function playedOut(from: GameState, me: PlayerId, plan: GameAction, seed: number, choose: (state: GameState, player: PlayerId, seed: number) => GameAction): number {
   // One stream for the whole turn: its own, never the game's.
   const random = createRandom('seven-ages-rehearsal', seed)
@@ -76,7 +76,7 @@ function playedOut(from: GameState, me: PlayerId, plan: GameAction, seed: number
   let s = step(from, plan)
   if (!s) return -Infinity
   glance(true, () => {
-    for (let i = 0; i < MOST_MOVES && s!.status === 'active' && !(s!.game.turn > from.game.turn && s!.game.step.kind === 'markers'); i++) {
+    for (let i = 0; i < MOST_MOVES * WEIGHTS.ahead && s!.status === 'active' && !(s!.game.turn >= from.game.turn + WEIGHTS.ahead && s!.game.step.kind === 'markers'); i++) {
       const who = pendingOf(s!.game)[0]
       const next = who && step(s!, choose(s!, who, seed + i))
       if (!next) break

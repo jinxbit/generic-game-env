@@ -372,3 +372,108 @@ function nearestPoints(a: Seg, b: Seg): Seg {
   const mean = (k: number) => ties.reduce((t, l) => t + l[k], 0) / ties.length
   return [mean(0), mean(1), mean(2), mean(3)]
 }
+
+/** Lattice points a square for the routes of borderLinks: an arm is two wide, so its middle is one of them. */
+const FINE = 10
+/** Room this far round a point (grid units) makes it part of a tile: an arm, 0.2 wide, has less. */
+const BROAD = 0.25
+/** How far in from an edge to look for the tile: enough for the room round it to clear the edge, at a 45-degree neck too. */
+const DEEP = 0.43
+
+/** Whether a point lies in a shape. A plain loop: borderLinks asks it many thousand times as the map opens. */
+function within(shape: Seg[], x: number, y: number): boolean {
+  let odd = false
+  for (const [x1, y1, x2, y2] of shape) if (y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)) odd = !odd
+  return odd
+}
+
+/** Directions to look round a point, a little askew so none runs along a shape's edges. */
+const ROUND = Array.from({ length: 8 }, (_, i): Point => [Math.cos((i * Math.PI) / 4 + 0.1) * BROAD, Math.sin((i * Math.PI) / 4 + 0.1) * BROAD])
+
+/**
+ * The land borders that are hard to see on the tiles: the two areas meet only
+ * where a thin arm of one reaches round or between other areas, so what lies
+ * beside the arm looks like the neighbour instead (Siam once reached Malaya
+ * under Cambodia: Lior, 28 Dec 2026). Each comes with the way from tile to tile
+ * through the arm, as corner points in grid units, to draw a line along.
+ */
+export function borderLinks(g: GridLayout, borders: { a: string; b: string; arrow?: unknown }[]): { a: string; b: string; way: Point[] }[] {
+  const shapes = new Map<string, Seg[]>()
+  const shapeOf = (id: string) => shapes.get(id) ?? shapes.set(id, segments(g.shapes.get(id) ?? '')).get(id)!
+  /** Whether an area is a tile round a point, not an arm. */
+  const broad = (id: string) => {
+    const shape = shapeOf(id)
+    return ([x, y]: Point) => ROUND.every(([rx, ry]) => within(shape, x + rx, y + ry))
+  }
+  return borders.flatMap(({ a, b, arrow }) => {
+    if (arrow) return []
+    // Clear when they meet tile to tile, over more than a neck's width.
+    const clear = sharedOnce(g, a, b).reduce((t, [x1, y1, x2, y2]) => {
+      const len = Math.hypot(x2 - x1, y2 - y1)
+      const n = Math.max(1, Math.round(len * 15))
+      const [ux, uy] = [((y2 - y1) / len) * DEEP, (-(x2 - x1) / len) * DEEP]
+      const deep = Array.from({ length: n }, (_, i): Point => [x1 + ((x2 - x1) * (i + 0.5)) / n, y1 + ((y2 - y1) * (i + 0.5)) / n]).filter(([x, y]) => [a, b].every((id) => broad(id)([x + ux, y + uy]) || broad(id)([x - ux, y - uy])))
+      return t + (len * deep.length) / n
+    }, 0)
+    if (clear > 0.13) return []
+    const way = route([shapeOf(a), shapeOf(b)], broad(a), broad(b))
+    // A short one only turns the corner between two tiles that lie corner to corner, which shows by itself.
+    return way && lengthOf(way) >= 1 ? [{ a, b, way: trimmed(trimmed(way).reverse()).reverse() }] : []
+  })
+}
+
+const lengthOf = (way: Point[]) => way.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - way[i - 1][0], p[1] - way[i - 1][1]) : 0), 0)
+
+/** A way without its first quarter of a square, so its end lies just inside the tile, clear of the name and the pieces. */
+function trimmed(way: Point[]): Point[] {
+  let left = 0.25
+  for (let i = 1; i < way.length; i++) {
+    const [[x1, y1], [x2, y2]] = [way[i - 1], way[i]]
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    if (len > left) return [[+(x1 + ((x2 - x1) * left) / len).toFixed(3), +(y1 + ((y2 - y1) * left) / len).toFixed(3)], ...way.slice(i)]
+    left -= len
+  }
+  return way
+}
+
+/** The shortest way along the middle of some shapes from one place to another, as its corner points; null if there is none. */
+function route(shapes: Seg[][], from: (p: Point) => boolean, to: (p: Point) => boolean): Point[] | null {
+  const inside = (x: number, y: number) => shapes.some((s) => within(s, x, y))
+  const at = ([i, j]: Point): Point => [i / FINE, j / FINE]
+  const rooms = new Map<string, boolean>()
+  /** Whether a lattice point is well inside the shapes; checked a little askew, clear of the edges the shapes share. */
+  const free = ([i, j]: Point) => {
+    const key = `${i},${j}`
+    let ok = rooms.get(key)
+    if (ok === undefined) rooms.set(key, (ok = [[0.04, 0.03], [-0.03, 0.04], [-0.04, -0.03], [0.03, -0.04]].every(([dx, dy]) => inside(i / FINE + dx, j / FINE + dy))))
+    return ok
+  }
+  const xs = shapes.flat().map((s) => s[0])
+  const ys = shapes.flat().map((s) => s[1])
+  const open = new Map<string, { p: Point; d: number; prev: Point[] }>()
+  for (let i = Math.floor(Math.min(...xs) * FINE); i <= Math.max(...xs) * FINE; i++)
+    for (let j = Math.floor(Math.min(...ys) * FINE); j <= Math.max(...ys) * FINE; j++) if (from(at([i, j])) && free([i, j])) open.set(`${i},${j}`, { p: [i, j], d: 0, prev: [] })
+  const done = new Set<string>()
+  while (open.size) {
+    let key = ''
+    let best = { p: [0, 0] as Point, d: Infinity, prev: [] as Point[] }
+    for (const [k, o] of open) if (o.d < best.d) [key, best] = [k, o]
+    open.delete(key)
+    done.add(key)
+    const way = [...best.prev, best.p]
+    if (to(at(best.p))) {
+      // Only where it turns.
+      const turn = way.filter((p, i) => !way[i - 1] || !way[i + 1] || p[0] - way[i - 1][0] !== way[i + 1][0] - p[0] || p[1] - way[i - 1][1] !== way[i + 1][1] - p[1])
+      return turn.map(at)
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const p: Point = [best.p[0] + dx, best.p[1] + dy]
+      const k = `${p}`
+      if (done.has(k) || !free(p)) continue
+      const d = best.d + Math.hypot(dx, dy)
+      const known = open.get(k)
+      if (!known || d < known.d - 1e-9) open.set(k, { p, d, prev: way })
+    }
+  }
+  return null
+}

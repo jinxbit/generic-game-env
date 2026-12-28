@@ -23,7 +23,8 @@
 // History map plays or steps through their moments alone, and the
 // controls and what happened are here too, as on a phone this panel stands
 // where the timeline would. Meanwhile a tap on an event or a turn goes there, and
-// a Harvest is written out by category (./EmpireHarvest.tsx).
+// a battle is written out with its armies, cards and rounds (./EmpireBattle.tsx), a
+// Harvest by category (./EmpireHarvest.tsx).
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ChronicleEvent, Empire, EmpireId } from '../../types.ts'

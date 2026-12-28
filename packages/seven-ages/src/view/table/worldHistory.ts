@@ -12,20 +12,31 @@
 // Kept between calls: a new move adds to the walk, and an Undo goes back to
 // the start of the turn it falls in rather than to the beginning.
 //
-// The same walk keeps every empire's income and spending (./moneyLedger.ts).
+// The same walk keeps every empire's income and spending (./moneyLedger.ts), and
+// which units each battle's two armies were made of: its chronicle event names
+// them by id only, and the fallen are gone by the time it is told.
 //
 // No React, no I/O.
 
 import type { GameState as PlatformState } from '@game-platform/sdk'
 import type { PastStates, PastStep } from '@game-platform/sdk/ui'
 import { ageOf } from '../../data/progress.ts'
+import { HIDDEN_UNIT } from '../../engine/query.ts'
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { GameState } from '../../rules.ts'
 import { ledgerAfter, type Ledger } from './moneyLedger.ts'
-import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
+import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData, UnitId } from '../../types.ts'
 
 /** What each empire gained (or lost) in each turn, bought glory included, by turn; only turns and empires with something. */
 export type EarnedGlory = Record<number, Record<EmpireId, number>>
+
+/** The unit types an army stood with as a battle began, by what became of them; null for one that can't be told. */
+export interface Army {
+  lived: (string | null)[]
+  fell: (string | null)[]
+}
+/** Each battle's two armies, by its chronicle event's number. */
+export type Armies = Record<number, { active: Army; defender: Army }>
 
 export interface WorldMoment {
   turn: number
@@ -38,6 +49,8 @@ export interface WorldMoment {
   /** Areas whose holder, city, capital or temple changed. */
   changed: AreaId[]
   battles: AreaId[]
+  /** Who fought in them. */
+  armies: Armies
   /** Land areas each empire holds. */
   held: Record<EmpireId, number>
   /** All the glory each empire has brought its player so far, fallen empires included (gloryAfter). */
@@ -154,7 +167,7 @@ function gloryGains(events: ChronicleEvent[]): { id: EmpireId; n: number; turn: 
   })
 }
 
-function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, earned: EarnedGlory, ledger: Ledger, seq: number): WorldMoment {
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, earned: EarnedGlory, ledger: Ledger, seq: number, armies: Armies = {}): WorldMoment {
   return {
     turn: g.turn,
     age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
@@ -162,6 +175,7 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
     events,
     changed: before ? changedAreas(before, g) : [],
     battles: [...new Set(events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? []))],
+    armies,
     held: heldLand(g),
     glory,
     earned,
@@ -209,6 +223,20 @@ export function changesText(before: GameData, m: WorldMoment): string[] {
   return [...[...taken].map(([who, where]) => `${people(who)} now ${holds(who)} ${where.join(', ')}.`), ...(left.length ? [`Nobody holds ${left.join(', ')} any more.`] : []), ...out]
 }
 
+/** The armies of the battles in `events`; `typeOf` a unit of theirs, fallen or not. */
+function armiesOf(events: ChronicleEvent[], typeOf: (id: UnitId) => string | undefined): Armies {
+  const types = (ids: UnitId[]) => ids.map((id) => {
+    const type = typeOf(id)
+    return type === undefined || type === HIDDEN_UNIT ? null : type
+  })
+  return Object.fromEntries(events.flatMap((e) => {
+    const units = e.kind === 'battle' ? (e.data?.units as Record<'active' | 'defender', { lived: UnitId[]; fell: UnitId[] }> | undefined) : undefined
+    if (!units) return []
+    const army = ({ lived, fell }: { lived: UnitId[]; fell: UnitId[] }) => ({ lived: types(lived), fell: types(fell) })
+    return [[e.seq, { active: army(units.active), defender: army(units.defender) }]]
+  }))
+}
+
 export interface WorldHistory {
   /**
    * Walks `past` (on from the last call where it can) and returns its
@@ -234,6 +262,8 @@ export function worldHistory(): WorldHistory {
   /** The last chronicle event seen. */
   let seq = -1
   let marks: Mark[] = []
+  /** The type of every unit in the conflict under way, from its start: those that fall in its first rounds are gone when it ends. */
+  let fighting: Record<UnitId, string> = {}
 
   const gameOf = (s: PlatformState) => s.game as GameData
 
@@ -254,6 +284,7 @@ export function worldHistory(): WorldHistory {
     let same = 0
     while (same < done.length && same < past.steps.length && done[same] === stepKey(past.steps[same])) same++
     if (state && same === done.length) return
+    fighting = {}
     marks = marks.filter((m) => m.done <= same)
     const mark = marks.at(-1)
     if (!mark) return restart(past)
@@ -274,6 +305,8 @@ export function worldHistory(): WorldHistory {
     done.push(stepKey(step))
     if (!step.inEffect) return
     const g = gameOf(after)
+    const { units } = gameOf(before)
+    const typeOf = (id: UnitId) => fighting[id] ?? units[id]?.type ?? g.units[id]?.type
     const last = moments[moments.length - 1]
     const fresh: ChronicleEvent[] = []
     for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].seq > seq; i--) fresh.unshift(g.chronicle[i])
@@ -283,9 +316,12 @@ export function worldHistory(): WorldHistory {
     ledger = ledgerAfter(ledger, before as GameState, g, step.entry.action.type, fresh)
     pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
     if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
-      moments.push(moment(g, last.game, pending, glory, earned, ledger, seq))
+      moments.push(moment(g, last.game, pending, glory, earned, ledger, seq, armiesOf(fresh, typeOf)))
       pending = []
     }
+    // Told of the battle that ended first: the next one may have begun in the same move.
+    const start = g.step.kind === 'conflicts' ? g.step.conflict?.startUnits : undefined
+    fighting = start ? Object.fromEntries([...start.active, ...start.defender].flatMap((id) => (typeOf(id) ? [[id, typeOf(id)!]] : []))) : {}
     if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, earned, ledger, seq })
   }
 

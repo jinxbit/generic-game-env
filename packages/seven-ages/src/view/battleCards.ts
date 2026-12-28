@@ -54,6 +54,12 @@ const IDLE: Record<string, string> = {
   treason: 'that side gained no unit',
 }
 
+/** Cards that end the battle at once, and what that did to both sides (their own line tells only who played what). */
+const ENDS: Record<string, string> = {
+  scorchedEarth: 'It ended the battle: each side lost half its units there, rounded up, and any city, fort or artefact there was destroyed.',
+  treachery: 'It ended the battle: the other side had to retreat.',
+}
+
 const eventName = (cardId: number) => cardById(cardId).event.name
 
 /** A card's chronicle line without its own name in front. */
@@ -103,8 +109,9 @@ export function battleCardLines(event: Pick<ChronicleEvent, 'seq' | 'data'>, chr
       const r = rounds.find((x) => x.round === w.round)
       return (r && roundLine(w, r, names)) ?? []
     })
-    lines.push(...(p.did ?? []), ...turned)
-    if (p.did?.length || turned.length) return { ...line, lines, changed: 'yes' }
+    const ended = ENDS[p.effect ?? '']
+    lines.push(...(ended ? [ended] : []), ...(p.did ?? []), ...turned)
+    if (ended || p.did?.length || turned.length) return { ...line, lines, changed: 'yes' }
     const measured = p.effect !== undefined && (p.effect in IDLE || p.effect in BONUS_UNITS)
     if (!measured) return { ...line, lines: lines.length ? lines : ['No effect in this version.'], changed: lines.length ? 'unknown' : 'no' }
     const unused = p.effect! in BONUS_UNITS || p.effect === 'backbone' ? !p.without?.length : false

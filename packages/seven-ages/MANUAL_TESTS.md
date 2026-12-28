@@ -156,7 +156,9 @@ Chinese for the endgame.
   only, with what happened to it under the buttons and its areas outlined; the
   buttons stay at the panel's top while it is scrolled. A Harvest lists each of
   its glory categories with its place then; a tap on one shows every empire's
-  place in it, and it stays open at the next Harvest. A
+  place in it, and it stays open at the next Harvest. A battle lists what each
+  side came with, lost and had left, the cards played with what each did, and
+  every round's totals; Rounds in full opens the result window. A
   tap on an event or a turn goes there; picking another empire follows that one
   from the same time; Contents and every other map mode show the past too, with
   the same steps; Stop brings the present back, in the map mode it began in or

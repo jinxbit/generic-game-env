@@ -37,6 +37,7 @@ import type { AreaId, EmpireId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
+import { EmpireBattle } from './EmpireBattle.tsx'
 import { EmpireHarvest } from './EmpireHarvest.tsx'
 import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
@@ -342,7 +343,7 @@ export function Whose({ ids, nameOf, setOf }: { ids: EmpireId[]; nameOf: (id: Em
   )
 }
 
-/** When the followed empires' moment was and what happened to them there, a Harvest with every category (./EmpireHarvest.tsx), for its panel (./EmpireHistory.tsx). */
+/** When the followed empires' moment was and what happened to them there, a battle with its armies and cards (./EmpireBattle.tsx) and a Harvest with every category (./EmpireHarvest.tsx), for its panel (./EmpireHistory.tsx). */
 export function FollowText({ h, t }: { h: History; t: Table }) {
   const { following, moments, at, years } = h
   if (!following) return null
@@ -364,6 +365,7 @@ export function FollowText({ h, t }: { h: History; t: Table }) {
           <li key={i}>
             {ids.length > 1 && <Whose ids={x.ids} nameOf={name} setOf={(id) => empireNow(moments, id)?.counterSet} />}
             {x.text}
+            {x.e?.kind === 'battle' && <EmpireBattle t={t} event={x.e} army={moments[at].armies[x.e.seq]} ids={ids} />}
             {x.e?.kind === 'harvest' && x.ids.map((id) => <EmpireHarvest key={id} t={t} past={h.past} event={x.e!} id={id} ids={ids} />)}
           </li>
         )) : <li className="text-neutral-500">Nothing of {ids.length > 1 ? 'theirs' : 'its own'} at this moment.</li>}

@@ -678,12 +678,15 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
 /**
  * The cards to give up at a Destiny: with room for another empire and none in
  * the hand worth starting, all that aren't worth more than a card
- * drawn in their place; else only the useless. The best few stay to trade with.
+ * drawn in their place; else only the useless. The best few stay to trade with,
+ * unless there is no empire yet to trade: one player sat through five turns with
+ * six cards that were worth something, and none to start (28 Dec 2026).
  */
 export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
   const ctx = readingContext(state)
   const hand = ctx.g.players[me].hand
   const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
+  if (searching && WEIGHTS.redraw && !empiresOf(ctx, me).length) return [...hand]
   const least = searching ? 0.8 : 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.

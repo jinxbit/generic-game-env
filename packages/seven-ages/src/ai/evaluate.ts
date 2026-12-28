@@ -32,6 +32,7 @@ import { areaIncome, waterIncome } from '../engine/production.ts'
 import { ageOfEmpire, allied, fortifiedFor, ix, stackOf, statsOf, unitType } from '../engine/query.ts'
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
+import { outlived } from './outlived.ts'
 import { Reach } from './reach.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, AreaState, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
@@ -201,7 +202,7 @@ interface Sides {
 }
 
 /** What a position's worth is made of; a goal's say goes by its id. */
-export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'cities' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | GoalId
+export type Part = 'glory' | 'harvests' | 'approach' | 'reach' | 'rivals' | 'land' | 'cities' | 'income' | 'units' | 'progress' | 'leaders' | 'elites' | 'artefacts' | 'disorder' | 'capital' | 'money' | 'room' | 'cards' | 'outlived' | GoalId
 
 export class Evaluator {
   private readonly categories = new Map<EmpireId, GloryCategory[]>()
@@ -225,6 +226,9 @@ export class Evaluator {
   /** The same by player, where the one in front counts for more than the one behind (WEIGHTS.front): what helps everybody else helps the leader most. */
   private readonly shares = new Map<PlayerId, number>()
 
+  /** The empire of the player's that is best given up (./outlived.ts), and what keeping it costs: all it seems to be worth, and what a new one would earn more. */
+  private readonly spent: { id: EmpireId; cost: number } | null = null
+
   /** They are assessed when a position is first judged: many decisions (a window with no card for it) judge none. */
   get goals(): readonly Assessment[] {
     if (typeof this.assessed === 'function') {
@@ -243,6 +247,11 @@ export class Evaluator {
   /** How much more another empire of its own is wanted, for its goals' sake. */
   get urgency(): number {
     return Math.max(0, ...this.goals.map((goal) => goal.urgency ?? 0))
+  }
+
+  /** Whether it is the player's empire best given up for a new one (./outlived.ts). */
+  givesUp(id: EmpireId): boolean {
+    return this.spent?.id === id
   }
 
   /** Whether an area is on the way to something its goals want. */
@@ -269,6 +278,8 @@ export class Evaluator {
       this.extras.set(e.id, extrasOf(base, e))
     }
     this.slowValues(base)
+    const old = WEIGHTS.outlived ? outlived(base, me, this.turns) : null
+    if (old) this.spent = { id: old.id, cost: this.seemsWorth(base, old.id) + WEIGHTS.outlived * old.gain }
   }
 
   private slowValues(base: Ctx): void {
@@ -286,6 +297,16 @@ export class Evaluator {
     let total = 0
     for (const n of this.parts(ctx, fresh, unborn).values()) total += n
     return total
+  }
+
+  /** What one of the player's empires adds to a position's worth, but for what rivals would make of its absence. */
+  private seemsWorth(ctx: Ctx, id: EmpireId): number {
+    const census = this.census(ctx)
+    const sides = { near: new Map<EmpireId, number>(), reach: new Map<EmpireId, number>(), lasting: new Map<EmpireId, number>() }
+    const income = this.harvest(ctx, census, new Set(), sides)
+    let total = 0
+    this.own(ctx, ctx.g.empires[id], census, income, sides, (_, n) => (total += n))
+    return total * (census.alive.get(id) ?? 0)
   }
 
   /** The same without what its goals say. */
@@ -320,16 +341,24 @@ export class Evaluator {
       const nearer = (near?.get(e.id) ?? 0) * WEIGHTS.approach * early * alive
       if (e.owner === this.me) {
         mine += alive
-        add('harvests', n)
-        add('approach', nearer)
-        if (reach?.has(e.id)) add('reach', reach.get(e.id)! * WEIGHTS.reach * early * alive)
-        this.means(ctx, e, census, (part, x) => add(part, x * alive))
+        this.own(ctx, e, census, income, { near, reach, lasting }, (part, x) => add(part, x * alive))
+        if (e.id === this.spent?.id) add('outlived', -this.spent.cost * alive)
       } else add('rivals', -(n + nearer) * (this.shares.get(e.owner) ?? this.rivalry))
     }
     add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))
     add('cards', WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0))
     for (const goal of this.goals) add(goal.id, goal.worth(ctx, rates))
     return parts
+  }
+
+  /** What one of the player's own is worth, if it lives. */
+  private own(ctx: Ctx, e: Empire, census: Census, income: ReadonlyMap<EmpireId, number>, sides: Sides, add: (part: Part, glory: number) => void): void {
+    const early = this.early()
+    const horizon = Math.min(this.turns, WEIGHTS.horizon)
+    add('harvests', (income.get(e.id) ?? 0) * horizon + (sides.lasting?.get(e.id) ?? 0) * (Math.min(this.turns, WEIGHTS.temples) - horizon))
+    add('approach', (sides.near?.get(e.id) ?? 0) * WEIGHTS.approach * early)
+    if (sides.reach?.has(e.id)) add('reach', sides.reach.get(e.id)! * WEIGHTS.reach * early)
+    this.means(ctx, e, census, add)
   }
 
   /** Glory in hand, less a share of the other players'. */

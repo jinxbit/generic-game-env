@@ -25,6 +25,7 @@ import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { matchingCounterSet } from './colours.ts'
 import { Evaluator } from './evaluate.ts'
+import { outlived } from './outlived.ts'
 import { wayIn } from './goals/strike.ts'
 import { WEIGHTS } from './weights.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
@@ -675,6 +676,13 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   return card.value / 7 + chance * (0.5 + glory / 12)
 }
 
+/** Whether the player wants an empire that no card in hand gives: there is room for one, or one to give up (./outlived.ts). */
+export function searchesHeir(state: GameState, me: PlayerId, ev: Evaluator): boolean {
+  const ctx = readingContext(state)
+  if (empiresOf(ctx, me).length < maxEmpires(ctx)) return !promising(state, me, ev).size
+  return Boolean(WEIGHTS.outlived && outlived(ctx, me, ev.turns, true) && !ctx.g.players[me].hand.some((id) => startable(ctx, id)))
+}
+
 /**
  * The cards to give up at a Destiny: with room for another empire and none in
  * the hand worth starting, all that aren't worth more than a card
@@ -685,8 +693,8 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
 export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[] {
   const ctx = readingContext(state)
   const hand = ctx.g.players[me].hand
-  const searching = empiresOf(ctx, me).length < maxEmpires(ctx) && !hand.some((id) => promising(state, me, ev).has(id))
-  if (searching && WEIGHTS.redraw && !empiresOf(ctx, me).length) return [...hand]
+  const searching = searchesHeir(state, me, ev)
+  if (searching && (WEIGHTS.redraw >= 2 || (WEIGHTS.redraw && !empiresOf(ctx, me).length))) return [...hand]
   const least = searching ? 0.8 : 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.

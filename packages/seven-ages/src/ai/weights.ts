@@ -59,6 +59,7 @@ export const WEIGHT_INFO = {
   // In seven of its own games, low empires gained about 1.3 in five turns, and one 1.6 or more short of a good rank came back in about a quarter of the cases.
   comeback: s('Empires’ lives', 'Coming back, each turn', 0.3, [0, 1.5, 0.05], 'Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner.'),
   comebackTurns: s('Empires’ lives', 'Turns to come back in', 5, [0, 10, 1], 'For how many turns coming back is counted.'),
+  outlived: s('Empires’ lives', 'Giving up one that earns nothing', 1, [0, 2, 0.5], 'With no room for another empire, one that took next to nothing at its last three Harvests is given up when a new one would earn more in the turns left: how much of that counts. 0: it is kept.'),
   soon: s('Empires’ lives', 'Chances and threats counted', 3, [0, 8, 1], 'How many of its best opportunities, and of its worst threats, decide where an empire is heading.'),
 
   threat: s('Security', 'Weight of threats', 1.4, [0, 3, 0.1], 'What the glory a threat could cost counts for in its moves: 0 ignores threats.'),
@@ -92,7 +93,7 @@ export const WEIGHT_INFO = {
 
   wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
   sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
-  redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
+  redraw: s('Fixes', 'New cards when it needs an empire', 2, [0, 2, 1], '2: with room for an empire, or one to give up, and none in hand worth starting, a Destiny changes the whole hand. 1: only with no empire on the map. 0: only the poor cards.'),
   exposed: s('Fixes', 'What marching away lets in', 0, [0, 1, 0.5], 'Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already. In 15 deals 1 saved no leaders and cost two battles a game.'),
   spareShip: s('Fixes', 'Ships of an island empire', 2, [0, 6, 1], 'What each of its first two ships is worth to an empire that can only leave over the sea, in glory: with one alone it is stuck once that is lost. 0: as before.'),
   shelter: s('Fixes', 'New leaders to safety', 1, [0, 1, 1], '1: a new leader goes where the danger is least. 0: as before, to the largest city.'),

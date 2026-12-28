@@ -81,6 +81,14 @@ describe('an empire that can win nothing any more', () => {
     expect(JSON.stringify(told)).toContain('done for')
   })
 
+  it('is not given up on the last turn, when no other could start any more', () => {
+    const { state, me, id } = spent()
+    const last: GameState = { ...state, game: { ...state.game, turn: 14 } }
+    const discard = (s: GameState) => explain(s, me, chooseMove(s, me)).choices.find((c) => c.empireId === id)!.options.find((o) => o.text === 'Discard the empire')!
+    expect(verdictOf(last, me, id)).toBeDefined()
+    expect(discard(last).worth).toBeLessThan(0)
+  })
+
   it('is all as before with the number at 0', () => {
     const { state, me, id } = spent()
     tuned({ doneFor: 0 }, () => {

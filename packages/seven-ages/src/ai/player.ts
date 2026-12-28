@@ -551,8 +551,8 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     const { g } = left
     seen(left, new Set())
     const alone = ev.value(left)
-    // One that is done for still brings a Destiny each turn, so it stays until there is a card to start another with.
-    if (ev.doneFor(empireId) && (empiresOf(ctx, me).length < maxEmpires(ctx) || !promising(state, me, ev).size)) return USELESS
+    // One that is done for still brings a Destiny each turn, so it stays until there is a card to start another with, and a next turn to start it in.
+    if (ev.doneFor(empireId) && (ev.turns <= 1 || empiresOf(ctx, me).length < maxEmpires(ctx) || !promising(state, me, ev).size)) return USELESS
     // An empire is only a means to glory: with no room for another, one that has had its day is worth giving
     // up for a better one next turn, though the start has to wait that long.
     if (empiresOf(ctx, me).length < maxEmpires(left)) return alone - now

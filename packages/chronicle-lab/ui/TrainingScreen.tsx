@@ -4,6 +4,7 @@
 // numbers and what training made of them, and any game of a round up close.
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { empireCurve, triedAt } from '../src/training/rounds.ts'
+import { gloryPage, watchPage } from './links.ts'
 import type { GameLine, RoundLine } from '../src/training/view.ts'
 import type { Estimate } from '../src/training/stats.ts'
 import type { Round } from '../src/training/types.ts'
@@ -365,9 +366,6 @@ function LineChart({ lines, turns, label, right, at, setAt }: { lines: Line[]; t
   )
 }
 
-/** The page that shows a game on its board, or one empire's history in it (packages/seven-ages/src/view/table/historyLink.tsx). */
-const watchPage = (round: string, game: number, empire?: string) => `/watch.html?round=${enc(round)}&game=${game}${empire ? `&empire=${enc(empire)}` : ''}`
-
 /**
  * A game's glory by turn: the players on one graph and, on another, what each empire has earned so far, in its
  * player's colour (Lior, 28 Dec 2026: "can you put the scores of the empires?", then "Put on a different graph").
@@ -412,25 +410,25 @@ function Game({ game, round }: { game: GameLine; round: Round }) {
           {lines.some((l) => l.until < turns) && <p className="muted small">Dashed (†): the empire is gone, its glory stays with the player.</p>}
         </figure>
       )}
-      {game.watchable && <p><a className="button" href={watchPage(round.id, game.n)}>Watch it on the board ›</a></p>}
+      {game.watchable && <p className="bar"><a className="button" href={watchPage(round.id, game.n)}>Watch it on the board ›</a> <a className="button" href={gloryPage(round.id, game.n)}>What each action did to the glory ›</a></p>}
       <p className="muted small">{at === null ? 'Glory at the end. Touch a graph to read a turn here.' : at ? `Glory at the end of turn ${at}.` : 'Glory at the start.'}</p>
       <table className="wide"><thead><tr><th>Player</th><th className="num">Glory</th><th>Its empires and their glory († gone){game.watchable && '; tap one for its history'}</th></tr></thead><tbody>{seats}</tbody></table>
-      <PerTurn empires={game.empires} name={name} />
+      <PerTurn empires={game.empires} name={name} pages={game.watchable ? (empire) => ({ history: watchPage(round.id, game.n, empire), glory: gloryPage(round.id, game.n, empire) }) : undefined} />
     </>
   )
 }
 
 /** What each empire earned in all and per turn, the best per turn first: its glory over the turns it was paid in, so a late or a short-lived one compares with the rest. */
-function PerTurn({ empires, name }: { empires: GameLine['empires']; name: (seat: number) => string }) {
+function PerTurn({ empires, name, pages }: { empires: GameLine['empires']; name: (seat: number) => string; pages?: (empire: string) => { history: string; glory: string } }) {
   const rows = empires.map((e) => ({ ...e, each: e.harvests ? e.glory / e.harvests : null })).sort((a, b) => (b.each ?? -Infinity) - (a.each ?? -Infinity))
   return (
     <figure>
-      <figcaption>What each empire earned <span className="muted small">(glory / turn: its total divided by its turns in play)</span></figcaption>
+      <figcaption>What each empire earned <span className="muted small">(glory / turn: its total divided by its turns in play{pages && '; tap one for its history'})</span></figcaption>
       <table className="wide">
         <thead><tr><th>Empire</th><th className="num">Total glory</th><th className="num">Turns</th><th className="num">Glory / turn</th></tr></thead>
         <tbody>{rows.map((e, i) => (
           <tr key={i}>
-            <td><i className={`key ${SEAT[e.seat]}`} /> {e.name}{!e.alive && ' †'}<div className="muted small">{name(e.seat)}</div></td>
+            <td><i className={`key ${SEAT[e.seat]}`} /> {pages ? <a href={pages(e.name).history} title="Its history, on the board">{e.name}</a> : e.name}{!e.alive && ' †'}<div className="muted small">{name(e.seat)}{pages && <> · <a href={pages(e.name).glory}>glory by action</a></>}</div></td>
             <td className="num">{String(e.glory).replace('-', '−')}</td>
             <td className="num">{e.harvests}</td>
             <td className="num"><strong>{e.each === null ? '–' : e.each.toFixed(1).replace('-', '−')}</strong></td>

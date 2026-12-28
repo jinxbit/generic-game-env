@@ -93,7 +93,7 @@ actions, which still work, so games logged before them replay unchanged.
 
 `src/ai/` (the package's `ai` entry) plays a seat by arithmetic only: no
 language model, no network. It is an early version, written to be replaced: all
-the rest of the site knows is `chooseMove(state, playerId, seed)`, which
+the rest of the site knows is `chooseWithCare(state, playerId, seed)`, which
 returns an action the rules accept.
 
 - `evaluate.ts`: what a position is worth, in **glory**: the player's own,
@@ -150,6 +150,11 @@ returns an action the rules accept.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).
+- `rehearse.ts`: before it places its markers, `chooseWithCare` plays the turn
+  out for its best few plans, everybody thinking as it does but for event cards,
+  twice, with the cards it can't see dealt anew, and takes the plan that leaves
+  it best off. That takes some seconds, so only the game does it: the
+  training and most tests go by `chooseMove`, which doesn't.
 - `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
   same move in the same position, so `explain(state, playerId, made)` thinks a
   past move through again, taking notes of what was compared, what each option

@@ -97,7 +97,8 @@ updates:
   a "pass the device" screen so the next player doesn't see the previous
   one's secrets (skippable per game — see the hotseat section below).
   A game with a computer player (`src/games/computerPlayers.ts`, for now 7 Ages)
-  can seat some from the lobby; the owner's open page makes their moves.
+  can seat some from the lobby; the owner's open page makes their moves, several
+  thinking at once where they choose at the same time.
 
 ## Getting started
 

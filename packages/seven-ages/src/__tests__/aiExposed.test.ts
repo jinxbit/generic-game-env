@@ -5,6 +5,8 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { judge } from '../ai/goals/index.ts'
+import { planMoves } from '../ai/plans.ts'
+import { prospectsOf } from '../ai/goals/life.ts'
 import { chooseMove } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
@@ -75,6 +77,44 @@ describe('a march out of a capital', () => {
 
   it('fears nothing while enough of them stay', () => {
     expect(fear(1, 1)).toBeGreaterThan(-0.05)
+  })
+})
+
+describe('an attack on the leader’s capital', () => {
+  // As the Mitanni did in a game of 28 Dec 2026, which Lior liked: seven of eight units out of their only area into the capital of the best
+  // empire of whoever leads, with other troops of that empire beside the one Spear that stays.
+  it('is made, though it leaves its own home to one unit', () => {
+    const { state, me, empireId, home, away } = capitalBeside(8)
+    const m = ix(contextFor(state, null))
+    const rival = Object.values(state.game.empires).find((e) => e.owner !== me)!
+    const camp = rival.capital as AreaId
+    const near = m.neighbours.get(home)!.find((a) => m.area.get(a)!.kind === 'land' && a !== camp && a !== away)!
+    const s = arrange(state, (g) => {
+      for (const u of Object.values(g.units)) if (u.area === away || u.area === camp) delete g.units[u.id]
+      g.areas[away].heldBy = null
+      put(g, rival.id, camp, 3)
+      put(g, rival.id, near, 3)
+      g.areas[camp].city = 3
+      g.players[rival.owner].glory = g.players[me].glory + 10
+      g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: [home] }
+    })
+    const { moves } = planMoves(s, me, judge(contextFor(s, null), me))
+    expect(moves.filter((x) => x.path.at(-1) === camp).reduce((n, x) => n + x.unitIds.length, 0)).toBeGreaterThanOrEqual(6)
+  })
+})
+
+describe('what a march leaves open', () => {
+  it('counts by what the area is worth now, as a conquest does, not over a whole life', () => {
+    const { state, me, empireId, home } = capitalBeside(8)
+    const ctx = contextFor(state, null)
+    const ev = judge(ctx, me, [])
+    const lost = arrange(state, (g) => {
+      for (const u of Object.values(g.units)) if (u.area === home && u.empireId === empireId) delete g.units[u.id]
+      g.areas[home].heldBy = null
+    })
+    const [risk] = prospectsOf(ctx, me, ev).exposed.filter((d) => d.area === home)
+    expect(risk.loss).toBeGreaterThan(0)
+    expect(risk.loss).toBeLessThan(ev.plain(ctx) - ev.plain(contextFor(lost, null)))
   })
 })
 

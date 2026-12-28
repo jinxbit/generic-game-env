@@ -5,10 +5,11 @@
 // action the rules accept. It looks one action ahead, for whatever is worth
 // most in glory (./evaluate.ts), its goals counted (./goals), working out what an action would bring by
 // carrying it out on a copy with the rules themselves (./plans.ts, and
-// ./events.ts for the event cards).
+// ./events.ts for the event cards). Before it places its markers,
+// `chooseWithCare` also plays the turn out in its head (./rehearse.ts).
 //
 // Everything about it is in this folder, behind this one function: replacing
-// it means giving another `chooseMove` (the package's `ai` entry point).
+// it means giving another `chooseWithCare` (the package's `ai` entry point).
 // Nothing in the rules knows it exists.
 //
 // What it plays fair with: it is given the whole state, but never looks at
@@ -36,6 +37,7 @@ import { winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { judge } from './goals/index.ts'
 import { prospectsOf } from './goals/life.ts'
+import { contenders, rehearsed, type MarkerPlan } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, promising, rankStarts, startChance, unwanted } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -53,16 +55,27 @@ export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): Game
   throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
 }
 
+/**
+ * The same, and before placing its markers it plays the turn out for each of its best plans, which takes a few
+ * seconds: what the site plays with. Everything else (its training, its tests, the turn it plays out) goes by `chooseMove`.
+ */
+export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): GameAction {
+  const first = chooseMove(state, playerId, seed)
+  if (first.type !== 'PLACE_MARKERS' || !WEIGHTS.rehearse) return first
+  const plans = markerPlans(state, playerId)
+  return plans.length < 2 ? first : rehearsed(state, playerId, plans, chooseMove, seed)
+}
+
 /** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */
 export function explain(state: GameState, playerId: PlayerId, made: GameAction | null = null, seed = 0): Thought {
   return noted(() => {
-    for (const action of ideas(state, playerId, seed)) if (action && after(state, action)) return { action }
+    for (const action of ideas(state, playerId, seed, made)) if (action && after(state, action)) return { action }
     throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
   }, made)
 }
 
 /** What it would like to do, best first; then anything the plain bot can think of (../bots.ts), so that it never gets stuck. */
-function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAction | null> {
+function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction | null = null): Generator<GameAction | null> {
   const g = state.game
   if (!g.nineLives && !g.choices?.length) {
     try {
@@ -75,7 +88,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAct
         yield answer
       }
       else if (g.window) yield playEvent(state, me, judge(contextFor(state, null), me))
-      else yield* wishes(state, me)
+      else yield* wishes(state, me, made)
     } catch (error) {
       // A position it can't think about is still one it can move in.
       if (!(error instanceof Error)) throw error
@@ -84,7 +97,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number): Generator<GameAct
   yield* candidateMoves(state, me, seed)
 }
 
-function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
+function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Generator<GameAction | null> {
   const ctx = contextFor(state, null)
   const g = ctx.g
   const s = g.step
@@ -95,7 +108,7 @@ function* wishes(state: GameState, me: PlayerId): Generator<GameAction | null> {
   yield playEvent(state, me, ev)
   switch (s.kind) {
     case 'markers':
-      yield placeMarkers(state, me, ev)
+      yield placeMarkers(state, me, ev, made)
       return
     case 'preAction':
       yield powerFirst(state, me, ev)
@@ -376,7 +389,7 @@ const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'c
  * are shared out for the most glory in all, as there is only one of each
  * (01.003) and a Wild card.
  */
-function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction | null {
+function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'markers') return null
   const ctx = readingContext(state)
@@ -387,10 +400,15 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
     const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
     return new Map(kinds.map((action) => [action, quietly(() => outlook(state, me, ev, empireId, action))]))
   })
-  let best: { total: number; picks: { face: MarkerFace; plan?: ActionKind }[] } = { total: -Infinity, picks: [] }
+  type Picks = { face: MarkerFace; plan?: ActionKind }[]
+  let best: { total: number; picks: Picks } = { total: -Infinity, picks: [] }
+  /** The best way to come to each set of actions. */
+  const ways = new Map<string, { total: number; picks: Picks }>()
   const share = (i: number, left: MarkerFace[], picks: { face: MarkerFace; plan?: ActionKind }[], total: number): void => {
     if (i === seats.length) {
       if (total > best.total) best = { total, picks }
+      const key = picks.map((x) => x.plan ?? x.face).join()
+      if (total > (ways.get(key)?.total ?? -Infinity)) ways.set(key, { total, picks })
       return
     }
     for (const face of new Set(left)) {
@@ -403,6 +421,18 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
     }
   }
   share(0, faces, [], 0)
+  const placing = (picks: Picks): GameAction => ({ type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...picks[i] })) })
+  const plans = (): MarkerPlan[] => [...ways.values()].sort((a, b) => b.total - a.total).map(({ total, picks }) => ({ total, action: placing(picks) }))
+  tell?.(plans())
+  // Asked why it placed other markers than it would at first judgement: having played the turn out, if they were among the ones it plays out.
+  if (made?.type === 'PLACE_MARKERS') {
+    const placed = (x: GameAction) => (x.type === 'PLACE_MARKERS' ? x.placements.map((m) => `${m.empireId}:${m.face}:${m.plan ?? ''}`).join() : '')
+    const same = contenders(plans()).findIndex((x) => placed(x.action) === placed(made))
+    if (same > 0) {
+      best = [...ways.values()].sort((a, b) => b.total - a.total)[same]
+      said(() => 'At first judgement another choice looked a little better. It then played the turn out in its head for its best few, and this one left it best off.')
+    }
+  }
   if (listening()) {
     seats.forEach((empireId, i) => {
       const { face, plan } = best.picks[i]
@@ -415,7 +445,14 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator): GameAction
     })
     if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
   }
-  return { type: 'PLACE_MARKERS', playerId: me, prompt: step.prompt, placements: seats.map((empireId, i) => ({ empireId, ...best.picks[i] })) }
+  return placing(best.picks)
+}
+
+/** Its best ways to place its markers, each with other actions than the rest, the best first. */
+export function markerPlans(state: GameState, me: PlayerId): MarkerPlan[] {
+  let found: MarkerPlan[] = []
+  quietly(() => placeMarkers(state, me, judge(contextFor(state, null), me), null, (plans) => (found = plans)))
+  return found
 }
 
 

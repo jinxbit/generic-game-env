@@ -1,0 +1,77 @@
+// Playing the turn out before placing markers (ai/rehearse.ts): it keeps to
+// what a player may know, comes out the same each time, and tells why.
+
+import { describe, expect, it } from 'vitest'
+import { chooseMove, chooseWithCare, explain, markerPlans, tuned } from '../ai/player.ts'
+import { contenders, imagined, rehearsed } from '../ai/rehearse.ts'
+import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
+import { arrange, newGame, play, testRandom } from '../testing.ts'
+
+/** A game of computer players at the markers of a turn, `me` still to choose. */
+function atMarkers(turn: number, me: string, placed: number): GameState {
+  const random = testRandom(5)
+  let s = newGame({ players: 3, seed: 5, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3 } })
+  for (let i = 0; i < 3000; i++) {
+    const others = pendingOf(s.game).filter((p) => p !== me)
+    const choosing = s.game.turn === turn && s.game.step.kind === 'markers'
+    if (choosing && others.length <= 2 - placed) return s
+    const who = choosing ? others[0] : pendingOf(s.game)[0]
+    s = play(s, chooseMove(s, who), random)
+  }
+  throw new Error('never came there')
+}
+
+describe('playing the turn out before placing markers', () => {
+  it('sees no other hand, deck order or marker put down: other ones make no difference', () => {
+    const s = atMarkers(3, 'p1', 1)
+    const other = arrange(s, (g) => {
+      const [a, b] = ['p2', 'p3'].map((p) => g.players[p].hand)
+      const n = Math.min(a.length, b.length)
+      ;[g.players.p2.hand, g.players.p3.hand] = [[...b.slice(0, n), ...a.slice(n)], [...a.slice(0, n), ...b.slice(n)]]
+      for (const m of g.markers) if (m.owner !== 'p1' && !m.flipped) m.face = m.face === 'destiny' ? 'trade' : 'destiny'
+    })
+    expect(other.game.players.p2.hand).not.toEqual(s.game.players.p2.hand)
+    expect(other.game.markers).not.toEqual(s.game.markers)
+    expect(seenBy(imagined(other, 'p1', 9))).toEqual(seenBy(imagined(s, 'p1', 9)))
+    const seen = imagined(s, 'p1', 9)
+    expect(seen.game.players.p1.hand).toEqual(s.game.players.p1.hand)
+    expect(seen.game.players.p2.hand).toHaveLength(s.game.players.p2.hand.length)
+    expect(seen.game.markers.filter((m) => m.owner !== 'p1' && !m.flipped)).toEqual([])
+    expect(pendingOf(seen.game).sort()).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  it('takes one of its own best plans, the same each time, and leaves the position alone', { timeout: 60_000 }, () => {
+    const s = atMarkers(3, 'p1', 0)
+    const before = structuredClone(s)
+    const plans = markerPlans(s, 'p1')
+    expect(plans.length).toBeGreaterThan(1)
+    expect(plans[0].action).toEqual(chooseMove(s, 'p1'))
+    const quick = tuned({ rehearse: 1 }, () => chooseWithCare(s, 'p1'))
+    expect(plans.map((x) => x.action)).toContainEqual(quick)
+    expect(tuned({ rehearse: 1 }, () => chooseWithCare(s, 'p1'))).toEqual(quick)
+    expect(s).toEqual(before)
+    expect(tuned({ rehearse: 0 }, () => chooseWithCare(s, 'p1'))).toEqual(plans[0].action)
+  })
+
+  it('tells of a plan it took over its first judgement', { timeout: 60_000 }, () => {
+    // The first turn with two plans close enough to be played out.
+    const found = [2, 3, 4, 5, 6].map((turn) => atMarkers(turn, 'p1', 0)).find((x) => contenders(markerPlans(x, 'p1')).length > 1)
+    expect(found).toBeDefined()
+    const s = found!
+    const [first, second] = markerPlans(s, 'p1')
+    const why = explain(s, 'p1', second.action)
+    expect(why.same).toBe(true)
+    expect(why.said.join(' ')).toContain('played the turn out')
+    expect(explain(s, 'p1', first.action).said.join(' ')).not.toContain('played the turn out')
+  })
+
+  it('goes on without a plan that can’t be carried out', () => {
+    const s = atMarkers(2, 'p1', 0)
+    const [first] = markerPlans(s, 'p1')
+    const broken = { total: first.total + 1, action: { ...first.action, placements: [] } as never }
+    expect(tuned({ rehearse: 1 }, () => rehearsed(s, 'p1', [broken, first], chooseMove))).toEqual(first.action)
+  })
+})
+
+/** The hands and markers, which are all that was changed. */
+const seenBy = (s: GameState) => ({ hands: Object.fromEntries(Object.entries(s.game.players).map(([p, x]) => [p, x.hand])), markers: s.game.markers })

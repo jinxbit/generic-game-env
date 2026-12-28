@@ -3,9 +3,9 @@
 // against an empire's life (./life.ts).
 
 import type { Ctx } from '../../engine/context.ts'
-import { stackOf } from '../../engine/query.ts'
+import { stackOf, statsOf } from '../../engine/query.ts'
 import type { AreaId, EmpireId, PlayerId } from '../../types.ts'
-import { winOdds, type Evaluator } from '../evaluate.ts'
+import { hindered, stackStrength, strengthOf, winOdds, type Evaluator } from '../evaluate.ts'
 import { desiresOf, type Desire } from './desire.ts'
 import { WEIGHTS } from '../weights.ts'
 import type { Change } from './life.ts'
@@ -30,6 +30,8 @@ export interface Danger {
   /** What the empire would lose with the area, and the glory it would miss over its life for it (`Life.worth`). */
   change: Change
   loss: number
+  /** Too far short of the defence to count now, but not if all but one of the units marched away: what `defence`, `capacity`, `desire` and `loss` say is for that one unit. */
+  ifLeft?: true
 }
 
 /** What a danger weighs, one a little short of the defence included. */
@@ -50,16 +52,31 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
         const strike = bestStrike(ctx, parties, rival, own)
         const attack = strike.attack + strike.edge
         const defence = defenceAgainst(ctx, area, own.id, strike, rival, me)
-        if (attack - defence >= REMOTE) found.push({ area, empireId: own.id, rival: rival.id, strike, attack, defence, capacity: capacityOf(attack - defence) })
+        const danger = { area, empireId: own.id, rival: rival.id, strike, attack }
+        if (attack - defence >= REMOTE) {
+          found.push({ ...danger, defence, capacity: capacityOf(attack - defence) })
+          continue
+        }
+        const stack = WEIGHTS.exposed ? stackOf(ctx.g, area, own.id) : []
+        if (stack.length < 2) continue
+        // The weakest would stay (./strike.ts `best`).
+        const last = [...stack].sort((a, b) => statsOf(a).front - statsOf(b).front)[0]
+        const lone = defence - stackStrength(ctx, area, own.id, me) + strengthOf([last], hindered(ctx, area, own.id))
+        if (attack > lone) found.push({ ...danger, defence: lone, capacity: capacityOf(attack - lone), ifLeft: true })
       }
     }
   }
   const asked = new Map<EmpireId, Set<AreaId>>()
   for (const d of found) asked.set(d.rival, (asked.get(d.rival) ?? new Set()).add(d.area))
-  const desire = desiresOf(ctx, me, asked, stacks)
+  const desire = desiresOf(ctx, me, asked, stacks, new Map(found.filter((d) => d.ifLeft).map((d) => [`${d.rival}|${d.area}`, d.defence])))
   const trial = new Trial(ctx)
   const losses = new Map([...new Set(found.map((d) => d.area))].map((area) => [area, lossOf(ctx, trial, area, ev, rates)]))
-  return found.map((d) => ({ ...d, desire: desire(d.rival, d.area), change: losses.get(d.area)!, loss: 0 }))
+  return found.map((d) => {
+    const change = losses.get(d.area)!
+    // Those who marched away aren't lost with it.
+    const gone = d.ifLeft ? stackOf(ctx.g, d.area, d.empireId).length - 1 : 0
+    return { ...d, desire: desire(d.rival, d.area), change: gone ? { ...change, means: (change.means ?? 0) + gone * WEIGHTS.unit * ev.early() } : change, loss: 0 }
+  })
 }
 
 /** What an empire would be without an area of its own and all who stand in it. */

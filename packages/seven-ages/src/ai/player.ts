@@ -40,7 +40,7 @@ import { judge } from './goals/index.ts'
 import { prospectsOf } from './goals/life.ts'
 import { contenders, rehearsed, type MarkerPlan } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, rankStarts, searchesHeir, startChance, unwanted } from './plans.ts'
+import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, rankStarts, searchesEmpire, startChance, unwanted } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { WEIGHTS } from './weights.ts'
 
@@ -513,7 +513,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const drawn = Math.max(0, step.limit - hand.length) + step.extra
   const early = ev.early()
   const cards = WEIGHTS.card * early * drawn
-  if (!searchesHeir(state, me, ev)) return cards
+  if (!searchesEmpire(state, me, ev)) return cards
   const found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length)
   return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)
 }
@@ -550,8 +550,6 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     if (empiresOf(ctx, me).length < maxEmpires(without)) return alone - now
     const next: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker('ai-now', 'start', null)], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
     const [heir] = rankStarts(next, me, ev, true)
-    // One that has outlived itself has the new one counted in already (./outlived.ts).
-    if (ev.givesUp(empireId)) return alone - now
     return alone - now + (heir ? 0.7 * Math.max(0, heir.value - alone) : 0)
   }
   // A Heresy costs only the first of its faithful to act this turn their action, whichever that is (02.013). Left

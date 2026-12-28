@@ -117,8 +117,6 @@ returns an action the rules accept.
   units carried over the sea with a ship for each,
   Civilise parts, which empire to start, which cards to give up at a Destiny
   (with room for an empire and none in hand worth starting, all).
-- `outlived.ts`: which of its empires took nothing at its last Harvests and is
-  best given up for a new one, when it may have no more.
 - `events.ts`: when to play an event card, on what, and when to answer
   somebody else's. It has no list of cards: each is tried on a copy on all it
   could be played on, several times where it picks cards, and the position

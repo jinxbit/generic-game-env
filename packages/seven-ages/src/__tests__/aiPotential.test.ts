@@ -1,0 +1,146 @@
+// What an empire could still earn (ai/analysis/potential.ts), and a computer
+// player that goes by it alone (WEIGHTS.greedy, off in the game): the goals it
+// picks, religions that mostly pay the others, units moving up.
+
+import { beforeAll, describe, expect, it } from 'vitest'
+import { potentialOf, sharesOf } from '../ai/analysis/potential.ts'
+import { chooseMove, explain } from '../ai/player.ts'
+import { tuned } from '../ai/weights.ts'
+import { simplestMove } from '../bots.ts'
+import { ix } from '../engine/query.ts'
+import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
+import { arrange, newGame, play } from '../testing.ts'
+import type { AreaId, EmpireId, GameData, PlayerId, UnitId } from '../types.ts'
+
+let placing: GameState
+beforeAll(() => {
+  let s = newGame({ players: 3, seed: 5, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, deusVult: true, endAfterTurn: 14 } })
+  for (let i = 0; !(s.game.turn >= 6 && s.game.step.kind === 'markers' && !s.game.window) && i < 4000; i++) s = play(s, simplestMove(s, 5), i)
+  placing = s
+}, 60_000)
+
+/** The first empire alone with `units` Spears in an area that has free land on two sides at least. */
+function alone(units: number, edit: (g: GameData, id: EmpireId, home: AreaId, beside: AreaId[]) => void = () => {}) {
+  const { game } = placing
+  const mine = Object.values(game.empires)[0]
+  const m = ix(contextFor(placing, null))
+  const taken = new Set(Object.values(game.units).map((u) => u.area))
+  const free = (a: AreaId) => m.area.get(a)!.kind === 'land' && !taken.has(a) && !game.areas[a]?.heldBy
+  const besideOf = (a: AreaId) => (m.neighbours.get(a) ?? []).filter(free)
+  const home = Object.keys(game.areas).find((a) => free(a) && besideOf(a).length >= 2)!
+  const state = arrange(placing, (g) => {
+    for (const u of Object.values(g.units)) if (u.empireId === mine.id) delete g.units[u.id]
+    for (const l of Object.values(g.leaders)) if (l.empireId === mine.id) delete g.leaders[l.id]
+    for (const a of Object.values(g.areas)) if (a.heldBy === mine.id) Object.assign(a, { heldBy: null, city: 0, temple: null, capitalOf: null })
+    for (let i = 0; i < units; i++) {
+      const id = `alone-${i}` as UnitId
+      g.units[id] = { id, empireId: mine.id, type: 'spear', set: mine.counterSet, area: home, mp: 0 }
+    }
+    Object.assign(g.areas[home], { heldBy: mine.id, disordered: false, city: 0 })
+    Object.assign(g.empires[mine.id], { startedTurn: 1, level: 0, money: 0, homeland: null, capital: null, cardArtefacts: [], plusGo: 0 })
+    edit(g, mine.id, home, besideOf(home))
+  })
+  return { state, me: mine.owner as PlayerId, id: mine.id, home, beside: besideOf(home) }
+}
+
+const chosen = (s: GameState, me: PlayerId, id: EmpireId) => {
+  const move = chooseMove(s, me)
+  if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+  const { face, plan } = move.placements.find((m) => m.empireId === id)!
+  return plan ?? face
+}
+
+describe('an empire’s potential', () => {
+  it('sees that one march brings an empty homeland back, and the empire is not done for', () => {
+    const { state, me, id } = alone(5, (g, id, _, [first]) => (g.empires[id].homeland = first))
+    const p = potentialOf(contextFor(state, null), id, 8)
+    expect(p.now).toBeLessThan(0)
+    expect(p.aims[0].label).toBe('Homeland')
+    expect(p.acts[0]).toBe('manoeuvre')
+    tuned({ greedy: 1 }, () => {
+      expect(chosen(state, me, id)).toBe('manoeuvre')
+      expect(JSON.stringify(explain(state, me, chooseMove(state, me)))).toContain('it goes for Homeland')
+    })
+  })
+
+  it('is not there without a unit to spare', () => {
+    const { state, id } = alone(1, (g, id, _, [first]) => (g.empires[id].homeland = first))
+    expect(potentialOf(contextFor(state, null), id, 8).first.find((x) => x.act === 'manoeuvre')).toBeUndefined()
+  })
+})
+
+describe('a religion', () => {
+  /** Two rivals follow Pantheism, the one in front with temples in `temples` rich areas of its own; ours has one area to build one in. */
+  const faithful = (temples: number) => alone(2, (g, id, home, beside) => {
+    Object.assign(g.areas[home], { city: 3 })
+    g.empires[id].level = 8
+    const rivals = Object.values(g.empires).filter((e) => e.owner !== g.empires[id].owner)
+    const [first, second] = rivals
+    for (const e of [first, second]) if (e) e.cardArtefacts = ['pantheism']
+    // One of them stands next door, so that ours can hear of it.
+    const guest = Object.values(g.units).find((u) => u.empireId === first.id && u.type !== 'galley')!
+    guest.area = beside[0]
+    Object.assign(g.areas[beside[0]], { heldBy: first.id, disordered: false, city: 0, temple: null })
+    let n = 0
+    for (const u of Object.values(g.units)) if (u.empireId === first.id && n < temples && g.areas[u.area] && !g.areas[u.area].temple && u.type !== 'galley') {
+      Object.assign(g.areas[u.area], { heldBy: first.id, disordered: false, city: 6, temple: { religion: 'pantheism', empireId: first.id } })
+      n++
+    }
+    // With no temples, nowhere to build any either.
+    if (!temples) for (const a of Object.values(g.areas)) if (rivals.some((e) => e.id === a.heldBy)) a.disordered = true
+    g.players[first.owner].glory = 200
+  })
+
+  it('counts what it hands to the player in front for more than what it hands the others', () => {
+    const { state, me } = faithful(3)
+    const shares = [...sharesOf(contextFor(state, null), me).values()].sort((a, b) => b - a)
+    expect(shares[0]).toBeGreaterThan(shares[1])
+  })
+
+  it('is taken up where it pays its own', () => {
+    const { state, id } = faithful(0)
+    expect(potentialOf(contextFor(state, null), id, 8).religion).toMatchObject({ religion: 'pantheism', adopt: true })
+  })
+
+  it('is left alone where a follower more mostly pays the others', () => {
+    const { state, id } = faithful(3)
+    const p = potentialOf(contextFor(state, null), id, 8)
+    expect(p.religion?.adopt ?? false).toBe(false)
+  })
+})
+
+describe('units moving up', () => {
+  it('let the one in front march on, its place taken from behind', () => {
+    const { state, me, id, home } = alone(3)
+    const m = ix(contextFor(state, null))
+    const taken = new Set(Object.values(state.game.units).map((u) => u.area))
+    /** The free areas around one, by how many steps off. */
+    const around = (from: AreaId, most: number) => {
+      const steps = new Map<AreaId, number>([[from, 0]])
+      for (const [a, n] of steps) if (n < most) for (const b of m.neighbours.get(a) ?? []) if (!steps.has(b) && m.area.get(b)!.kind === 'land' && !taken.has(b) && !state.game.areas[b]?.heldBy) steps.set(b, n + 1)
+      return steps
+    }
+    // The front unit stands where a homeland lies in its reach that those at the back can't come to.
+    const near = around(home, 6)
+    const front = [...near].filter(([, n]) => n === 1).map(([a]) => a).find((a) => [...around(a, 1)].some(([b]) => near.get(b) === 2))!
+    const homeland = [...around(front, 1)].find(([b]) => near.get(b) === 2)![0]
+    const ready = arrange(state, (g) => {
+      const [a] = Object.values(g.units).filter((u) => u.empireId === id)
+      a.area = front
+      // Not a place to leave empty.
+      Object.assign(g.areas[front], { heldBy: id, disordered: false, city: 5, capitalOf: id })
+      g.empires[id].capital = front
+      g.specials = false
+      g.empires[id].homeland = homeland
+      g.markers = [{ id: 'now', owner: me, face: 'manoeuvre', empireId: id, flipped: true, usedAs: 'manoeuvre' }]
+      g.step = { kind: 'flip', action: 'manoeuvre', player: me, passed: [] }
+      g.markers[0].flipped = false
+    })
+    const moving = play({ ...ready, pendingPlayerIds: [me] }, { type: 'FLIP', playerId: me, markerId: 'now' }, 1)
+    const move = tuned({ relay: 1 }, () => chooseMove(moving, me))
+    const done = play(moving, move, 1)
+    const at = Object.values(done.game.units).filter((u) => u.empireId === id).map((u) => u.area)
+    expect(at).toContain(homeland)
+    expect(at).toContain(front)
+  })
+})

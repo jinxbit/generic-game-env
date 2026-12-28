@@ -1,0 +1,604 @@
+// An empire's glory potential (Lior, 28 Dec 2026: "My first and foremost
+// questions is always: what's the glory potential"): what it earns at a Harvest
+// now, what is coming if it goes on as empires usually do, and the most it
+// could realistically earn from here, by when and by which actions.
+//
+// The computer player goes by it where WEIGHTS.foresee is more than 0 (../player.ts).
+//
+// The potential is found by playing the empire on in the abstract: not unit by
+// unit on the map, but by what each action brings. A Manoeuvre puts every unit
+// it can spare into an area worth having, further off with each march; a
+// Production builds what the areas still open would take; a Civilise restores
+// order, builds cities and temples and may take up a religion; a trade brings
+// levels. All orders of these are tried some turns ahead, while everybody else
+// grows as they have room to (../room.ts). So Start is followed by a Manoeuvre
+// where units have somewhere to go, and by something else where they don't.
+//
+// What counts is what the player's empires earn together (Lior, same day: an
+// empire paid 2 for a category and another paid 1 "don't nessaserily compete"):
+// a place taken from an empire of the same player costs what that one loses.
+// Places count everybody's areas, wanted or not, so an empire can also push a
+// sister down in a category that isn't on its own card.
+
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
+import type { Ctx } from '../../engine/context.ts'
+import { ambitionContest, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
+import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
+import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
+import { rankedTradePartners } from '../../engine/trade.ts'
+import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
+import { faithThen, paidThen } from '../ahead.ts'
+import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft } from '../evaluate.ts'
+import { faithGlory, gloryNow } from '../goals/sources.ts'
+import { Trial } from '../goals/prize.ts'
+import { Room } from '../room.ts'
+import { tradeOdds } from '../trades.ts'
+import { counts } from '../units.ts'
+import { WEIGHTS } from '../weights.ts'
+
+/** Turns ahead that are played, and those within which a potential counts as near. */
+export const FAR_OFF = 6
+export const NEAR = 3
+/** The numbers the study is fitted by: see analysis.test.ts and the thread of 28 Dec 2026. */
+export const MODEL = {
+  /** The chance to take and keep a free area with no rival beside it, and with one. */
+  alone: 0.85,
+  contested: 0.55,
+  /** That enough units to beat its defence bring in an area somebody holds. */
+  fought: 0.5,
+  /** How many areas further off each Manoeuvre reaches. */
+  march: 2,
+  /** What a crossing leaves of a chance. */
+  crossing: 0.6,
+  /** An artefact that counts, for each Civilise. */
+  artefact: 0.2,
+  /** What is left of the glory a religion promises, as others may take it up later, beside the temples the present ones have room for (../room.ts). */
+  outbuilt: 0.9,
+}
+
+/** `wait` is any action that does nothing for the empire itself, such as a Destiny: tried only as the first. */
+export type Act = 'manoeuvre' | 'production' | 'civilise' | 'trade' | 'wait'
+
+export interface Holder { name: string; empireId: EmpireId; value: number; sister: boolean }
+
+export interface CategoryPotential {
+  id: string
+  label: string
+  now: number
+  coming: number
+  /** What the best way found brings here, near and in all; `most` is what the card pays. */
+  near: number
+  potential: number
+  most: number
+  value: number
+  /** What it would have then. */
+  reach: number
+  /** Those that stay ahead of it. */
+  ahead: Holder[]
+  /** Areas that count, not its own, that it could get to: free, held by rivals it could or couldn't beat, held by sisters. */
+  areas?: { free: number; beatable: number; strong: number; sisters: number }
+}
+
+export interface Potential {
+  empireId: EmpireId
+  now: number
+  /** At a Harvest three turns from now, all things going on as they do. */
+  coming: number
+  /** The most at a Harvest within three turns, and within six. */
+  near: number
+  potential: number
+  by: number
+  /** The way there that pays most over the turns left, and what it pays at each Harvest, for this empire alone. */
+  acts: Act[]
+  curve: number[]
+  /** Glory over the turns left by that way, less what sisters lose; the same if it only stood still. */
+  value: number
+  idle: number
+  /** By the first action. */
+  first: { act: Act; value: number }[]
+  /** Glory at a Harvest its sisters lose by it, once there. */
+  sisters: number
+  /** The religion that way takes up or builds temples for. */
+  religion?: {
+    religion: Religion
+    adopt: boolean
+    leave: boolean
+    glory: number
+    /** Its costs (Lior, 28 Dec 2026): the glory it hands to all rivals at a Harvest; what it pays only if they build no more temples; the Civilises it takes; the income its temples take away each turn. */
+    hands: number
+    risk: number
+    civilises: number
+    income: number
+  }
+  categories: CategoryPotential[]
+  /** What it could go for, the best first (Lior, 28 Dec 2026: "Maybe the greed should choose a goal"): for each source of glory the way that raises it most of all. */
+  aims: Aim[]
+}
+
+/** One goal an empire could go for, with the way there that pays most over the turns left. */
+export interface Aim {
+  id: string
+  label: string
+  /** The glory at a Harvest it adds once there, by how many turns from now, and by which actions. */
+  gain: number
+  by: number
+  acts: Act[]
+  /** Glory over the turns left by this way, less what sisters lose. */
+  value: number
+}
+
+/** `steps`: from any area of its own, where new units may come up; `far`: from the nearest with a unit to spare now. */
+interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean }
+
+interface Contest {
+  category: GloryCategory
+  alone: boolean
+  out: boolean
+  now: number
+  most: number
+  value: number
+  places: number
+  rivals: { empire: Empire; value: number; then: number[] }[]
+  /** Whose category it is: the empire's own, or a sister's it stands in the way of. */
+  of: Empire
+}
+
+/** Its state a few turns on, in the abstract. */
+interface Sketch {
+  marches: number
+  land: number
+  ships: number
+  budget: number
+  surplus: number
+  got: Target[]
+  built: { land: number; cavalry: number; ship: number }
+  civilised: number
+  trades: number
+}
+
+const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }
+
+export function labelOf(ctx: Ctx, c: GloryCategory): string {
+  if (c.kind === 'resource') return `${c.resource!.charAt(0).toUpperCase()}${c.resource!.slice(1)} areas`
+  if (c.kind === 'areas' || c.kind === 'nonEuropean') {
+    const what = c.areaKind === 'land' ? 'Land' : c.areaKind === 'sea' ? 'Seas' : 'Areas'
+    return `${what} ${c.kind === 'nonEuropean' ? 'outside Europe' : c.region && c.region !== 'world' ? `in ${ctx.g.map.regions.find((r) => r.id === c.region)?.name ?? c.region}` : 'in the world'}`
+  }
+  return LABEL[c.kind] ?? c.kind
+}
+
+const holderOf = (ctx: Ctx, a: AreaId): EmpireId | 'kingdom' | null => ctx.g.areas[a]?.heldBy ?? ctx.unitsByArea?.get(a)?.[0]?.empireId ?? null
+
+/** The areas an empire could go for, further and further off, over those nobody holds. */
+function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: number, afloat: boolean, spare: AreaId[]): Target[] {
+  const m = ix(ctx)
+  const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
+  const own = areasOf(ctx, e.id)
+  const away = new Map<AreaId, number>(spare.map((a) => [a, 0]))
+  for (let [border, n] = [spare, 1]; border.length && n <= MODEL.march * 4; n++) {
+    border = border.flatMap((from) => (m.neighbours.get(from) ?? []).filter((a) => {
+      if (away.has(a) || (!land(a) && !afloat)) return false
+      away.set(a, n)
+      const holder = holderOf(ctx, a)
+      return !holder || holder === e.id
+    }))
+  }
+  // By how it is come to: a way over water is less sure.
+  const seen = new Map<AreaId, number>(own.map((a) => [a, land(a) ? 1 : MODEL.crossing]))
+  const out: Target[] = []
+  let border = own
+  for (let steps = 1; steps <= MODEL.march * 4; steps++) {
+    const next: AreaId[] = []
+    for (const from of border) {
+      for (const a of m.neighbours.get(from) ?? []) {
+        if (seen.has(a) || (!land(a) && !afloat)) continue
+        const way = land(a) ? seen.get(from)! : MODEL.crossing
+        seen.set(a, way)
+        const holder = holderOf(ctx, a)
+        const base = { area: a, steps, far: Math.max(steps, away.get(a) ?? Infinity), land: land(a), worth: wants(a), income: land(a) ? areaIncome(ctx, e, a) : 0 }
+        if (!holder) {
+          const beside = (m.neighbours.get(a) ?? []).some((b) => { const h = holderOf(ctx, b); return h && h !== 'kingdom' && ctx.g.empires[h]?.owner !== e.owner })
+          out.push({ ...base, units: 1, chance: way * (beside ? MODEL.contested : MODEL.alone) })
+          next.push(a)
+          continue
+        }
+        const other = holder === 'kingdom' ? undefined : ctx.g.empires[holder]
+        if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, holder, sister: true })
+        else {
+          const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
+          out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, holder })
+        }
+      }
+    }
+    border = next
+  }
+  return out
+}
+
+/** What so many Civilises add to its cities. */
+function citiesAfter(ctx: Ctx, e: Empire, times: number): number[] {
+  const at = new Map(isBarbarian(ctx, e) ? [] : landAreasOf(ctx, e.id).map((a) => [a, ctx.g.areas[a].city]))
+  const out = [0]
+  let gained = 0
+  for (let i = 0; i < times; i++) {
+    const steps = [...at].map(([a, v]) => ({ a, v, by: improvedValue(ctx, e, v, false, a) - v, fertile: fertileToUrbanise(ctx, e, a) })).filter((x) => x.by > 0).sort((x, y) => y.by - x.by)
+    const pair = steps.filter((x) => x.fertile).slice(0, 2)
+    for (const x of pair.length === 2 ? pair : steps.slice(0, 1)) {
+      gained += x.by
+      at.set(x.a, x.v + x.by)
+    }
+    out.push(gained)
+  }
+  return out
+}
+
+/** `hands`: glory at a Harvest that all rivals together gain by it; `sure`: what it would pay if they built no more temples; `income`: what its new temples cost it a turn. */
+interface Faith { hands: number; sure: number; income: number; glory: number; sisters: number; rivals: number; religion?: Religion; adopt: boolean; leave?: boolean }
+
+/**
+ * What each glory of another player's empires counts against one of the player's own: that of the player who is ahead for more, since "an empire can serve as
+ * a weapon against a high performer" (Lior, 28 Dec 2026), whoever else gains by it. Who is ahead is told by the glory in hand and what is coming.
+ */
+export function sharesOf(ctx: Ctx, me: PlayerId): Map<PlayerId, number> {
+  const others = ctx.seats.filter((p) => p !== me)
+  const standing = new Map(others.map((p) => [p, ctx.g.players[p]?.glory ?? 0]))
+  const left = turnsLeft(ctx)
+  for (const x of Object.values(ctx.g.empires)) if (standing.has(x.owner)) standing.set(x.owner, standing.get(x.owner)! + left * gloryNow(ctx, x))
+  const first = [...others].sort((a, b) => standing.get(b)! - standing.get(a)!)[0]
+  return new Map(others.map((p) => [p, p === first ? HIGH_PERFORMER : WEIGHTS.rivals / Math.max(1, others.length)]))
+}
+const HIGH_PERFORMER = 0.6
+/** Glory at a Harvest a new religion has to bring on balance: in doubt an empire rather stays out. What else religions let their followers do isn't counted yet. */
+const DOUBT = 0.3
+
+/**
+ * What its religions pay after so many Civilises, by the one that brings most, its sisters' part of the change counted and what it hands to rivals taken
+ * off: "the glory gain from them is dependent on the number of followers. That means that incorrect followers are contributing a lot to other
+ * empires" (Lior, 28 Dec 2026).
+ */
+function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
+  const sisters = Object.values(ctx.g.empires).filter((x) => x.owner === e.owner && x.id !== e.id)
+  const now = faithGlory(ctx, e)
+  const theirs = sisters.reduce((n, x) => n + faithGlory(ctx, x), 0)
+  const share = sharesOf(ctx, e.owner)
+  const rivals = Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner)
+  const others = (at: Ctx) => rivals.reduce((n, x) => n + share.get(x.owner)! * faithGlory(at, at.g.empires[x.id]), 0)
+  const fed = others(ctx)
+  const all = (at: Ctx) => rivals.reduce((n, x) => n + faithGlory(at, at.g.empires[x.id]), 0)
+  const before = all(ctx)
+  const earns = (at: Ctx) => landAreasOf(at, e.id).reduce((n, a) => n + (at.g.areas[a].disordered ? 0 : areaIncome(at, at.g.empires[e.id], a)), 0)
+  const still: Faith = { hands: 0, sure: now, income: 0, glory: now, sisters: 0, rivals: 0, adopt: false }
+  const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
+  const sites = landAreasOf(ctx, e.id).filter((a) => !ctx.g.areas[a].temple).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a))
+  const paid = (r: Religion, n: number, artefact?: string): Faith => {
+    const { ctx: at } = new Trial(ctx)
+    const me = at.g.empires[e.id]
+    if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
+    for (const a of areasOf(at, e.id)) at.g.areas[a].disordered = false
+    const full = earns(at)
+    if (ctx.opts.deusVult) for (const a of sites.slice(0, n)) at.g.areas[a].temple = { religion: r, empireId: e.id }
+    const sure = faithGlory(at, me)
+    const then = faithThen(at, me, n + (artefact ? 1 : 0) + 1, room)
+    return { hands: all(at) - before, sure, income: full - earns(at), glory: then > now ? now + MODEL.outbuilt * (then - now) : then, sisters: sisters.reduce((k, x) => k + faithGlory(at, at.g.empires[x.id]), 0) - theirs, rivals: others(at) - fed, religion: r, adopt: Boolean(artefact) }
+  }
+  const ways: { r: Religion; artefact?: string; from: number }[] = religionsOf(e).filter((r) => !e.renouncedReligions.includes(r)).map((r) => ({ r, from: 0 }))
+  for (const def of Object.values(ARTEFACT_BY_ID)) {
+    if (def.kind !== 'religion' || !def.religion || religionsOf(e).includes(def.religion) || artefactProblem(ctx, def, e, { adopting: true })) continue
+    // An empire with an area in disorder may not adopt (08.031): order first.
+    if (Object.values(ctx.g.empires).some((o) => o.id !== e.id && religionsOf(o).includes(def.religion!) && inRangeOfEmpire(ctx, e, o.id))) ways.push({ r: def.religion, artefact: def.id, from: unrest.length ? 1 : 0 })
+  }
+  // Leaving one that mostly pays the others.
+  const leaving = religionsOf(e).map((r): Faith => {
+    const { ctx: at } = new Trial(ctx)
+    const me = at.g.empires[e.id]
+    me.cardArtefacts = me.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.religion !== r)
+    for (const a of areasOf(at, e.id)) if (at.g.areas[a].temple?.religion === r) at.g.areas[a].temple = null
+    return { hands: all(at) - before, sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithGlory(at, me), sisters: sisters.reduce((k, x) => k + faithGlory(at, at.g.empires[x.id]), 0) - theirs, rivals: others(at) - fed, religion: r, adopt: false, leave: true }
+  })
+  const out = [still]
+  for (let k = 1; k <= times; k++) {
+    let best = out[k - 1]
+    for (const x of leaving) if (x.glory + x.sisters - x.rivals > best.glory + best.sisters - best.rivals + 0.05) best = x
+    for (const w of ways) if (k > w.from) {
+      const x = paid(w.r, k - w.from, w.artefact)
+      if (x.glory + x.sisters - x.rivals > best.glory + best.sisters - best.rivals + (x.adopt && !best.adopt ? DOUBT : 1e-9)) best = x
+    }
+    out.push(best)
+  }
+  return out
+}
+
+const AREAS: GloryCategory['kind'][] = ['areas', 'nonEuropean']
+
+/** What a value is worth among the rivals of `t` turns from now. */
+const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places)
+
+/** `turns`: Harvests left, this turn's included. */
+export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): Potential {
+  const ctx = sorted(position)
+  const { empires } = ctx.g
+  const e = empires[empireId]
+  const room = new Room(ctx)
+  const far = Math.max(1, Math.min(FAR_OFF, turns))
+  const barbarian = isBarbarian(ctx, e)
+
+  // ---- whom it stands against
+  const contestOf = (of: Empire, category: GloryCategory): Contest => {
+    const alone = category.kind === 'homeland' || category.kind === 'resource'
+    const { line, rows } = alone ? { line: null, rows: [] } : ambitionContest(ctx, of, category)
+    const { glory: now, most } = ambitionStanding(ctx, of, category)
+    const grown = (x: Empire, v: number) => Array.from({ length: far + 1 }, (_, t) => (v > 0 ? v + room.growth(x, category, t) : 0))
+    return {
+      category, alone, of, now, most, out: !alone && !line, places: category.n ?? 1,
+      value: alone ? now : (rows.find((r) => r.empireId === of.id)?.value ?? 0),
+      rivals: rows.filter((r) => r.empireId !== of.id).map((r) => ({ empire: empires[r.empireId], value: r.value, then: grown(empires[r.empireId], r.value) })),
+    }
+  }
+  const cats = gloryCategoriesOf(ctx, e).filter((c) => c.kind !== 'religion')
+  const contests = cats.map((c) => contestOf(e, c))
+  const sisters = Object.values(empires).filter((x) => x.owner === e.owner && x.id !== e.id)
+  // Its sisters' contests that more areas, cities or units of its own would bear on.
+  const besides = sisters.flatMap((x) => gloryCategoriesOf(ctx, x).filter((c) => !['religion', 'homeland', 'resource', 'artefacts'].includes(c.kind)).map((c) => contestOf(x, c))).filter((x) => !x.out)
+
+  // ---- what an area is worth to it
+  const soon = Math.min(NEAR, far)
+  const wants = contests.map((x) => (AREAS.includes(x.category.kind) && !x.out ? Math.max(0, placesAt(x, x.value + 6, soon) - placesAt(x, x.value, soon)) : 0))
+  const worth = (a: AreaId) => contests.reduce((n, x, i) => {
+    if (!counts(ctx, e, x.category, a)) return n
+    return n + (x.category.kind === 'homeland' ? 2 : x.category.kind === 'resource' ? 1 : wants[i])
+  }, 0)
+  const units = Object.values(ctx.g.units).filter((u) => u.empireId === e.id)
+  const cls = (type: string) => unitType(type).cls
+  const strength = units.filter((u) => cls(u.type) !== 'ship')
+  const front = Math.max(1, strength.length ? strength.reduce((n, u) => n + (statsOf(u).front + statsOf(u).support) / 2, 0) / strength.length : 1)
+  const m = ix(ctx)
+  const afloat = units.some((u) => cls(u.type) === 'ship')
+  const crowd = new Map<AreaId, number>()
+  for (const u of units) crowd.set(u.area, (crowd.get(u.area) ?? 0) + 1)
+  const targets = targetsOf(ctx, e, worth, front, afloat, [...crowd].filter(([, n]) => n > 1).map(([a]) => a))
+  const uses = new Map(targets.map((t) => [t.area, contests.map((x) => counts(ctx, e, x.category, t.area))]))
+  const blocks = new Map(targets.map((t) => [t.area, besides.map((x) => (AREAS.includes(x.category.kind) && !t.sister ? countsFor(ctx, e, x.category, t.area) : false))]))
+
+  // ---- what it has to work with
+  const { remaining, income, upkeep } = productionOutlook(ctx, e)
+  const builds = productionBuilds(ctx, e).filter((b) => b.id !== 'fort' && !b.blocked.length && (b.pool?.left ?? 0) > 0)
+  const cheapest = (classes: string[]) => {
+    const some = builds.filter((b) => classes.includes(cls(b.id)))
+    return { price: some.length ? Math.max(1, Math.min(...some.map((b) => b.cost))) : Infinity, left: Math.max(0, ...some.map((b) => b.pool?.left ?? 0)) }
+  }
+  const [foot, horse, ship] = [cheapest(['infantry', 'missile', 'cavalry']), cheapest(['cavalry', 'elephant']), cheapest(['ship'])]
+  const stacks = new Map<AreaId, { land: number; ships: number }>()
+  for (const u of units) {
+    const s = stacks.get(u.area) ?? { land: 0, ships: 0 }
+    if (cls(u.type) === 'ship') s.ships++
+    else s.land++
+    stacks.set(u.area, s)
+  }
+  let [spareLand, spareShips] = [0, 0]
+  for (const [a, s] of stacks) {
+    if (m.area.get(a)!.kind !== 'land') spareShips += Math.max(0, s.ships - 1)
+    else {
+      spareLand += Math.max(0, s.land - 1)
+      spareShips += s.land ? s.ships : Math.max(0, s.ships - 1)
+    }
+  }
+  const cities = citiesAfter(ctx, e, far)
+  const faith = faithAfter(ctx, e, far, room)
+  const partner = barbarian ? undefined : rankedTradePartners(ctx, e).map((id) => tradeOdds(ctx, e.id, id, WEIGHTS.averageCard)).sort((a, b) => b.win * b.levels - a.win * a.levels)[0]
+  const levels = partner ? partner.win * partner.levels : 0
+  const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
+  const calm = unrest.length > 0 && disorderCost(ctx, e, unrest) <= Math.max(e.money, remaining)
+  const has = (kind: GloryCategory['kind']) => contests.some((x) => x.category.kind === kind && !x.out)
+
+  // ---- its values once so much is done
+  const valueOf = (x: Contest, i: number, s: Sketch): number => {
+    const own = x.of.id === e.id
+    const { category: c } = x
+    // In a sister's contest it is one of the rivals: what counts is by how much its value goes up.
+    const base = own ? x.value : 0
+    switch (c.kind) {
+      case 'areas':
+      case 'nonEuropean':
+      case 'resource': {
+        let n = base + (own && s.civilised && calm ? unrest.filter((a) => counts(ctx, e, c, a)).length : 0)
+        for (const t of s.got) if ((own ? uses : blocks).get(t.area)![i]) n += t.chance
+        return n
+      }
+      case 'homeland':
+        return Math.max(base, -1 + 2 * (s.got.find((t) => t.area === e.homeland)?.chance ?? 0), calm && s.civilised && e.homeland && unrest.includes(e.homeland) ? 1 : -1)
+      case 'cities':
+        // Areas come by meanwhile take a first city each.
+        return base + cities[s.civilised] + (barbarian ? 0 : Math.min(Math.max(0, s.civilised - 1), 0.5 * s.got.length))
+      case 'landUnits':
+        return base + s.built.land + s.built.cavalry
+      case 'cavalry':
+        return base + s.built.cavalry
+      case 'ships':
+        return base + s.built.ship
+      case 'progress':
+        return base + s.trades * levels
+      case 'money':
+        return own ? s.budget - Math.max(0, income.total - upkeep) + 0 : 0
+      case 'artefacts':
+        return base + s.civilised * MODEL.artefact
+      default:
+        return base
+    }
+  }
+  const gloryOf = (x: Contest, i: number, s: Sketch, t: number): number => {
+    if (x.out) return 0
+    const v = x.category.kind === 'money' && !s.trades && !s.civilised && !s.marches && !s.built.land && !s.built.ship && !s.built.cavalry && s.budget === start.budget ? x.value : valueOf(x, i, s)
+    if (x.category.kind === 'homeland') return v
+    if (x.alone) return Math.min(x.most, v)
+    return placesAt(x, v, t)
+  }
+  /** What a sister loses as this empire's value in one of the sister's contests goes up. */
+  const costs = (s: Sketch, t: number): number => {
+    let n = 0
+    besides.forEach((x, i) => {
+      const more = valueOf(x, i, s)
+      if (more <= 0) return
+      const others = x.rivals.map((r) => r.then[t])
+      const mine = x.rivals.findIndex((r) => r.empire.id === e.id)
+      const own = mine >= 0 ? others[mine] : 0
+      const without = expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places)
+      const value = (categoryValue(ctx, e, x.category) ?? 0) + more
+      if (value <= own) return
+      if (mine >= 0) others[mine] = value
+      else others.push(value)
+      n += without - expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places)
+    })
+    return n
+  }
+
+  // ---- one action more
+  const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0 }
+  const reached = (s: Sketch, t: Target, marches: number) => (s.built.land + s.built.ship + s.built.cavalry ? t.steps : t.far) <= MODEL.march * marches - (t.holder ? 1 : 0)
+  const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !s.got.includes(t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+  // Land without glory still feeds more units.
+  const poor = targets.filter((t) => !t.sister && t.worth <= 0.02 && t.land && !t.holder && t.income > 1).sort((a, b) => a.steps - b.steps || b.income - a.income)
+  const act = (s: Sketch, what: Act): Sketch | null => {
+    if (what === 'wait') return s
+    if (what === 'manoeuvre') {
+      if (!s.land && !s.ships) return null
+      const next = { ...s, marches: s.marches + 1, got: [...s.got] }
+      for (const t of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !s.got.includes(t))]) {
+        const left = t.land ? next.land : next.ships
+        if (t.units > left) continue
+        // One stays; the others go on, those that won.
+        const used = 1 + Math.round((1 - t.chance) * (t.units - 1))
+        if (t.land) next.land -= used
+        else next.ships -= used
+        next.got.push(t)
+        next.surplus += t.chance * t.income
+      }
+      return next.got.length > s.got.length ? next : null
+    }
+    if (what === 'production') {
+      const next = { ...s, built: { ...s.built } }
+      let money = s.budget
+      const buy = (kind: 'land' | 'cavalry' | 'ship', from: { price: number; left: number }, n: number) => {
+        const k = Math.max(0, Math.min(n, from.left - next.built[kind], Math.floor(money / from.price)))
+        if (!k) return
+        money -= k * from.price
+        next.built[kind] += k
+        if (kind === 'ship') next.ships += k
+        else next.land += k
+        if (!barbarian) next.surplus -= k
+      }
+      if (has('cavalry')) buy('cavalry', horse, 4)
+      if (has('ships')) buy('ship', ship, 4)
+      const aims = targets.filter((t) => !t.sister && t.worth > 0.02 && !s.got.includes(t) && t.steps <= MODEL.march * (s.marches + 2)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+      let [forLand, forShips] = [-s.land, -s.ships]
+      for (const t of aims) if (t.units < 6) { if (t.land) forLand += t.units; else forShips += t.units }
+      buy('land', foot, Math.max(0, forLand))
+      buy('ship', ship, Math.max(0, forShips))
+      if (has('landUnits')) buy('land', foot, 8)
+      if (!aims.length) buy('land', foot, Math.max(0, Math.min(3, poor.length - s.land)))
+      next.budget = money + Math.max(0, next.surplus)
+      return next
+    }
+    if (what === 'civilise') return s.civilised < far ? { ...s, civilised: s.civilised + 1, surplus: s.surplus - (faith[s.civilised + 1].income - faith[s.civilised].income) } : null
+    return levels > 0.1 ? { ...s, trades: s.trades + 1 } : null
+  }
+  /** Glory by source, religion last. */
+  const partsOf = (s: Sketch, t: number) => [...contests.map((x, i) => gloryOf(x, i, s, t)), faith[s.civilised].glory]
+  const sumOf = (parts: number[]) => parts.reduce((a, b) => a + b, 0)
+  const total = (s: Sketch, t: number) => sumOf(partsOf(s, t))
+  const net = (s: Sketch, t: number, all = total(s, t)) => all - costs(s, t) + faith[s.civilised].sisters - faith[s.civilised].rivals
+
+  // ---- every order of them
+  const kinds: Act[] = ['manoeuvre', 'production']
+  if (has('cities') || has('artefacts') || calm || faith[far] !== faith[0]) kinds.push('civilise')
+  if (has('progress')) kinds.push('trade')
+  interface Way { acts: Act[]; sketch: Sketch; paid: number[]; sum: number; nets: number[]; parts: number[][] }
+  const still = Array.from({ length: far }, (_, t) => partsOf(start, t + 1))
+  /** By the source of glory that each way raises most. */
+  const aims = new Map<number, { way: Way; rise: number }>()
+  const after = turns - far
+  const finish = (w: Way) => w.sum + after * w.nets[w.nets.length - 1]
+  const best = new Map<Act, Way>()
+  let [near, potential, by] = [0, 0, 1]
+  let top: Sketch = start
+  const note = (rate: number, t: number, s: Sketch) => {
+    if (t <= NEAR && rate > near) near = rate
+    if (rate > potential + 0.05) [potential, by, top] = [rate, t, s]
+  }
+  const walk = (w: Way) => {
+    const t = w.acts.length + 1
+    if (t > far) {
+      const had = best.get(w.acts[0])
+      if (!had || finish(w) > finish(had) + 1e-6) best.set(w.acts[0], w)
+      let [main, rise] = [-1, 0.3]
+      for (let i = 0; i <= contests.length; i++) {
+        const more = w.parts.reduce((n, p, k) => n + p[i] - still[k][i], 0)
+        if (more > rise) [main, rise] = [i, more]
+      }
+      const known = aims.get(main)
+      if (main >= 0 && (!known || finish(w) > finish(known.way) + 1e-6)) aims.set(main, { way: w, rise })
+      return
+    }
+    let any = false
+    for (const what of t === 1 ? [...kinds, 'wait' as const] : kinds) {
+      const sketch = act(w.sketch, what)
+      if (!sketch) continue
+      any = true
+      const parts = partsOf(sketch, t)
+      const rate = sumOf(parts)
+      const sure = net(sketch, t, rate)
+      note(rate, t, sketch)
+      walk({ acts: [...w.acts, what], sketch, paid: [...w.paid, rate], nets: [...w.nets, sure], parts: [...w.parts, parts], sum: w.sum + sure })
+    }
+    if (!any) {
+      const sketch = w.sketch
+      walk({ acts: [...w.acts, 'production'], sketch, paid: [...w.paid, total(sketch, t)], nets: [...w.nets, net(sketch, t)], parts: [...w.parts, partsOf(sketch, t)], sum: w.sum + net(sketch, t) })
+    }
+  }
+  walk({ acts: [], sketch: start, paid: [], nets: [], parts: [], sum: 0 })
+  const first = [...best].map(([what, w]) => ({ act: what, value: finish(w) })).sort((a, b) => b.value - a.value)
+  const way = best.get(first[0].act)!
+  let idle = 0
+  for (let t = 1; t <= far; t++) idle += net(start, t)
+  idle += after * net(start, far)
+
+  // ---- told by category
+  const later = Math.min(NEAR, far)
+  const categories = contests.map((x, i): CategoryPotential => {
+    const reach = valueOf(x, i, top)
+    const near = targets.filter((t) => uses.get(t.area)![i])
+    const area = [...AREAS, 'resource', 'homeland'].includes(x.category.kind)
+    const grown = x.alone ? x.now : placesAt(x, x.value + (x.value > 0 ? room.growth(e, x.category, later) : 0), later)
+    return {
+      id: idOf(x.category),
+      label: labelOf(ctx, x.category), now: x.now, coming: x.out ? 0 : grown, near: gloryOf(x, i, way.sketch, later), potential: gloryOf(x, i, top, by), most: x.most, value: x.value, reach,
+      ahead: x.rivals.filter((r) => r.then[by] >= reach && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 4).map((r) => ({ name: r.empire.name, empireId: r.empire.id, value: r.value, sister: r.empire.owner === e.owner })),
+      ...(area ? { areas: { free: near.filter((t) => !t.holder).length, beatable: near.filter((t) => t.holder && !t.sister && t.units <= units.length + 3).length, strong: near.filter((t) => t.holder && !t.sister && t.units > units.length + 3).length, sisters: near.filter((t) => t.sister).length } } : {}),
+    }
+  })
+  const creed = faith[way.sketch.civilised]
+  if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faith[0].glory, coming: faith[0].glory, near: faith[Math.min(way.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
+  return {
+    empireId, now: gloryNow(ctx, e), coming: paidThen(ctx, e, later, room), near, potential, by, acts: way.acts, curve: way.paid, value: finish(way), idle, first, sisters: costs(top, by) - creed.sisters,
+    ...(creed.religion ? { religion: { religion: creed.religion, adopt: creed.adopt, leave: Boolean(creed.leave), glory: creed.glory - faith[0].glory, hands: creed.hands, risk: creed.sure - creed.glory, civilises: faith.indexOf(creed), income: creed.income } } : {}),
+    categories,
+    aims: [...aims].map(([i, { way: w }]): Aim => {
+      const mine = w.parts.map((p, k) => p[i] - still[k][i])
+      const gain = Math.max(...mine)
+      return { id: i < contests.length ? idOf(contests[i].category) : 'religion', label: i < contests.length ? labelOf(ctx, contests[i].category) : 'Religion', gain, by: mine.findIndex((x) => x >= 0.8 * gain) + 1, acts: w.acts, value: finish(w) }
+    }).sort((a, b) => b.value - a.value),
+  }
+}
+const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.resource ?? ''}`
+
+/**
+ * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it. In 99 finished games of its own (28 Dec 2026, 5,022
+ * empires a turn) the way found came to what they earned on average, but the poorest did better than it says and the richest worse: wars and cards
+ * even things out, for new empires most.
+ */
+export const forecast = (value: number, turns: number, young: boolean): number => (young ? 1.35 * turns + 0.5 * value : 0.95 * turns + SETTLES * value)
+/** What a glory more by that way is worth in glory earned, once an empire has settled. */
+export const SETTLES = 0.68
+
+/** Whether an area held by `e` would add to its value in somebody else's category. */
+const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)

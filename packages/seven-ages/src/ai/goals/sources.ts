@@ -112,7 +112,7 @@ export function placed(v: number, rivals: readonly number[], places: number): nu
 }
 
 /** All that its religions pay at a Harvest: the icon on the card, temples, holy sites. */
-function faithGlory(ctx: Ctx, e: Empire): number {
+export function faithGlory(ctx: Ctx, e: Empire): number {
   const icons = gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'religion')
   return icons.reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0) + ambitionExtras(ctx, e).filter((x) => x.what !== 'Hinduism').reduce((n, x) => n + x.glory, 0)
 }

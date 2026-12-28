@@ -70,10 +70,16 @@ export function paidThen(position: Ctx, e: Empire, turns: number, room = new Roo
     }
     n += placed(rows.find((r) => r.empireId === e.id)?.value ?? 0, rows.filter((r) => r.empireId !== e.id).map((r) => r.value + room.growth(empires[r.empireId], c, turns)), c.n ?? 1)
   }
+  return n + faithThen(ctx, e, turns, room)
+}
+
+/** What its religions would pay an empire `turns` from now, if it built no more temples while the others who follow them did as they have room to. */
+export function faithThen(ctx: Ctx, e: Empire, turns: number, room: Room): number {
+  let n = 0
   for (const x of ambitionExtras(ctx, e)) {
     const own = x.rows.find((r) => r.empireId === e.id)?.value ?? 0
     if (!x.what.startsWith('temples of ') || !own) n += x.glory
-    else n += templeGlory(x.rows.length, x.rows.filter((r) => r.empireId !== e.id && r.value + room.temples(empires[r.empireId], turns) >= own).length)
+    else n += templeGlory(x.rows.length, x.rows.filter((r) => r.empireId !== e.id && r.value + room.temples(ctx.g.empires[r.empireId], turns) >= own).length)
   }
   return n
 }

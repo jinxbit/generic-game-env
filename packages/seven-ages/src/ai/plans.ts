@@ -400,6 +400,31 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
       })
     })
   }
+  /**
+   * Units moving up: one with nothing free in its reach takes the place of the only unit of an area nearer to free land, which marches on. Each of the
+   * two moves by itself is worth nothing or gives an area away, so an empire with its spare units at the back stayed as it was: the Hittites, beside
+   * their empty homeland, for five turns (28 Dec 2026).
+   */
+  const relays = (): MoveIdea[] => {
+    const m = ix(ctx)
+    const stacks = new Map<AreaId, Unit[]>()
+    for (const u of unitsOf(ctx, empireId)) stacks.set(u.area, [...(stacks.get(u.area) ?? []), u])
+    const ways = (area: AreaId, wanted: (to: AreaId) => boolean) => {
+      const stack = movableUnits(state.game, area).filter((u) => u.empireId === empireId)
+      return [...new Set(stack.map((u) => u.type))].flatMap((type) => {
+        const { id } = stack.find((u) => u.type === type)!
+        return [...destinations(state, state.game, me, [id], [])].filter(([to]) => wanted(to)).map(([to, path]) => ({ id, to, path }))
+      })
+    }
+    const single = (a: AreaId) => m.area.get(a)?.kind === 'land' && state.game.areas[a]?.heldBy === empireId && stacks.get(a)?.length === 1
+    const [front, back] = [[...stacks.keys()].filter(single), [...stacks].filter(([, us]) => us.length > 1).map(([a]) => a)]
+    const free = front.flatMap((from) => ways(from, (to) => m.area.get(to)!.kind === 'land' && !state.game.areas[to]?.heldBy && !stacks.has(to) && !standing.get(to)?.length).map((x) => ({ ...x, from })))
+    const relief = back.flatMap((from) => ways(from, (to) => free.some((x) => x.from === to)))
+    return free.flatMap((x) => {
+      const y = relief.find((r) => r.to === x.from)
+      return y ? [{ unitIds: [y.id], path: y.path, others: [{ unitIds: [x.id], path: x.path }], gain: worth([y.id], [], y.path, [{ unitIds: [x.id], path: x.path }]) }] : []
+    })
+  }
   for (const area of new Set(unitsOf(ctx, empireId).map((u) => u.area))) {
     const stack = movableUnits(state.game, area)
     const all = unitsOf(ctx, empireId).filter((u) => u.area === area).length
@@ -427,6 +452,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     }
   }
   if (WEIGHTS.together) ideas.push(...jointAttacks())
+  if (WEIGHTS.relay) ideas.push(...relays())
   if (WEIGHTS.ferry) ideas.push(...crossings(state, me, empireId, quick).map((x) => ({ ...x, gain: worth(x.unitIds, [], x.path) })))
   // The best first; the gain of the rest only ever needs working out again when it comes to the top.
   const named = (idea: PlanMove, worth: number): Idea => {
@@ -532,13 +558,16 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
     }
     for (let i = 0; i < 6; i++) {
       const ctx = readingContext(state)
-      const now = ev.value(ctx, new Set(empireId ? [empireId] : []))
+      const plain = ev.value(ctx, new Set(empireId ? [empireId] : []))
+      // A religion isn't given up right after it was adopted for the temple to come.
+      const now = stage === 'discard' && (WEIGHTS.foresee || WEIGHTS.greedy) ? Math.max(plain, ...withTemple(state, me, ev, new Set(empireId ? [empireId] : []))) : plain
       let best: { part: CivilisePart; next: GameState; gain: number } | null = null
       for (const part of civiliseIdeas(state, me, empireId, stage, quick)) {
         const next = after(state, { ...part, playerId: me } as GameAction)
         if (!next || next.game.step.kind !== 'civilise') continue
         const fresh = new Set([...(empireId ? [empireId] : []), ...('empireId' in part ? [part.empireId] : []), ...('secondEmpireId' in part && part.secondEmpireId ? [part.secondEmpireId] : [])])
-        const gain = ev.value(readingContext(next), fresh) - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
+        const then = Math.max(ev.value(readingContext(next), fresh), ...((WEIGHTS.foresee || WEIGHTS.greedy) && stage === 'adopt' ? withTemple(next, me, ev, fresh) : []))
+        const gain = then - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
         if (listening()) others.push({ ...partText(state, part), worth: gain })
         if (gain > WORTHWHILE && (!best || gain > best.gain)) best = { part, next, gain }
       }
@@ -556,6 +585,16 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
   }
   tell()
   return { parts, draw: false, state }
+}
+
+/** What a religion just adopted is worth with a first temple too, the best few areas tried: that comes at a later stage of the same action, and by itself a new faith may only feed the others who follow it. */
+function withTemple(state: GameState, me: PlayerId, ev: Evaluator, fresh: ReadonlySet<EmpireId>): number[] {
+  const step = state.game.step
+  if (step.kind !== 'civilise' || !step.empireId) return []
+  return civiliseIdeas(state, me, step.empireId, 'temples', true).flatMap((part) => {
+    const next = after(state, { ...part, playerId: me } as GameAction)
+    return next ? [ev.value(readingContext(next), fresh)] : []
+  })
 }
 
 /** A part of a Civilise in words, for ./thoughts.ts. */
@@ -657,6 +696,9 @@ const scoredReligions = (ctx: Ctx, e: Empire): string[] => gloryCategoriesOf(ctx
 export interface StartIdea {
   action: Extract<GameAction, { type: 'START_EMPIRE' }>
   value: number
+  /** The empire it makes, and the position with its first units on the map. */
+  id: EmpireId | null
+  built: GameState
 }
 
 /** The empires that could be started from the hand, the one with the most glory in it first, each judged with its units on the map. */
@@ -709,7 +751,7 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
     const nothing: Idea = { text: 'Start none', worth: 0 }
     return { about: 'Which empire to start', options: optionsOf(start ? [{ ...start, openly: undefined }] : [nothing], start ? [...names, nothing] : names), because: start ? changeOf(ev, ctx, readingContext(first.built)) : [] }
   })
-  return ranked.map(({ action, value }) => ({ action, value }))
+  return ranked
 }
 
 /** Whether the empire on a card could be started now. */

@@ -33,6 +33,7 @@ import { ageOfEmpire, allied, fortifiedFor, ix, religionsOf, stackOf, statsOf, u
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
 import { Reach } from './reach.ts'
+import { potentialOf, type Potential } from './analysis/potential.ts'
 import { Room } from './room.ts'
 import { counts, holders, jobsOf, worthOf, type Job } from './units.ts'
 import { WEIGHTS } from './weights.ts'
@@ -263,7 +264,7 @@ export class Evaluator {
     const rates = this.harvest(ctx, census, new Set(), { near, reach })
     for (const { id, startedTurn } of mine) {
       const f = { rate: rates.get(id) ?? 0, near: near.get(id) ?? 0, reach: reach.get(id) ?? 0, income: this.sumsOf(ctx, ctx.g.empires[id], census.held.get(id) ?? new Map()).income, units: census.units.get(id)?.all ?? 0 }
-      seen.set(id, { ...f, doneFor: ctx.g.turn - startedTurn >= SETTLED && f.rate + f.near + 0.7 * f.reach < WEIGHTS.doneFor && f.income - f.units <= SURPLUS })
+      seen.set(id, { ...f, doneFor: ctx.g.turn - startedTurn >= SETTLED && f.rate + f.near + 0.7 * f.reach < WEIGHTS.doneFor && f.income - f.units <= SURPLUS && ((!WEIGHTS.foresee && !WEIGHTS.greedy) || this.potentialOf(id).near < WEIGHTS.doneFor) })
     }
     return seen
   }
@@ -271,6 +272,20 @@ export class Evaluator {
   /** Whether one of the player's empires is done for. */
   doneFor(id: EmpireId): boolean {
     return this.futures.get(id)?.doneFor ?? false
+  }
+
+  /** The position the decision starts from. */
+  get start(): Ctx {
+    return this.base
+  }
+
+  private readonly potentials = new Map<EmpireId, Potential>()
+
+  /** What an empire could still earn from the position the decision starts from, and by which actions (./analysis/potential.ts). */
+  potentialOf(id: EmpireId): Potential {
+    let known = this.potentials.get(id)
+    if (!known) this.potentials.set(id, (known = potentialOf(this.base, id, this.turns)))
+    return known
   }
 
   private readonly work = new Map<EmpireId, { jobs: Job[]; hold: number }>()

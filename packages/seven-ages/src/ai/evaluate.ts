@@ -288,6 +288,15 @@ export class Evaluator {
     return total
   }
 
+  /** The same without what its goals say. */
+  plain(ctx: Ctx): number {
+    const kept = this.assessed
+    this.assessed = []
+    const worth = this.value(ctx)
+    this.assessed = kept
+    return worth
+  }
+
   /** The same, by what it is made of. */
   parts(position: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
     const ctx = sorted(position)

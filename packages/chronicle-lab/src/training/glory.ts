@@ -136,6 +136,23 @@ function gloryNow(state: GameState): Record<EmpireId, Standings> {
   return Object.fromEntries(Object.values(ctx.g.empires).map((e) => [e.id, standingsOf(ctx, e)]))
 }
 
+/** All of a board that its glory hangs on. */
+const stampOf = (g: GameData): string => JSON.stringify([g.turn, g.units, g.areas, g.leaders, g.goldenAge, g.gloryMods, g.climateCollapsed, g.holyWars, g.firstPlayer, Object.values(g.empires).map((e) => [e.id, e.money, e.level, e.cardArtefacts, e.capital, e.homeland, e.renouncedReligions, e.heimat, e.holyWarOnCard])])
+
+/** The standings a Harvest scored that shares its move with what came before and after it: of the boards on either side, the one that says what it paid. */
+function scoredAt(before: Record<EmpireId, Standings>, after: Record<EmpireId, Standings>, lines: HarvestLine[], paid: Record<EmpireId, number>): Record<EmpireId, Standings> {
+  const of = (id: EmpireId): Standings => {
+    const [a, b] = [before[id] ?? {}, after[id] ?? {}]
+    const at = (what: string) => {
+      const got = lines.filter((l) => l.empireId === id && l.what === what).reduce((n, l) => n + l.glory, 0)
+      // Where a card made the Harvest pay otherwise, neither does: the later board has the action in it.
+      return (b[what]?.glory ?? 0) !== got && (a[what]?.glory ?? 0) === got ? a[what] : b[what]
+    }
+    return Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((what) => [what, at(what)] as const).filter((x): x is [string, Standing] => x[1] !== undefined))
+  }
+  return Object.fromEntries(Object.keys(paid).filter((id) => before[id] || after[id]).map((id) => [id, of(id)]))
+}
+
 export const totalOf = (s: Standings | undefined): number => Object.values(s ?? {}).reduce((n, x) => n + x.glory, 0)
 
 /** "Syria, Egypt and 3 more". */
@@ -261,10 +278,10 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
   let open: TurnOf | null = null
   /** The Harvest just scored: what it leads to, before anyone acts, belongs to the next turn. */
   let fresh = false
-  const close = (state: GameState) => {
+  const close = (state: GameState, scored = glory) => {
     if (!open) return
     open.end = state.game
-    open.endGlory = glory
+    open.endGlory = scored
     turns.push(open)
     open = null
   }
@@ -294,10 +311,20 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
     if (g.step.kind === 'setup' && !open && !turns.length) continue
 
     if (harvest) {
-      close(before)
       const scored = (harvest.data?.lines ?? []) as HarvestLine[]
       const paid: Record<EmpireId, number> = Object.fromEntries((harvest.empires ?? []).map((id) => [id, 0]))
       for (const l of scored) paid[l.empireId] = (paid[l.empireId] ?? 0) + l.glory
+      // With nobody to ask in between, the last action, the free progress and the Harvest are one move: what came before the Harvest is still this turn's.
+      if (Object.keys(glory).length && g.lastEvents.findIndex((x) => x.startsWith('Harvest of turn')) > 0) {
+        const after = gloryNow(state)
+        const at = scoredAt(glory, after, scored, paid)
+        changes.push(...changesOf(known, state, glory, at, turn, lines.slice(0, news.indexOf(harvest)), { actor, action, atStart: false }))
+        close(state, at)
+        if (state.status !== 'completed') changes.push(...changesOf(known, state, at, after, harvest.turn + 1, lines.slice(news.indexOf(harvest)), { actor: null, action: null, atStart: true }))
+        glory = after
+        known = state
+        stamp = stampOf(g)
+      } else close(before)
       if (turns.length) turns[turns.length - 1].harvest = { lines: scored, paid }
       for (const [id, n] of Object.entries(paid)) if (empires.has(id)) empires.get(id)!.total += n
       turn = harvest.turn + 1
@@ -306,7 +333,7 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
     if (state.status === 'completed') break
     if (fresh && g.turn === turn && lines.some((x) => x.kind === 'action' || x.kind === 'empireRises')) fresh = false
     // Asking the Harvest takes a while: only of a board that has changed.
-    const now = JSON.stringify([g.turn, g.units, g.areas, g.leaders, g.goldenAge, g.gloryMods, g.climateCollapsed, g.holyWars, g.firstPlayer, Object.values(g.empires).map((e) => [e.id, e.money, e.level, e.cardArtefacts, e.capital, e.homeland, e.renouncedReligions, e.heimat, e.holyWarOnCard])])
+    const now = stampOf(g)
     if (now !== stamp) {
       stamp = now
       const next = gloryNow(state)

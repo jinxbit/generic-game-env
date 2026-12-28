@@ -12,16 +12,24 @@ import { gloryPage, slug } from '../../ui/links.ts'
 const options = { totalHistory: true, maxEmpires: 3 }
 let story: GloryStory
 
-beforeAll(async () => {
-  const game = playGame({ n: 0, seed: 5, turns: 4, seats: [{}, {}, {}], options })
+async function storyOf(seed: number): Promise<GloryStory> {
+  const game = playGame({ n: 0, seed, turns: 4, seats: [{}, {}, {}], options })
   const log = JSON.parse(gunzipSync(Buffer.from(game.log!, 'base64')).toString()) as LoggedAction[]
-  const states = [newGame({ players: 3, seed: 5, rulesVersion: game.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: 4 } })]
+  const states = [newGame({ players: 3, seed, rulesVersion: game.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options, endAfterTurn: 4 } })]
   for (const entry of log) {
     const next = applyLoggedAction(states[states.length - 1], entry)
     if (!next.ok) throw new Error('refused')
     states.push(next.state as GameState)
   }
-  story = await gloryStory(states)
+  return gloryStory(states)
+}
+
+/** What the board pays by the page, where it isn't what the Harvest paid. A card played for the Harvest changes what it pays, not the board: those turns are left out. */
+const unpaid = (told: GloryStory) =>
+  told.turns.filter((t) => !told.told.some((x) => x.turn === t.turn && x.kind === 'event')).flatMap((t) => Object.entries(t.endGlory).filter(([id, s]) => totalOf(s) !== (t.harvest!.paid[id] ?? 0)).map(([id]) => `turn ${t.turn}: ${id}`))
+
+beforeAll(async () => {
+  story = await storyOf(5)
 }, 120_000)
 
 describe('what each move did to the glory', () => {
@@ -45,12 +53,15 @@ describe('what each move did to the glory', () => {
   })
 
   it('agrees with what the Harvest paid, category by category', () => {
-    for (const t of story.turns) {
-      // A card played for the Harvest changes what it pays, not the board.
-      if (story.told.some((x) => x.turn === t.turn && x.kind === 'event')) continue
-      for (const [id, s] of Object.entries(t.endGlory)) expect([t.turn, id, totalOf(s)]).toEqual([t.turn, id, t.harvest!.paid[id] ?? 0])
-    }
+    expect(unpaid(story)).toEqual([])
   })
+
+  // The last action, the free progress and the Harvest are one move when nobody is asked in between (seed 7, turn 1).
+  it('gives a turn what its last action did, also where the Harvest came in the same move', async () => {
+    const other = await storyOf(7)
+    expect(other.told.some((x) => x.turn === 1 && x.kind === 'event')).toBe(false)
+    expect(unpaid(other)).toEqual([])
+  }, 120_000)
 
   it('tells who did it, and what an empire did apart from what was done to it', () => {
     const during = story.changes.filter((c) => !c.cause.atStart && !c.cause.card)

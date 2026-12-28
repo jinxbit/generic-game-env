@@ -305,12 +305,14 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const other = mine === trade.empireId ? trade.partner : trade.empireId
   if (mine === 'deck') return hand
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
-  // Beating a card of 5 wins most trades. Gazumped! doubles the card.
+  // Beating a card somewhat better than the average wins most trades. Gazumped! doubles the card.
   const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1
-  const enough = hand.filter((c) => lead + times * cardById(c).value > 5)
+  // The levels at stake are worth far more than the money a card pays, so it counts on the best card there is.
+  const beaten = WEIGHTS.wholeHand && other !== 'deck' ? 7 : WEIGHTS.averageCard + 2
+  const enough = hand.filter((c) => lead + times * cardById(c).value > beaten)
   if (enough.length) return [...enough, ...hand]
   const top = cardById(hand[hand.length - 1] ?? 0)?.value ?? 0
-  return lead + times * top >= WEIGHTS.averageCard ? [...hand].reverse() : hand
+  return lead + times * top >= (WEIGHTS.wholeHand ? 1 : WEIGHTS.averageCard) ? [...hand].reverse() : hand
 }
 
 // ---------------------------------------------------------------- battles
@@ -424,7 +426,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const cards = WEIGHTS.card * early * drawn
   if (empiresOf(ctx, me).length >= maxEmpires(ctx) || promising(state, me, ev).size) return cards
   const found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length)
-  return cards + WEIGHTS.newEmpire * early * found
+  return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)
 }
 
 /** The position once a Manoeuvre has also brought order where that pays, area by area. */
@@ -482,13 +484,13 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   switch (s.kind) {
     case 'startEmpire': {
       const [idea] = rankStarts(begun, me, ev, true)
-      return idea ? Math.max(0, idea.value - now) : 0
+      return idea ? Math.max(0, idea.value - now) * (1 + ev.urgency) : 0
     }
     case 'maintain':
     case 'build':
       return gain(planBuilds(begun, me, ev).state) + card
     case 'move':
-      return gain(inOrder(planMoves(begun, me, ev, true).state, me, ev)) + card
+      return (1 + WEIGHTS.bold) * gain(inOrder(planMoves(begun, me, ev, true).state, me, ev)) + card
     case 'civilise': {
       const plan = planCivilise(begun, me, ev, true)
       // The quick plan leaves out what needs the hand or the cup.

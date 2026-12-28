@@ -17,6 +17,7 @@ import { artefactProblem } from '../engine/civilise.ts'
 import { checkMove } from '../engine/manoeuvre.ts'
 import { inRangeOfEmpire, ix, religionsOf, statsOf, unitType } from '../engine/query.ts'
 import type { AreaId, Empire, Religion, Unit } from '../types.ts'
+import { WEIGHTS } from './weights.ts'
 
 export class Reach {
   /** Where a unit of a type could go from an area, by empire: asked of the rules once for the decision. */
@@ -103,7 +104,9 @@ function stepsOf(ctx: Ctx, e: Empire, unit: Unit): AreaId[] {
       return false
     }
   }
-  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship
+  // A galley with no coast of its empire's beside it sinks before it could score (06.014).
+  const afloat = (a: AreaId) => !WEIGHTS.sinking || !unitType(unit.type).galley || (m.neighbours.get(a) ?? []).some((n) => m.area.get(n)!.kind === 'land' && ctx.g.areas[n]?.heldBy === e.id)
+  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship && (!ship || afloat(a))
   const near = (m.neighbours.get(unit.area) ?? []).filter((a) => free(a) && may([a]))
   if (statsOf(unit).move < 2) return near
   const far = new Set<AreaId>()

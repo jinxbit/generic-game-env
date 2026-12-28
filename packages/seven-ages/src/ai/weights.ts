@@ -23,7 +23,7 @@ export interface WeightInfo {
   step: number
 }
 
-export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Opportunities' | 'Cards' | 'Battles'
+export type Group = 'Glory' | 'Means of later glory' | 'Empires’ lives' | 'Security' | 'Runaway empires' | 'Opportunities' | 'Cards' | 'Battles' | 'Fixes'
 
 const s = (group: Group, label: string, value: number, [min, max, step]: [number, number, number], means: string): WeightInfo => ({ group, label, means, value, min, max, step })
 
@@ -33,6 +33,7 @@ export const WEIGHT_INFO = {
   temples: s('Glory', 'Harvests ahead for temples', 3, [1, 10, 0.5], 'The same for what its temples and holy sites bring: they stay when places in the other categories change hands.'),
   rivals: s('Glory', 'Rivals’ glory', 0.5, [0, 2, 0.1], 'What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back.'),
   leading: s('Glory', 'Holding rivals back when ahead', 0.5, [0, 1, 0.1], 'How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing.'),
+  front: s('Glory', 'The leader’s glory', 0, [0, 2, 0.25], 'How much more the glory of the player in front counts among the rivals’, and that of one behind less: 0 counts them all alike.'),
   approach: s('Glory', 'Getting nearer to a place', 1, [0, 4, 0.25], 'What each step towards a scoring place still out of reach counts for, in the categories on the cards of its empires; and, against it, the same for its rivals.'),
   reach: s('Glory', 'Free areas within reach', 0.5, [0, 3, 0.1], 'What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it.'),
 
@@ -48,6 +49,8 @@ export const WEIGHT_INFO = {
   disorder: s('Means of later glory', 'Disorder', 0.15, [0, 1, 0.05], 'What each disordered area takes away.'),
   money: s('Means of later glory', 'Money', 0.03, [0, 0.3, 0.01], 'Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys.'),
   newEmpire: s('Means of later glory', 'Finding an empire', 2, [0, 8, 0.5], 'Finding an empire card that could be started next turn, where the hand has none.'),
+  foothold: s('Means of later glory', 'An empire’s first areas', 0.4, [0, 1.5, 0.1], 'Each of the first four land areas an empire holds, on top of the rest: an empire that stays in one area has nothing to grow from.'),
+  bold: s('Means of later glory', 'Marching and attacking', 1, [0, 2, 0.25], 'How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it.'),
   freeSlot: s('Means of later glory', 'Room for an empire', 1.2, [0, 5, 0.2], 'Room for one more empire.'),
 
   lasting: s('Empires’ lives', 'How long an advantage lasts', 0.85, [0.5, 1, 0.05], 'What each Harvest to come counts against the one before it: 1 never fades.'),
@@ -67,6 +70,11 @@ export const WEIGHT_INFO = {
   fullHand: s('Security', 'Cards that make a full hand', 5, [1, 10, 1], 'From how many cards on a rival is taken to be stronger than it looks.'),
   surprise: s('Security', 'Strength of a full hand', 1, [0, 4, 0.5], 'How much stronger (battle strength).'),
 
+  counter: s('Runaway empires', 'Weight of holding one back', 2, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
+  runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
+  later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
+  hurry: s('Runaway empires', 'Starting empires sooner', 0.5, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
+
   opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),
   nextChance: s('Opportunities', 'An empire’s next chance', 0.5, [0, 1, 0.1], 'What an empire’s second-best chance counts for, its third for that share again, …'),
@@ -78,6 +86,13 @@ export const WEIGHT_INFO = {
   keepCard: s('Cards', 'Keeping a good card', 0.2, [0, 2, 0.05], 'What an event has to gain on top, for each point its card is worth.'),
   averageCard: s('Cards', 'An unknown card', 3, [1, 6, 0.5], 'The value a card it can’t see is taken to have in a trade.'),
   tradeDoubt: s('Cards', 'Doubt about a trade', 1.5, [0.3, 5, 0.1], 'How far apart two trade values have to be before the outcome is fairly sure.'),
+
+  wholeHand: s('Fixes', 'Trades against a whole hand', 1, [0, 1, 1], '1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card.'),
+  sinking: s('Fixes', 'Galleys that will sink', 1, [0, 1, 1], '1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts.'),
+  redraw: s('Fixes', 'New cards when it needs an empire', 1, [0, 1, 1], '1: with no empire on the map and none in hand worth starting, a Destiny changes the whole hand. 0: as before, only the poor cards.'),
+  calm: s('Fixes', 'Fear by what happens', 1, [0, 1, 1], '1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much.'),
+  together: s('Fixes', 'Striking together', 1, [0, 1, 1], '1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time.'),
+  reinforce: s('Fixes', 'Marching to a threatened area', 1, [0, 1, 1], '1: units may march within their own empire to where a threat is. 0: as before, only out of it.'),
 
   battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),
   battleDoubt: s('Battles', 'Doubt about a battle', 1.8, [0.3, 5, 0.1], 'How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope.'),

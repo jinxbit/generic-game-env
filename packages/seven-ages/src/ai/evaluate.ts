@@ -222,6 +222,9 @@ export class Evaluator {
   /** What a glory of a rival's counts against one of the player's own: more for a player who is ahead, for whom keeping the gap is enough (Lior, 27 Dec 2026). */
   readonly rivalry: number
 
+  /** The same by player, where the one in front counts for more than the one behind (WEIGHTS.front): what helps everybody else helps the leader most. */
+  private readonly shares = new Map<PlayerId, number>()
+
   /** They are assessed when a position is first judged: many decisions (a window with no card for it) judge none. */
   get goals(): readonly Assessment[] {
     if (typeof this.assessed === 'function') {
@@ -237,6 +240,16 @@ export class Evaluator {
     this.assessed = goals
   }
 
+  /** How much more another empire of its own is wanted, for its goals' sake. */
+  get urgency(): number {
+    return Math.max(0, ...this.goals.map((goal) => goal.urgency ?? 0))
+  }
+
+  /** Whether an area is on the way to something its goals want. */
+  onTheWay(area: AreaId): boolean {
+    return this.goals.some((goal) => goal.towards?.has(area))
+  }
+
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
   constructor(position: Ctx, me: PlayerId) {
     const base = sorted(position)
@@ -247,6 +260,10 @@ export class Evaluator {
     // A lead of a third over the best of the others is most of a sure one.
     const ahead = Math.tanh((mine - best) / (5 + 0.3 * Math.max(mine, best)))
     this.rivalry = (WEIGHTS.rivals * (1 + WEIGHTS.leading * ahead)) / Math.max(1, others.length)
+    const usual = others.reduce((a, b) => a + b, 0) / Math.max(1, others.length)
+    const front = base.seats.filter((p) => p !== me).map((p): [PlayerId, number] => [p, Math.exp(WEIGHTS.front * Math.tanh(((base.g.players[p]?.glory ?? 0) - usual) / (5 + 0.3 * usual)))])
+    const all = front.reduce((n, [, x]) => n + x, 0)
+    for (const [p, x] of front) this.shares.set(p, (this.rivalry * front.length * x) / all)
     for (const e of Object.values(base.g.empires)) {
       this.categories.set(e.id, gloryCategoriesOf(base, e))
       this.extras.set(e.id, extrasOf(base, e))
@@ -286,8 +303,10 @@ export class Evaluator {
     const parts = new Map<Part, number>([['glory', this.glory(ctx)]])
     const add = (part: Part, n: number) => parts.set(part, (parts.get(part) ?? 0) + n)
     let mine = 0
+    const rates = new Map<EmpireId, number>()
     for (const e of Object.values(g.empires)) {
       const alive = e.id === unborn ? 1 : (census.alive.get(e.id) ?? 0)
+      rates.set(e.id, (income.get(e.id) ?? 0) * alive)
       const n = ((income.get(e.id) ?? 0) * horizon + (lasting.get(e.id) ?? 0) * longer) * alive
       const nearer = (near?.get(e.id) ?? 0) * WEIGHTS.approach * early * alive
       if (e.owner === this.me) {
@@ -296,18 +315,18 @@ export class Evaluator {
         add('approach', nearer)
         if (reach?.has(e.id)) add('reach', reach.get(e.id)! * WEIGHTS.reach * early * alive)
         this.means(ctx, e, census, (part, x) => add(part, x * alive))
-      } else add('rivals', -(n + nearer) * this.rivalry)
+      } else add('rivals', -(n + nearer) * (this.shares.get(e.owner) ?? this.rivalry))
     }
     add('room', WEIGHTS.freeSlot * early * Math.min(2, Math.max(0, maxEmpires(ctx) - mine)))
     add('cards', WEIGHTS.card * early * Math.min(8, g.players[this.me]?.hand.length ?? 0))
-    for (const goal of this.goals) add(goal.id, goal.worth(ctx))
+    for (const goal of this.goals) add(goal.id, goal.worth(ctx, rates))
     return parts
   }
 
   /** Glory in hand, less a share of the other players'. */
   glory(ctx: Ctx): number {
     const others = ctx.seats.filter((p) => p !== this.me)
-    return others.reduce((n, p) => n - (ctx.g.players[p]?.glory ?? 0) * this.rivalry, ctx.g.players[this.me]?.glory ?? 0)
+    return others.reduce((n, p) => n - (ctx.g.players[p]?.glory ?? 0) * (this.shares.get(p) ?? this.rivalry), ctx.g.players[this.me]?.glory ?? 0)
   }
 
   /** How much building for later still matters: 1 with many turns to go, 0 on the last. */
@@ -526,7 +545,7 @@ export class Evaluator {
     const spend = Math.min(e.money, 30)
     const price = gloryPrice(ctx, e)
     const purse = this.turns <= 2 ? (e.money / price) * 0.9 : spend * Math.max(WEIGHTS.money * early, 0.9 / price) + (e.money - spend) * (0.9 / price)
-    add('land', early * WEIGHTS.land * lands)
+    add('land', early * (WEIGHTS.land * lands + WEIGHTS.foothold * Math.min(4, lands)))
     add('cities', early * WEIGHTS.city * cities)
     add('income', early * WEIGHTS.income * (income - Math.max(0, units - income)))
     add('units', early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
@@ -549,6 +568,29 @@ export class Evaluator {
       if (ctx.g.areas[a]?.disordered) sums.disorder += sure
     }
     return sums
+  }
+
+  /** The chance that an empire's galleys in a sea area stay afloat, where it isn't sure: with no coast of their own beside them they sink when the action ends (06.014), long before a Harvest. An area held by them alone goes with them. */
+  private adrift(ctx: Ctx, held: Census['held']): Map<string, number> {
+    const m = ix(ctx)
+    const out = new Map<string, number>()
+    for (const [a, here] of ctx.unitsByArea!) {
+      if (m.area.get(a)!.kind === 'land') continue
+      for (const id of new Set(here.map((u) => u.empireId))) {
+        if (id === 'kingdom') continue
+        const own = here.filter((u) => u.empireId === id)
+        if (!own.some((u) => unitType(u.type).galley) || Object.values(ctx.g.leaders).some((l) => l.area === a && l.empireId === id && l.types.includes('explorer'))) continue
+        const areas = held.get(id)
+        const coast = Math.max(0, ...(m.neighbours.get(a) ?? []).map((n) => (m.area.get(n)!.kind === 'land' ? areas?.get(n) ?? 0 : 0)))
+        if (coast === 1) continue
+        out.set(`${id}|${a}`, coast)
+        if (own.every((u) => unitType(u.type).galley) && areas?.has(a)) {
+          if (coast) areas.set(a, areas.get(a)! * coast)
+          else areas.delete(a)
+        }
+      }
+    }
+    return out
   }
 
   private census(position: Ctx): Census {
@@ -592,11 +634,13 @@ export class Evaluator {
       odds.set(`${enemy}|${a}`, 0.92 * (1 - p))
     }
     for (const [a, who] of shared) for (const id of who) if (id !== 'kingdom') alive.set(id, 1 - (1 - (alive.get(id) ?? 0)) * (odds.has(`${id}|${a}`) ? 1 - (held.get(id)?.get(a) ?? 0) : 0))
+    const adrift = WEIGHTS.sinking ? this.adrift(ctx, held) : new Map<string, number>()
     for (const u of Object.values(g.units)) {
       if (u.empireId === 'kingdom') continue
       let n = units.get(u.empireId)
       if (!n) units.set(u.empireId, (n = { ships: 0, cavalry: 0, land: 0, all: 0, might: 0 }))
-      const sure = odds.size ? (odds.get(`${u.empireId}|${u.area}`) ?? 1) : 1
+      const stays = adrift.size && unitType(u.type).galley ? (adrift.get(`${u.empireId}|${u.area}`) ?? 1) : 1
+      const sure = stays * (odds.size ? (odds.get(`${u.empireId}|${u.area}`) ?? 1) : 1)
       const cls = unitType(u.type).cls
       n.all += sure
       const s = statsOf(u)

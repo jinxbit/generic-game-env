@@ -5,7 +5,7 @@
 // prioritize starting new empires)").
 //
 // Which empire: one that earns far more at each Harvest than the others do, and
-// the more so the better its player stands. What that rests on: the glory it
+// the more so the better its player stands; and the best empire of whoever leads. What that rests on: the glory it
 // would miss without each of its areas.
 //
 // How to react, all of it by one measure, the glory it would still earn in the
@@ -44,7 +44,7 @@ const tenth = (x: number) => String(Math.round(10 * x) / 10)
 const within = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x))
 
 /** Where units could set out from towards an area: how many areas away, and how they'd come in. */
-interface Way {
+export interface Way {
   from: AreaId
   /** The last area before it. */
   via: AreaId
@@ -68,6 +68,8 @@ export interface Runaway {
   usual: number
   /** From 0, no concern, to 1.5: how far ahead it is, and how well its player stands. */
   concern: number
+  /** The best empire of the player heading for the most glory. */
+  foremost: boolean
   targets: Target[]
 }
 
@@ -117,7 +119,7 @@ function waysTo(ctx: Ctx, me: PlayerId, target: AreaId, runaway: EmpireId): Way[
   return ways
 }
 
-/** The empires of other players that earn far more than is usual, the most worrying first. */
+/** The empires of other players that earn far more than is usual, and the best one of the player in front, the most worrying first. */
 export function runawaysOf(ctx: Ctx, me: PlayerId, ev: Evaluator): Runaway[] {
   const { g } = ctx
   const rates = ev.harvest(ctx)
@@ -126,14 +128,19 @@ export function runawaysOf(ctx: Ctx, me: PlayerId, ev: Evaluator): Runaway[] {
   // What each player is heading for.
   const heading = new Map(ctx.seats.map((p) => [p, (g.players[p]?.glory ?? 0) + ev.turns * empiresOf(ctx, p).reduce((n, e) => n + (rates.get(e.id) ?? 0), 0)]))
   const usualEnd = Math.max(1, [...heading.values()].reduce((a, b) => a + b, 0) / heading.size)
+  // The best empire of whoever leads, though it may be no runaway: what it loses, that player loses for the rest of the game
+  // (Lior, 28 Dec 2026, of an attack on theirs: "my 1st ranked empire is now severely degraded and most likely won't be able to come back").
+  const [leader] = [...heading].sort(([, a], [, b]) => b - a)[0]
+  const prime = leader === me ? undefined : [...empiresOf(ctx, leader)].sort((a, b) => (rates.get(b.id) ?? 0) - (rates.get(a.id) ?? 0))[0]
   const found = all.flatMap((empire): Omit<Runaway, 'targets'>[] => {
     if (empire.owner === me) return []
     const rate = rates.get(empire.id) ?? 0
     const usual = all.reduce((n, e) => n + (e === empire ? 0 : (rates.get(e.id) ?? 0)), 0) / (all.length - 1)
+    const foremost = empire.id === prime?.id
     // Fully one at once more the usual than what makes it one.
-    const ahead = within(rate / Math.max(1, usual) - WEIGHTS.runawayFrom, 0, 1)
+    const ahead = Math.max(within(rate / Math.max(1, usual) - WEIGHTS.runawayFrom, 0, 1), foremost && rate >= 1 ? WEIGHTS.foremost : 0)
     const concern = ahead * within((heading.get(empire.owner) ?? 0) / usualEnd, 0.5, 1.5)
-    return concern > 0 ? [{ empire, rate, usual, concern }] : []
+    return concern > 0 ? [{ empire, rate, usual, concern, foremost }] : []
   })
   const trial = new Trial(ctx)
   return found
@@ -195,7 +202,8 @@ function promiseOf(plans: Plan[]): number {
 }
 
 /** Glory at a Harvest of a runaway's in glory of the player's, over the Harvests that ../evaluate.ts doesn't count. */
-const weightOf = (r: Runaway, ev: Evaluator) => WEIGHTS.counter * r.concern * ev.rivalry * Math.max(0, lasting(ev.turns) - Math.min(ev.turns, WEIGHTS.horizon))
+export const overTime = (r: Runaway, ev: Evaluator) => r.concern * ev.rivalry * Math.max(0, lasting(ev.turns) - Math.min(ev.turns, WEIGHTS.horizon))
+const weightOf = (r: Runaway, ev: Evaluator) => WEIGHTS.counter * overTime(r, ev)
 
 function findingOf(ctx: Ctx, me: PlayerId, ev: Evaluator, r: Runaway): Finding {
   const m = ix(ctx)
@@ -205,7 +213,7 @@ function findingOf(ctx: Ctx, me: PlayerId, ev: Evaluator, r: Runaway): Finding {
   const room = WEIGHTS.hurry ? maxEmpires(ctx) - empiresOf(ctx, me).length : 0
   const most = r.targets.slice(0, TOLD)
   const situation: Reason = {
-    text: `${r.empire.name}: ${tenth(r.rate)} glory a Harvest, ${tenth(r.rate / Math.max(1, r.usual))} times as much as is usual.`,
+    text: `${r.empire.name}: ${tenth(r.rate)} glory a Harvest, ${tenth(r.rate / Math.max(1, r.usual))} times as much as is usual.${r.foremost ? ' It is the best empire of the player heading for the most glory.' : ''}`,
     parts: most.map((t) => ({ label: name(t.area), value: within(t.loss / r.rate, 0, 1), shown: `-${tenth(t.loss)}`, sum: 'a Harvest, if it lost this area' })),
     areas: most.map((t) => t.area),
     rival: r.empire.id,
@@ -236,11 +244,11 @@ function findingOf(ctx: Ctx, me: PlayerId, ev: Evaluator, r: Runaway): Finding {
 export const runaway: Goal = {
   id: 'runaway',
   name: 'Runaway empire',
-  question: 'Does another player’s empire earn far more glory from turn to turn than the others, and what could be done about it?',
+  question: 'Does another player’s empire earn far more glory than the others, or carry the player in front, and what could be done about it?',
   stake: 'glory to hold back',
   verdicts: [
-    { id: 'answer', label: 'Runaway: act', tone: 'alarm', means: 'It earns far more at each Harvest than is usual, and there is an answer: an attack more likely to work than not, now or after some marches, or room to start another empire.' },
-    { id: 'watch', label: 'Runaway', tone: 'alarm', means: 'It earns far more at each Harvest than is usual, but no attack in reach is likely to work: it builds up for one, and plays a card against it if it gets one.' },
+    { id: 'answer', label: 'Runaway: act', tone: 'alarm', means: 'It earns far more at each Harvest than is usual or is the best empire of the player in front, and there is an answer: an attack more likely to work than not, now or after some marches, or room to start another empire.' },
+    { id: 'watch', label: 'Runaway', tone: 'alarm', means: 'It earns far more at each Harvest than is usual or is the best empire of the player in front, but no attack in reach is likely to work: it builds up for one, and plays a card against it if it gets one.' },
   ],
   assess(ctx, me, ev) {
     const found = WEIGHTS.counter || WEIGHTS.hurry ? runawaysOf(ctx, me, ev) : []

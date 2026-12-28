@@ -8,6 +8,7 @@ import { Evaluator } from '../evaluate.ts'
 import type { Finding, Goal, Verdict } from './goal.ts'
 import { prospectsOf, type Life } from './life.ts'
 import { opportunities } from './opportunities.ts'
+import { pressure } from './pressure.ts'
 import { runaway } from './runaway.ts'
 import { security } from './security.ts'
 
@@ -15,7 +16,7 @@ export type { Life } from './life.ts'
 export type { Finding, Goal, Reason, ReasonPart, Verdict } from './goal.ts'
 
 /** Every goal, in the order they were defined; what comes first is decided by what is at stake (`rankedGoals`). */
-export const GOALS: Goal[] = [security, opportunities, runaway]
+export const GOALS: Goal[] = [security, opportunities, runaway, pressure]
 
 /** The judge of a decision: what positions are worth to the player, the goals counted. */
 export function judge(ctx: Ctx, me: PlayerId, goals: Goal[] = GOALS): Evaluator {

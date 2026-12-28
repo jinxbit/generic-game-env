@@ -72,7 +72,10 @@ export const WEIGHT_INFO = {
 
   counter: s('Runaway empires', 'Weight of holding one back', 1.1, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
   runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
+  foremost: s('Runaway empires', 'The leader’s best empire', 0.7, [0, 1, 0.1], 'How much the best empire of the player heading for the most glory counts as a runaway, however little it is ahead of the others. 0: only empires far ahead.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
+  pressure: s('Runaway empires', 'Troops at its borders', 4, [0, 10, 1], 'How much of an area’s glory counts as held back once all the troops beside it, of every player but its own, are together as strong as its defence. 0: only attacks of its own count.'),
+  nearing: s('Runaway empires', 'Troops on their way', 0.5, [0, 1, 0.1], 'What each area further from its border leaves of the pressure troops put on it.'),
   hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
   opportunity: s('Opportunities', 'Weight of open chances', 0.05, [0, 1, 0.05], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),

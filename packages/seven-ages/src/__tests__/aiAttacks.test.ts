@@ -47,7 +47,7 @@ function sent(left: string[], right: string[], garrison: string[], together: num
     Object.assign(g.empires[empireId], { capital: a, homeland: a })
     g.step = { kind: 'move', marker: 'm', player: me, empireId, pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], censured: false, startControl: right.length ? [a, b] : [a] }
   })
-  return tuned({ together, threat: 0, counter: 4, runawayFrom: 1 }, () => {
+  return tuned({ together, threat: 0, counter: 4, runawayFrom: 1, unit: 0.18, horizon: 3, approach: 1 }, () => {
     const { state } = planMoves(s, me, judge(contextFor(s, null), me), true)
     const there = Object.values(state.game.units).filter((u) => u.empireId === empireId && u.area === prize)
     return { units: there.length, areas: new Set(there.map((u) => s.game.units[u.id].area)).size }

@@ -111,7 +111,8 @@ returns an action the rules accept.
 - `weights.ts`: every judgement that is a number, with what it decides and its
   range; the lab's Computer player page changes them, the game never does.
 - `plans.ts`: works out an action step by step on a copy, with the rules
-  themselves: builds (units, forts, elites), moves with the leaders who help,
+  themselves: builds (units, forts, elites), moves with the leaders who help, attacks
+  that only win with several types of unit or from several areas together,
   Civilise parts, which empire to start, which cards to give up at a Destiny
   (with room for an empire and none in hand worth starting, nearly all).
 - `events.ts`: when to play an event card, on what, and when to answer
@@ -127,7 +128,8 @@ returns an action the rules accept.
   - `security.ts`, "Threat" or "No threat" (`dangers.ts`): a threat takes both
     the capacity to attack and the desire to (`desire.ts`), each judged by
     itself; a force no stronger than the defence (`strike.ts`) is no capacity,
-    since the defender wins ties;
+    since the defender wins ties. A danger counts as often as such dangers came
+    true in its own games, which is far less than its size suggests;
   - `opportunities.ts`, what would bring the empire more glory, income or
     progress (`chances.ts`): an area to take, a city to build, order to restore,
     a trade to win; also what would keep a rival's empire from scoring;
@@ -143,7 +145,8 @@ returns an action the rules accept.
   rising, holding, behind, slipping or finished. The Goals tab
   (`src/view/table/GoalsPanel.tsx`) shows, for each computer player, its empires'
   lives and its verdicts in the order it puts them, also for past positions.
-- `trades.ts`: what a trade is likely to bring.
+- `trades.ts`: what a trade is likely to bring, against the best card of the
+  other side's whole hand.
 - `player.ts`: one choice per step of the turn. For the action markers it tries
   every action for every empire and shares the markers out for the most glory.
   What it doesn't handle falls to the test bot (`bots.ts`).

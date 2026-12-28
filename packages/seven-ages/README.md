@@ -181,6 +181,10 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   areas, places for a temple, cities to build up and income to spare.
 - What a religion gives the others who follow it counts with weight `fed` (off
   until whole games have tried it): one that follows without leading feeds them.
+- Leaders: with `plans` on, a drawn leader stays or goes back, and one of several
+  by name is chosen, by the empire's best plan with each (`leaderByPlans` in
+  `player.ts`). `marshal` (off) takes a Strategist along with units that can
+  march on.
 - `thoughts.ts`: why it made a move. Nothing is kept in the game: it makes the
   same move in the same position, so `explain(state, playerId, made)` thinks a
   past move through again, taking notes of what was compared, what each option

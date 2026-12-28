@@ -24,6 +24,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
+import { leaderOutlook } from '../engine/civilise.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices } from '../engine/conflict.ts'
 import type { Ctx } from '../engine/context.ts'
@@ -71,7 +72,8 @@ export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): 
 }
 
 /** A part of its thinking that needs nothing of the other parts. */
-export type Piece = Rehearsal | { kind: 'plan'; empireId: EmpireId; first: ActionKind }
+/** `after`: the plan starts from where this action leads, such as with a leader or without. */
+export type Piece = Rehearsal | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
 
 /**
  * How `chooseWithCare` thinks, a round of pieces at a time: whoever runs it works each piece out with `thinkPiece`, wherever and in whatever
@@ -79,6 +81,7 @@ export type Piece = Rehearsal | { kind: 'plan'; empireId: EmpireId; first: Actio
  */
 export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Generator<Piece[], GameAction, unknown[]> {
   const first = chooseMove(state, playerId, seed)
+  if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
   if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
   if (WEIGHTS.plans) {
@@ -91,8 +94,49 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
 
+/**
+ * What a drawn leader has to add to an empire's best plan to be kept while it may draw again. The average of all types is about 1 (16 empires of
+ * finished games: from nothing for a Builder to 5.5 for a Religious one), but one draw in four finds nobody, and what a leader is good for when
+ * rivals attack doesn't show in the plans.
+ */
+const ANOTHER_DRAW = 0.5
+
+/**
+ * Which leader an empire gets, by its best plan with each (Lior, 28 Dec 2026: "a big contributor to an empire’s direction is the leaders it has
+ * access to"). A drawn one goes back while it may still draw and another would likely bring more; of several by name it takes the best. Any other
+ * part of a Civilise is as `chosen`.
+ */
+function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Generator<Piece[], GameAction, unknown[]> {
+  const step = state.game.step
+  if (step.kind !== 'civilise' || !step.empireId) return chosen
+  const { empireId } = step
+  /** What the best plan comes to after each of these. */
+  function* best(ways: GameAction[]): Generator<Piece[], number[], unknown[]> {
+    const outcomes = (yield ways.flatMap((way) => FIRST.map((first): Piece => ({ kind: 'plan', empireId, first, after: way })))) as Outcome[]
+    return ways.map((_, i) => Math.max(...outcomes.slice(i * FIRST.length, (i + 1) * FIRST.length).map((x) => x.total)))
+  }
+  if (chosen.type === 'KEEP_LEADER' && chosen.keep) {
+    const back: GameAction = { type: 'KEEP_LEADER', playerId: me, keep: false }
+    const next = after(state, back)
+    if (!next || !holds(next, { type: 'DRAW_LEADER', playerId: me })) return chosen
+    const [kept, returned] = yield* best([chosen, back])
+    return kept - returned < ANOTHER_DRAW ? back : chosen
+  }
+  const [part] = chosen.type === 'CIVILISE' ? chosen.parts : []
+  if (chosen.type !== 'CIVILISE' || part?.type !== 'PROMOTE_NAMED') return chosen
+  const ctx = readingContext(state)
+  const ways = leaderOutlook(ctx, empire(ctx, empireId)).named
+    .map(({ name }): GameAction => ({ type: 'CIVILISE', playerId: me, parts: [{ ...part, name }] }))
+    .filter((way) => holds(state, way))
+  if (ways.length < 2) return chosen
+  const totals = yield* best(ways)
+  const way = ways[totals.indexOf(Math.max(...totals))]
+  // The rest of the Civilise is thought through again with the leader there.
+  return way.type === 'CIVILISE' && JSON.stringify(way.parts[0]) === JSON.stringify(part) ? chosen : way
+}
+
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
-  return piece.kind === 'plan' ? quietly(() => planAhead(state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, seed)
+  return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, seed)
 }
 
 /** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */

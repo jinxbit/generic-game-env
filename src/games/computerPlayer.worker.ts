@@ -1,6 +1,7 @@
 // Thinks for the computer players off the page's own thread, so the board
-// stays usable while one works out its move (up to a few seconds for 7 Ages).
-// Started by src/lib/computerPlayers.ts, one request at a time.
+// stays usable while one works out its move (up to some ten seconds for 7 Ages).
+// Started by src/lib/computerPlayers.ts, several where computer players choose
+// at the same time; each takes one request after the other.
 
 import type { GameState } from '@game-platform/sdk'
 import { loadComputerPlayer } from './computerPlayers'

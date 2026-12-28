@@ -73,7 +73,7 @@ export const WEIGHT_INFO = {
   counter: s('Runaway empires', 'Weight of holding one back', 2, [0, 4, 0.25], 'What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone.'),
   runawayFrom: s('Runaway empires', 'What makes a runaway', 1.75, [1, 3, 0.25], 'How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one.'),
   later: s('Runaway empires', 'An attack later on', 0.8, [0.2, 1, 0.05], 'What each Manoeuvre an attack on it needs, the last included, leaves of what it promises.'),
-  hurry: s('Runaway empires', 'Starting empires sooner', 0, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
+  hurry: s('Runaway empires', 'Starting empires sooner', 0.5, [0, 3, 0.25], 'How much more a new empire counts for while there is a full runaway: 0.5 is half as much again.'),
 
   opportunity: s('Opportunities', 'Weight of open chances', 0.1, [0, 1, 0.1], 'What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it.'),
   worthwhile: s('Opportunities', 'What makes an opportunity', 0.5, [0, 5, 0.25], 'Glory over the empire’s life, by its chance, from which it is called an opportunity.'),

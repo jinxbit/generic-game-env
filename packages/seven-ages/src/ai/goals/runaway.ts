@@ -202,7 +202,7 @@ function findingOf(ctx: Ctx, me: PlayerId, ev: Evaluator, r: Runaway): Finding {
   const name = (a: AreaId) => m.area.get(a)!.name
   const plans = plansAgainst(ctx, me, r)
   const worth = (rate: number) => rate * weightOf(r, ev)
-  const room = maxEmpires(ctx) - empiresOf(ctx, me).length
+  const room = WEIGHTS.hurry ? maxEmpires(ctx) - empiresOf(ctx, me).length : 0
   const most = r.targets.slice(0, TOLD)
   const situation: Reason = {
     text: `${r.empire.name}: ${tenth(r.rate)} glory a Harvest, ${tenth(r.rate / Math.max(1, r.usual))} times as much as is usual.`,

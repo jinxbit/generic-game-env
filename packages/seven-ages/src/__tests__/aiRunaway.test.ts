@@ -83,6 +83,16 @@ describe('a runaway empire', () => {
     })
   })
 
+  it('is also the best empire of the player in front, however little it is ahead', () => {
+    const { s, me, rival } = line(spears(8), spears(1))
+    const led = arrange(s, (g) => (g.players[g.empires[rival].owner].glory += 50))
+    const watched = (state: GameState, foremost: number) => tuned({ runawayFrom: 1000, foremost }, () => runawaysOf(contextFor(state, null), me, new Evaluator(contextFor(state, null), me)).map((r) => r.empire.id))
+    expect(watched(led, 0.7)).toEqual([rival])
+    expect(watched(led, 0)).toEqual([])
+    // Not the player's own, when it leads itself.
+    expect(watched(arrange(s, (g) => (g.players[me].glory += 500)), 0.7)).toEqual([])
+  })
+
   it('counts a march towards it, which brings nothing by itself', () => {
     const { s, me, empireId, home, way } = line(spears(8), spears(1))
     const marched = arrange(s, (g) => {

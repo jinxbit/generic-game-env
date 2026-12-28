@@ -34,6 +34,7 @@ const PARTS: Record<string, [name: string, more: string, less: string]> = {
   money: ['Money', 'more money', 'the money it costs'],
   room: ['Room for another empire', 'room for another empire', 'no room for another empire'],
   cards: ['Cards in hand', 'more cards', 'fewer cards'],
+  outlived: ['An empire that has had its day', 'giving up an empire that earns nothing', 'keeping an empire that earns nothing'],
   security: ['Threats', 'fewer threats', 'more threats'],
   opportunities: ['Opportunities', 'better chances to take land', 'chances used up'],
   runaway: ['Runaway empire', 'holds a runaway empire back', 'leaves a runaway empire to it'],

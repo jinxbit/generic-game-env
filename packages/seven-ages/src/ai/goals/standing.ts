@@ -123,7 +123,7 @@ const inShort = (x: Standing): string => {
     case 'late':
       return `Not good enough: it ${earns}. Too few turns are left for a new empire to do better.`
     case 'replace':
-      return `Not good enough: it ${earns}. ${x.plan.length ? 'Even with its best plan' : 'Nothing in reach would raise it:'}${x.fears >= 0.05 ? (x.plan.length ? ' and what threatens it' : ' with what threatens it') : ''} it comes to ${tenth(Math.max(0, x.rate - x.fears + x.hopes))}, where a new empire is likely to earn ${tenth(NEWCOMER * x.usual)}.`
+      return `Not good enough: it ${earns}. ${x.plan.length ? 'Even its best plan' : 'Nothing in reach would raise it, which'}${x.fears >= 0.05 ? ', what threatens it counted,' : ''} leaves it at ${tenth(Math.max(0, x.rate - x.fears + x.hopes))}, where a new empire is likely to earn ${tenth(NEWCOMER * x.usual)}.`
   }
 }
 

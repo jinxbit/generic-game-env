@@ -27,6 +27,7 @@ import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from 
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionContest, ambitionExtras, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
+import { landCost } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
@@ -55,7 +56,7 @@ export const MODEL = {
   homeGoes: [0.01, 0.2, 0.2, 0.6],
   /** That enough units to beat its defence bring in an area somebody holds. */
   fought: 0.5,
-  /** How many areas further off each Manoeuvre reaches. */
+  /** How many areas further off each Manoeuvre reaches; with WEIGHTS.paces what the movement points allow, up to this. */
   march: 2,
   /** What a crossing leaves of a chance. */
   crossing: 0.6,
@@ -192,12 +193,47 @@ export function labelOf(ctx: Ctx, c: GloryCategory): string {
 
 const holderOf = (ctx: Ctx, a: AreaId): EmpireId | 'kingdom' | null => ctx.g.areas[a]?.heldBy ?? ctx.unitsByArea?.get(a)?.[0]?.empireId ?? null
 
+/**
+ * How many steps off each area is, two to a Manoeuvre, by the movement points of the empire's best land unit and ship and what the rules ask to enter each
+ * area (engine/manoeuvre.ts `landCost`): the first area of a march is an odd step, any after it even. In 32 games only 36% of the free areas two away
+ * could be marched to in one go, so land counted on was often a march further (29 Dec 2026).
+ */
+export function paces(ctx: Ctx, e: Empire, from: AreaId[], through: (a: AreaId) => boolean, may: (a: AreaId) => boolean): Map<AreaId, { steps: number; via: AreaId }> {
+  const m = ix(ctx)
+  const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
+  const best = (ships: boolean) => Math.max(...Object.values(ctx.g.units).filter((u) => u.empireId === e.id && (unitType(u.type).cls === 'ship') === ships).map((u) => statsOf(u).move), 1)
+  const [foot, sail] = [best(false), best(true)]
+  /** The share of a march it takes to enter an area; its units are carried ashore. */
+  const cost = (to: AreaId, prev: AreaId) => (!land(to) || !land(prev) ? 1 / sail : landCost(ctx, e, to, false) / foot)
+  interface Stop { area: AreaId; marches: number; used: number; steps: number; via: AreaId }
+  const out = new Map<AreaId, Stop>()
+  const open: Stop[] = from.map((area) => ({ area, marches: 0, used: 1, steps: 0, via: area }))
+  while (open.length) {
+    let i = 0
+    for (let k = 1; k < open.length; k++) if (open[k].marches < open[i].marches || (open[k].marches === open[i].marches && open[k].used < open[i].used)) i = k
+    const [at] = open.splice(i, 1)
+    if (out.has(at.area)) continue
+    out.set(at.area, at)
+    if (at.steps && !through(at.area)) continue
+    for (const area of m.neighbours.get(at.area) ?? []) {
+      if (out.has(area) || !may(area)) continue
+      const c = cost(area, at.area)
+      if (c > 1) continue
+      const on = at.used + c <= 1 + 1e-9
+      const marches = on ? at.marches : at.marches + 1
+      if (marches <= 4) open.push({ area, marches, used: on ? at.used + c : c, steps: 2 * marches - (on ? 0 : 1), via: at.area })
+    }
+  }
+  return out
+}
+
 /** The areas an empire could go for, further and further off, over those nobody holds. */
 function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: number, afloat: boolean, spare: AreaId[]): Target[] {
   const m = ix(ctx)
   const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
   const own = areasOf(ctx, e.id)
   const away = new Map<AreaId, number>(spare.map((a) => [a, 0]))
+  let walk: ReturnType<typeof paces> | undefined
   for (let [border, n] = [spare, 1]; border.length && n <= MODEL.march * 4; n++) {
     border = border.flatMap((from) => (m.neighbours.get(from) ?? []).filter((a) => {
       if (away.has(a) || (!land(a) && !afloat)) return false
@@ -206,36 +242,52 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
       return !holder || holder === e.id
     }))
   }
+  if (WEIGHTS.paces) {
+    const free = (a: AreaId) => !holderOf(ctx, a)
+    const may = (a: AreaId) => land(a) || afloat
+    const spared = paces(ctx, e, spare, (a) => free(a) || holderOf(ctx, a) === e.id, may)
+    away.clear()
+    for (const [a, x] of spared) away.set(a, x.steps)
+    walk = paces(ctx, e, own, free, may)
+  }
   // By how it is come to: a way over water is less sure.
   const seen = new Map<AreaId, number>(own.map((a) => [a, land(a) ? 1 : MODEL.crossing]))
   const out: Target[] = []
+  /** Takes an area for a target, come to from another; true where one could go on from it. */
+  const add = (a: AreaId, from: AreaId, steps: number): boolean => {
+    const way = land(a) ? seen.get(from)! : MODEL.crossing
+    seen.set(a, way)
+    const holder = holderOf(ctx, a)
+    const base = { area: a, steps, far: Math.max(steps, away.get(a) ?? Infinity), land: land(a), worth: wants(a), income: land(a) ? areaIncome(ctx, e, a) : 0 }
+    if (!holder) {
+      const near = new Set<EmpireId>()
+      for (const b of m.neighbours.get(a) ?? []) {
+        const h = holderOf(ctx, b)
+        if (h && h !== 'kingdom' && ctx.g.empires[h] && ctx.g.empires[h].owner !== e.owner) near.add(h)
+      }
+      const goes = (a === e.homeland ? MODEL.homeGoes : MODEL.goes)[Math.min(near.size, 3)]
+      out.push({ ...base, units: 1, chance: way * (near.size ? MODEL.contested : MODEL.alone), goes })
+      return true
+    }
+    const other = holder === 'kingdom' ? undefined : ctx.g.empires[holder]
+    if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
+    else {
+      const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
+      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder })
+    }
+    return false
+  }
+  if (walk) {
+    for (const [a, x] of walk) if (x.steps && !seen.has(a)) add(a, x.via, x.steps)
+    return out
+  }
   let border = own
   for (let steps = 1; steps <= MODEL.march * 4; steps++) {
     const next: AreaId[] = []
     for (const from of border) {
       for (const a of m.neighbours.get(from) ?? []) {
         if (seen.has(a) || (!land(a) && !afloat)) continue
-        const way = land(a) ? seen.get(from)! : MODEL.crossing
-        seen.set(a, way)
-        const holder = holderOf(ctx, a)
-        const base = { area: a, steps, far: Math.max(steps, away.get(a) ?? Infinity), land: land(a), worth: wants(a), income: land(a) ? areaIncome(ctx, e, a) : 0 }
-        if (!holder) {
-          const near = new Set<EmpireId>()
-          for (const b of m.neighbours.get(a) ?? []) {
-            const h = holderOf(ctx, b)
-            if (h && h !== 'kingdom' && ctx.g.empires[h] && ctx.g.empires[h].owner !== e.owner) near.add(h)
-          }
-          const goes = (a === e.homeland ? MODEL.homeGoes : MODEL.goes)[Math.min(near.size, 3)]
-          out.push({ ...base, units: 1, chance: way * (near.size ? MODEL.contested : MODEL.alone), goes })
-          next.push(a)
-          continue
-        }
-        const other = holder === 'kingdom' ? undefined : ctx.g.empires[holder]
-        if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
-        else {
-          const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
-          out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder })
-        }
+        if (add(a, from, steps)) next.push(a)
       }
     }
     border = next

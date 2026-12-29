@@ -36,7 +36,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { type Aim, forecast, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { type Aim, footing, forecast, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
@@ -636,7 +636,7 @@ export function aimsText(name: string, { aims: [first, next], now }: Potential):
 
 /** Where the player and the one in front are heading: a rate of 4 is poor beside a leader's 8 (Lior, 28 Dec 2026). */
 function raceText(ctx: Ctx, me: PlayerId, ev: Evaluator): string {
-  const ends = ctx.seats.map((p) => [p, ctx.g.players[p].glory + empiresOf(ctx, p).reduce((n, e) => n + forecast((p === me ? ev.potentialOf(e.id) : potentialOf(ctx, e.id, ev.turns, false)).value, ev.turns, ctx.g.turn - e.startedTurn < 3), 0)] as const)
+  const ends = ctx.seats.map((p) => [p, ctx.g.players[p].glory + empiresOf(ctx, p).reduce((n, e) => n + forecast(ctx, e.id, (p === me ? ev.potentialOf(e.id) : potentialOf(ctx, e.id, ev.turns, false)).value, ev.turns, ctx.g.turn - e.startedTurn < 3), 0)] as const)
   const mine = Math.round(ends.find(([p]) => p === me)![1])
   const [, most] = ends.filter(([p]) => p !== me).sort((a, b) => b[1] - a[1])[0]
   return `With the empires on the map it is heading for about ${mine} glory at the end, the best of its rivals for about ${Math.round(most)}.`
@@ -659,7 +659,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const security = ev.goals.find((x) => x.id === 'security')
     judged = (then, act) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (security?.worth(then, ev.harvest(then)) ?? 0)
-      return safe + (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).reduce((n, x) => n + x.chance * (SETTLES * left(x.ctx, id, ev.turns) + lasting(ev.turns) * hurt(x.ctx)), 0)
+      return safe + (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns) + lasting(ev.turns) * hurt(x.ctx)), 0)
     }
     known.set(id, judged)
   }
@@ -668,7 +668,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? potentialOf(ctx, id, turns).first.find((x) => x.act === 'wait')!.value : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? SETTLES * potentialOf(ctx, id, turns).first.find((x) => x.act === 'wait')!.value + footing(ctx, id, turns) : 0
 
 /**
  * Other ways to carry out an action, each with some judgements changed: the usual one weighs units, land and danger by general prices, whatever the empire is
@@ -717,7 +717,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const wait = potential.first.find((x) => x.act === 'wait')!.value
   const share = WEIGHTS.greedy ? 1 : WEIGHTS.foresee
   const trade = potential.first.find((x) => x.act === 'trade')
-  if (trade) worth.set('trade', (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
+  if (trade) worth.set('trade', (WEIGHTS.greedy ? MEANS : 1) * (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
   const judged = gloryAhead(ctx, me, ev, empireId)
   const idle = WEIGHTS.greedy ? judged(ctx, 'destiny') : 0
   for (const act of ['manoeuvre', 'production', 'civilise'] as const) {
@@ -739,7 +739,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - forecast(potential.first[0].value, ev.turns, young) - (young ? SWITCHING : SWITCHING / 4)))
+  worth.set('discard', best + share * (heir - forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - SWITCHING))
 }
 
 /**
@@ -754,19 +754,22 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     if (!begun || !begun.game.empires[id]) return []
     const then = readingContext(begun)
     const { value } = potentialOf(then, id, turns)
-    return [{ action, glory: forecast(value, turns, true) + lasting(turns) * hurt(then), weak: turns >= NEWCOMER_NEEDS && value < POOR * turns }]
+    return [{ action, glory: forecast(then, id, value, turns, true) + lasting(turns) * hurt(then), weak: turns >= NEWCOMER_NEEDS && value < POOR * turns }]
   })
   return found.sort((a, b) => b.glory - a.glory)[0] ?? null
 }
 /** Glory at a Harvest that a start has to promise. */
 const POOR = 0.7
 
-/** How much better an heir has to look, in glory over the turns left: the best of several cards mostly looks better than it is, and giving empires up one after the other earns nothing. A quarter of it for an empire that has had its time to spread. */
-const SWITCHING = 4
+/**
+ * How much better an heir has to look, in glory over the turns left: the best of several cards mostly looks better than it is. In 24 games those that
+ * were ahead by less made 2 to 6 less than the same empires did where they were kept (29 Dec 2026).
+ */
+const SWITCHING = 6
 /** What the way to the goal counts for beside what this turn's own plan already shows: a step towards something two or three turns off mostly changes nothing yet. */
 const TOWARDS = 0.5
 /** What the means of later glory (units, income, cards, by the older judgement) still count for: enough to decide where no action brings glory nearer, so that an empire builds rather than idles. */
-const MEANS = 0.3
+const MEANS = 0.2
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5
 

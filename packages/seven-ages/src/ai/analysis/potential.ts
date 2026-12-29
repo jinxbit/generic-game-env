@@ -539,13 +539,13 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   if (has('progress')) kinds.push('trade')
   /** At a Harvest: what the sketch says beside religion, and what of it is likely with religion, for the empire alone and on balance. */
   interface Rate { worldly: number; worldlyNet: number; likely: number; likelyNet: number; creed: number; creedNet: number }
-  const rated = (s: Sketch, t: number, parts: number[], was?: Rate): Rate => {
+  const rated = (s: Sketch, steps: number, parts: number[], was?: Rate, t = steps): Rate => {
     const f = faith[s.civilised]
     const all = sumOf(parts)
     const [creed, creedNet] = [f.glory, f.glory + f.sisters - f.rivals]
     const [worldly, worldlyNet] = [all - creed, net(s, t, all) - creedNet]
     if (!was) return { worldly, worldlyNet, creed, creedNet, likely: all, likelyNet: worldlyNet + creedNet }
-    return { worldly, worldlyNet, creed, creedNet, likely: hoped(was.likely, worldly - was.worldly, t) + creed - was.creed, likelyNet: hoped(was.likelyNet, worldlyNet - was.worldlyNet, t) + creedNet - was.creedNet }
+    return { worldly, worldlyNet, creed, creedNet, likely: hoped(was.likely, worldly - was.worldly, steps) + creed - was.creed, likelyNet: hoped(was.likelyNet, worldlyNet - was.worldlyNet, steps) + creedNet - was.creedNet }
   }
   interface Way { acts: Act[]; sketch: Sketch; rates: Rate[]; sum: number; parts: number[][] }
   const still = Array.from({ length: far }, (_, t) => partsOf(start, t + 1))
@@ -586,7 +586,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const outset = rated(start, 1, partsOf(start, 1))
   const go = (w: Way, what: Act, sketch: Sketch, t: number) => {
     const parts = partsOf(sketch, t)
-    const rate = rated(sketch, t, parts, w.rates[t - 2] ?? outset)
+    // Building and then marching is one step: a Production brings no glory by itself.
+    const rate = rated(sketch, t - (what === 'manoeuvre' && w.acts[t - 2] === 'production' ? 1 : 0), parts, w.rates[t - 2] ?? outset, t)
     note(rate.likely, t, sketch)
     walk({ acts: [...w.acts, what], sketch, rates: [...w.rates, rate], parts: [...w.parts, parts], sum: w.sum + rate.likelyNet })
   }
@@ -622,19 +623,35 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       const by = mine.findIndex((x) => x >= 0.8 * Math.max(...mine)) + 1
       const gain = Math.max(...mine) * (i < contests.length ? MODEL.each ** (by - 1) : 1)
       return { id: i < contests.length ? idOf(contests[i].category) : 'religion', label: i < contests.length ? labelOf(ctx, contests[i].category) : 'Religion', gain, by, acts: w.acts, value: finish(w) }
-    }).sort((a, b) => b.value - a.value),
+    }).filter((x) => x.gain >= A_GOAL).sort((a, b) => b.value - a.value),
   }
 }
+/** A gain too small to be a goal: there is nothing to go for, and the empire may as well build, strike or make way. */
+const A_GOAL = 0.25
 const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.resource ?? ''}`
 
 /**
- * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it. In 99 finished games of its own (29 Dec 2026, 7,537
- * empires a turn) the way found came close to what they earned on average, but the poorest did better than it says and the richest worse: wars and
- * cards even things out, for new empires most.
+ * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it (`value`) and what it stands on. Fitted to 99 finished
+ * games of its own (29 Dec 2026, 4,536 empires a turn).
  */
-export const forecast = (value: number, turns: number, young: boolean): number => (young ? 1.4 * turns + 0.5 * value : 0.8 * turns + SETTLES * value)
+export const forecast = (ctx: Ctx, id: EmpireId, value: number, turns: number, young: boolean): number =>
+  (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
 /** What a glory more by that way is worth in glory earned, once an empire has settled. */
-export const SETTLES = 0.72
+export const SETTLES = 0.67
+
+/**
+ * What an empire's army and income lead to beyond the goals in sight. No fixed price: the longer the game still goes on the more they come to, by the
+ * square of the turns left, and a unit that finds no land to feed it takes away in upkeep most of what it brings (Lior, 28 Dec 2026: "there is no one
+ * number for the value of units"). With both counted, how long there is left made no other difference in those games.
+ */
+export function footing(ctx: Ctx, id: EmpireId, turns: number): number {
+  const e = ctx.g.empires[id]
+  const { income, upkeep } = productionOutlook(ctx, e)
+  const units = Object.values(ctx.g.units).filter((u) => u.empireId === id).length
+  return turns * turns * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
+}
+const ARMY = 0.0095
+const INCOME = 0.006
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */
 const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)

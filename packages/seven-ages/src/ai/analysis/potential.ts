@@ -462,11 +462,16 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   // expand more" (Lior, 28 Dec 2026). Two of its own stood still for years with 50 money because this wasn't seen (29 Dec 2026).
   const goodsOf = (at: Ctx): Goods => {
     const builds = productionBuilds(at, at.g.empires[e.id]).filter((b) => b.id !== 'fort' && !b.blocked.length && (b.pool?.left ?? 0) > 0)
-    const list = (classes: string[]) => builds.filter((b) => classes.includes(cls(b.id))).flatMap((b) => Array<number>(Math.min(12, b.pool!.left)).fill(Math.max(1, b.cost))).sort((x, y) => x - y)
+    const list = (classes: string[]) => {
+      const some = builds.filter((b) => classes.includes(cls(b.id)))
+      // Roughly: as many of the cheapest as the kind with most counters has left.
+      if (!WEIGHTS.unlocks) return some.length ? Array<number>(Math.max(...some.map((b) => b.pool!.left))).fill(Math.max(1, Math.min(...some.map((b) => b.cost)))) : []
+      return some.flatMap((b) => Array<number>(Math.min(12, b.pool!.left)).fill(Math.max(1, b.cost))).sort((x, y) => x - y)
+    }
     return { foot: list(['infantry', 'missile', 'cavalry']), horse: list(['cavalry', 'elephant']), ship: list(['ship']) }
   }
   const goodsNow = goodsOf(ctx)
-  const scarce = goodsNow.foot.length < SHORT
+  const scarce = Boolean(WEIGHTS.unlocks) && goodsNow.foot.length < SHORT
   const known = new Map<number, Goods>()
   /** The same some turns and trades on, if it is short of counters now: a level comes by itself each turn but in a Dark age, more by trading. */
   const goodsAt = (s: Sketch): Goods => {
@@ -599,7 +604,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
         const used = 1 + Math.round((1 - t.chance) * (t.units - 1))
         if (t.land) next.land -= used
         else next.ships -= used
-        const chance = t.chance * (1 - t.goes) ** s.age
+        const chance = WEIGHTS.fleeting ? t.chance * (1 - t.goes) ** s.age : t.chance
         next.got.push(chance === t.chance ? t : { ...t, chance })
         next.surplus += chance * t.income
       }
@@ -612,7 +617,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       const buy = (kind: 'land' | 'cavalry' | 'ship', prices: number[], n: number) => {
         let k = 0
         // Cavalry comes out of the same counters.
-        for (let i = next.built[kind] + (kind === 'land' ? next.built.cavalry : 0); k < n && i < prices.length && prices[i] <= money; i++, k++) money -= prices[i]
+        for (let i = next.built[kind] + (WEIGHTS.unlocks && kind === 'land' ? next.built.cavalry : 0); k < n && i < prices.length && prices[i] <= money; i++, k++) money -= prices[i]
         if (!k) return
         next.built[kind] += k
         if (kind === 'ship') next.ships += k

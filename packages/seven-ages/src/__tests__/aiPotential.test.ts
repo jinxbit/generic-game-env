@@ -190,7 +190,7 @@ describe('free land', () => {
       const next = arrange(state, (g) => {
         if (rival) for (const a of beside) Object.assign(g.areas[a], { heldBy: other.id })
       })
-      const { first, idle } = potentialOf(contextFor(next, null), id, 8)
+      const { first, idle } = tuned({ fleeting: 1 }, () => potentialOf(contextFor(next, null), id, 8))
       const of = (act: string) => first.find((x) => x.act === act)!.value - idle
       return of('wait') / of('manoeuvre')
     }
@@ -215,7 +215,7 @@ describe('an empire with its last counters on the map', () => {
       }
     })
     const gain = (noCavalry: boolean) => {
-      const p = potentialOf(contextFor(at(noCavalry), null), id, 8)
+      const p = tuned({ unlocks: 1 }, () => potentialOf(contextFor(at(noCavalry), null), id, 8))
       return p.value - p.idle
     }
     expect(gain(true)).toBe(0)
@@ -248,7 +248,7 @@ describe('where to start an empire', () => {
     const [place] = alone.starts!
     const rival = ALL_CARDS.find((c) => c.id !== raiders.id && c.empire.starts.includes(place))
     if (!rival) throw new Error(`no card starts in ${place}`)
-    const both = tuned({ greedy: 1 }, () => chooseMove(starting([raiders.id, rival.id]), me))
+    const both = tuned({ greedy: 1, apart: 1 }, () => chooseMove(starting([raiders.id, rival.id]), me))
     expect(both.type === 'START_EMPIRE' && both.cardId === raiders.id && both.starts?.includes(place)).toBe(false)
   })
 })

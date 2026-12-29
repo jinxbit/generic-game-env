@@ -631,7 +631,7 @@ function weapon(ctx: Ctx, me: PlayerId): (then: Ctx) => number {
  * They'd often have lost it for good anyway, so half of it counts.
  */
 function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) => number {
-  const homes = empiresOf(ctx, me).flatMap((e) => (e.id !== id && e.homeland ? [e.homeland] : []))
+  const homes = !WEIGHTS.apart ? [] : empiresOf(ctx, me).flatMap((e) => (e.id !== id && e.homeland ? [e.homeland] : []))
   const ours = (at: Ctx) => homes.filter((a) => at.g.areas[a]?.heldBy === id).length
   const now = ours(ctx)
   return (then) => (homes.length ? -turns * (ours(then) - now) : 0)
@@ -680,7 +680,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - homeless(ctx, id, turns) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
  * Turns in which an empire's units and income count for all they usually lead to, beyond the goals in sight: its first units decide how far it can spread.
  * The same empire in the same deal earned 4 glory more where its second action was a Production, and 6 less without one in its first five (150 games of the
@@ -774,7 +774,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
   const now = readingContext(state)
   const hurt = weapon(now, me)
   // Two empires that want the same land "take space from each other" (Lior, 28 Dec 2026): what the player's others could still earn counts as well.
-  const others = quick ? [] : empiresOf(now, me).map((e) => ({ id: e.id, before: potentialOf(now, e.id, turns).value }))
+  const others = quick || !WEIGHTS.apart ? [] : empiresOf(now, me).map((e) => ({ id: e.id, before: potentialOf(now, e.id, turns).value }))
   const found = rankStarts(state, me, ev, quick).flatMap(({ action, id, built }) => {
     if (!id) return []
     // A start that has to fight for its land is as good as the average of a few battles, not as one of them happened to go.
@@ -784,7 +784,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     const ends = Array.from({ length: fights ? BATTLES : 1 }, (_, i) => quietly(() => setUp(state, action, i + 1))).filter((x) => x !== null)
     if (!ends.length) return []
     // Of places about as good, not the one beside where another empire from the hand is to start: it would find its land taken by the player's own.
-    const beside = now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
+    const beside = !WEIGHTS.apart ? 0 : now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
     let [glory, value] = [-beside * ends.length, 0]
     for (const end of ends) {
       const then = readingContext(end)

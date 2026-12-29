@@ -81,7 +81,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 1, campaign: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 1, campaign: 1, whole: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -352,5 +352,15 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const then = standing(carriedOut(start, zhou.owner), zhou.name)
     expect(then.sikhote).toBe(1)
     expect(then.buryat).toBeGreaterThanOrEqual(8)
+  })
+
+  // Turn 36: 32 turns old, they had earned 1, 0 and 1 and stayed another ten turns, as 48 glory were expected of them; the Vietnamese waited in the hand.
+  // The Chams beside them were to do nothing at all, as only every other action was judged with their capital lost.
+  it('the old Amazons make way, and no empire sits the turn out', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const move = chooseMove(s, 'p5')
+    const faces = Object.fromEntries(move.type === 'PLACE_MARKERS' ? move.placements.map((x) => [x.empireId && s.game.empires[x.empireId].name, x.plan ?? x.face]) : [])
+    expect(faces.Amazons).toBe('discard')
+    expect(faces.Chams).not.toBe('start')
   })
 })

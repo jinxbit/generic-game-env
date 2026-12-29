@@ -711,11 +711,12 @@ function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) =
     const faith = faithGlory(at, e)
     return n + long * faith + brief * (gloryNow(at, e) - moneyGlory(at, e) - faith)
   }, 0)
-  const had = WEIGHTS.sense ? rate(sorted(ctx)) : 0
+  const counted = WEIGHTS.sense * WEIGHTS.kinship
+  const had = counted ? rate(sorted(ctx)) : 0
   const homes = !WEIGHTS.apart ? [] : empiresOf(ctx, me).flatMap((e) => (e.id !== id && e.homeland ? [e.homeland] : []))
   const ours = (at: Ctx) => homes.filter((a) => at.g.areas[a]?.heldBy === id).length
   const now = ours(ctx)
-  return (then) => (homes.length ? -turns * (ours(then) - now) : 0) + (WEIGHTS.sense ? rate(sorted(then)) - had : 0)
+  return (then) => (homes.length ? -turns * (ours(then) - now) : 0) + (counted ? counted * (rate(sorted(then)) - had) : 0)
 }
 
 /** The goal an empire goes for, and the next best, in a sentence. */
@@ -1001,7 +1002,7 @@ function leaving(parts: CivilisePart[], artefact: string): CivilisePart[] {
  * temple to it: the Hittites, who earned by Judaism and also followed Pantheism, could only choose a temple to Pantheism, which put their other one in disorder.
  */
 function faithful(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPlan): CivilPlan {
-  if (!WEIGHTS.whole || !id || !x.state.game.empires[id]) return x
+  if (!WEIGHTS.whole || !WEIGHTS.creed || !id || !x.state.game.empires[id]) return x
   const old = feedsOthers(readingContext(start), readingContext(x.state), id, founded(x)).filter((r) => religionsOf(start.game.empires[id]).includes(r))
   if (!old.length) return x
   const parts = old.reduce(leaving, x.parts)
@@ -1013,7 +1014,7 @@ const SITES = 5
 /** A Civilise without one of the religions it takes up, with it given up at once (the glory for taking it up is paid, and nobody is fed), with one given up that it follows for others, or with its new temple where it puts none of its own areas in disorder. */
 function secular(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPlan): CivilPlan[] {
   if (!WEIGHTS.sense || !id || !x.state.game.empires[id]) return []
-  const leave = (artefact: string) => (WEIGHTS.whole ? leaving(x.parts, artefact) : [...x.parts, { type: 'DISCARD_FAITH', artefact } as CivilisePart])
+  const leave = (artefact: string) => (WEIGHTS.whole && WEIGHTS.creed ? leaving(x.parts, artefact) : [...x.parts, { type: 'DISCARD_FAITH', artefact } as CivilisePart])
   const ways = x.parts.flatMap((part) => (part.type !== 'ADOPT' && part.type !== 'FOUND_RELIGION' ? [] : [
     x.parts.filter((p) => p !== part && !(p.type === 'BUILD_TEMPLE' && p.religion === part.artefact)),
     leave(part.artefact),

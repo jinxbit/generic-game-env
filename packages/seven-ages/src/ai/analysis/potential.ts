@@ -398,11 +398,11 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
     // Order comes back only where it can be paid for.
-    if (!WEIGHTS.whole || !unrest.length || disorderCost(ctx, e, unrest) <= Math.max(e.money, productionOutlook(ctx, e).remaining)) for (const a of unrest) trial.g.areas[a].disordered = false
+    if (!WEIGHTS.whole || !WEIGHTS.creed || !unrest.length || disorderCost(ctx, e, unrest) <= Math.max(e.money, productionOutlook(ctx, e).remaining)) for (const a of unrest) trial.g.areas[a].disordered = false
     const work = sorted(trial)
     let [n, income] = [0, 0]
     /** Its temples to other religions next door, which one here puts in disorder (08.047). In 40 deals of the iPad (29 Dec 2026) such a temple came 77 times, and the area it cost mostly stayed in disorder to the end. */
-    const torn = (a: AreaId) => (WEIGHTS.whole ? (ix(ctx).neighbours.get(a) ?? []).filter((b) => ctx.g.areas[b]?.heldBy === e.id && ctx.g.areas[b].temple && ctx.g.areas[b].temple!.religion !== r) : [])
+    const torn = (a: AreaId) => (WEIGHTS.whole && WEIGHTS.creed ? (ix(ctx).neighbours.get(a) ?? []).filter((b) => ctx.g.areas[b]?.heldBy === e.id && ctx.g.areas[b].temple && ctx.g.areas[b].temple!.religion !== r) : [])
     const places = WEIGHTS.whole ? [...sites.filter((a) => !torn(a).length), ...sites.filter((a) => torn(a).length)] : sites
     return () => {
       const site = ctx.opts.deusVult ? places[n] : undefined
@@ -438,7 +438,7 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     }
   }
   // Leaving one that mostly pays the others. What the rest pays shrinks as well: counted whole, taking up a religion to leave it again looked like a gain.
-  const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room, cities)) : faithGlory(at, me))
+  const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense && WEIGHTS.fades ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room, cities)) : faithGlory(at, me))
   const leaving = religionsOf(e).map((r): Faith => {
     const { ctx: trial } = new Trial(ctx)
     const me = trial.g.empires[e.id]

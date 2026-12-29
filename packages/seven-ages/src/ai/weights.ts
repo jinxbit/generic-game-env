@@ -131,6 +131,9 @@ export const WEIGHT_INFO = {
   whole: s('Fixes', 'Glory alone: one choice for the player', 0, [0, 1, 1], '1: with `greedy`, what the player in front loses counts in full, and in a game without a last turn an old empire is expected to go on as it did, so that it makes way for a better card. 0: 0.6, and by the forecast alone.'),
   draws: s('Fixes', 'Glory alone: a card drawn', 0, [0, 3, 0.1], 'With `greedy`: glory over the next six Harvests each card drawn by a Destiny brings, where 0.9 was measured. 0: a card in hand by the older judgement, a small part of it only.'),
   // Parts of `beside` and `sense` that can be left out one by one, to see in games which of them helps: they do nothing without those two.
+  kinship: s('Fixes', 'Part: what its sisters lose', 1, [0, 1, 1], 'With `sense`: what an action takes from the player\'s other empires, such as a lead in a religion, counts over the turns left. An early Civilise often looks poor by it.'),
+  fades: s('Fixes', 'Part: a lead that fades', 1, [0, 1, 1], 'With `sense`: what is left of its religions once one is given up shrinks as the others build temples, as it does where none is.'),
+  creed: s('Fixes', 'Part: religions given up in time', 1, [0, 1, 1], 'With `whole`: a religion that only feeds others is left in the same Civilise, and the forecast counts the disorder a temple of a second one brings.'),
   marching: s('Fixes', 'Part: build to march', 1, [0, 1, 1], 'With `sense`: a Production counts part of what the units could take with a Manoeuvre the turn after.'),
   afar: s('Fixes', 'Part: danger from further off', 1, [0, 1, 1], 'With `beside`: units two areas away and those with ships count as danger, not only who stands next door.'),
   hiring: s('Fixes', 'Part: danger still to buy', 1, [0, 1, 1], 'With `beside`: what the neighbours could buy with their money before they march counts as danger too.'),

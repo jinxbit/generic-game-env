@@ -734,10 +734,12 @@ export function rankStarts(state: GameState, me: PlayerId, ev: Evaluator, quick 
   }
   ideas.sort((a, b) => b.value - a.value)
   // By the glory alone (./player.ts `bestStart`) any card may turn out the best, so none is left out for looking worse at first.
-  const perCard = quick ? 1 : 2
-  const looked = WEIGHTS.greedy ? ideas.filter((x, i) => ideas.slice(0, i).filter((y) => y.action.cardId === x.action.cardId).length < perCard) : ideas
+  // Nor any place of a card that offers several: the one with the most units is seldom the one nearest to the land the card pays for. So the best place
+  // of each card first, then the second best of each, and so on.
+  const nth = (x: (typeof ideas)[number]) => ideas.slice(0, ideas.indexOf(x)).filter((y) => y.action.cardId === x.action.cardId).length
+  const looked = WEIGHTS.greedy ? ideas.map((x) => ({ x, n: nth(x) })).filter(({ n }) => !quick || n < 1).sort((a, b) => a.n - b.n).map(({ x }) => x) : ideas
   const ranked = looked
-    .slice(0, WEIGHTS.greedy ? 8 : quick ? 3 : 8)
+    .slice(0, WEIGHTS.greedy ? (quick ? 8 : 16) : quick ? 3 : 8)
     .map(({ action, next, id }) => ({ action, id, built: quietly(() => planBuilds(next, me, ev)).state }))
     // One that would end its set-up without a unit is wiped out at once.
     .filter(({ id, built }) => Object.values(built.game.units).some((u) => u.empireId === id))

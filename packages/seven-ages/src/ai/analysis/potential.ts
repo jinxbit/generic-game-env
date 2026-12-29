@@ -402,7 +402,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   /** Artefacts in hand it could take now: not left to the draw. */
   const ready = hand ? ctx.g.players[e.owner].hand.filter((id) => {
     const def = ARTEFACT_BY_ID[cardById(id).artefact]
-    return def && def.kind !== 'religion' && def.colour !== 'red' && !artefactProblem(ctx, def, e)
+    return def && def.kind !== 'religion' && def.colour !== 'red' && (def.placement === 'map' ? landAreasOf(ctx, e.id) : [undefined]).some((area) => !artefactProblem(ctx, def, e, { area }))
   }).length : 0
   const cities = citiesAfter(ctx, e, far)
   const faith = faithAfter(ctx, e, far, room)

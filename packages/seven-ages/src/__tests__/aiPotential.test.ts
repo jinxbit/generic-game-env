@@ -3,7 +3,8 @@
 // picks, religions that mostly pay the others, units moving up.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { potentialOf, sharesOf } from '../ai/analysis/potential.ts'
+import { footing, potentialOf, sharesOf } from '../ai/analysis/potential.ts'
+import { ALL_CARDS } from '../data/cards/index.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
@@ -66,6 +67,36 @@ describe('an empire’s potential', () => {
   it('is not there without a unit to spare', () => {
     const { state, id } = alone(1, (g, id, _, [first]) => (g.empires[id].homeland = first))
     expect(potentialOf(contextFor(state, null), id, 8).first.find((x) => x.act === 'manoeuvre')).toBeUndefined()
+  })
+})
+
+describe('an army', () => {
+  it('leads to more the longer the game goes on, and to less where it lives on nothing', () => {
+    const [few, many] = [alone(2), alone(5)].map(({ state, id }) => ({ ctx: contextFor(state, null), id }))
+    const at = (x: typeof few, turns: number) => footing(x.ctx, x.id, turns)
+    expect(at(many, 10)).toBeGreaterThan(at(few, 10))
+    // One unit more is worth less than a tenth of a glory with two turns to go, and never as much as it seems to cost nothing.
+    expect(at(many, 2) - at(few, 2)).toBeLessThan(0.3)
+    expect((at(many, 10) - at(few, 10)) / 3).toBeLessThan(1)
+  })
+})
+
+describe('an artefact in hand', () => {
+  it('is a sure step for an empire whose card scores them, and is played', () => {
+    const egypt = ALL_CARDS.find((c) => c.empire.name === 'Pharaonic Egyptians')!
+    const forum = ALL_CARDS.find((c) => c.artefact === 'forum')!
+    const scoring = (card: number[]) => alone(2, (g, id, home) => {
+      g.empires[id].cardId = egypt.id
+      g.areas[home].city = 2
+      for (const u of Object.values(g.areas)) u.artefacts = []
+      for (const e of Object.values(g.empires)) e.cardArtefacts = []
+      g.players[g.empires[id].owner].hand = card
+    })
+    const pyramid = scoring([forum.id]), none = scoring([])
+    const gain = ({ state, id }: typeof none) => potentialOf(contextFor(state, null), id, 8).aims.find((x) => x.label === 'Artefacts')
+    expect(gain(pyramid)!.by).toBe(1)
+    expect(gain(none)?.gain ?? 0).toBeLessThan(gain(pyramid)!.gain)
+    tuned({ greedy: 1 }, () => expect(chosen(pyramid.state, pyramid.me, pyramid.id)).toBe('civilise'))
   })
 })
 

@@ -49,12 +49,14 @@ export interface Aims {
   pain: number
 }
 
-/** Null for a side the judge can't speak for. */
+/** Null for a side the judge can't speak for, and once a side has nobody left. */
 export function pricesOf(ctx: Ctx, c: Conflict, me: PlayerId): Prices | null {
   const side = c.active.player === me && c.active.empireId !== 'kingdom' ? c.active : c.defender
   const other = side === c.active ? c.defender : c.active
   if (side.empireId === 'kingdom' || ctx.g.empires[side.empireId]?.owner !== me) return null
   const [own, theirs] = [unitsIn(ctx, c.area, side.empireId), unitsIn(ctx, c.area, other.empireId)]
+  // A side whose last unit was a nuke just destroyed.
+  if (!own.length || !theirs.length) return null
   // Without the goals: they change little here, and asking them takes thirty times as long.
   const ev = new Evaluator(ctx, me)
   /** The map with these units of the battle left, its own perhaps gone next door. */

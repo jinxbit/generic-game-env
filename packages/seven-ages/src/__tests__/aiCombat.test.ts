@@ -202,6 +202,10 @@ describe('the computer player in a battle', () => {
     expect(aimsOf({ ...prices, saved: 0.2 }, 0.1).pain).toBeGreaterThan(usual.pain)
     expect(aimsOf({ ...prices, area: 8 }, 0.5).stake).toBeGreaterThan(usual.stake)
 
+    // With nobody on the other side left there is nothing to weigh.
+    const empty = armies(four('spear'), [])
+    expect(pricesOf(contextFor(empty, null), conflictOf(empty)!, conflictOf(empty)!.active.player!)).toBeNull()
+
     // The units of the player in front are worth more to it than those of the one behind.
     const s = armies(four('spear'), four('spear'), [3, 4])
     const c = conflictOf(s)!

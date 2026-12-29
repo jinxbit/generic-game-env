@@ -203,7 +203,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const shownStateRef = useRef<EngineGameState | null>(null)
   const [movesAheadCount, setMovesAheadCount] = useState(0)
   /** The last move sent without being shown ahead, while it is on its way (movesLanded). */
-  const sendingRef = useRef<Promise<void> | null>(null)
+  const sendingRef = useRef<Promise<boolean> | null>(null)
   /** Sends the moves shown at once, in order (src/lib/movesAhead.ts). Built once; its handlers only touch refs and state setters. */
   const movesAheadRef = useRef<MovesAhead<{ gameId: string; action: Action }> | null>(null)
   if (!movesAheadRef.current) {
@@ -472,6 +472,15 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     }
   }
 
+  /** Reads the whole state from the server and shows what it holds, unless moves are on their way (useComputerPlayer). */
+  async function refreshState() {
+    if (!game) return
+    const snapshot = await fetchGameState(game)
+    if (snapshot) applyGameStateSnapshot(snapshot)
+    const confirmed = confirmedStateRef.current
+    if (confirmed && confirmed !== shownStateRef.current && !movesAheadRef.current?.pending) showState(confirmed)
+  }
+
   const isCreator = game?.created_by === session?.user.id
   // A finished game still reads `game.status === 'active'` (see dbTypes.ts's
   // GameRow comment), so the engine status rules out canceling a finished game.
@@ -536,6 +545,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
     submit: submitAction,
     redo: handleRedo,
+    refresh: refreshState,
     fail: (message) => setActionError(simpleError(message)),
   })
   /** An Undo has somewhere to go: with computer players, a move a person made (handleUndo). */
@@ -784,9 +794,13 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   /**
    * Submits one action. A rule-enforced game posts the raw Action to
    * apply-action, which re-derives the result server-side; every other game
-   * runs applyAction() locally and writes the result directly.
+   * runs applyAction() locally and writes the result directly. Answers whether
+   * it was accepted.
    */
-  async function submitAction(action: Action) {
+  async function submitAction(action: Action): Promise<boolean> {
+    // One already being sent isn't on screen yet, so a move shown now would be shown without it, and a computer player would make it
+    // again: this one waits for the answer.
+    while (sendingRef.current) await sendingRef.current
     if (game?.settings.ruleEnforcementEnabled && showsMovesAhead && !writeGuardError()) {
       const shown = shownStateRef.current ?? gameState
       // No random source: a move that draws one (dice, a shuffle) can't be
@@ -796,18 +810,24 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     }
     const sending = sendInTurn(action)
     sendingRef.current = sending
-    await sending
+    try {
+      return await sending
+    } finally {
+      sendingRef.current = null
+    }
   }
 
   /** Every move on its way has been answered. Undo and Redo wait for it: a computer player's may be, though the person hasn't moved (whoseMove). */
   async function movesLanded() {
-    await movesAheadRef.current?.idle()
-    await sendingRef.current
+    while (movesAheadRef.current?.pending || sendingRef.current) {
+      await movesAheadRef.current?.idle()
+      await sendingRef.current
+    }
   }
 
   /** A move that can't be shown ahead: waits for moves already on their way, so it is sent against the state they lead to. */
-  async function sendInTurn(action: Action) {
-    if (!game) return
+  async function sendInTurn(action: Action): Promise<boolean> {
+    if (!game) return false
     await movesAheadRef.current?.idle()
     setSubmitting(true)
     try {
@@ -815,8 +835,10 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
         ? await runEnforced(() => applyActionEnforced(game.id, action, latestBaseRef.current, deltaContextRef.current ?? undefined))
         : await writeWithRetry((state) => applyAction(state, action, { random: cryptoRandomSource }))
       setActionError(result.ok ? null : simpleError(result.error))
+      return result.ok
     } catch (err) {
       setActionError(toAppError(err, 'Failed to send the move'))
+      return false
     } finally {
       setSubmitting(false)
     }
@@ -834,11 +856,11 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * information view could make the rules read a placeholder and show the
    * wrong result.
    */
-  async function submitShownAhead(action: Action, next: EngineGameState) {
-    if (!game || !movesAheadRef.current) return
+  async function submitShownAhead(action: Action, next: EngineGameState): Promise<boolean> {
+    if (!game || !movesAheadRef.current) return false
     setActionError(null)
     showState(next)
-    await movesAheadRef.current.submit({ gameId: game.id, action })
+    return movesAheadRef.current.submit({ gameId: game.id, action })
   }
 
   /** Toggles room admin mode. `playerId` is narration-only: the signed-in owner/admin's own seat, not admin mode's `me`. */
@@ -932,22 +954,24 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   }
 
   /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). */
-  async function handleRedo() {
-    if (!game) return
+  async function handleRedo(): Promise<boolean> {
+    if (!game) return false
     setRedoing(true)
     try {
       await movesLanded()
       if (game.settings.ruleEnforcementEnabled) {
         const result = await runEnforced(() => redoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined))
         setActionError(result.ok ? null : simpleError(result.error))
-        return
+        return result.ok
       }
       const result = await writeWithRetry((state) =>
         !canChangeRules && movesRulesChange(state.actionHistory, 'redo') ? { ok: false, error: RULES_CHANGE_OWNER_ONLY } : applyRedoAction(buildGenesisState(game, players, state.setupRandom), state, me?.id ?? null),
       )
       setActionError(result.ok ? null : simpleError(result.error))
+      return result.ok
     } catch (err) {
       setActionError(toAppError(err, 'Failed to redo'))
+      return false
     } finally {
       setRedoing(false)
     }
@@ -1708,7 +1732,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
             players={players}
             myPlayerId={isReviewingHistory || game.status === 'canceled' ? null : (me?.id ?? null)}
             submitting={submitting}
-            onAction={(action) => submitAction(action)}
+            onAction={(action) => void submitAction(action)}
             platform={platform}
             review={
               isReviewingHistory && reviewBefore && reviewStepEntries.length > 0

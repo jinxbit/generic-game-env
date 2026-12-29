@@ -26,6 +26,7 @@ import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
 import loop4 from './fixtures/positions/loop-7300004.json' with { type: 'json' }
 import late2 from './fixtures/positions/loop-7300002-late.json' with { type: 'json' }
+import loop4c from './fixtures/positions/loop-7300004-01011.json' with { type: 'json' }
 import loop4b from './fixtures/positions/loop-7300004-10100.json' with { type: 'json' }
 import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
 import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
@@ -323,5 +324,18 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   // Turn 7: three of four Spears against one Chariot, beside five Spartan Spears.
   it('the Hellenes stay in Greece', () => {
     expect(standing(carriedOut(replayed(loop4b, 14, 352), 'p3'), 'Hellenes').greece).toBeGreaterThanOrEqual(3)
+  })
+
+  // Turn 5: with $8 they built a Galley and one Archer far off, and Cis-Alpine Gaul fell.
+  it('the Etruscans build for their homeland', () => {
+    const before = standing(replayed(loop4b, 14, 213), 'Etruscans').cisalpine
+    expect(standing(carriedOut(replayed(loop4b, 14, 213), 'p1'), 'Etruscans').cisalpine).toBeGreaterThan(before)
+  })
+
+  // Turn 8: their card pays 2 for Pantheism, and they built another temple to Judaism instead. The review counted 5 glory more for their player by turn 14.
+  it('the Sea People take up the religion their card pays for, with a temple', () => {
+    const then = carriedOut(replayed(loop4c, 14, 417), 'p4')
+    expect(Object.values(then.game.empires).find((e) => e.name === 'Sea People')!.cardArtefacts).toContain('pantheism')
+    expect(then.game.areas.ukraine.temple?.religion).toBe('pantheism')
   })
 })

@@ -29,6 +29,7 @@ import { maxEmpires } from '../engine/turn.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
+import { sharesOf } from './analysis/potential.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
 import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts, startable } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
@@ -294,9 +295,17 @@ class Table {
       const ctx = contextFor(this.state, null)
       if (gloryMods) ctx.g.gloryMods = gloryMods
       else delete ctx.g.gloryMods
-      const before = this.ev.glory(ctx)
+      if (!WEIGHTS.whole) {
+        const before = this.ev.glory(ctx)
+        harvestScoring(ctx)
+        return this.ev.glory(ctx) - before
+      }
+      // What it brings the player in front counts in full: in Lior's second game (29 Dec 2026) Glorious Glory! brought the computer that played it 4 glory and the
+      // one that went on to lead 8.
+      const shares = sharesOf(this.ctx, this.me)
+      const before = Object.fromEntries(Object.entries(ctx.g.players).map(([p, x]) => [p, x.glory]))
       harvestScoring(ctx)
-      return this.ev.glory(ctx) - before
+      return Object.entries(ctx.g.players).reduce((n, [p, x]) => n + (p === this.me ? 1 : -(shares.get(p) ?? 0)) * (x.glory - before[p]), 0)
     }
     return scored(then) - (this.harvest ??= scored(now))
   }

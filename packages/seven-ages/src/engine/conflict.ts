@@ -1043,6 +1043,20 @@ export function previewCommit(ctx: Ctx, player: PlayerId, unitIds: UnitId[], fro
 }
 
 /**
+ * What a side adds to every round whatever it sends in: elites, a later age
+ * and, for the defender, the land, a river or landing and a fort; and its
+ * city by itself, which counts for nothing against a siege unit (06.037).
+ * All of it is open to both players. For the computer player, which thinks
+ * rounds ahead (../ai/combat).
+ */
+export function standingBonus(ctx: Ctx, c: Conflict, which: 'active' | 'defender'): { bonus: number; city: number } {
+  const bare = (side: ConflictSide): ConflictSide => ({ ...side, committed: [], card: null, front: undefined })
+  const { modifiers, total } = breakdown(ctx, c, bare(c[which]), bare(c[which === 'active' ? 'defender' : 'active']), which === 'defender')
+  const city = modifiers.find((x) => x.label.startsWith('city'))?.value ?? 0
+  return { bonus: total - city, city }
+}
+
+/**
  * For the battle board: each of the player's units' front and support as they
  * would count in this conflict now (`modified`: terrain, specials, artefacts,
  * cards), not the counter's printed values, plus plain notes on the modifiers

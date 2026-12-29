@@ -58,11 +58,16 @@ export class Room {
     }
   }
 
+  private readonly sites = new Map<string, number[]>()
+
   /** The same for what its temples count for: the best of its areas without one come first. */
   temples(e: Empire, turns: number): number {
-    const sites = landAreasOf(this.ctx, e.id).filter((a) => !this.ctx.g.areas[a].temple && !this.ctx.g.areas[a].disordered)
-    // A temple halves the income it then counts by.
-    const worth = sites.map((a) => areaIncome(this.ctx, e, a) / 2).sort((a, b) => b - a)
+    let worth = this.sites.get(e.id)
+    if (!worth) {
+      const sites = landAreasOf(this.ctx, e.id).filter((a) => !this.ctx.g.areas[a].temple && !this.ctx.g.areas[a].disordered)
+      // A temple halves the income it then counts by.
+      this.sites.set(e.id, (worth = sites.map((a) => areaIncome(this.ctx, e, a) / 2).sort((a, b) => b - a)))
+    }
     let [n, left] = [0, 0.46 * turns]
     for (const income of worth) {
       if (left <= 0) break

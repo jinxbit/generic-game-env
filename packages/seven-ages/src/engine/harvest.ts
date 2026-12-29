@@ -267,8 +267,12 @@ function tieOrder(ctx: Ctx): (a: Empire, b: Empire) => number {
 function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | null {
   const mine = values.get(e.id)
   if (mine === undefined || mine <= 0) return null
-  const sorted = [...values.keys()].map((id) => ctx.g.empires[id]).filter((x) => values.get(x.id)! > 0).sort((a, b) => values.get(b.id)! - values.get(a.id)! || tieOrder(ctx)(a, b))
-  return sorted.findIndex((x) => x.id === e.id)
+  return ranked(ctx, values).findIndex((x) => x.id === e.id)
+}
+
+/** The competitors with a value > 0, most first. */
+function ranked(ctx: Ctx, values: Map<EmpireId, number>): Empire[] {
+  return [...values.keys()].map((id) => ctx.g.empires[id]).filter((x) => values.get(x.id)! > 0).sort((a, b) => values.get(b.id)! - values.get(a.id)! || tieOrder(ctx)(a, b))
 }
 
 /**
@@ -621,10 +625,49 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
 
 /** What `ambitionExtras` comes to, without the places and rivals told: the computer player asks for it many thousand times a move. */
 export function extrasGlory(ctx: Ctx, e: Empire): { religion: number; hinduism: number } {
-  const religions = religionsOf(e)
-  if (!religions.length) return { religion: 0, hinduism: 0 }
-  const religion = religionLines(ctx, undefined, e).reduce((n, l) => n + (e.renouncedReligions.some((r) => l.what.endsWith(` of ${r}`)) ? 0 : l.glory), 0)
-  return { religion, hinduism: religions[0] === 'hinduism' ? hinduGlory(ctx, e, scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion) : 0 }
+  const religion = religionGlory(ctx, e)
+  return { religion, hinduism: religionsOf(e)[0] === 'hinduism' ? hinduGlory(ctx, e, scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion) : 0 }
+}
+
+/** Its temples and holy sites alone, without what Hinduism makes of the whole Harvest, for which everything has to be scored. */
+export function religionGlory(ctx: Ctx, e: Empire): number {
+  if (!religionsOf(e).length) return 0
+  return religionLines(ctx, undefined, e).reduce((n, l) => n + (e.renouncedReligions.some((r) => l.what.endsWith(` of ${r}`)) ? 0 : l.glory), 0)
+}
+
+/**
+ * The scored ones of `ambitionExtras` with what the computer player's forecast reads of them (ai/analysis/potential.ts), in the same order: the rows
+ * only where the empire has a temple that counts, most first.
+ */
+export function faithExtras(ctx: Ctx, e: Empire): { what: string; glory: number; rows: { empireId: EmpireId; value: number }[] }[] {
+  if (!religionsOf(e).length) return []
+  const contests = new Map<string, Map<EmpireId, number>>()
+  const rel = religionLines(ctx, (what, _cat, values) => contests.set(what, values), e)
+  const order = playerOrder(ctx)
+  const seat = (id: EmpireId) => order.indexOf(ctx.g.empires[id].owner)
+  const out = rel.map((l) => {
+    const vs = contests.get(l.what)
+    if (!vs || !((vs.get(e.id) ?? 0) > 0)) return { what: l.what, glory: l.glory, rows: [] }
+    const rest = [...vs].filter(([, v]) => v <= 0).sort(([a, v], [b, w]) => w - v || seat(a) - seat(b))
+    return { what: l.what, glory: l.glory, rows: [...ranked(ctx, vs).map((x): [EmpireId, number] => [x.id, vs.get(x.id)!]), ...rest].map(([empireId, value]) => ({ empireId, value })) }
+  })
+  if (religionsOf(e)[0] === 'hinduism') {
+    const adj = hinduGlory(ctx, e, [...scoreEmpire(ctx, e), ...rel].reduce((sum, l) => sum + l.glory, 0))
+    if (adj) out.push({ what: 'Hinduism', glory: adj, rows: [] })
+  }
+  return out
+}
+
+/** Religion icons on an empire's card: the ones of `gloryCategoriesOf` of that kind, as nothing adds or raises one. */
+export const religionIconsOf = (ctx: Ctx, e: Empire): GloryCategory[] => gloryIconsOf(ctx, gloryCardOf(ctx, e)).filter((c) => c.kind === 'religion')
+
+/**
+ * A position tried from `from`, in which only what `but` has differs: what the temples of all the others come to is taken over from there, not worked out
+ * again. `at` is a sorted context (engine/context.ts) nothing has been asked of yet.
+ */
+export function shareTemples(from: Ctx, at: Ctx, but: EmpireId): Ctx {
+  for (const [key, values] of from.known?.contests ?? []) if (key.startsWith('temples of ')) at.known!.contests.set(key, new Map([...values].filter(([id]) => id !== but)))
+  return at
 }
 
 /** "cities 1st +2", "homeland lost −1", "grain +3". */

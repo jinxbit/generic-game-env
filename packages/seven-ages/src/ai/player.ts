@@ -24,6 +24,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
+import { HAND_LIMIT } from '../engine/destiny.ts'
 import { leaderOutlook } from '../engine/civilise.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices, marchToll, pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
@@ -561,8 +562,8 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     const first = gain.indexOf(Math.max(...gain))
     worth.forEach((of, i) => { if (seats[i] && i !== first && gain[i] > 0) of.set('discard', USELESS) })
   }
-  /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none. */
-  const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? 1 - ev.found : 1)
+  /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none, and with `draws` is worth nothing, as the first has filled the hand. */
+  const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? (WEIGHTS.draws ? 0 : 1 - ev.found) : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
   let best: { total: number; picks: Picks } = { total: -Infinity, picks: [] }
   /** The best way to come to each set of actions. */
@@ -1352,7 +1353,10 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     }
   }
   // Cards are a means too, but where they are to find an empire: for one more, or in place of one that is done for.
-  if (WEIGHTS.greedy && !ev.doneFor(empireId) && empiresOf(ctx, me).length >= maxEmpires(ctx)) worth.set('destiny', WEIGHTS.means * (worth.get('destiny') ?? 0))
+  if (WEIGHTS.greedy && !ev.doneFor(empireId) && empiresOf(ctx, me).length >= maxEmpires(ctx)) {
+    const cards = WEIGHTS.draws ? fuller(ev, Math.max(0, HAND_LIMIT - ctx.g.players[me].hand.length)) : 0
+    worth.set('destiny', cards + WEIGHTS.means * Math.max(0, (worth.get('destiny') ?? 0) - cards))
+  }
   // With nobody to take its place it still earns what it does.
   if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
   if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return
@@ -1543,6 +1547,14 @@ function atonement(state: GameState, me: PlayerId, ev: Evaluator): GameAction | 
   return top?.way ?? null
 }
 
+/**
+ * Glory a player earns by the cards drawn: each card in the hand went with 0.9 more over the next six Harvests, among players with the same forecast and the same
+ * room for empires (3,900 turns in 100 games, 29 Dec 2026), as artefacts, religions, events and good trades come out of it. With hardly a card left a Destiny did
+ * better than the other actions, with four or more it did worse. A player who never drew went fourteen turns without an artefact.
+ */
+const fuller = (ev: Evaluator, drawn: number): number => WEIGHTS.draws * drawn * Math.min(1, Math.max(0, ev.turns - 1) / CARDS_OVER)
+const CARDS_OVER = 6
+
 /** What a Destiny would bring: fuller hands, and with none in hand worth starting, the chance of drawing an empire. */
 function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const step = state.game.step
@@ -1551,7 +1563,7 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   const { hand } = ctx.g.players[me]
   const drawn = Math.max(0, step.limit - hand.length) + step.extra
   const early = ev.early()
-  const cards = WEIGHTS.card * early * drawn
+  const cards = WEIGHTS.draws ? fuller(ev, drawn) : WEIGHTS.card * early * drawn
   if (!searchesEmpire(state, me, ev)) return cards
   const found = (ev.found = 1 - (1 - startChance(state, me)) ** (drawn + unwanted(state, me, ev).length))
   return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)

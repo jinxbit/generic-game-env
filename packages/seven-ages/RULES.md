@@ -1210,6 +1210,20 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     deck, as with any empty hand (05.006).
 
   Sweet Deal, Blind Alley and Cyberthief keep the start of the action.
+- **AMBIG-240 (Guerillas in vacant land, rules version 63).** Guerillas: "The
+  owner must remove one of its units in each area it liberates". The glossary:
+  "Liberate: Take control of an area (and any city there)" and "Control: An
+  empire controls all areas occupied by 1 or more of its units". So vacant
+  areas, and those of neutral kingdoms, count (Lior, 29 Dec 2026, whose Aryans
+  marched into empty land and lost nothing). Up to version 62 only areas won
+  from another empire did. From version 63 (`GameData.guerillasEverywhere`):
+  - Areas taken without a battle cost their unit when the movement ends, before
+    the battles; an area fought over when its battle is won. A Strategist's
+    second movement counts again, for what it gains.
+  - An area only passed through, with nobody left there, costs nothing.
+  - Seas and oceans are areas as well.
+  - A single unit that takes an area is lost, with its leaders, and the area is
+    vacant again. The game removes the weakest unit there.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

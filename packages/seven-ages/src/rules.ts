@@ -1550,12 +1550,14 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * AMBIG-200).
  * Version 62 plays the trade cards printed "before the cards are revealed" once
  * the partner is chosen (`GameData.tradeCardsOnTrade`, AMBIG-220).
+ * Version 63 has Guerillas cost a unit in every area gained, vacant ones too
+ * (`GameData.guerillasEverywhere`, AMBIG-240).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V61`), so a game replays exactly as it was played.
+ * `V6`-`V62`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 62,
+  rulesVersion: 63,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1633,6 +1635,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 60) game.printedProduction = true
     if (lobby.rulesVersion >= 61) game.printedStarts = true
     if (lobby.rulesVersion >= 62) game.tradeCardsOnTrade = true
+    if (lobby.rulesVersion >= 63) game.guerillasEverywhere = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1871,3 +1874,6 @@ export const gameDefinitionV60: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 61 — Gazumped! and the other trade cards printed “before the cards are revealed” were played before the partner was chosen. Kept registered so games started under it still replay. */
 export const gameDefinitionV61: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 61 }
+
+/** Rules version 62 — Guerillas cost a unit only in areas won from another empire, not in vacant ones. Kept registered so games started under it still replay. */
+export const gameDefinitionV62: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 62 }

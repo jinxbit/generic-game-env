@@ -302,10 +302,13 @@ class Table {
       }
       // What it brings the player in front counts in full: in Lior's second game (29 Dec 2026) Glorious Glory! brought the computer that played it 4 glory and the
       // one that went on to lead 8.
+      // Set against the average of the others, the leader most of all: with each counted by itself a loss for everybody was a gain, and Glory? Humbug! was
+      // played at 10 glory of one's own for 11 of the leader's (review of 29 Dec 2026).
       const shares = sharesOf(this.ctx, this.me)
+      const all = Math.max(1, [...shares.values()].reduce((a, b) => a + b, 0))
       const before = Object.fromEntries(Object.entries(ctx.g.players).map(([p, x]) => [p, x.glory]))
       harvestScoring(ctx)
-      return Object.entries(ctx.g.players).reduce((n, [p, x]) => n + (p === this.me ? 1 : -(shares.get(p) ?? 0)) * (x.glory - before[p]), 0)
+      return Object.entries(ctx.g.players).reduce((n, [p, x]) => n + (p === this.me ? 1 : -(shares.get(p) ?? 0) / all) * (x.glory - before[p]), 0)
     }
     return scored(then) - (this.harvest ??= scored(now))
   }

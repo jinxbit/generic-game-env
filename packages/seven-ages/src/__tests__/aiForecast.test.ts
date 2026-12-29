@@ -1,6 +1,7 @@
 // What the computer player expects an empire to earn (ai/analysis/potential.ts), where games showed it to be far off.
 
 import { beforeAll, describe, expect, it } from 'vitest'
+import { weakest } from '../ai/analysis/falls.ts'
 import { joining } from '../ai/analysis/newcomers.ts'
 import { potentialOf } from '../ai/analysis/potential.ts'
 import { expectedPlaces } from '../ai/evaluate.ts'
@@ -58,4 +59,22 @@ describe('what an empire may expect', () => {
     const full = readingContext(arrange(early, (g) => void (g.players = {})))
     expect(joining(full, { kind: 'cities', n: 1 }, 0, 6).flat()).toEqual([])
   })
+})
+
+describe('the danger to a capital', () => {
+  // Under even odds one of ten capitals with other land beside them fell within three turns, where the forecast had said more than two of ten.
+  it('is judged lower once everything that counts has gone into the odds', () => {
+    let seen = 0
+    let s = early
+    for (let i = 0; !(s.game.turn >= 8 && s.game.step.kind === 'markers' && !s.game.window) && i < 6000; i++) s = play(s, simplestMove(s, 5), i)
+    const ctx = readingContext(s)
+    for (const e of Object.values(s.game.empires)) {
+      const at = (whole: number) => tuned({ ...WEIGHTS, beside: 1, sense: 1, guard: 0, whole }, () => weakest(ctx, e.id, 6, 9)).find((x) => x.area === e.capital)
+      const [before, now] = [at(0), at(1)]
+      if (!before || !now || Object.values(s.game.areas).filter((a) => a.heldBy === e.id).length < 2 || !(before.by.odds > 0)) continue
+      seen++
+      expect(now.chance).toBeLessThan(before.chance)
+    }
+    expect(seen).toBeGreaterThan(0)
+  }, 60_000)
 })

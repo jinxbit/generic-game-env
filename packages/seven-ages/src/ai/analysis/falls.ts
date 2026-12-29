@@ -172,6 +172,12 @@ const THEIRS = 2
  * of 100 whether the empire had two areas or ten (124 games, 29 Dec 2026), other areas in 39 and 19.
  */
 const heart = (odds: number, prize: boolean): number => 1.2 + (prize ? 0.7 : 0.2) * odds ** 3
+/**
+ * The same counted again with everything that has come into the odds since (units from further off, those a rival could still buy, empires yet to start): of
+ * capitals with other land beside them 11, 11, 21 and 41 of 100 fell where 20, 27, 41 and 61 were said (2,900 capitals in 44 games, 29 Dec 2026), while other
+ * areas and empires on a single one were said right. The capital so looked in twice the danger it was, and guards were called home for it from everywhere.
+ */
+const held = (odds: number): number => 0.6 + 0.5 * odds ** 6
 
 /** Who stands there once an empire has started on an area: four units of nobody in particular, so that it isn't taken for free land. */
 const landed = (ctx: Ctx, area: AreaId, id: EmpireId): Unit[] => {
@@ -193,7 +199,7 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
       const { capital, homeland } = ctx.g.empires[id]
       const theirs = by.rival && ctx.g.empires[by.rival].homeland === area
       const own = !theirs && land.length > 1 && (area === capital || area === homeland)
-      const more = theirs ? THEIRS : own ? heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY) : 1
+      const more = theirs ? THEIRS : own ? (WEIGHTS.whole ? held(by.odds) : heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY)) : 1
       const chance = by.odds > 0 || land.length === 1 ? Math.min(0.9, more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) : 0
       const fresh = starting(area, turns)
       return { area, by: fresh > chance ? { ...by, rival: undefined, units: landed(ctx, area, id) } : by, chance: 1 - (1 - chance) * (1 - fresh) }

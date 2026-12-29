@@ -203,6 +203,11 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(plan(at(612), 'p1', 'Andronovo')).not.toBe('discard')
   })
 
+  // Turn 23: started the turn before with six units, and given up before any of them had moved.
+  it('the Vietnamese aren’t given up the turn after their start', () => {
+    expect(plan(at(1326), 'p4', 'Vietnamese')).not.toBe('discard')
+  })
+
   // Turns 18 and 19: the Phoenicians in Syria, then the Crusaders in Palestine, each beside eight units of the Assyrians and gone the same turn.
   it('no empire starts beside an army that would end it at once', () => {
     for (const n of [994, 1074]) {

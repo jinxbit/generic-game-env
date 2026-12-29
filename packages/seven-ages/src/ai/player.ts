@@ -991,7 +991,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience))
+  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * (WEIGHTS.sense ? Math.max(1, ev.turns / USUAL) : 1)))
 }
 
 /** Whether an action left an empire as it was, but for its money. */
@@ -1062,6 +1062,9 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
 const BATTLES = 5
 /** Glory at a Harvest that a start has to promise. */
 const POOR = 0.7
+
+/** Turns left in the middle of the games that `patience` was found in. With more, both forecasts and their errors grow alike: the Vietnamese of a full game were given up the turn after their start, six units unmoved, for 9 glory in 40. */
+const USUAL = 7
 
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5

@@ -1,0 +1,43 @@
+{
+  "id": "new-vs-nic-mac2",
+  "title": "New AI against the one on nic",
+  "code": "40201b0f",
+  "first": 9400001,
+  "deals": 100,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "beside": 1,
+    "sense": 1,
+    "guard": 0.25,
+    "campaign": 1,
+    "whole": 1,
+    "tactics": 1,
+    "rehearse": 0
+  },
+  "b": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "beside": 0,
+    "sense": 0,
+    "paces": 0,
+    "guard": 0,
+    "campaign": 0,
+    "whole": 0,
+    "tactics": 1,
+    "rehearse": 0
+  }
+}

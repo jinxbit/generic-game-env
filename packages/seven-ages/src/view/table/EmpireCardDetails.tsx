@@ -2,10 +2,9 @@
 // (./EmpiresPanel.tsx) and of its empire tooltip (./EmpireTip.tsx): what the
 // printed card says that those don't already show live (Lior, 20 Dec 2026,
 // "Empire panel and pop up should display additional card details in the
-// end"). The card's number and value, the ages it is printed for (and the
-// conditional ones, ../startConditionsText.ts), its starting money, trade
-// number, leaders and set-up, its start areas, its named leaders, and its
-// event (when it may be played, its text, and whether this version runs it).
+// end"). The card's number and value, its start conditions (ages, areas, set-up
+// and money: ../StartConditions.tsx), trade number and leaders, its named
+// leaders, and its event (when it may be played, its text, and whether this version runs it).
 // Both ask for the card's artefact in full (the dock card no longer shows it
 // above: Lior, 21 Dec 2026); the tooltip, which shows it nowhere else, also
 // asks for the special — the dock card shows that above.
@@ -19,25 +18,17 @@
 
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
-import { agesText } from '../agesText.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import { eventRulesNote } from '../eventTargets.ts'
 import { NamedLeader } from '../LeaderTags.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
-import { conditionalStarts, onlyIfText, hasSetup, setupText, startAreasText, startMoneyText } from '../startConditionsText.ts'
+import { StartConditions } from '../StartConditions.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 
 export function EmpireCardDetails({ t, cardId, special = false, artefact = false, collapsible = false, unfolded = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; collapsible?: boolean; /** A collapsible one starts open. */ unfolded?: boolean; className?: string }) {
   if (!cardId || !hasCard(cardId)) return null
   const c = cardById(cardId)
   const e = c.empire
-  const nameOf = (a: string) => {
-    const grid = t.g.map.areas.find((x) => x.id === a)?.grid
-    return grid ? `${t.areaName(a)} (${grid})` : t.areaName(a)
-  }
-  const also = conditionalStarts(e, nameOf)
-  const onlyIf = onlyIfText(e, nameOf)
-  const starts = startAreasText(e, t.areaName)
   const head = (
     <>
       Card · {e.name} #{c.id} · value {c.value}
@@ -45,20 +36,10 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
   )
   const body = (
     <>
+      <StartConditions g={t.g} card={c} />
       <div className="text-neutral-400">
-        Age{e.ages.length === 1 ? '' : 's'} {agesText(e.ages)}
-        {onlyIf ? `, ${onlyIf}` : ''}
-        {also.map((x, i) => (
-          <span key={i} className="text-amber-200/80">
-            {' · '}also age{x.ages.length === 1 ? '' : 's'} {agesText(x.ages)} {x.when}
-          </span>
-        ))}
+        Trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
       </div>
-      <div className="text-neutral-400">
-        Starts with {startMoneyText(e)} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
-        {hasSetup(e) ? ` · set-up ${setupText(e)}` : ''}
-      </div>
-      {starts && <div className="text-neutral-400">Start areas: {starts}</div>}
       {e.namedLeaders?.length ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-neutral-400">
           Named leaders:

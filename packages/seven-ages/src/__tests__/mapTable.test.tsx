@@ -1043,6 +1043,7 @@ describe('empires dock on a desktop', () => {
     expect((details as HTMLDetailsElement).open).toBe(false)
     expect(details.querySelector('summary')!.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
+    expect(details.textContent).toContain('Start conditions')
     expect(details.textContent).toContain(`Event: ${c.event.name}`)
     expect(details.textContent).toContain(c.event.text.split('\n')[0])
     // The card's artefact sits in the details only, not above them (Lior, 21 Dec 2026).

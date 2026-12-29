@@ -120,6 +120,9 @@ describe('areaStrength', () => {
     expect(seen.units!.low).toBeLessThanOrEqual(own.units!.low)
     expect(seen.units!.high).toBeGreaterThanOrEqual(own.units!.high)
     expect(seen.units!.high).toBeGreaterThan(seen.units!.low)
+    // Of a person's ship, not even that it carries anything.
+    const empty = arrange(carrying, (g) => void delete g.units.marine)
+    expect(areaStrength(contextFor(carrying, null), sea, other)).toEqual(areaStrength(contextFor(empty, null), sea, other))
   })
 
   it('is null where no unit stands', () => {

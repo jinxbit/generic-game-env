@@ -1255,12 +1255,13 @@ export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null, op
   const who = held && present.includes(held) ? held : present.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0]
   if (!who) return null
   const e = who === 'kingdom' ? null : ctx.g.empires[who]
-  // With what its ships carry, which is hidden like the units under the top counter.
-  const all = unitsIn(ctx, area, who)
+  const stack = stackOf(ctx.g, area, who)
+  // With what its ships carry: only for a stack the viewer may see in full. Another player's cargo shows nowhere, so not that there is any either.
+  const all = !e || e.owner === viewer || open.includes(e.owner) ? unitsIn(ctx, area, who) : null
   // A redacted state holds no types to show, whoever's stack it is.
-  const known = !e || e.owner === viewer || (open.includes(e.owner) && all.every((u) => u.type !== HIDDEN_UNIT))
-  const seen = known ? all : stackOf(ctx.g, area, who).slice(0, 1)
-  const hidden = known ? 0 : all.length - seen.length
+  const known = all !== null && (!e || e.owner === viewer || all.every((u) => u.type !== HIDDEN_UNIT))
+  const seen = known ? all : stack.slice(0, 1)
+  const hidden = known ? 0 : (all ?? stack).length - seen.length
   const defender: ConflictSide = { ...newSide(who, e?.owner ?? ''), committed: seen.map((u) => u.id) }
   // Nobody attacks: a kingdom's side with no units, which is of the defender's age and brings nothing.
   const active = newSide('kingdom', '')
@@ -1274,7 +1275,7 @@ export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null, op
   if (e && hidden) {
     const worth = (u: Unit): Candidate => ({ ...modified(at, c, defender, u, []), line: UNIT_TYPE[u.type].line })
     // Troops aboard ship fight at sea too, as marines (06.049): the kinds that could be aboard are those that could stand on land.
-    const ashore = isWater(ix(ctx), area) && all.some((u) => u.aboard) ? ctx.g.map.areas.find((a) => a.kind === 'land') : undefined
+    const ashore = isWater(ix(ctx), area) && all?.some((u) => u.aboard) ? ctx.g.map.areas.find((a) => a.kind === 'land') : undefined
     const marines = ashore ? hiddenKinds(ctx, e, ashore.id).filter((k) => k.cls === 'infantry' || k.cls === 'missile') : []
     const kinds = [...hiddenKinds(ctx, e, area), ...marines].map((k) => worth({ id: '', empireId: e.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : e.counterSet, area, mp: 0 }))
     const r = strengthRange(seen.map(worth), kinds, hiddenCounters(ctx, e), hidden)

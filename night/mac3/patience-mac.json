@@ -1,0 +1,44 @@
+{
+  "id": "patience-mac",
+  "title": "Patience 6 against 1.5",
+  "code": "55bd393f",
+  "first": 9400001,
+  "deals": 60,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "beside": 1,
+    "sense": 1,
+    "guard": 0.25,
+    "campaign": 1,
+    "whole": 1,
+    "tactics": 1,
+    "rehearse": 0,
+    "patience": 6
+  },
+  "b": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "beside": 1,
+    "sense": 1,
+    "guard": 0.25,
+    "campaign": 1,
+    "whole": 1,
+    "tactics": 1,
+    "rehearse": 0,
+    "patience": 1.5
+  }
+}

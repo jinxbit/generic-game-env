@@ -1228,6 +1228,16 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Seas and oceans are areas as well.
   - A single unit that takes an area is lost, with its leaders, and the area is
     vacant again. The game removes the weakest unit there.
+- **AMBIG-260 (Total history's gold cards, rules version 64).** Option 1 deals
+  each player 2 of "all unconditional age 1 empire cards (their names are in
+  Gold)", so that everyone has an age 1 empire. Up to version 63 the engine
+  dealt from every CE empire that can start in age 1, the Pirate State (c98),
+  Free State (c99) and Successor State (c162) among them. Those start in any
+  age, but only where a neutral kingdom or another empire already is, so a
+  player dealt two of them could have nothing to begin with (Lior, 29 Dec 2026).
+  From version 64 (`GameData.unconditionalGold`) they stay in the deck for the
+  rest of the deal. Empires with an extra age under a condition ("1 (& 2 if …)")
+  are unconditional in age 1 and stay among the gold cards.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

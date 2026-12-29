@@ -1750,6 +1750,11 @@ export interface GameData {
    */
   guerillasEverywhere?: boolean
   /**
+   * Rules version 64 (RULES.md AMBIG-260): the two gold cards Total history
+   * (Option 1) deals each player are empires that can start on an empty map.
+   */
+  unconditionalGold?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

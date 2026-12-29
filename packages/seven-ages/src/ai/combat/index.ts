@@ -9,8 +9,12 @@
 // battle is then worth it goes by the weights it learned (./worth.ts). Looking
 // a round further ahead won it no more in a thousand battles, so it doesn't.
 //
-// Where the area is as good as lost it goes for the enemy's units instead: they
-// count for more then (the weight `pain`), also against leaving in time.
+// Whether it is after the area, the enemy's units or getting its own away hangs
+// on the situation on the map (./stake.ts, the weight `purpose`). Where the area
+// is as good as lost the enemy's units count for still more (the weight `pain`),
+// also against leaving in time. In 16,600 battles from positions of its own
+// games the two together changed 6% of them: the best way to fight a round is
+// mostly the same whatever it fights for, and few battles let it leave.
 //
 // Where the best is a mix of ways it draws one, so that it can't be read. The
 // draw hangs on its own card, which nobody else knows, and on the moment in the
@@ -24,29 +28,36 @@ import type { PlayerId, UnitId } from '../../types.ts'
 import { commitments, ENEMY, leaving, mayLeave, utility, type Commitment, type Outcome, type Pair, type Side } from './model.ts'
 import { readBattle, unitsOf, type Read } from './read.ts'
 import { solveRound, type Solution } from './solve.ts'
-import { stakeOf } from './stake.ts'
+import { aimsOf, plainAims, pricesOf, USUAL } from './stake.ts'
 import { WEIGHTS } from '../weights.ts'
 import { expected } from './worth.ts'
 
 /** Ways it would go less often than this are left out: they are what the search hasn't quite ruled out yet. */
 const SELDOM = 0.05
 
-/** Below this chance to hold the area it is as good as lost. */
+/** Below this chance to hold the area it is as good as lost; up to twice this, partly. */
 export const HOPELESS = 0.1
+/** What an enemy's unit counts for at the most beside one of its own, whatever comes together. */
+const MOST_PAIN = 4
 
 /** The battle as `me` sees it, and the round thought through. */
-function look(ctx: Ctx, me: PlayerId, side: Side): { read: Read; solution: Solution } | null {
+function look(ctx: Ctx, me: PlayerId, side: Side): { read: Read; solution: Solution; hopeless: boolean } | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
   if (!c) return null
+  const prices = pricesOf(ctx, c, me)
+  const plain = prices ? plainAims(prices) : { stake: USUAL, pain: ENEMY }
   // What the other side is after is not for it to know: it takes the area to be worth as much to them.
-  const stake = stakeOf(ctx, c, me)
-  const read = readBattle(ctx, me, [stake, stake])
+  const read = readBattle(ctx, me, [plain.stake, plain.stake])
   if (!read) return null
+  const own = read.battle.sides[side]
   const solution = solveRound(read.battle, read.at, expected)
-  if (solution.outcome[side] >= HOPELESS || WEIGHTS.pain <= ENEMY) return { read, solution }
+  const hold = solution.outcome[side]
+  const aims = prices && WEIGHTS.purpose ? aimsOf(prices, hold) : plain
   // "In battles where the ai can't win, perhaps it should prioritize inflicting pain" (Lior, 29 Dec 2026).
-  read.battle.sides[side].pain = WEIGHTS.pain
-  return { read, solution: solveRound(read.battle, read.at, expected) }
+  aims.pain = Math.min(MOST_PAIN, aims.pain * (1 + (WEIGHTS.pain / ENEMY - 1) * Math.min(1, Math.max(0, 2 - hold / HOPELESS))))
+  if (aims.stake === own.stake && aims.pain === ENEMY) return { read, solution, hopeless: false }
+  Object.assign(own, aims)
+  return { read, solution: solveRound(read.battle, read.at, expected), hopeless: hold < HOPELESS && WEIGHTS.pain > ENEMY }
 }
 
 export interface Fight {
@@ -86,7 +97,7 @@ export function sendIn(ctx: Ctx, me: PlayerId, side: Side, seed: number): Fight 
     break
   }
   const way = solution.ways[side][pick]
-  return { unitIds: unitsOf(read, side, way), tactician: way.tactician, often: mix[pick] / all, hold: solution.outcome[side], hopeless: read.battle.sides[side].pain !== undefined }
+  return { unitIds: unitsOf(read, side, way), tactician: way.tactician, often: mix[pick] / all, hold: solution.outcome[side], hopeless: seen.hopeless }
 }
 
 /** The battle from the start of a round, if both fight on now. The other side may still leave after the attacker has chosen to stay. */

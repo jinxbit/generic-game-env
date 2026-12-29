@@ -8,6 +8,7 @@ import { HOPELESS, sendIn } from '../ai/combat/index.ts'
 import { commitments, facing, follow, strength, total, type Battle, type Commitment, type Fighter, type Kind, type Position } from '../ai/combat/model.ts'
 import { readBattle, unitsOf } from '../ai/combat/read.ts'
 import { lookAhead, solveRound } from '../ai/combat/solve.ts'
+import { aimsOf, pricesOf, type Prices } from '../ai/combat/stake.ts'
 import { expected } from '../ai/combat/worth.ts'
 import { chooseMove, tuned } from '../ai/player.ts'
 import { simplestMove } from '../bots.ts'
@@ -191,6 +192,30 @@ describe('the computer player in a battle', () => {
     const s = armies(four('spear'), four('spear'), [2, 4])
     expect(tuned({ tactics: 0 }, () => sentIn(s)).unitIds).toHaveLength(4)
     expect(sentIn(s).unitIds.length).toBeLessThan(4)
+  })
+
+  it('fights for the area, the enemy’s units or its own by the situation outside', () => {
+    const prices: Prices = { area: 3, single: 1, held: 1, saved: 1, enemy: 1 }
+    const usual = aimsOf(prices, 0.5)
+    // Units it can use elsewhere are worth saving once the area is likely lost, those it can't get away are there to do harm.
+    expect(aimsOf({ ...prices, saved: 2 }, 0.1).pain).toBeLessThan(usual.pain)
+    expect(aimsOf({ ...prices, saved: 0.2 }, 0.1).pain).toBeGreaterThan(usual.pain)
+    expect(aimsOf({ ...prices, area: 8 }, 0.5).stake).toBeGreaterThan(usual.stake)
+
+    // The units of the player in front are worth more to it than those of the one behind.
+    const s = armies(four('spear'), four('spear'), [3, 4])
+    const c = conflictOf(s)!
+    const [me, enemy] = [c.active.player!, c.defender.player!]
+    const against = (glory: number) => {
+      const t = arrange(s, (g) => {
+        g.players[me].glory = 20
+        g.players[enemy].glory = glory
+        // In the scenario both empires are the same player's.
+        g.empires[c.defender.empireId].owner = enemy
+      })
+      return pricesOf(contextFor(t, null), conflictOf(t)!, me)!.enemy
+    }
+    expect(against(60)).toBeGreaterThan(against(0))
   })
 
   it('says so when it fights a lost battle for the enemy’s units, and counts them for more only then', () => {

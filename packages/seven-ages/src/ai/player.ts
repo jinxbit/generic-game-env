@@ -43,7 +43,7 @@ import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, Emp
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
-import { type Attack, dearTo, openTo, weakest } from './analysis/falls.ts'
+import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
 import { bestEvent, bestReaction } from './events.ts'
@@ -823,17 +823,18 @@ interface Weighed<T> { x: T; worth: number; open: Map<AreaId, Attack>; lost: (ar
 function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
   const on = WEIGHTS.guard > 0 && WEIGHTS.greedy > 0
   const dear = on ? dearTo(sorted(now), id) : []
-  /** What is left of an area's guard after a march and its battles: open if it is so more often than not. */
+  /** What an action leaves open, a march by how its battles may end: the odds of the attack to fear most in each case, by how likely that is. */
   const open = (then: Ctx, act: ActionKind): Map<AreaId, Attack> => {
     const out = new Map<AreaId, Attack>()
     const cases = dear.length ? (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).map((x) => ({ ...x, ctx: sorted(x.ctx) })) : []
     for (const area of dear) {
-      let [chance, by] = [0, null as Attack | null]
+      let [odds, by] = [0, null as Attack | null]
       for (const x of cases) {
-        const attack = x.ctx.g.areas[area].heldBy === id ? openTo(x.ctx, area, id) : { odds: 1, units: [] }
-        if (attack) [chance, by] = [chance + x.chance, by ?? attack]
+        const attack = x.ctx.g.areas[area].heldBy === id ? attackOn(x.ctx, area, id) : { odds: 1, units: [] }
+        odds += x.chance * attack.odds
+        if (!by || attack.odds > by.odds) by = attack
       }
-      if (by && chance > 0.5) out.set(area, by)
+      if (by && tooOpen(odds)) out.set(area, by)
     }
     return out
   }

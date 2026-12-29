@@ -203,10 +203,7 @@ export function dearTo(ctx: Ctx, id: EmpireId): AreaId[] {
 }
 
 /**
- * The attack on an area if its guard is too small for it, with all who could come as they stand; null if the guard will do. What they could still buy stays a price
+ * Whether the best attack on an area has too good a chance for its guard to do, by all who could come as they stand. What they could still buy stays a price
  * (`weakest`): it takes them a turn, in which more guards can come too, and with it no guard at all was enough for most areas beside a rival with money.
  */
-export function openTo(ctx: Ctx, area: AreaId, id: EmpireId): Attack | null {
-  const by = attackOn(ctx, area, id)
-  return Math.round(100 * by.odds) > 100 * RISK ? by : null
-}
+export const tooOpen = (odds: number): boolean => Math.round(100 * odds) > 100 * RISK

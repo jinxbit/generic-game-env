@@ -695,6 +695,9 @@ wait as documents in `rounds` (the page's script says which fields), finished ga
 `logs`. A game's chosen moves are kept in the browser, so after a reload it goes on where it was. The program a round is
 played with is built from a commit: `git worktree add <folder> <commit>`, `npm ci` there, then
 `node packages/chronicle-lab/browser/build-round.mjs <folder> <out>`, and `round-<commit>.js` goes beside the page.
+A file put beside the page reloads the pages that are open. To give an open page a new program without that, write the
+documents the build leaves in `programs-<commit>/` to the collection `programs`, the pieces first, and then add a round
+with `code: 'round-<commit>.js'`. A round whose program doesn't load is passed over and tried again every three minutes.
 
 ### Playing a seat against it
 

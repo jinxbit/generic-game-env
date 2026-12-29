@@ -59,10 +59,13 @@ const kind = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.use
 let db = null, rounds = [], done = new Map(), playing = false, listed = false
 // What was fastest in the speed test for the iPad and the iPhone; a computer keeps a quarter of its threads for itself.
 const threads = navigator.hardwareConcurrency || 4
-let many = Number(get('many')) || (kind === 'iPad' ? 6 : kind === 'iPhone' || kind === 'Android' ? 4 : Math.min(12, Math.max(2, Math.round(threads * 0.75))))
+const PAGE = '3' // changes with every update of the page
+const usual = kind === 'iPad' ? 6 : kind === 'iPhone' || kind === 'Android' ? 4 : Math.min(12, Math.max(2, Math.round(threads * 0.75)))
+let many = Number(get('many')) || usual
 const running = new Map() // id -> the game being played
 const taken = new Map() // id -> until when another device has it
 const codes = new Map()
+const absent = new Map() // program -> until when its rounds are passed over, because it did not load
 const notes = new Map()
 const note = (key, text) => { text ? notes.set(key, text) : notes.delete(key); $('warn').textContent = [...notes.values()].join('\n') }
 
@@ -154,12 +157,16 @@ async function fill() {
   filling = true
   try {
     while (playing && running.size < many) {
-      const free = rounds.flatMap(gamesOf).filter((g) => !done.has(g.id) && !running.has(g.id) && !(taken.get(g.id) > Date.now()))
+      const free = rounds.flatMap(gamesOf).filter((g) => !done.has(g.id) && !running.has(g.id) && !(taken.get(g.id) > Date.now()) && !(absent.get(g.r.code) > Date.now()))
       const next = free.find((g) => begun.has(g.id)) ?? free[0]
       if (!next) break
       running.set(next.id, { ...next, moves: [], seconds: 0, tries: 0, turn: 0 }) // holds the place while it loads
       if (!(await claim(next.id))) { running.delete(next.id); continue }
-      try { await begin(running.get(next.id)) } catch (e) { running.delete(next.id); note('load', `The game's program did not load (${e.message}).`); break }
+      try { await begin(running.get(next.id)); note(`load${next.r.code}`) } catch (e) {
+        running.delete(next.id)
+        absent.set(next.r.code, Date.now() + 180000)
+        note(`load${next.r.code}`, `A program did not load, its rounds wait (${e.message}).`)
+      }
     }
   } finally { filling = false }
   if (playing && !running.size && listed) $('now').textContent = 'All rounds are played. New ones start by themselves while this page is open.'
@@ -168,13 +175,33 @@ setInterval(fill, 20000)
 
 async function code(name) {
   if (!/^round-[0-9a-f]{8}\.js$/.test(name)) throw new Error(`unknown program ${name}`)
-  if (!codes.has(name)) {
-    const r = await fetch(name)
-    if (!r.ok) throw new Error(`${name}: ${r.status}`)
-    codes.set(name, URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' })))
-    note('load')
-  }
+  if (!codes.has(name)) codes.set(name, URL.createObjectURL(new Blob([await program(name)], { type: 'text/javascript' })))
   return codes.get(name)
+}
+// A program added while the page is open is in the database, zipped and in pieces: `programs/<commit>` { pieces, sha256 }
+// and `programs/<commit>-<i>` { data }. (A file beside the page would reload the page.) The first ones are such files.
+async function program(name) {
+  const commit = name.slice(6, 14)
+  const read = async (id) => {
+    const d = await soon(db.doc(`programs/${id}`).get(), 60000)
+    if (!d) throw new Error(`${name}: no answer`)
+    return d.exists ? d.data() : null
+  }
+  const file = await fetch(name).then((r) => (r.ok ? r.text() : ''), () => '')
+  if (file && !/^\s*</.test(file)) return file
+  const head = await read(commit)
+  if (!head) throw new Error(`${name}: neither a file nor in the database`)
+  let text = ''
+  for (let i = 0; i < head.pieces; i++) {
+    const piece = await read(`${commit}-${i}`)
+    if (!piece) throw new Error(`${name}: piece ${i} is missing`)
+    text += piece.data
+  }
+  const zipped = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+  const plain = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', plain))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  if (sum !== head.sha256) throw new Error(`${name}: the pieces don't fit together`)
+  return new TextDecoder().decode(plain)
 }
 
 async function begin(g) {
@@ -249,6 +276,7 @@ async function start() {
   stayAwake()
   $('now').textContent = 'Starting…'
   await fill(); show(); report()
+  setTimeout(report, 15000)
 }
 async function pause() {
   playing = false
@@ -321,6 +349,8 @@ const boot = async () => {
   await open()
   // Gone without saying goodbye while it played: the browser ran out of memory, most likely.
   const again = get('playing') === '1'
+  // Unless the page itself was updated, which cuts it off too: then back to the usual number.
+  if (get('page') !== PAGE) { set('page', PAGE); set('left', '1'); if (again) { set('many', null); many = usual; $('many').textContent = many } }
   if (again && get('left') !== '1' && many > 2) { change(-1); note('crash', `The page was cut off last time, so it now plays ${many} at once.`) }
   set('left', null)
   for (const k of await kept.keys()) {

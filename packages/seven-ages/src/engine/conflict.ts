@@ -1763,6 +1763,30 @@ export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser:
   if (sp.elitesFromLiberation && land && !c.duringStart && loser.owner !== winner.owner) claimSpecialOnce(winner, `eliteFromLiberation:${marker}`)
 }
 
+/** The unit Guerillas takes from an area: the weakest, a ship with cargo only where there is nothing else. */
+function guerillasVictim(ctx: Ctx, e: Empire, area: AreaId): Unit | undefined {
+  const carries = (u: Unit) => Number(Boolean(ctx.g.guerillasEverywhere) && Object.values(ctx.g.units).some((x) => x.aboard === u.id))
+  return unitsIn(ctx, area, e.id).sort((x, y) => carries(x) - carries(y) || statsOf(x).front - statsOf(y).front)[0]
+}
+
+/**
+ * The units an empire that marches is sure to lose to an event already in play
+ * once the areas it has come to are its own, as its units stand now: what a
+ * march costs is known before it is made (../ai/plans.ts). An event that takes
+ * units for marching belongs here as well.
+ */
+export function marchToll(ctx: Ctx, e: Empire): Unit[] {
+  const { step } = ctx.g
+  if (step.kind !== 'move' || !actionEffect(ctx, e, 'guerillas')) return []
+  const come = new Set(Object.values(ctx.g.units).filter((u) => u.empireId === e.id && !step.startControl.includes(u.area)).map((u) => u.area))
+  return [...come].flatMap((area) => {
+    const holder = ctx.g.areas[area]?.heldBy
+    // Before rules version 63 only land taken from another empire counts.
+    if (!ctx.g.guerillasEverywhere && (!holder || holder === 'kingdom' || holder === e.id)) return []
+    return guerillasVictim(ctx, e, area) ?? []
+  })
+}
+
 /**
  * Guerillas (c149): an empire it was played on loses its weakest unit in each
  * of these areas, just liberated; a ship with cargo only where it has nothing
@@ -1773,8 +1797,7 @@ export function guerillasStrike(ctx: Ctx, e: Empire, areas: AreaId[]): void {
   if (!areas.length || !actionEffect(ctx, e, 'guerillas')) return
   const lines: string[] = []
   for (const area of areas) {
-    const carries = (u: Unit) => Number(Boolean(ctx.g.guerillasEverywhere) && Object.values(ctx.g.units).some((x) => x.aboard === u.id))
-    const weakest = unitsIn(ctx, area, e.id).sort((x, y) => carries(x) - carries(y) || statsOf(x).front - statsOf(y).front)[0]
+    const weakest = guerillasVictim(ctx, e, area)
     if (!weakest) continue
     removeUnit(ctx, weakest.id)
     const lost = ctx.g.guerillasEverywhere ? unitWords(ctx, [weakest.type]) : `a ${UNIT_TYPE[weakest.type].name}`

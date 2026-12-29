@@ -13,6 +13,7 @@ import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { leaderOutlook, STAGES } from '../engine/civilise.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
+import { marchToll } from '../engine/conflict.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { areaIncome, eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
 import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, statsOf, unitsOf, unitType } from '../engine/query.ts'
@@ -323,6 +324,27 @@ function crossings(state: GameState, me: PlayerId, empireId: EmpireId, quick: bo
 /** What a ship can carry. */
 const CARRIED = new Set(['infantry', 'missile', 'cavalry', 'elephant'])
 
+/**
+ * Judges a position as it will be once an event in play has taken its units from the areas the empire marched into (engine/conflict.ts `marchToll`).
+ * Where units come to is judged before the rules end the movement, so five Aryan Spears once marched into five areas under Guerillas, and the empire was
+ * gone (29 Dec 2026).
+ */
+export function afterToll<T>(ctx: Ctx, id: EmpireId, judge: () => T): T {
+  const e = ctx.g.empires[id]
+  const toll = e?.eventEffects?.length ? marchToll(ctx, e) : []
+  if (!toll.length) return judge()
+  const { units, areas } = ctx.g
+  const lost = new Set(toll.map((u) => u.id))
+  ctx.g.units = Object.fromEntries(Object.entries(units).filter(([, u]) => !lost.has(u.id)))
+  const held = new Set(Object.values(ctx.g.units).filter((u) => u.empireId === id).map((u) => u.area))
+  ctx.g.areas = Object.fromEntries(Object.entries(areas).map(([a, st]) => [a, st.heldBy === id && !held.has(a) ? { ...st, heldBy: null } : st]))
+  try {
+    return judge()
+  } finally {
+    Object.assign(ctx.g, { units, areas })
+  }
+}
+
 /** The moves of a Manoeuvre, each worth more than staying put once the ones before it are made. */
 export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick = false): { moves: PlanMove[]; state: GameState } {
   const moves: PlanMove[] = []
@@ -331,7 +353,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
   if (step.kind !== 'move') return { moves, state }
   const empireId = step.empireId
   let ctx = contextFor(state, null)
-  let now = ev.value(ctx)
+  let now = afterToll(ctx, empireId, () => ev.value(ctx))
   /** What a position is with units come in this way, from where they start: a landing or a river helps the defender. */
   const entering = (way: AreaId[], judge: () => number): number => {
     const { step } = ctx.g
@@ -355,7 +377,7 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     if (pieces.some((u) => !u)) return -Infinity
     const from = pieces.map((u) => u.area)
     for (const u of pieces) u.area = to
-    const v = entering([from[0], ...path], () => (others.length ? worth(others[0].unitIds, others[0].leaderIds ?? [], others[0].path, others.slice(1)) : ev.value(ctx) - now))
+    const v = entering([from[0], ...path], () => (others.length ? worth(others[0].unitIds, others[0].leaderIds ?? [], others[0].path, others.slice(1)) : afterToll(ctx, empireId, () => ev.value(ctx)) - now))
     pieces.forEach((u, i) => (u.area = from[i]))
     return v
   }
@@ -505,7 +527,16 @@ export function planMoves(start: GameState, me: PlayerId, ev: Evaluator, quick =
     state = next
     if (state.game.step.kind !== 'move') break
     ctx = contextFor(state, null)
-    now = ev.value(ctx)
+    now = afterToll(ctx, empireId, () => ev.value(ctx))
+  }
+  // The rules have the last word on the whole plan: what the end of the movement does to it can't be worse than staying put.
+  if (moves.length && state.game.step.kind === 'move') {
+    const [stayed, went] = [start, state].map((s) => after(s, { type: 'END_MOVEMENT', playerId: me }))
+    if (stayed && went && ev.value(readingContext(went)) < ev.value(readingContext(stayed)) - 1e-6) {
+      moves.length = 0
+      chosen.length = 0
+      state = start
+    }
   }
   compared(() => ({ about: 'Where to move', empireId, options: optionsOf(chosen, ideas.map((i) => named(i, i.gain)), undefined, 'Stay put'), because: changeOf(ev, readingContext(start), readingContext(state)) }))
   return { moves, state }

@@ -26,7 +26,7 @@ import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
 import { leaderOutlook } from '../engine/civilise.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
-import { commitChoices } from '../engine/conflict.ts'
+import { commitChoices, marchToll } from '../engine/conflict.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
 import { actionEffect, empiresOf, empire, ix, leadersOf, landAreasOf, unitsIn } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
@@ -600,6 +600,8 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
     const foe = here.find((u) => u.empireId !== id && ctxOwner(at, u.empireId) !== me)?.empireId
     return foe ? [{ area, win: winChance(at, area, id, foe, me) }] : []
   })
+  // An event in play takes its units whether it won them their area or not.
+  const toll = at.g.empires[id] ? marchToll(at, at.g.empires[id]) : []
   const world = (won: boolean): Ctx => {
     const { ctx } = new Trial(at)
     const { units, areas } = ctx.g
@@ -608,6 +610,7 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
       if (battle) for (const u of at.unitsByArea!.get(a)!) if ((u.empireId === id) !== won) delete units[u.id]
       if (areas[a] && (!battle || won)) areas[a].heldBy = id
     }
+    for (const u of toll) delete units[u.id]
     // Where nobody of the empire's is left, it holds nothing.
     for (const a of Object.keys(areas)) if (areas[a].heldBy === id && !Object.values(units).some((u) => u.area === a && u.empireId === id)) areas[a].heldBy = null
     return ctx

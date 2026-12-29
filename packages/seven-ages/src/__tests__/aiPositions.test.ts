@@ -30,6 +30,7 @@ import loop4c from './fixtures/positions/loop-7300004-01011.json' with { type: '
 import loop4b from './fixtures/positions/loop-7300004-10100.json' with { type: 'json' }
 import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
 import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
+import ipad5 from './fixtures/positions/ipad-9000005.json' with { type: 'json' }
 import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
@@ -285,6 +286,14 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const then = carriedOut(replayed(loop5, 14, 868), 'p5')
     expect(['donBasin', 'hungary'].filter((a) => then.game.areas[a].disordered)).toEqual([])
     expect(Object.values(then.game.areas).filter((a) => a.heldBy === 'e69' && a.temple).length).toBeGreaterThanOrEqual(5)
+  })
+
+  // Turn 9: as Pantheism, followed from before, fed others, every Civilise without a temple to it was ruled out. The one built put their temple to
+  // Judaism in disorder, for 2 glory instead of 5 at once and 14 less by the end.
+  it('the Hittites build for the religion that pays, whatever else they follow', () => {
+    const then = carriedOut(replayed(ipad5), 'p3')
+    expect(then.game.areas.palestine.disordered).toBeFalsy()
+    expect(Object.values(then.game.areas).filter((a) => a.heldBy === then.game.areas.palestine.heldBy && a.temple?.religion === 'judaism').length).toBeGreaterThanOrEqual(2)
   })
 
   // Turn 9: $30, eight areas with a unit each and free land all around, and they traded.

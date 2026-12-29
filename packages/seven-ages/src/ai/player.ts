@@ -40,7 +40,7 @@ import { ageOf, LAST_LEVEL } from '../data/progress.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, MarkerFace, PlayerId, Religion, Step, Unit, UnitId } from '../types.ts'
+import { CIVILISE_PARTS, type ActionKind, type ActionMarker, type AreaId, type BuildPlanPart, type CivilisePart, type EmpireId, type GameAction, type MarkerFace, type PlayerId, type Religion, type Step, type Unit, type UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
@@ -309,7 +309,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
         yield { type: 'KEEP_LEADER', playerId: me, keep: false }
         return
       }
-      const { parts, draw } = bestWay(ctx, me, ev, s.empireId, 'civilise', (by) => planCivilise(state, me, by), (x) => secular(state, me, s.empireId, x))
+      const { parts, draw } = bestWay(ctx, me, ev, s.empireId, 'civilise', (by) => faithful(state, me, s.empireId, planCivilise(state, me, by)), (x) => secular(state, me, s.empireId, x))
       if (parts.length) yield { type: 'CIVILISE', playerId: me, parts, end: !draw }
       yield { type: 'END_ACTION', playerId: me }
       return
@@ -989,17 +989,36 @@ function feedsOthers(now: Ctx, then: Ctx, id: EmpireId, founds: readonly string[
 const founded = (x: object): string[] => ('parts' in x ? (x.parts as CivilisePart[]).flatMap((p) => (p.type === 'FOUND_RELIGION' ? [p.artefact] : [])) : [])
 
 type CivilPlan = ReturnType<typeof planCivilise>
+/** A Civilise with a religion given up where the card allows it, before the money is spent: at the end the rules refused it behind every city and temple. */
+function leaving(parts: CivilisePart[], artefact: string): CivilisePart[] {
+  const step = (type: CivilisePart['type']) => CIVILISE_PARTS.indexOf(type)
+  const later = parts.findIndex((p) => step(p.type) > step('DISCARD_FAITH'))
+  const part: CivilisePart = { type: 'DISCARD_FAITH', artefact }
+  return later < 0 ? [...parts, part] : [...parts.slice(0, later), part, ...parts.slice(later)]
+}
+/**
+ * A Civilise as planned, with a religion that only feeds the others given up on the way where it was followed before. Else no plan would do but one that builds a
+ * temple to it: the Hittites, who earned by Judaism and also followed Pantheism, could only choose a temple to Pantheism, which put their other one in disorder.
+ */
+function faithful(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPlan): CivilPlan {
+  if (!WEIGHTS.whole || !id || !x.state.game.empires[id]) return x
+  const old = feedsOthers(readingContext(start), readingContext(x.state), id, founded(x)).filter((r) => religionsOf(start.game.empires[id]).includes(r))
+  if (!old.length) return x
+  const parts = old.reduce(leaving, x.parts)
+  const state = after(start, { type: 'CIVILISE', playerId: me, parts, end: false })
+  return state ? { ...x, parts, state } : x
+}
 /** Places for one more temple that are tried, for each religion. */
 const SITES = 5
 /** A Civilise without one of the religions it takes up, with it given up at once (the glory for taking it up is paid, and nobody is fed), with one given up that it follows for others, or with its new temple where it puts none of its own areas in disorder. */
 function secular(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPlan): CivilPlan[] {
   if (!WEIGHTS.sense || !id || !x.state.game.empires[id]) return []
-  const leave = (artefact: string): CivilisePart => ({ type: 'DISCARD_FAITH', artefact })
+  const leave = (artefact: string) => (WEIGHTS.whole ? leaving(x.parts, artefact) : [...x.parts, { type: 'DISCARD_FAITH', artefact } as CivilisePart])
   const ways = x.parts.flatMap((part) => (part.type !== 'ADOPT' && part.type !== 'FOUND_RELIGION' ? [] : [
     x.parts.filter((p) => p !== part && !(p.type === 'BUILD_TEMPLE' && p.religion === part.artefact)),
-    [...x.parts, leave(part.artefact)],
+    leave(part.artefact),
   ]))
-  for (const r of feedsOthers(readingContext(start), readingContext(x.state), id, founded(x))) if (religionsOf(start.game.empires[id]).includes(r)) ways.push([...x.parts, leave(r)])
+  for (const r of feedsOthers(readingContext(start), readingContext(x.state), id, founded(x))) if (religionsOf(start.game.empires[id]).includes(r)) ways.push(leave(r))
   // A new temple that puts its own areas in disorder (those with a temple of another religion next door): the same money elsewhere, or for another religion it follows.
   const unrest = (at: GameState) => Object.entries(at.game.areas).filter(([, a]) => a.heldBy === id && a.disordered).map(([area]) => area)
   const before = unrest(start)
@@ -1649,7 +1668,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     case 'move':
       return (1 + WEIGHTS.bold) * gain(inOrder(bestWay(ctx, me, ev, empireId, action, (by) => planMoves(begun, me, by, true), (x) => regrouped(begun, me, x)).state, me, ev)) + card
     case 'civilise': {
-      const plan = bestWay(ctx, me, ev, empireId, action, (by) => planCivilise(begun, me, by, true), (x) => secular(begun, me, empireId, x))
+      const plan = bestWay(ctx, me, ev, empireId, action, (by) => faithful(begun, me, empireId, planCivilise(begun, me, by, true)), (x) => secular(begun, me, empireId, x))
       // The quick plan leaves out what needs the hand or the cup.
       const leader = empireId && leadersOf(ctx, empireId).length === 0 ? 0.25 : 0.1
       return gain(plan.state, empireId) + leader + card

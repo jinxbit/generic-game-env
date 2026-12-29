@@ -9,7 +9,8 @@
 // trade card, a bid) a click picks it for the Orders panel; otherwise a click
 // opens the card and shows its start areas on the map. A right-click on a
 // card that can react (↯) stops you being asked about it, or asks again
-// (./muteReaction.ts).
+// (./muteReaction.ts); the opened card also offers being asked only on your
+// own turn (Lior, 29 Dec 2026).
 //
 // On a desktop (`wrap`, the dock's Hand panel) the cards wrap into rows as wide
 // as the panel and the panel scrolls top to bottom (Lior, 19 Dec 2026: a
@@ -31,7 +32,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 import { allMuted, askedParts, toggleCardMute } from './muteReaction.ts'
-import { cancelText, effectText, modifierOf, muted } from '../../engine/reactions.ts'
+import { cancelText, effectText, hasMyTurn, modifierOf, muted, onlyMyTurn } from '../../engine/reactions.ts'
 import { useShowUnder } from './useShowUnder.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import type { Card } from '../../types.ts'
@@ -79,12 +80,13 @@ function ReactionTag({ t, id, className = '' }: { t: Table; id: number; classNam
   const parts = askedParts(t, id)
   if (!parts.length) return null
   const off = allMuted(t, id)
+  const mine = !off && parts.some((part) => onlyMyTurn(t.g, t.me!, id, part))
   return (
     <span
       className={`${className} ${off ? 'text-neutral-500 line-through' : 'text-amber-300'}`}
-      title={`${parts.map((part) => (part === 'cancel' ? `Can cancel ${cancelText(id)}` : `Can be played at ${effectText(id)}`)).join('; ')}. ${off ? 'You aren’t asked about it: right-click the card to be asked again.' : 'Right-click the card to stop being asked about it.'}`}
+      title={`${parts.map((part) => (part === 'cancel' ? `Can cancel ${cancelText(id)}` : `Can be played at ${effectText(id)}`)).join('; ')}. ${off ? 'You aren’t asked about it: right-click the card to be asked again.' : mine ? 'You’re asked about it only on your own turn.' : 'Right-click the card to stop being asked about it.'}`}
     >
-      ↯ reaction{off ? ' · muted' : ''}
+      ↯ reaction{off ? ' · muted' : mine ? ' · my turn' : ''}
     </span>
   )
 }
@@ -107,13 +109,19 @@ function OpenCard({ t, card }: { t: Table; card: Card }) {
       {eventSummary(card) && <div className="font-medium text-neutral-100">{eventSummary(card)}</div>}
       <div className="whitespace-pre-line text-neutral-300">{card.event.text}</div>
       {t.me && askedParts(t, card.id).map((part) => {
-        const off = muted(t.g, t.me!, card.id, part)
+        const now = muted(t.g, t.me!, card.id, part) ? false : onlyMyTurn(t.g, t.me!, card.id, part) ? 'myTurn' : true
+        const choices = [[true, 'Always'], ...(hasMyTurn(card.id, part) ? [['myTurn', 'Only on my turn']] : []), [false, 'Never']] as [boolean | 'myTurn', string][]
         return (
-          <div key={part} className="mt-1 flex items-center gap-2 text-amber-200">
-            <span>↯ Reaction: {part === 'cancel' ? `cancels ${cancelText(card.id)}` : `played at ${effectText(card.id)}${modifierOf(card.id) ? '' : ' of an empire in Range'}`}.</span>
-            <button type="button" disabled={t.submitting} className="ml-auto rounded border border-neutral-600 px-1.5 py-0.5 text-neutral-200 hover:bg-neutral-800" onClick={() => t.act({ type: 'ASK_REACTION', cardId: card.id, part, ask: off })}>
-              {off ? 'Ask me again' : 'Don’t ask me about this'}
-            </button>
+          <div key={part} className="mt-1 text-amber-200">
+            <div>↯ Reaction: {part === 'cancel' ? `cancels ${cancelText(card.id)}` : `played at ${effectText(card.id)}${modifierOf(card.id) ? '' : ' of an empire in Range'}`}.</div>
+            <div role="group" aria-label={`Ask me to ${part === 'cancel' ? `cancel with ${card.event.name}` : `play ${card.event.name}`}`} className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-neutral-400">Ask me:</span>
+              {choices.map(([ask, label]) => (
+                <button key={label} type="button" aria-pressed={now === ask} disabled={t.submitting || now === ask} className={`rounded border px-2 py-1 ${now === ask ? 'border-amber-300 bg-amber-900/60 text-amber-100' : 'border-neutral-600 text-neutral-200 hover:bg-neutral-800'}`} onClick={() => t.act({ type: 'ASK_REACTION', cardId: card.id, part, ask })}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         )
       })}

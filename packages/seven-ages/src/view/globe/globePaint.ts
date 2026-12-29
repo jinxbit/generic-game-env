@@ -7,7 +7,8 @@ import { frontierColour, HELD_SEA_LINE, KINGDOM_FILL, KINGDOM_HATCH, MOVE_COLOUR
 import { terrainNow, turnedFrom } from '../landNow.ts'
 import { homelandsOf } from '../MapPieces.tsx'
 import type { Fill, LineStyle, Segment } from './globeGl.ts'
-import { dot, greatCircle, ICE, narrowest, pointOf, type Edge, type GlobeMesh, type Vec } from './globeMesh.ts'
+import { dot, greatCircle, ICE, narrowest, pointOf, unit, type Edge, type GlobeMesh, type Vec } from './globeMesh.ts'
+import { FRONT_BED } from '../fronts.ts'
 import { mixColour } from '../mixColour.ts'
 import { stripesOf } from '../counterStripes.tsx'
 
@@ -105,6 +106,44 @@ export function linesOf(m: GlobeMesh, p: MapProps): Segment[] {
     if (!b.arrow && !b.canal) continue
     const gap = narrowest(m, b.a, b.b)
     if (gap) path(greatCircle(...gap), b.canal ? '#facc15' : '#e5e7eb', b.canal ? 3 : 2, b.canal ? 'solid' : 'dash')
+  }
+
+  // Each empire's land outlined in its colour; where two meet, the line is dashed in both.
+  if (game && p.outlined) {
+    const holder = (id: AreaId) => {
+      const h = kind.get(id) === 'land' ? game.areas[id]?.heldBy : null
+      return h && h !== 'kingdom' && game.empires[h] ? unitColour(game.empires[h].counterSet) : null
+    }
+    const own = m.edges.flatMap((e) => {
+      const [a, b] = name(e)
+      const [ca, cb] = [holder(a), holder(b)]
+      return (ca || cb) && !(ca && cb && game.areas[a]?.heldBy === game.areas[b]?.heldBy) ? [{ e, colours: [ca, cb].filter((c) => c !== null).map((c) => stripesOf(c)?.under ?? c) }] : []
+    })
+    for (const { e } of own) edge(e, FRONT_BED, 4.4)
+    for (const { e, colours } of own) {
+      edge(e, colours[0], 2.8)
+      if (colours[1]) edge(e, colours[1], 2.8, 1, 'dash')
+    }
+  }
+  for (const f of p.fronts ?? []) {
+    const shared = m.edges.filter((e) => {
+      const [a, b] = name(e)
+      return (a === f.a && b === f.b) || (a === f.b && b === f.a)
+    })
+    const gap = shared.length ? null : narrowest(m, f.a, f.b)
+    for (const [colour, width] of [[FRONT_BED, 6.5], [f.colour, 4]] as const) {
+      for (const e of shared) edge(e, colour, width)
+      if (gap) path(greatCircle(...gap), colour, width)
+    }
+    if (!f.into || (!shared.length && !gap)) continue
+    const [from, to] = [f.into.area === f.a ? f.b : f.a, f.into.area].map((id) => m.spots[m.index.get(id)!].at)
+    const ends: [Vec, Vec] = gap ?? [pointOf(m, shared[Math.floor(shared.length / 2)].p), pointOf(m, shared[Math.floor(shared.length / 2)].q)]
+    const at = unit([ends[0][0] + ends[1][0], ends[0][1] + ends[1][1], ends[0][2] + ends[1][2]])
+    const step = 0.012 / (Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1)
+    const colour = stripesOf(f.into.colour)?.under ?? f.into.colour
+    const tip = (k: number) => unit([at[0] + (to[0] - from[0]) * step * k, at[1] + (to[1] - from[1]) * step * k, at[2] + (to[2] - from[2]) * step * k])
+    out.push({ a: at, b: tip(1.15), colour: FRONT_BED, alpha: 1, width: 20, style: 'head', from: 0 })
+    out.push({ a: at, b: tip(1), colour, alpha: 1, width: 14, style: 'head', from: 0 })
   }
 
   if (game && byHolder(p)) {

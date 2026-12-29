@@ -40,6 +40,7 @@ Two cards do nothing by Lior's choice (11 Dec 2026), and La Belle Alliance only 
 | EQ-12 | An owner of an empire within Range of the acting one may cancel an event with a card that names it, also when it is played on somebody else (AMBIG-80). | EQ-12a, EQ-12b |
 | EQ-13 | That isn't so out of Range, nor for Bad Augury (AMBIG-80). | EQ-1a, EQ-12a, EQ-13a |
 | EQ-14 | An event played on the whole table, such as Rip Van Winkle or Glory? Humbug!, may be answered by every player (AMBIG-80). | EQ-14a |
+| EQ-15 | A player may ask to be asked about a card only on their own turn: then they are asked during their own empires' actions, and not during anybody else's (AMBIG-21). | EQ-15a |
 
 ## Being asked to play at another player's moment
 
@@ -50,6 +51,7 @@ Two cards do nothing by Lior's choice (11 Dec 2026), and La Belle Alliance only 
 | EW-3 | At Harvest, Free progress, the start of a turn and once the markers are placed, every player holding a card for it is asked, in turn order. | EW-3a |
 | EW-4 | The same player may play more than one card, and passes when done. | EW-4a |
 | EW-5 | A player isn't asked about a card that could only help the empire moving, when that isn't theirs (AMBIG-50). | EW-5a |
+| EW-6 | A card set to only on their own turn isn't offered at another player's action, nor at a moment of the whole table (AMBIG-21). | EW-6a |
 
 ## Money
 

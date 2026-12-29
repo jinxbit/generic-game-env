@@ -26,7 +26,7 @@ import { cardById } from '../data/cards/index.ts'
 import { candidateMoves } from '../bots.ts'
 import { leaderOutlook } from '../engine/civilise.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
-import { commitChoices, marchToll } from '../engine/conflict.ts'
+import { commitChoices, marchToll, pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { inRegion } from '../engine/map.ts'
@@ -46,6 +46,7 @@ import { onceFor } from './memo.ts'
 import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
 import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
+import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
 import { bestEvent, bestReaction } from './events.ts'
@@ -182,7 +183,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction |
         yield answer
       }
       else if (g.window) yield playEvent(state, me, judge(contextFor(state, null), me))
-      else yield* wishes(state, me, made)
+      else yield* wishes(state, me, seed, made)
     } catch (error) {
       // A position it can't think about is still one it can move in.
       if (!(error instanceof Error)) throw error
@@ -191,7 +192,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction |
   yield* candidateMoves(state, me, seed)
 }
 
-function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Generator<GameAction | null> {
+function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction | null): Generator<GameAction | null> {
   const ctx = contextFor(state, null)
   const g = ctx.g
   const s = g.step
@@ -286,7 +287,7 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
       return
     }
     case 'conflicts':
-      yield* battle(state, me)
+      yield* battle(state, me, seed)
       return
     case 'destiny':
       said(() => 'It gives up the cards worth least to it: those of little value in a trade, with no empire it could start soon.')
@@ -448,7 +449,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
 
 // ---------------------------------------------------------------- battles
 
-function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
+function* battle(state: GameState, me: PlayerId, seed: number): Generator<GameAction> {
   const ctx = readingContext(state)
   const s = ctx.g.step
   if (s.kind !== 'conflicts') return
@@ -465,6 +466,14 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
   }
   const attacking = c.active.player === me && c.active.empireId !== 'kingdom'
   if (c.sub === 'retreat' && !c.bribe && c.active.empireId !== 'kingdom') {
+    const which = pendingRetreatSide(c)
+    const thought = WEIGHTS.tactics && which ? leaves(ctx, me, which === 'active' ? 0 : 1) : null
+    if (thought) {
+      said(() => `It thinks the battle through as both sides could go on with it: staying, it would hold the area in ${Math.round(100 * thought.hold)}% of cases${thought.leave ? ', which is not worth the units it would cost, so it leaves' : ''}.`)
+      yield { type: 'RETREAT', playerId: me, retreat: thought.leave }
+      yield { type: 'RETREAT', playerId: me, retreat: false }
+      return
+    }
     const win = winChance(ctx, c.area, c.active.empireId, c.defender.empireId, me)
     // Better a retreat than a lost army, on either side.
     const chance = attacking ? win : 1 - win
@@ -474,13 +483,22 @@ function* battle(state: GameState, me: PlayerId): Generator<GameAction> {
     return
   }
   if (c.sub === 'redraw') {
+    const which = pendingRedrawSide(c)
+    const drawn = which && c[which].card
+    const another = WEIGHTS.tactics && which && drawn !== null ? wantsAnother(ctx, me, which === 'active' ? 0 : 1, cardById(drawn as number).value) : null
     const card = (attacking ? c.active : c.defender).card ?? 0
-    yield { type: 'REDRAW', playerId: me, redraw: card <= WEIGHTS.averageCard }
+    yield { type: 'REDRAW', playerId: me, redraw: another ?? card <= WEIGHTS.averageCard }
     return
   }
   if (c.sub !== 'commit') return
   const side = c.active.player === me && !c.active.ready ? c.active : c.defender
   const units = unitsIn(ctx, c.area, side.empireId).filter((u) => !side.setAside.includes(u.id)).map((u) => u.id)
+  const plan = WEIGHTS.tactics && units.length > 0 ? sendIn(ctx, me, side === c.active ? 0 : 1, seed) : null
+  if (plan) {
+    const kept = units.length - plan.unitIds.length
+    if (units.length > 1) said(() => `It sends in ${plan.unitIds.length} of ${units.length} units${kept ? ` and keeps ${kept} back: whoever loses a round loses all it sent in, and whoever has sent in everything fights on in disorder` : ': here that is worth the risk'}. ${plan.often > 0.95 ? 'With this card it always would.' : `With this card it would do so in ${Math.round(100 * plan.often)}% of cases, so that nobody can count on it.`}`)
+    yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: plan.unitIds, tactician: plan.tactician }
+  }
   // Everything at once: units held back only help in a second round that may never come.
   if (units.length > 1) said(() => 'It sends in everything at once: units held back only help in a second round that may never come.')
   if (commitChoices(ctx, me)?.tactician) yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: units, tactician: true }

@@ -8,6 +8,7 @@ import { GameOverviewCard } from '../components/GameOverviewCard'
 import { GoogleSignIn } from '../components/GoogleSignIn'
 import { GuestSignIn } from '../components/GuestSignIn'
 import { Pagination } from '../components/Pagination'
+import { QuickGameButtons } from '../components/QuickGameButtons'
 import { TestAccountSignIn } from '../components/TestAccountSignIn'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
@@ -40,7 +41,7 @@ function gamePath(entry: PublicRoomEntry): string {
 
 export function HomePage() {
   const { session, loading } = useAuth()
-  const { displayName } = useDisplayName(session?.user ?? null)
+  const { displayName, loading: displayNameLoading } = useDisplayName(session?.user ?? null)
   const isAdmin = useIsAdmin(session?.user ?? null)
   const navigate = useNavigate()
 
@@ -255,6 +256,7 @@ export function HomePage() {
             >
               Create a game
             </Link>
+            <QuickGameButtons userId={user.id} displayName={displayName} avatarUrl={avatarUrl} disabled={displayNameLoading} onError={setError} />
             <div className="flex gap-2">
               <input
                 value={roomCodeInput}

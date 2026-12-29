@@ -821,6 +821,8 @@ export interface PlayerData {
   extraMarkers: MarkerFace[]
   /** Card parts this player asked not to be asked about (rules version 11, engine/reactions.ts): `<cardId>:<part>`, part 'cancel' (its cancel clause, Bad Augury) or 'effect' (its other reaction). */
   noAsk?: string[]
+  /** Card parts this player is asked about only during their own actions, keyed as `noAsk`; a part is on one of the two lists at most. */
+  myTurnAsk?: string[]
 }
 
 /** The parts of a card a reaction can use, each muted on its own (engine/reactions.ts). */
@@ -1998,8 +2000,8 @@ export type GameAction =
   | (Base & { type: 'PASS_WINDOW' })
   | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })
   | (Base & { type: 'KISMET'; keep: boolean })
-  /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
-  | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
+  /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. 'myTurn': only while one of the player's own markers acts. */
+  | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean | 'myTurn' })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */
   | (Base & { type: 'PLAGUE_AREA'; area: AreaId })
   /** Nine Lives played on you (rules version 13): throw back the card you drew and draw another, or keep it. */

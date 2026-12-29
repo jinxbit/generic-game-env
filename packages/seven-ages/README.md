@@ -123,6 +123,16 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   somebody else's. It has no list of cards: each is tried on a copy on all it
   could be played on, several times where it picks cards, and the position
   after it is judged. A card whose use doesn't show that way is kept.
+- `combat/`: how it fights. Each round it searches: every way of sending units
+  in against each the other side has, with every card the other may hold, until
+  neither side would rather have done something else (`solve.ts`, on the battle
+  as `model.ts` reduces it and `read.ts` reads it, with only what its player may
+  know). What the rounds after are worth it goes by weights it learned by
+  fighting made-up battles against itself (`worth.ts`, `learned.ts`, written by
+  `scripts/train-combat.ts`; run that again after a change to the combat rules
+  or to what `worth.ts` reads). Where the best is a mix of ways it draws one, so
+  nobody can count on what it does. `stake.ts` asks the judge what the area is
+  worth in units. `tactics` 0 fights as before: everybody at once.
 - `goals/`: what the player wants beyond the glory it can count, one file per
   goal. A goal asks a question of each of the player's empires and answers with
   a verdict, the glory at stake and the reasons; the same assessment is added to
@@ -211,7 +221,8 @@ to that. Anything that goes through all areas takes them from `areaEntries`
 It doesn't look at other players' hands, face-down markers or hidden units. It
 doesn't yet make deals, attempt assassinations, play cards about other
 players' markers, or settle leaders where they would earn most. A hotseat
-room's lobby seats one with "Add computer player".
+room's lobby seats one with "Add computer player"; the home page's "Play 7 Ages
+against computers" starts a game with four at once (`src/games/quickGames.ts`).
 
 ## Where the data came from
 

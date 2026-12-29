@@ -604,7 +604,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PASS_WINDOW':
       return passOn(ctx, p)
     case 'ASK_REACTION':
-      return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
+      return askReaction(ctx, p, a.cardId, a.part, a.ask === 'myTurn' ? 'myTurn' : Boolean(a.ask))
     case 'REMOVE_LEADER':
       return removeLeader(ctx, p, a.leaderId)
     case 'PROMOTE_NAMED':

@@ -29,8 +29,8 @@ export interface MovesAheadHandlers<A, R> {
 }
 
 export interface MovesAhead<A> {
-  /** Queues a move the page has already shown; resolves once it was answered (or dropped). */
-  submit(action: A): Promise<void>
+  /** Queues a move the page has already shown; resolves once it was answered (or dropped): whether it was accepted. */
+  submit(action: A): Promise<boolean>
   /** Resolves once every queued move was answered or dropped. */
   idle(): Promise<void>
   readonly pending: number
@@ -39,7 +39,7 @@ export interface MovesAhead<A> {
 export function createMovesAhead<A, R>(handlers: MovesAheadHandlers<A, R>): MovesAhead<A> {
   let pending = 0
   let refused = false
-  let chain: Promise<void> = Promise.resolve()
+  let chain: Promise<unknown> = Promise.resolve()
 
   function done() {
     pending -= 1
@@ -50,26 +50,28 @@ export function createMovesAhead<A, R>(handlers: MovesAheadHandlers<A, R>): Move
     get pending() {
       return pending
     },
-    idle: () => chain,
+    idle: async () => void (await chain),
     submit(action) {
       pending += 1
       handlers.pendingChanged?.(pending)
-      chain = chain.then(async () => {
+      const sent = chain.then(async () => {
         let answered = false
         try {
-          if (refused) return
+          if (refused) return false
           const result = await handlers.send(action)
           if (!result.ok) {
             refused = true
             handlers.refused(result.error)
-            return
+            return false
           }
           done()
           answered = true
           handlers.confirmed(result, pending)
+          return true
         } catch (error) {
           refused = true
           handlers.refused(error)
+          return false
         } finally {
           if (!answered) done()
           if (pending === 0) {
@@ -79,7 +81,8 @@ export function createMovesAhead<A, R>(handlers: MovesAheadHandlers<A, R>): Move
           }
         }
       })
-      return chain
+      chain = sent
+      return sent
     },
   }
 }

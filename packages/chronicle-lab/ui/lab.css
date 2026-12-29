@@ -226,6 +226,8 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .glory-bar nav a[aria-current] { background: #23262d; color: #fff; }
 .glory-bar nav span { color: #a9a69d; }
 .glory section { scroll-margin-top: 112px; }
+.glory .beside { margin-left: 12px; border-left: 4px solid #1c7a8c; }
+.glory .add-empire { display: block; width: 100%; min-height: 44px; margin: 0 0 16px; font-size: 16px; background: #fff; }
 .glory ul { margin: 4px 0; padding-left: 18px; }
 .glory li { margin: 3px 0; }
 .glory-rates { display: flex; gap: 3px; margin: 10px 0 16px; max-width: 560px; }
@@ -261,5 +263,7 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .glory-map path.water { fill: #dfeaf0; }
 .training svg.glory-map path.held { stroke: #fff; fill-opacity: 0.45; }
 .glory-map path.mine { fill: #1c7a8c; }
+.training svg.glory-map path.won { fill: none; stroke: #7be08f; }
+.training svg.glory-map path.lost { fill: none; stroke: #b3261e; }
 .glory-map .s1 { fill: #257de0; } .glory-map .s2 { fill: #f47230; } .glory-map .s3 { fill: #00b894; } .glory-map .s4 { fill: #f2a600; } .glory-map .s5 { fill: #ee7fac; } .glory-map .s6 { fill: #008a17; } .glory-map .s7 { fill: #6a4ce2; }
 .training svg.glory-map text { font-size: inherit; font-weight: 600; fill: #1d1d1f; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }

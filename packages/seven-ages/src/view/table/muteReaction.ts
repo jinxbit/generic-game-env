@@ -5,7 +5,7 @@
 // It is a shortcut onto the mute the rules already keep (ASK_REACTION,
 // PlayerData.noAsk "<cardId>:<part>", engine/reactions.ts), so no rules change
 // and no new rules version: the mute is a logged action like the hand panel's
-// "Don’t ask me about this" button, and Undo takes it back.
+// "Ask me: Never" button, and Undo takes it back.
 //
 // - On a card in the hand (HandTray): mutes every part of it the game asks
 //   about; if they are all muted already, asks about them all again.

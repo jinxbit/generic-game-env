@@ -3,9 +3,11 @@
 // per turn with what it did, what was done to it, and its place and glory in
 // every category before and after, each change with who caused it (Lior, 28 Dec
 // 2026: "I don't have a view where I can see the actions that were taken and
-// the impact on the glory categories"). The numbers are made in the page
+// the impact on the glory categories"). Under a turn the same turn of other
+// empires can be added (29 Dec: "so that I can review what they did in the same
+// time"). The numbers are made in the page
 // (../src/training/glory.ts), so it opens for every game whose moves were kept.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MAP_SHAPES, ordinal, type AreaId, type EmpireId, type GameData } from '@game-platform/seven-ages/glory'
 import { gloryStory, toldOf, totalOf, unitsText, type Asked, type GloryChange, type GloryStory, type Standing, type TurnOf } from '../src/training/glory.ts'
 import type { WatchData } from '../src/training/view.ts'
@@ -48,9 +50,12 @@ export function GloryScreen({ round, game, empire, turn }: { round: string; game
   return <Story {...loaded} round={round} game={game} empire={empire} turn={turn} />
 }
 
+/** An empire by a part of its name, as somebody would write the address: "kush" for the Kingdom of Kush, "shang" for the Shang (Yin). */
+const called = <E extends { name: string }>(empires: E[], word: string | undefined): E | undefined => (word ? empires.find((e) => `-${slug(e.name)}-`.includes(`-${word}-`)) : undefined)
+
 function Story({ story, data, players, note, round, game, empire, turn }: Loaded & { round: string; game: number; empire?: string; turn: number | null }) {
   const byGlory = useMemo(() => [...story.empires].sort((a, b) => b.total - a.total), [story])
-  const one = story.empires.find((e) => slug(e.id) === empire) ?? story.empires.find((e) => slug(e.name) === empire) ?? byGlory[0]
+  const one = story.empires.find((e) => slug(e.id) === empire) ?? story.empires.find((e) => slug(e.name) === empire) ?? called(byGlory, empire) ?? byGlory[0]
   // Two empires may share a name (one card started twice): their ids tell them apart.
   const key = (e: { id: string; name: string }) => (story.empires.filter((x) => x.name === e.name).length > 1 ? e.id : e.name)
   const seat = (player: string) => players.findIndex((p) => p.id === player)
@@ -58,11 +63,15 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
     if (turn) document.getElementById(`turn-${turn}`)?.scrollIntoView()
     else scrollTo(0, 0)
   }, [one, turn])
+  const [beside, setBeside] = useBeside(`${round}/${game}/${data.at}`)
   if (!one) return <main className="training"><p>No empire was started in this game yet.</p></main>
   const names = new Map(story.empires.map((e) => [e.id, e]))
   const page = (t?: number) => gloryPage(round, game, key(one), t)
   const last = Math.max(data.turns > 20 ? 0 : data.turns, story.turns.at(-1)?.turn ?? 0)
-  const there = story.turns.filter((t, i) => t.endGlory[one.id] || story.turns[i - 1]?.endGlory[one.id] || t.start.empires[one.id])
+  const turnBefore = (t: TurnOf): TurnOf | undefined => story.turns[story.turns.indexOf(t) - 1]
+  const isThere = (t: TurnOf, id: EmpireId) => Boolean(t.endGlory[id] || turnBefore(t)?.endGlory[id] || t.start.empires[id])
+  const there = story.turns.filter((t) => isThere(t, one.id))
+  const card = (t: TurnOf, e: typeof one, remove?: () => void) => <Turn key={`${e.id} ${t.turn}`} {...{ story, t, players, names, data, round, remove }} one={e} before={turnBefore(t)} watch={watchPage(round, game, story.empires.filter((x) => x.full === e.full).length > 1 ? e.id : e.full, t.turn)} />
   return (
     <main className="training glory">
       <p className="bar">
@@ -86,10 +95,46 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
       </div>
       <p><strong>{one.name}</strong>, played by {players[seat(one.player)]?.name}, won {num(one.total)} glory at the Harvests. By turn, what its board was worth at the Harvest, before the best empire of that turn (grey):</p>
       <Rates story={story} id={one.id} last={last} />
-      {there.map((t) => <Turn key={`${one.id} ${t.turn}`} {...{ story, t, one, players, names, data, round }} before={story.turns[story.turns.indexOf(t) - 1]} watch={watchPage(round, game, story.empires.filter((x) => x.full === one.full).length > 1 ? one.id : one.full, t.turn)} />)}
+      {there.map((t) => {
+        const shown = (beside[t.turn] ?? []).filter((id) => id !== one.id && names.has(id))
+        const others = byGlory.filter((e) => e.id !== one.id && !shown.includes(e.id) && isThere(t, e.id))
+        return (
+          <Fragment key={`${one.id} ${t.turn}`}>
+            {card(t, one)}
+            {shown.map((id) => card(t, names.get(id)!, () => setBeside(t.turn, (l) => l.filter((x) => x !== id))))}
+            {others.length > 0 && (
+              <select className="add-empire" aria-label={`Add another empire’s turn ${t.turn}`} value="" onChange={(e) => setBeside(t.turn, (l) => [...l, e.target.value])}>
+                <option value="" disabled>+ Another empire in turn {t.turn}</option>
+                {players.map((p) => ({ p, own: others.filter((e) => e.player === p.id) })).filter(({ own }) => own.length).map(({ p, own }) => (
+                  <optgroup key={p.id} label={p.name}>{own.map((e) => <option key={e.id} value={e.id}>{e.name}: {headline(story, t, turnBefore(t), e.id)}{t.endGlory[e.id] && `, ${num(totalOf(t.endGlory[e.id]))} glory`}</option>)}</optgroup>
+                ))}
+              </select>
+            )}
+          </Fragment>
+        )
+      })}
       <p className="muted small">Places and glory are counted by the Harvest’s own rules, from the board after every move. <span className="tag">a guess</span> marks a change whose cause the game’s record doesn’t name: when it happened is certain, what did it is not.</p>
     </main>
   )
+}
+
+/** The empires added beside the one read, by turn. Kept while the tab is open: a phone loads a page left for a while anew. */
+function useBeside(key: string): [Record<number, EmpireId[]>, (turn: number, change: (l: EmpireId[]) => EmpireId[]) => void] {
+  const place = `glory beside ${key}`
+  const [beside, set] = useState<Record<number, EmpireId[]>>(() => JSON.parse(sessionStorage.getItem(place) ?? '{}') as Record<number, EmpireId[]>)
+  return [beside, (turn, change) => {
+    const next = { ...beside, [turn]: change(beside[turn] ?? []) }
+    sessionStorage.setItem(place, JSON.stringify(next))
+    set(next)
+  }]
+}
+
+const actionsOf = (story: GloryStory, t: TurnOf, id: EmpireId) => story.told.filter((x) => x.turn === t.turn && x.kind === 'action' && x.empires[0] === id).map((x) => x.text.replace(/^.*? turns? to /, '').replace(/\.$/, ''))
+
+/** An empire's turn in a few words: its actions, or why there was none. */
+function headline(story: GloryStory, t: TurnOf, before: TurnOf | undefined, id: EmpireId): string {
+  const idle = t.idle[id]
+  return actionsOf(story, t, id).join(', then ') || (idle ? (idle.action ? `${actionName(idle.action)}, ${STOPPED[idle.fate]}` : 'no action') : !before?.endGlory[id] && toldOf(story, t, id).own.length ? 'it starts' : 'no action')
 }
 
 const bestOf = (t: TurnOf): [EmpireId, number] | undefined => Object.entries(t.endGlory).map(([id, s]): [string, number] => [id, totalOf(s)]).sort((a, b) => b[1] - a[1])[0]
@@ -129,6 +174,8 @@ interface TurnProps {
   players: Loaded['players']
   names: Map<EmpireId, GloryStory['empires'][number]>
   watch: string
+  /** Of an empire added beside the one read: takes it away again. */
+  remove?: () => void
 }
 
 const NONE: Asked[] = []
@@ -136,15 +183,16 @@ const STOPPED = { heresy: 'lost to a Heresy', passed: 'but it passed', fell: 'bu
 const signed = (n: number) => (n > 0 ? `+${n}` : num(n))
 
 function Turn(props: TurnProps) {
-  const { story, t, before, one, names, watch, data, round } = props
+  const { story, t, before, one, names, watch, data, round, players, remove } = props
   const [open, setOpen] = useState(false)
+  const [openAfter, setOpenAfter] = useState(false)
   const [asked, setAsked] = useState(false)
   const id = one.id
   const now = t.endGlory[id]
   const was = before?.endGlory[id]
   const [a, b] = [was && totalOf(was), now && totalOf(now)]
   const best = bestOf(t)
-  const actions = story.told.filter((x) => x.turn === t.turn && x.kind === 'action' && x.empires[0] === id).map((x) => x.text.replace(/^.*? turns? to /, '').replace(/\.$/, ''))
+  const actions = actionsOf(story, t, id)
   const { own, others } = toldOf(story, t, id)
   const idle = t.idle[id]
   const levels = t.levels.filter((x) => x.id === id)
@@ -154,11 +202,12 @@ function Turn(props: TurnProps) {
   const lost = !now && t.harvest !== undefined
   const cards = paid !== undefined && b !== undefined && paid !== b
   return (
-    <section className="panel" id={`turn-${t.turn}`}>
+    <section className={remove ? 'panel beside' : 'panel'} id={remove ? undefined : `turn-${t.turn}`} aria-label={`${one.name}, turn ${t.turn}`}>
       <div className="round-head">
-        <h2>Turn {t.turn}: {actions.join(', then ') || (idle ? (idle.action ? `${actionName(idle.action)}, ${STOPPED[idle.fate]}` : 'no action') : !was && own.length ? 'it starts' : 'no action')}</h2>
+        <h2>{remove ? one.name : `Turn ${t.turn}`}: {headline(story, t, before, id)}</h2>
         <a href={watch} className="small">On the board ›</a>
       </div>
+      {remove && <p className="round-head"><span className="muted">Turn {t.turn}, played by {players.find((p) => p.id === one.player)?.name}</span><button type="button" onClick={remove} aria-label={`Take the ${one.name} away from turn ${t.turn}`}>Remove</button></p>}
       {b === undefined ? <p className="tone-down"><strong>{lost ? 'The empire is gone.' : 'It is off the map.'}</strong></p> : (
         <p>Its board {t.harvest ? 'was' : 'would be'} worth <strong className={a !== undefined && a !== b ? (b > a ? 'tone-up' : 'tone-down') : ''}>{num(b)} glory</strong> at {t.harvest ? 'this turn’s Harvest' : 'a Harvest now'}{a !== undefined && (a === b ? ', the same as at the last one' : `, ${b > a ? 'up' : 'down'} from ${num(a)} at the last one`)}. <span className="muted">{best && (best[0] === id ? 'The best of all empires.' : `Best: ${names.get(best[0])?.name} with ${num(best[1])}.`)}</span></p>
       )}
@@ -187,6 +236,10 @@ function Turn(props: TurnProps) {
           {open && <Situation {...props} />}
         </details>
       )}
+      <details onToggle={(e) => setOpenAfter(e.currentTarget.open)}>
+        <summary>The situation {t.harvest ? 'after this turn' : 'now'}</summary>
+        {openAfter && <Situation {...props} after />}
+      </details>
     </section>
   )
 }
@@ -262,45 +315,66 @@ function rivals(s: Standing, id: EmpireId, names: TurnProps['names']): string {
   return `${out.join(', ')}.`
 }
 
-function Situation({ t, before, one, players, names }: TurnProps) {
-  const g = t.start
+/** Who has units in an area or holds it, kingdoms left out. */
+const holderOf = (g: GameData, a: AreaId): EmpireId | null => {
+  const h = g.areas[a]?.heldBy ?? Object.values(g.units).find((u) => u.area === a)?.empireId ?? null
+  return h && h !== 'kingdom' ? h : null
+}
+const ownAreas = (g: GameData, id: EmpireId): AreaId[] => g.map.areas.map((a) => a.id).filter((a) => g.areas[a]?.heldBy === id || Object.values(g.units).some((u) => u.area === a && u.empireId === id))
+const nextTo = (g: GameData, own: AreaId[]): AreaId[] => {
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  return [...new Set(g.map.borders.flatMap((b) => (own.includes(b.a) ? [b.b] : own.includes(b.b) ? [b.a] : [])))].filter((a) => !own.includes(a) && land.has(a))
+}
+
+/** The land around an empire as its turn began, or `after` it: just before the Harvest, all that the others did in between included. */
+function Situation({ t, before, one, players, names, after }: TurnProps & { after?: boolean }) {
+  const g = after ? t.end : t.start
   const id = one.id
   const e = g.empires[id]
-  const holder = (a: AreaId): EmpireId | null => {
-    const h = g.areas[a]?.heldBy ?? Object.values(g.units).find((u) => u.area === a)?.empireId ?? null
-    return h && h !== 'kingdom' ? h : null
-  }
+  const holder = (a: AreaId) => holderOf(g, a)
   const area = new Map(g.map.areas.map((a) => [a.id, a]))
-  const own = g.map.areas.map((a) => a.id).filter((a) => g.areas[a]?.heldBy === id || Object.values(g.units).some((u) => u.area === a && u.empireId === id))
-  const next = [...new Set(g.map.borders.flatMap((b) => (own.includes(b.a) ? [b.b] : own.includes(b.b) ? [b.a] : [])))].filter((a) => !own.includes(a) && area.get(a)?.kind === 'land')
+  const [atStart, atEnd] = [ownAreas(t.start, id), ownAreas(t.end, id)]
+  const own = after ? atEnd : atStart
+  // One that starts this turn has won all it has: nothing to mark.
+  const won = after && atStart.length ? atEnd.filter((a) => !atStart.includes(a)) : []
+  const lost = after ? atStart.filter((a) => !atEnd.includes(a)) : []
+  const next = nextTo(g, own)
+  // Both maps show the same piece of the world, to be compared.
+  const near = [...new Set([...atStart, ...nextTo(t.start, atStart), ...atEnd, ...nextTo(t.end, atEnd)])]
   const by = new Map<EmpireId, AreaId[]>()
   for (const a of next) { const h = holder(a); if (h) by.set(h, [...(by.get(h) ?? []), a]) }
   const kingdoms = next.filter((a) => g.areas[a]?.heldBy === 'kingdom')
   const free = next.filter((a) => !holder(a) && !kingdoms.includes(a))
-  const rate = (x: EmpireId) => totalOf(before?.endGlory[x] ?? t.startGlory[x])
-  const at = (a: AreaId, x: EmpireId) => `${area.get(a)?.name}${a === e.capital && x === id ? ', the capital' : ''} (${unitsText(g, a, x) || 'no units'})`
+  const rate = (x: EmpireId) => totalOf(after ? t.endGlory[x] : (before?.endGlory[x] ?? t.startGlory[x]))
+  const at = (a: AreaId, x: EmpireId) => `${area.get(a)?.name}${a === e?.capital && x === id ? ', the capital' : ''} (${unitsText(g, a, x) || 'no units'})`
   const hand = t.hands[one.player] ?? []
   const player = players.find((p) => p.id === one.player)?.name
+  const takenBy = (a: AreaId) => { const h = holder(a); return h ? ` (now the ${names.get(h)?.name})` : g.areas[a]?.heldBy === 'kingdom' ? ' (now a neutral kingdom)' : ' (now free)' }
   return (
     <>
-      <GloryMap g={g} id={id} own={own} next={next} holder={holder} players={players} names={names} />
-      <h3>Own areas</h3>
-      <p>{own.map((a) => at(a, id)).join('; ')}. Money ${e.money}, progress level {e.level}.</p>
-      <h3>Neighbours by land</h3>
-      {by.size ? <ul>{[...by].sort((a, b) => rate(b[0]) - rate(a[0])).map(([x, l]) => <li key={x}><strong>{names.get(x)?.name}</strong> ({players.find((p) => p.id === names.get(x)?.player)?.name}{names.get(x)?.player === one.player && ', the same player'}, {num(rate(x))} at a Harvest): {l.map((a) => at(a, x)).join('; ')}</li>)}</ul> : <p>None.</p>}
-      {kingdoms.length > 0 && <><h3>Neutral kingdoms next door</h3><p>{kingdoms.map((a) => area.get(a)?.name).join(', ')}.</p></>}
-      <h3>Free areas next door</h3>
-      <p>{free.map((a) => area.get(a)?.name).join(', ') || 'None'}.</p>
-      <h3>Empires {player} could start from hand</h3>
-      {hand.length ? <ul>{hand.map((h, i) => <li key={i}><strong>{h.name}</strong>{h.glory.length > 0 && `: ${h.glory.join(', ')}`}</li>)}</ul> : <p>None.</p>}
+      <GloryMap {...{ g, id, near, won, lost, holder, players, names }} />
+      {won.length > 0 && <p><strong className="tone-up">Won:</strong> {won.map((a) => area.get(a)?.name).join(', ')}.</p>}
+      {lost.length > 0 && <p><strong className="tone-down">Lost:</strong> {lost.map((a) => `${area.get(a)?.name}${takenBy(a)}`).join(', ')}.</p>}
+      {e && <>
+        <h3>Own areas</h3>
+        <p>{own.map((a) => at(a, id)).join('; ') || 'None'}. Money ${e.money}, progress level {e.level}.</p>
+        <h3>Neighbours by land</h3>
+        {by.size ? <ul>{[...by].sort((a, b) => rate(b[0]) - rate(a[0])).map(([x, l]) => <li key={x}><strong>{names.get(x)?.name}</strong> ({players.find((p) => p.id === names.get(x)?.player)?.name}{names.get(x)?.player === one.player && ', the same player'}, {num(rate(x))} at {after ? 'this' : 'the last'} Harvest): {l.map((a) => at(a, x)).join('; ')}</li>)}</ul> : <p>None.</p>}
+        {kingdoms.length > 0 && <><h3>Neutral kingdoms next door</h3><p>{kingdoms.map((a) => area.get(a)?.name).join(', ')}.</p></>}
+        <h3>Free areas next door</h3>
+        <p>{free.map((a) => area.get(a)?.name).join(', ') || 'None'}.</p>
+      </>}
+      {!after && <>
+        <h3>Empires {player} could start from hand</h3>
+        {hand.length ? <ul>{hand.map((h, i) => <li key={i}><strong>{h.name}</strong>{h.glory.length > 0 && `: ${h.glory.join(', ')}`}</li>)}</ul> : <p>None.</p>}
+      </>}
     </>
   )
 }
 
-/** The land around the empire: its own areas dark, the others in their player's colour, with the units in each. */
-function GloryMap({ g, id, own, next, holder, players, names }: { g: GameData; id: EmpireId; own: AreaId[]; next: AreaId[]; holder: (a: AreaId) => EmpireId | null; players: Loaded['players']; names: TurnProps['names'] }) {
+/** The land around the empire: its own areas dark, the others in their player's colour, with the units in each; what it won and lost outlined. `near`: the piece of the world to show. */
+function GloryMap({ g, id, near, won, lost, holder, players, names }: { g: GameData; id: EmpireId; near: AreaId[]; won: AreaId[]; lost: AreaId[]; holder: (a: AreaId) => EmpireId | null; players: Loaded['players']; names: TurnProps['names'] }) {
   const shapes = MAP_SHAPES[g.map.id]
-  const near = [...own, ...next]
   const points = near.flatMap((a) => (shapes?.[a]?.match(/[\d.]+/g) ?? []).map(Number))
   if (!points.length) return null
   const [xs, ys] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2 === 1)]
@@ -317,6 +391,7 @@ function GloryMap({ g, id, own, next, holder, players, names }: { g: GameData; i
           const water = a.kind !== 'land'
           return shapes[a.id] && <path key={a.id} d={shapes[a.id]} strokeWidth={w / 300} className={x === id ? 'mine' : x ? `held s${players.findIndex((p) => p.id === names.get(x)?.player) + 1}` : water ? 'water' : 'free'} />
         })}
+        {[...won, ...lost].map((a) => shapes[a] && <path key={`mark ${a}`} d={shapes[a]} strokeWidth={w / 110} strokeDasharray={won.includes(a) ? undefined : `${w / 45} ${w / 70}`} className={won.includes(a) ? 'won' : 'lost'} />)}
         {g.map.areas.filter((a) => near.includes(a.id)).map((a) => {
           const x = holder(a.id)
           const n = x ? Object.values(g.units).filter((u) => u.area === a.id && u.empireId === x).length : 0
@@ -329,7 +404,7 @@ function GloryMap({ g, id, own, next, holder, players, names }: { g: GameData; i
           )
         })}
       </svg>
-      <p className="muted small">Dark: its own. Colours: the player. The number is the units there.</p>
+      <p className="muted small">Dark: its own. Colours: the player. The number is the units there.{won.length > 0 && ' Outlined in green: won this turn.'}{lost.length > 0 && ' Dashed in red: lost this turn.'}</p>
     </figure>
   )
 }

@@ -29,9 +29,10 @@ import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices, marchToll } from '../engine/conflict.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
+import { inRegion } from '../engine/map.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
-import { actionEffect, areasOf, empiresOf, empire, ix, leadersOf, landAreasOf, unitsIn, unitType } from '../engine/query.ts'
+import { actionEffect, areasOf, empiresOf, empire, gameAge, ix, leadersOf, landAreasOf, unitsIn, unitType } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
@@ -979,6 +980,20 @@ function sameEmpire(before: Ctx, then: Ctx, id: EmpireId): boolean {
   return print(before) === print(then)
 }
 
+/** What a start spoils for each empire still in the hand that wants the same land, by what it could earn itself: about a third, a rough guess, as that one may never be started. */
+const SPOILT = 0.3
+/** Whether the empire on a card can come in the present age or the next. */
+const comingSoon = (ctx: Ctx, card: number): boolean => cardById(card).empire.ages.some((x) => x === gameAge(ctx) || x === gameAge(ctx) + 1)
+/** Whether any of these areas is where the empire on a card starts, or in the part of the world it is scored for. */
+function wantsLand(ctx: Ctx, card: number, lands: ReadonlySet<AreaId>): boolean {
+  const { starts, glory } = cardById(card).empire
+  const m = ix(ctx)
+  const parts = glory.flatMap((c) => (c.kind === 'areas' && c.areaKind !== 'sea' && c.region && !WIDE.has(c.region) ? [c.region] : []))
+  return [...lands].some((a) => starts.includes(a) || parts.some((r) => inRegion(m, a, r)))
+}
+/** Parts of the world with room for more than one empire. */
+const WIDE = new Set(['world', 'asia', 'europe', 'africa', 'americas'])
+
 /**
  * The empire to start: the one from the hand that could earn the most over the turns left, with its units on the map and its battles fought. `weak`: even
  * that one would earn next to nothing, so that drawing other cards is better while there is time.
@@ -998,6 +1013,8 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     if (!ends.length) return []
     // Of places about as good, not the one beside where another empire from the hand is to start: it would find its land taken by the player's own.
     const beside = !WEIGHTS.apart ? 0 : now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
+    // Nor in the land that an empire from the hand is to be scored for soon: the player's own Pirates had filled India the turn before its Mauryans came.
+    const spoilt = WEIGHTS.sense * now.g.players[me].hand.filter((c) => c !== action.cardId && comingSoon(now, c) && wantsLand(now, c, lands)).length
     let [glory, value] = [-beside * ends.length, 0]
     for (const end of ends) {
       const then = readingContext(end)
@@ -1005,7 +1022,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
       if (!end.game.empires[id]) continue
       const promise = potentialOf(then, id, turns).value
       value += promise
-      glory += forecast(then, id, promise, turns, true)
+      glory += forecast(then, id, promise, turns, true) - Math.min(1, SPOILT * spoilt) * promise
     }
     return [{ action, glory: glory / ends.length, weak: turns >= NEWCOMER_NEEDS && value / ends.length < POOR * turns }]
   })

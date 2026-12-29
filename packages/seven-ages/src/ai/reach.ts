@@ -112,6 +112,11 @@ function couldFollow(ctx: Ctx, e: Empire, religion: Religion, disordered: boolea
 function stepsOf(ctx: Ctx, e: Empire, unit: Unit, rider?: Unit): AreaId[] {
   const m = ix(ctx)
   const ship = unitType(unit.type).cls === 'ship'
+  // A galley with no coast of its empire's beside it sinks before it could score (06.014).
+  const afloat = (a: AreaId) => !WEIGHTS.sinking || !unitType(unit.type).galley || (m.neighbours.get(a) ?? []).some((n) => m.area.get(n)!.kind === 'land' && ctx.g.areas[n]?.heldBy === e.id)
+  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship && (!ship || afloat(a))
+  // Most have nowhere free to go, and nothing needs to be asked of the rules then.
+  if (!rider && !(m.neighbours.get(unit.area) ?? []).some(free)) return []
   // Asked as if it hadn't moved yet; one that hasn't is asked about as it is.
   const moving = rider ? [unit, rider] : [unit]
   const tired = moving.some((u) => u.mp !== 0 || u.landed !== undefined)
@@ -135,9 +140,6 @@ function stepsOf(ctx: Ctx, e: Empire, unit: Unit, rider?: Unit): AreaId[] {
       return false
     }
   }
-  // A galley with no coast of its empire's beside it sinks before it could score (06.014).
-  const afloat = (a: AreaId) => !WEIGHTS.sinking || !unitType(unit.type).galley || (m.neighbours.get(a) ?? []).some((n) => m.area.get(n)!.kind === 'land' && ctx.g.areas[n]?.heldBy === e.id)
-  const free = (a: AreaId) => !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && (m.area.get(a)!.kind !== 'land') === ship && (!ship || afloat(a))
   if (rider) {
     const [land, sea] = [(a: AreaId) => m.area.get(a)!.kind === 'land', new Set<AreaId>()]
     for (const via of m.neighbours.get(unit.area) ?? []) if (!land(via)) for (const a of m.neighbours.get(via) ?? []) if (a !== unit.area && land(a) && !sea.has(a) && !ctx.g.areas[a]?.heldBy && !ctx.unitsByArea?.get(a)?.length && may([via, a])) sea.add(a)

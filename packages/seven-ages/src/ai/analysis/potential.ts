@@ -25,7 +25,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { isDark, LAST_LEVEL } from '../../data/progress.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
-import { ambitionContest, ambitionStanding, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
+import { ambitionContest, categoryGlory, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
@@ -409,7 +409,7 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
       const city = grownUnder(work, me, r)[0]
       if (city) trial.g.areas[city.area].city = city.to
       // Nobody has moved, but what was asked of the position before this Civilise no longer holds.
-      const at = shareTemples(ctx, { ...work, known: { ...work.known!, contests: new Map() } }, e.id)
+      const at = shareTemples(ctx, { ...work, known: { ...work.known!, contests: new Map(), categories: new Map() } }, e.id)
       const sure = faithGlory(at, me)
       const then = faithLikely(at, me, n + (artefact ? 1 : 0) + 1, room, cities)
       return { ...others(at, r), sure, income, glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
@@ -466,7 +466,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const contestOf = (of: Empire, category: GloryCategory): Contest => {
     const alone = category.kind === 'homeland' || category.kind === 'resource'
     const { line, rows } = alone ? { line: null, rows: [] } : ambitionContest(ctx, of, category)
-    const { glory: now, most } = ambitionStanding(ctx, of, category)
+    const { glory: now, most } = categoryGlory(ctx, of, category)
     const grown = (x: Empire, v: number) => Array.from({ length: far + 1 }, (_, t) => (v > 0 ? v + room.growth(x, category, t) : 0))
     return {
       category, alone, of, now, most, out: !alone && !line, places: category.n ?? 1,
@@ -772,6 +772,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   let idle = 0
   for (let t = 1; t <= far; t++) idle += net(start, t)
   idle += after * net(start, far)
+  // Whoever asks about one action alone reads no more than what it comes to.
+  if (only) return { empireId, now: 0, coming: 0, near, potential, by, acts: way.acts, curve: [], value: finish(way), idle, first, sisters: 0, categories: [], aims: [] }
 
   // ---- told by category
   const later = Math.min(NEAR, far)

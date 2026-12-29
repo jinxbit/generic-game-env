@@ -25,7 +25,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { isDark, LAST_LEVEL } from '../../data/progress.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
-import { ambitionContest, ambitionExtras, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
+import { ambitionContest, ambitionStanding, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { landCost } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
@@ -334,10 +334,11 @@ function grownUnder(ctx: Ctx, e: Empire, r: Religion): { area: AreaId; to: numbe
  * What its religions are likely to pay an empire `turns` from now if it did nothing more for them while the others who follow them built temples and grew
  * the cities under them. In 72 of its own games (29 Dec 2026, 4,667 cases) what temples count for grew within three turns by about half of the room for new ones and
  * 0.7 of what the cities under them could still bring. Close values are told apart by how far apart they are: a small lead is soon gone.
+ * `cities` keeps what each other empire's cities could bring from one position to the next: only what `e` has may differ between them.
  */
-function faithLikely(ctx: Ctx, e: Empire, turns: number, room: Room): number {
+function faithLikely(ctx: Ctx, e: Empire, turns: number, room: Room, cities: Map<string, number[]>): number {
   let n = 0
-  for (const x of ambitionExtras(ctx, e)) {
+  for (const x of faithExtras(ctx, e)) {
     const own = x.rows.find((r) => r.empireId === e.id)?.value ?? 0
     if (!x.what.startsWith('temples of ') || !own) {
       n += x.glory
@@ -348,8 +349,10 @@ function faithLikely(ctx: Ctx, e: Empire, turns: number, room: Room): number {
     for (const rival of x.rows) {
       if (rival.empireId === e.id) continue
       const who = ctx.g.empires[rival.empireId]
-      const cities = grownUnder(ctx, who, x.what.slice('temples of '.length) as Religion).slice(0, Math.ceil(turns)).reduce((sum, c) => sum + c.by, 0)
-      const then = rival.value + 0.5 * room.temples(who, turns) + 0.7 * Math.min(1, turns / 3) * cities
+      const key = `${who.id}|${x.what}`
+      let grown = cities.get(key)
+      if (!grown) cities.set(key, (grown = grownUnder(ctx, who, x.what.slice('temples of '.length) as Religion).map((c) => c.by)))
+      const then = rival.value + 0.5 * room.temples(who, turns) + 0.7 * Math.min(1, turns / 3) * grown.slice(0, Math.ceil(turns)).reduce((sum, by) => sum + by, 0)
       if (then > 0) ahead += 1 / (1 + Math.exp((own - then) / blur))
     }
     const place = Math.floor(ahead)
@@ -387,10 +390,14 @@ const DOUBT = 0.3
  * What its religions pay after so many Civilises, by the one that brings most, its sisters' part of the change counted and what it hands to rivals taken
  * off: "the glory gain from them is dependent on the number of followers. That means that incorrect followers are contributing a lot to other
  * empires" (Lior, 28 Dec 2026).
+ *
+ * It was about half of a late decision (29 Dec 2026), so each way is carried on from one Civilise to the next, and what the others have, which none of
+ * them changes, is worked out once.
  */
 function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
+  const cities = new Map<string, number[]>()
   // Doing nothing more for it, a lead shrinks as the others build: what a Civilise brings is told against that.
-  const now = Math.min(faithGlory(ctx, e), faithLikely(ctx, e, 2, room))
+  const now = Math.min(faithGlory(ctx, e), faithLikely(ctx, e, 2, room, cities))
   const share = sharesOf(ctx, e.owner)
   const before = new Map(Object.values(ctx.g.empires).filter((x) => x.id !== e.id).map((x) => [x, faithGlory(ctx, x)]))
   /** What the others who follow the religion get more than now. */
@@ -411,15 +418,17 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
   const still: Faith = { hands: 0, sure: faithGlory(ctx, e), income: 0, glory: now, sisters: 0, rivals: 0, adopt: false }
   const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
   const sites = landAreasOf(ctx, e.id).filter((a) => !ctx.g.areas[a].temple).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a))
-  const paid = (r: Religion, n: number, artefact?: string): Faith => {
+  /** What a religion pays after one Civilise for it, two, …: each time it is asked, after one more. */
+  const paying = (r: Religion, artefact?: string): (() => Faith) => {
     const { ctx: trial } = new Trial(ctx)
     const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
     for (const a of areasOf(ctx, e.id)) trial.g.areas[a].disordered = false
     const work = sorted(trial)
-    let income = 0
-    for (let k = 0; k < n; k++) {
-      const site = ctx.opts.deusVult ? sites[k] : undefined
+    let [n, income] = [0, 0]
+    return () => {
+      const site = ctx.opts.deusVult ? sites[n] : undefined
+      n++
       if (site) {
         const before = areaIncome(work, me, site)
         trial.g.areas[site].temple = { religion: r, empireId: e.id }
@@ -428,11 +437,12 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
       // A temple counts by the income of its area, so the same Civilise also grows a city under one.
       const city = grownUnder(work, me, r)[0]
       if (city) trial.g.areas[city.area].city = city.to
+      // Nobody has moved, but what was asked of the position before this Civilise no longer holds.
+      const at = shareTemples(ctx, { ...work, known: { ...work.known!, contests: new Map() } }, e.id)
+      const sure = faithGlory(at, me)
+      const then = faithLikely(at, me, n + (artefact ? 1 : 0) + 1, room, cities)
+      return { ...others(at, r), sure, income, glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
     }
-    const at = sorted(trial)
-    const sure = faithGlory(at, me)
-    const then = faithLikely(at, me, n + (artefact ? 1 : 0) + 1, room)
-    return { ...others(at, r), sure, income, glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
   }
   const ways: { r: Religion; artefact?: string; from: number }[] = religionsOf(e).filter((r) => !e.renouncedReligions.includes(r)).map((r) => ({ r, from: 0 }))
   for (const def of Object.values(ARTEFACT_BY_ID)) {
@@ -441,21 +451,22 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     if (Object.values(ctx.g.empires).some((o) => o.id !== e.id && religionsOf(o).includes(def.religion!) && inRangeOfEmpire(ctx, e, o.id))) ways.push({ r: def.religion, artefact: def.id, from: unrest.length ? 1 : 0 })
   }
   // Leaving one that mostly pays the others. What the rest pays shrinks as well: counted whole, taking up a religion to leave it again looked like a gain.
-  const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room)) : faithGlory(at, me))
+  const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room, cities)) : faithGlory(at, me))
   const leaving = religionsOf(e).map((r): Faith => {
     const { ctx: trial } = new Trial(ctx)
     const me = trial.g.empires[e.id]
     me.cardArtefacts = me.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.religion !== r)
     for (const a of areasOf(ctx, e.id)) if (trial.g.areas[a].temple?.religion === r) trial.g.areas[a].temple = null
-    const at = sorted(trial)
+    const at = shareTemples(ctx, sorted(trial), e.id)
     return { ...others(at, r), sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithStays(at, me), religion: r, adopt: false, leave: true }
   })
   const out = [still]
+  const tried = ways.map((w) => ({ from: w.from, next: paying(w.r, w.artefact) }))
   for (let k = 1; k <= times; k++) {
     let best = out[k - 1]
     for (const x of leaving) if (x.glory + x.sisters - x.rivals > best.glory + best.sisters - best.rivals + 0.05) best = x
-    for (const w of ways) if (k > w.from) {
-      const x = paid(w.r, k - w.from, w.artefact)
+    for (const w of tried) if (k > w.from) {
+      const x = w.next()
       if (x.glory + x.sisters - x.rivals > best.glory + best.sisters - best.rivals + (x.adopt && !best.adopt ? DOUBT : 1e-9)) best = x
     }
     out.push(best)

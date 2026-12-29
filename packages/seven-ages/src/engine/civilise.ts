@@ -268,14 +268,13 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       return st && st.city > 0 && !st.disordered ? null : 'The Forum goes on an undisordered area with a city.'
     case 'greatShipyard': {
       if (!area || !m.coastal.has(area)) return 'The Great Shipyard goes on a coastal area.'
-      const ships = (a: AreaId) => unitsOf(ctx, e.id).filter((u) => u.area === a && unitType(u.type).cls === 'ship').length
-      const most = Math.max(0, ...[...m.coastal].map(ships))
       // Any empire's coast, from rules version 46.
       if (ctx.g.printedArtefacts) {
         const all = (a: AreaId) => unitsIn(ctx, a).filter((u) => unitType(u.type).cls === 'ship').length
         return all(area) >= Math.max(0, ...[...m.coastal].map(all)) ? null : 'The Great Shipyard goes where there are at least as many ships as on any other coast of the map.'
       }
-      return ships(area) >= most ? null : 'The Great Shipyard goes where the empire has the most ships.'
+      const ships = (a: AreaId) => unitsOf(ctx, e.id).filter((u) => u.area === a && unitType(u.type).cls === 'ship').length
+      return ships(area) >= Math.max(0, ...[...m.coastal].map(ships)) ? null : 'The Great Shipyard goes where the empire has the most ships.'
     }
     case 'greatTemple': {
       const r = religionsOf(e)[0]

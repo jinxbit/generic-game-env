@@ -944,8 +944,14 @@ function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[
 function outOfTheDark(ctx: Ctx, ev: Evaluator, empireId: EmpireId): number {
   const card = Math.max(0, ...ctx.g.players[empire(ctx, empireId).owner!].hand.map((c) => cardById(c).value))
   const gains = rankedTradePartners(ctx, empire(ctx, empireId)).map((id) => progressAhead(ctx, ev.turns, empireId, id, tradeOdds(ctx, empireId, id, card)))
-  return Math.max(0, ...gains)
+  // A part is in the older judgement of the trade already, which counts for `means`.
+  return (1 - WEIGHTS.means) * Math.max(0, ...gains) - INSTEAD * Math.min(ev.turns, 5)
 }
+/**
+ * What an empire goes without at each of the next five Harvests when it trades, for the units, areas and followers it doesn't get: the traders of 124 games
+ * (29 Dec 2026, 255 trades) fell that far behind empires with the same land, units, level and pay. So a trade needs time to pay, eight turns or so on level 7.
+ */
+const INSTEAD = 0.33
 
 /**
  * What an empire's actions are worth by the glory they lead to. With WEIGHTS.greedy that is all, but for Destiny and Trade, which bring means of later

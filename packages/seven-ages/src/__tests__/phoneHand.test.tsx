@@ -57,6 +57,28 @@ describe('phone hand', () => {
     expect(row(c).getAttribute('aria-expanded')).toBe('false')
   }, 30000)
 
+  it('a card that can react offers Always, Only on my turn and Never (Lior, 29 Dec 2026)', () => {
+    const s = newGame({ players: 2, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } })
+    const me = s.players[0].id
+    // Bad Augury (c15) cancels any event.
+    s.game.players[me].hand = [1015]
+    s.game.step = { kind: 'markers', waiting: [me] } as typeof s.game.step
+    const sent: unknown[] = []
+    const view = () => <GameView state={{ ...s, game: { ...s.game } }} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />
+    const { rerender } = render(view())
+    if (!screen.queryByRole('tab', { name: 'Hand' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
+    fireEvent.click(within(screen.getByLabelText('Your hand')).getByRole('button', { name: /Bad Augury/ }))
+    const choice = (name: string) => within(screen.getByRole('group', { name: 'Ask me to cancel with Bad Augury' })).getByRole('button', { name })
+    expect(choice('Always').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(choice('Only on my turn'))
+    expect(sent).toMatchObject([{ type: 'ASK_REACTION', cardId: 1015, part: 'cancel', ask: 'myTurn' }])
+    s.game.players = { ...s.game.players, [me]: { ...s.game.players[me], myTurnAsk: ['1015:cancel'] } }
+    rerender(view())
+    expect(choice('Only on my turn').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByLabelText('Your hand').textContent).toContain('↯ reaction · my turn')
+  }, 30000)
+
   it('Start empire: the colours and the Start button open under the picked card (Lior, 25 Dec 2026)', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 3000 && s.status === 'active' && s.game.step.kind !== 'startEmpire'; i++) s = play(s, simplestMove(s, 1), i)

@@ -18,7 +18,8 @@
 // each cancel that stands stops the play below it, and the event's effect
 // runs only if it still stands (RULES.md AMBIG-21). A player can switch off
 // the asks for one part of one card (ASK_REACTION, PlayerData.noAsk): the
-// cancel part now, a card's other reaction once that is asked too.
+// cancel part now, a card's other reaction once that is asked too. Or be
+// asked only during their own actions (PlayerData.myTurnAsk; Lior, 2026-12-29).
 //
 // The event's effect is tried on a copy of the game before the window opens,
 // so a play the rules would refuse fails at once rather than after others
@@ -113,12 +114,12 @@ export function modifiesPlay(g: LooseGame, cardId: number, base: ReactionPlay): 
 
 /** The cards in a player's hand that would change the event at the bottom (`asking`: only those whose 'effect' part they still want to be asked about). */
 export function modifiers(ctx: Ctx, player: PlayerId, base: ReactionPlay, asking = false): number[] {
-  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && modifiesPlay(ctx.g, id, base) && !(asking && muted(ctx.g, player, id, 'effect')))
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && modifiesPlay(ctx.g, id, base) && !(asking && unasked(ctx.g, player, id, 'effect', turnOf(ctx.g, base.marker, base.acting))))
 }
 
 /** The cards in a player's hand that would cancel the play (`asking`: only those whose cancel part they still want to be asked about). */
 export function cancellers(ctx: Ctx, player: PlayerId, play: ReactionPlay, asking = false): number[] {
-  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && cancelsPlay(id, play) && !(asking && muted(ctx.g, player, id, 'cancel')))
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && cancelsPlay(id, play) && !(asking && unasked(ctx.g, player, id, 'cancel', turnOf(ctx.g, play.marker, play.acting))))
 }
 
 /** What a play is called in the prompts: the event's name, or "<artefact> (artefact)". */
@@ -142,9 +143,13 @@ export function reactionParts(cardId: number): ReactionPart[] {
 export function effectText(cardId: number): string {
   const m = modifierOf(cardId)
   if (m) return { blowback: 'an event being played', intervention: 'an event that picks a card from the deck', efficientMines: 'a Gold, Silver or Copper Mine being played' }[m]
+  return windowMoments(cardId).map((m) => MOMENT_WORDS[m]).join(', ')
+}
+
+/** The window moments a card's event is played at. */
+function windowMoments(cardId: number): WindowMoment[] {
   const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE] ?? CE_EVENT_FAMILY_V13[cardId - CE_ID_BASE]
-  const at = (family ? CE_EVENT_EFFECTS_V12[family]?.at ?? [] : []).filter((m) => WINDOW_MOMENTS.includes(m as WindowMoment))
-  return at.map((m) => MOMENT_WORDS[m as WindowMoment]).join(', ')
+  return (family ? CE_EVENT_EFFECTS_V12[family]?.at ?? [] : []).filter((m): m is WindowMoment => WINDOW_MOMENTS.includes(m as WindowMoment))
 }
 
 const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'a round of conflict', turnStart: 'the start of a turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', startPicked: 'an empire chosen to start', startChosen: 'an empire chosen to start', actionEnd: 'the end of an action', discard: 'an empire being discarded', retreat: 'a side retreating from a conflict', tradeBegun: 'a trade, once the partner is chosen', lastStand: 'a side losing its last units' }
@@ -163,19 +168,44 @@ export function muted(g: { players: Ctx['g']['players'] }, player: PlayerId, car
   return Boolean(g.players[player]?.noAsk?.includes(`${cardId}:${part}`))
 }
 
-/** ASK_REACTION: be asked again, or not, about reacting with a part of a card. */
-export function askReaction(ctx: Ctx, player: PlayerId, cardId: number, part: ReactionPart, ask: boolean): void {
+/** Whether the player is asked about this part of the card only during their own actions. */
+export function onlyMyTurn(g: { players: Ctx['g']['players'] }, player: PlayerId, cardId: number, part: ReactionPart): boolean {
+  return Boolean(g.players[player]?.myTurnAsk?.includes(`${cardId}:${part}`))
+}
+
+/** Whose action it is: the owner of the marker acting, or of the acting empire; null at a moment of the whole table (a new turn, Free progress, Harvest). */
+export function turnOf(g: Pick<Ctx['g'], 'markers' | 'empires'>, marker: string | null | undefined, acting: string | null | undefined): PlayerId | null {
+  return g.markers.find((m) => m.id === marker)?.owner ?? (acting ? g.empires[acting]?.owner : null) ?? null
+}
+
+/** Whether the player isn't to be asked about this part of the card while it is `turn`'s action: never, or not now. */
+export function unasked(g: { players: Ctx['g']['players'] }, player: PlayerId, cardId: number, part: ReactionPart, turn: PlayerId | null): boolean {
+  return muted(g, player, cardId, part) || (turn !== player && onlyMyTurn(g, player, cardId, part))
+}
+
+/** Whether "only on my turn" means anything for this part: not for an event played only at moments of the whole table (Free progress, Harvest), which are nobody's turn. */
+export function hasMyTurn(cardId: number, part: ReactionPart): boolean {
+  if (part === 'cancel' || modifierOf(cardId)) return true
+  return windowMoments(cardId).some((m) => !TABLE_MOMENTS.includes(m))
+}
+
+/** ASK_REACTION: be asked again, or not, or only during your own actions, about reacting with a part of a card. */
+export function askReaction(ctx: Ctx, player: PlayerId, cardId: number, part: ReactionPart, ask: boolean | 'myTurn'): void {
   const g = ctx.g
   if (!g.reactions) fail('Reactions are not asked for in this game.')
   if (!reactionParts(Number(cardId)).includes(part)) fail('That card has no such reaction.')
+  if (ask === 'myTurn' && !hasMyTurn(Number(cardId), part)) fail('That card is never played during one player’s action.')
   const p = g.players[player]
   const key = `${cardId}:${part}`
-  const rest = (p.noAsk ?? []).filter((k) => k !== key)
-  if (ask) {
-    if (rest.length) p.noAsk = rest
-    else delete p.noAsk
-  } else p.noAsk = [...rest, key]
-  say(ctx, `${playerName(ctx, player)} ${ask ? 'will be asked' : 'won’t be asked'} about ${cardById(cardId).event.name}.`)
+  const keep = (list: 'noAsk' | 'myTurnAsk', on: boolean) => {
+    const rest = (p[list] ?? []).filter((k) => k !== key)
+    if (on) p[list] = [...rest, key]
+    else if (rest.length) p[list] = rest
+    else delete p[list]
+  }
+  keep('noAsk', !ask)
+  keep('myTurnAsk', ask === 'myTurn')
+  say(ctx, `${playerName(ctx, player)} ${ask ? 'will be asked' : 'won’t be asked'} about ${cardById(cardId).event.name}${ask === 'myTurn' ? ' only on their own turn' : ''}.`)
   // A question already being asked stays asked: "Let it happen" answers it.
 }
 

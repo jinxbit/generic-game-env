@@ -29,7 +29,7 @@ import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
 import { ix } from '../engine/query.ts'
-import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../engine/reactions.ts'
+import { askReaction, cancelClause, cancels, eventKey, hasMyTurn, reactionParts } from '../engine/reactions.ts'
 import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, gameDefinitionV14, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
@@ -184,6 +184,22 @@ describe('the reaction window (hotseat)', () => {
     askReaction(ctx, 'p2', card(MIRACLE_CURE), 'cancel', true)
     expect(ctx.g.players.p2.noAsk).toBeUndefined()
     expect(() => askReaction(ctx, 'p2', card(PLAGUE), 'cancel', false)).toThrow(/no such reaction/)
+  })
+
+  it('keeps "only on my turn" and "never" apart, and refuses it for a card of the whole table’s moments', () => {
+    const ctx = plagueOnP2()
+    const id = card(MIRACLE_CURE)
+    askReaction(ctx, 'p2', id, 'cancel', 'myTurn')
+    expect(ctx.g.players.p2).toMatchObject({ myTurnAsk: [`${id}:cancel`] })
+    askReaction(ctx, 'p2', id, 'cancel', false)
+    expect(ctx.g.players.p2.myTurnAsk).toBeUndefined()
+    expect(ctx.g.players.p2.noAsk).toEqual([`${id}:cancel`])
+    askReaction(ctx, 'p2', id, 'cancel', 'myTurn')
+    expect(ctx.g.players.p2.noAsk).toBeUndefined()
+    askReaction(ctx, 'p2', id, 'cancel', true)
+    expect(ctx.g.players.p2.myTurnAsk).toBeUndefined()
+    const table = CE_CARDS.map((c) => c.id).find((c) => reactionParts(c).includes('effect') && !hasMyTurn(c, 'effect'))!
+    expect(() => askReaction(ctx, 'p2', table, 'effect', 'myTurn')).toThrow(/never played/)
   })
 
   it('refuses a play the rules would refuse before anyone is asked', () => {

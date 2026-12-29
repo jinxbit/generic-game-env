@@ -6,7 +6,8 @@
 // A window opens at the start of an action (Production, Manoeuvre, Trade) and
 // at the other moments the cards name. The involved players holding a card
 // whose event can be played at that moment (CeEventEffect.at), and who
-// haven't switched its 'effect' part off (engine/reactions.ts), are asked in
+// haven't switched its 'effect' part off, for good or outside their own
+// actions (engine/reactions.ts), are asked in
 // seat order from the First player (02.002). Each plays an event (PLAY_EVENT,
 // which can itself be cancelled: engine/reactions.ts) or passes (PASS_WINDOW).
 // When all have passed, the action carries on where it stopped (`resume`).
@@ -22,7 +23,7 @@ import { onlyHelpsMover } from './cardEvents.ts'
 import { ceEventEffect } from './events.ts'
 import { fail, playerName, playerOrder, say, type Ctx } from './context.ts'
 import { empiresInRange } from './query.ts'
-import { muted } from './reactions.ts'
+import { turnOf, unasked } from './reactions.ts'
 import { reserveHolders } from './cardEventsReact.ts'
 
 /** The players a window at the start of an empire's action involves: its owner, and the owners of empires within its Range. */
@@ -36,11 +37,13 @@ export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
  * The cards in a player's hand that could be played at this moment (and that
  * they still want to be asked about). `acting`: the empire whose action it is;
  * from rules version 40 a card that could only help its Manoeuvre asks nobody
- * but its owner, who plays it while planning (RULES.md AMBIG-50).
+ * but its owner, who plays it while planning (RULES.md AMBIG-50). `marker`:
+ * the marker acting, which says whose turn it is.
  */
-export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment, acting: Empire | null = null): number[] {
+export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment, acting: Empire | null = null, marker: string | null = ctx.g.window?.marker ?? null): number[] {
+  const turn = turnOf(ctx.g, marker, acting?.id)
   return (ctx.g.players[player]?.hand ?? []).filter((id) => {
-    if (id == null || id < CE_ID_BASE || muted(ctx.g, player, id, 'effect')) return false
+    if (id == null || id < CE_ID_BASE || unasked(ctx.g, player, id, 'effect', turn)) return false
     // The card of the empire being started isn't one to play as an event too: the English carry Shooting Star (rules version 56).
     if (ctx.g.printedSpecials && ctx.g.step.kind === 'startEmpire' && ctx.g.step.picked?.cardId === id) return false
     const effect = ceEventEffect(ctx.g, id)
@@ -62,7 +65,7 @@ export function openWindow(ctx: Ctx, moment: WindowMoment, marker: ActionMarker 
   // Secret Mobilisation (rules version 13): whoever has units in reserve is asked at the start of every Manoeuvre.
   const holders = moment === 'manoeuvreStart' && g.deepReactions ? reserveHolders(ctx).filter((p) => p !== planner) : []
   const everyone = holders.length ? playerOrder(ctx).filter((p) => involved.includes(p) || holders.includes(p)) : involved
-  const asked = everyone.filter((p) => windowCards(ctx, p, moment, e).length > 0 || holders.includes(p))
+  const asked = everyone.filter((p) => windowCards(ctx, p, moment, e, marker?.id ?? null).length > 0 || holders.includes(p))
   if (!asked.length) return false
   g.window = { moment, marker: marker?.id ?? null, empireId: e?.id ?? null, asked, played: [] }
   say(ctx, `${asked.map((p) => playerName(ctx, p)).join(', ')} may play a card now.`)
@@ -78,7 +81,7 @@ export function passWindow(ctx: Ctx, player: PlayerId, resume: (ctx: Ctx, w: Non
   // Someone may have gained or lost cards meanwhile: drop those with nothing left to play.
   const holders = w.moment === 'manoeuvreStart' && ctx.g.deepReactions ? reserveHolders(ctx) : []
   const acting = w.empireId ? ctx.g.empires[w.empireId] ?? null : null
-  w.asked = w.asked.filter((p) => windowCards(ctx, p, w.moment, acting).length > 0 || holders.includes(p))
+  w.asked = w.asked.filter((p) => windowCards(ctx, p, w.moment, acting, w.marker).length > 0 || holders.includes(p))
   if (w.asked.length) return
   delete ctx.g.window
   resume(ctx, w)

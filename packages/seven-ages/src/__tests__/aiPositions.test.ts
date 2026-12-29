@@ -58,7 +58,7 @@ function played({ log, ...p }: Omit<Position, 'actions'> & { log: string }, n: n
 /** The computer player carries out the action that is under way, and the position after it. */
 function carriedOut(s: GameState, player: string): GameState {
   const { kind } = s.game.step
-  for (let i = 0; i < 20 && s.game.step.kind === kind; i++) s = play(s, chooseMove(s, player), i)
+  for (let i = 0; i < 20 && s.game.step.kind === kind && s.pendingPlayerIds.includes(player); i++) s = play(s, chooseMove(s, player), i)
   return s
 }
 /** Units of an empire by area. */

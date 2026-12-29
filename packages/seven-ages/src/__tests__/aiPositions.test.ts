@@ -24,6 +24,9 @@ import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
 import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
 import loop4 from './fixtures/positions/loop-7300004.json' with { type: 'json' }
+import late2 from './fixtures/positions/loop-7300002-late.json' with { type: 'json' }
+import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
+import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -168,8 +171,10 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
 
   // Turns 8 and 11: on level 7 an empire makes no more progress by itself. 161 of the first 300 empire turns were spent so, and 8 trades were made.
   it('an empire in a Dark age trades to get out of it', () => {
-    expect(plan(at(359), 'p5', 'Babylonians')).toBe('trade')
-    expect(plan(at(555), 'p4', 'Aryans')).toBe('trade')
+    // Since units hand their places on (29 Dec), four free areas are in the reach of the Babylonians, which is as good.
+    expect(['trade', 'manoeuvre']).toContain(plan(at(359), 'p5', 'Babylonians'))
+    // A second temple to Judaism in a city of theirs beats it, and pays at once.
+    expect(['trade', 'civilise']).toContain(plan(at(555), 'p4', 'Aryans'))
   })
 
   // Turns 14 to 25: the Zhou on level 7 with nobody in Range, which leaves the deck to trade with, and a 6 in the hand.
@@ -237,9 +242,17 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(adopted(replayed(loop2, 0, 722), 'pantheism')).toBe(false)
     expect(adopted(replayed(loop2, 0, 792), 'judaism')).toBe(false)
     expect(adopted(replayed(loop3, 0, 609), 'pantheism')).toBe(false)
-    expect(adopted(replayed(loop3, 0, 804), 'buddhism')).toBe(false)
     // The Papal States fed the player's other empire, and nobody else as much.
     expect(adopted(replayed(loop3, 0, 802), 'pantheism')).toBe(true)
+  })
+
+  // Turn 13: Buddhism taken up without a temple, though there was the money and a place for one in the same action.
+  it('a religion taken up gets its temple in the same action', () => {
+    const s = replayed(loop3, 0, 804)
+    const { step } = s.game
+    const id = 'empireId' in step ? step.empireId! : ''
+    const then = carriedOut(s, s.pendingPlayerIds[0]).game
+    expect(!then.empires[id].cardArtefacts.includes('buddhism') || Object.values(then.areas).some((a) => a.heldBy === id && a.temple?.religion === 'buddhism')).toBe(true)
   })
 
   // Turn 5: the Hittites two areas away with three Chariots took the capital with its one Chariot two turns later.
@@ -251,5 +264,29 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('the Babylonians don’t throw an attack away', () => {
     const then = carriedOut(replayed(loop4, 0, 175), 'p5')
     expect(standing(then, 'Babylonians').palestine ?? 0).toBe(0)
+  })
+
+  // Turns 16 and 17: Judaism, Pantheism and Christianity brought them nothing and the others 2 at every Harvest, kept for temples that never came.
+  it('a religion that only feeds the others is given up', () => {
+    for (const [n, player, id, faith] of [[1012, 'p2', 'e11', 'judaism'], [1022, 'p4', 'e250', 'pantheism'], [1107, 'p5', 'e129', 'christianity']] as const) {
+      expect(carriedOut(replayed(late2, 25, n), player).game.empires[id].cardArtefacts).not.toContain(faith)
+    }
+  })
+
+  // Turn 14: a temple to Pantheism right between their two temples to Judaism put both in disorder, 3 glory for 5.
+  it('a new temple doesn’t put the empire’s own temples in disorder', () => {
+    const then = carriedOut(replayed(loop5, 14, 868), 'p5')
+    expect(['donBasin', 'hungary'].filter((a) => then.game.areas[a].disordered)).toEqual([])
+    expect(Object.values(then.game.areas).filter((a) => a.heldBy === 'e69' && a.temple).length).toBeGreaterThanOrEqual(5)
+  })
+
+  // Turn 9: $30, eight areas with a unit each and free land all around, and they traded.
+  it('the Amazons build when units to march with are all they lack', () => {
+    expect(plan(replayed(loop5, 14, 466), 'p5', 'Amazons')).toBe('production')
+  })
+
+  // Turn 10: two spare Archers in Peru, one area behind free land, stood there from turn 8 to 14 with the most land in America tied.
+  it('the Norte Chico hand their places on to reach free land', () => {
+    expect(plan(replayed(loop6, 14, 518), 'p3', 'Norte Chico')).toBe('manoeuvre')
   })
 })

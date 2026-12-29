@@ -34,13 +34,14 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
 import { actionEffect, areasOf, empiresOf, empire, gameAge, ix, leadersOf, landAreasOf, religionsOf, unitsIn, unitType } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
+import { areaIncome } from '../engine/production.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
-import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, EmpireId, GameAction, MarkerFace, PlayerId, Step, UnitId } from '../types.ts'
+import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, MarkerFace, PlayerId, Religion, Step, Unit, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { type Attack, weakest } from './analysis/falls.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
@@ -296,7 +297,7 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
         yield { type: 'KEEP_LEADER', playerId: me, keep: false }
         return
       }
-      const { parts, draw } = bestWay(ctx, me, ev, s.empireId, 'civilise', (by) => planCivilise(state, me, by), (x) => secular(state, me, x))
+      const { parts, draw } = bestWay(ctx, me, ev, s.empireId, 'civilise', (by) => planCivilise(state, me, by), (x) => secular(state, me, s.empireId, x))
       if (parts.length) yield { type: 'CIVILISE', playerId: me, parts, end: !draw }
       yield { type: 'END_ACTION', playerId: me }
       return
@@ -801,7 +802,11 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   const judged = gloryAhead(now, me, ev, id)
   const seen = new Set<string>()
   const print = (x: T) => JSON.stringify([x.state.game.units, x.state.game.areas, x.state.game.empires[id]])
-  const worthOf = (x: T) => (act === 'civilise' && feedsOthers(now, readingContext(x.state), id) ? -Infinity : judged(readingContext(x.state), act))
+  const worthOf = (x: T) => {
+    const then = readingContext(x.state)
+    if (act === 'civilise' && feedsOthers(now, then, id, founded(x)).length) return -Infinity
+    return judged(then, act) + (act === 'production' ? marchTo(then, id, judged) : 0)
+  }
   let best = { x: usual, worth: worthOf(usual) + CLEARLY }
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
@@ -828,38 +833,66 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   return best.x
 }
 /**
- * Whether an empire has taken up a religion that brings its player nothing: it holds no temple to it, and the player's empires together earn no more by it than a rival does.
+ * The religions of an empire that bring its player nothing: it holds no temple to it, and the player's empires together earn no more by it than a rival does. Or it
+ * has temples, but its player earns nothing by it while a rival does, and this very Civilise builds no other: a temple hoped for that can't be built now has
+ * no date (the Aryans, Romans and Amazons of the review kept such a religion for turns, for +2.7 a Harvest that never came).
  * In three games of the review (29 Dec 2026) 59 followings with a temple brought their players 516 glory and the others 7, but 18 without one 33 and 66:
  * the forecast counted on temples that were then built to another religion, or never.
  */
-function feedsOthers(now: Ctx, then: Ctx, id: EmpireId): boolean {
-  const after = then.g.empires[id]
-  if (!WEIGHTS.sense || !after) return false
-  const had = now.g.empires[id]?.cardArtefacts ?? []
-  const temples = Object.values(then.g.areas).filter((a) => a.heldBy === id).flatMap((a) => (a.temple ? [a.temple.religion] : []))
-  const bare = religionsOf(after).filter((r) => !had.includes(r) && !temples.includes(r))
-  if (!bare.length) return false
+function feedsOthers(now: Ctx, then: Ctx, id: EmpireId, founds: readonly string[]): Religion[] {
+  const e = then.g.empires[id]
+  if (!WEIGHTS.sense || !e) return []
+  const temples = (ctx: Ctx, r: Religion) => Object.values(ctx.g.areas).filter((a) => a.heldBy === id && a.temple?.religion === r).length
+  const idle = religionsOf(e).filter((r) => !temples(then, r) || temples(then, r) <= temples(now, r))
+  if (!idle.length) return []
   const at = sorted(then)
-  const earned = (ctx: Ctx, player: PlayerId) => empiresOf(ctx, player).reduce((n, e) => n + faithGlory(ctx, e), 0)
-  return bare.some((r) => {
-    const without = { ...at, g: { ...at.g, empires: { ...at.g.empires, [id]: { ...after, cardArtefacts: after.cardArtefacts.filter((x) => x !== r) } } } }
+  const earned = (ctx: Ctx, player: PlayerId) => empiresOf(ctx, player).reduce((n, x) => n + faithGlory(ctx, x), 0)
+  return idle.filter((r) => {
+    const without = { ...at, g: { ...at.g, empires: { ...at.g.empires, [id]: { ...e, cardArtefacts: e.cardArtefacts.filter((x) => x !== r) } } } }
     const gain = (player: PlayerId) => earned(at, player) - earned(without, player)
-    // As much for a rival as for itself is a last paying place, which the next temple anywhere takes away.
-    return gain(after.owner) <= Math.max(0, ...Object.keys(at.g.players).filter((p) => p !== after.owner).map(gain))
+    const rival = Math.max(0, ...Object.keys(at.g.players).filter((p) => p !== e.owner).map(gain))
+    // Without a temple as much for a rival as for itself is a last paying place, which the next temple anywhere takes away.
+    // Founding one pays at once, so as much is enough there.
+    if (temples(then, r)) return gain(e.owner) <= 0 && rival > 0
+    return founds.includes(r) ? gain(e.owner) < rival : gain(e.owner) <= rival
   })
 }
 
+/** The religions a Civilise founds. */
+const founded = (x: object): string[] => ('parts' in x ? (x.parts as CivilisePart[]).flatMap((p) => (p.type === 'FOUND_RELIGION' ? [p.artefact] : [])) : [])
+
 type CivilPlan = ReturnType<typeof planCivilise>
-/** A Civilise without one of the religions it takes up, and with it given up at once: the glory for taking it up is paid, and nobody is fed. */
-function secular(start: GameState, me: PlayerId, x: CivilPlan): CivilPlan[] {
-  if (!WEIGHTS.sense) return []
-  return x.parts.flatMap((part) => {
-    if (part.type !== 'ADOPT') return []
-    const without = x.parts.filter((p) => p !== part && !(p.type === 'BUILD_TEMPLE' && p.religion === part.artefact))
-    return [without, [...x.parts, { type: 'DISCARD_FAITH', artefact: part.artefact } as const]].flatMap((parts) => {
-      const state = parts.length ? after(start, { type: 'CIVILISE', playerId: me, parts, end: false }) : start
-      return state ? [{ ...x, parts, state }] : []
-    })
+/** Places for one more temple that are tried, for each religion. */
+const SITES = 5
+/** A Civilise without one of the religions it takes up, with it given up at once (the glory for taking it up is paid, and nobody is fed), with one given up that it follows for others, or with its new temple where it puts none of its own areas in disorder. */
+function secular(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPlan): CivilPlan[] {
+  if (!WEIGHTS.sense || !id || !x.state.game.empires[id]) return []
+  const leave = (artefact: string): CivilisePart => ({ type: 'DISCARD_FAITH', artefact })
+  const ways = x.parts.flatMap((part) => (part.type !== 'ADOPT' && part.type !== 'FOUND_RELIGION' ? [] : [
+    x.parts.filter((p) => p !== part && !(p.type === 'BUILD_TEMPLE' && p.religion === part.artefact)),
+    [...x.parts, leave(part.artefact)],
+  ]))
+  for (const r of feedsOthers(readingContext(start), readingContext(x.state), id, founded(x))) if (religionsOf(start.game.empires[id]).includes(r)) ways.push([...x.parts, leave(r)])
+  // A new temple that puts its own areas in disorder (those with a temple of another religion next door): the same money elsewhere, or for another religion it follows.
+  const unrest = (at: GameState) => Object.entries(at.game.areas).filter(([, a]) => a.heldBy === id && a.disordered).map(([area]) => area)
+  const before = unrest(start)
+  if (unrest(x.state).some((a) => !before.includes(a))) {
+    const bare = landAreasOf(readingContext(x.state), id).filter((a) => !x.state.game.areas[a].temple)
+    for (const part of x.parts) {
+      if (part.type !== 'BUILD_TEMPLE') continue
+      for (const religion of religionsOf(x.state.game.empires[id])) for (const area of [part.area, ...bare]) if (area !== part.area || religion !== part.religion) ways.push(x.parts.map((p) => (p === part ? { ...part, area, religion } : p)))
+    }
+  }
+  // Or a temple it hasn't thought of, for a religion it follows by then: the usual plan finds none where it has just taken the religion up, or sees one put its own in disorder.
+  if (!x.parts.some((p) => p.type === 'BUILD_TEMPLE')) {
+    const ctx = sorted(readingContext(x.state))
+    const e = empire(ctx, id)
+    const sites = landAreasOf(ctx, id).filter((a) => !ctx.g.areas[a].temple && !ctx.g.areas[a].disordered).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a)).slice(0, SITES)
+    for (const religion of religionsOf(e)) for (const area of sites) ways.push([...x.parts, { type: 'BUILD_TEMPLE', area, religion }])
+  }
+  return ways.flatMap((parts) => {
+    const state = parts.length ? after(start, { type: 'CIVILISE', playerId: me, parts, end: false }) : start
+    return state ? [{ ...x, parts, state }] : []
   })
 }
 
@@ -889,23 +922,37 @@ function regeared(start: GameState, me: PlayerId, { parts }: { parts: BuildPlanP
   const more: BuildPlanPart[][] = []
   const some = (unitType: string, area: AreaId, n: number) => more.push(Array.from({ length: n }, () => ({ type: 'BUILD', unitType, area }) as BuildPlanPart))
   const harbours: { type: string; area: AreaId }[] = []
+  // One each to march on with, in the areas beside free land its card scores.
+  const settlers: { type: string; area: AreaId }[] = []
+  const wanted = freeLand(ctx, empireId)
   for (const { id, choices } of options.areas) {
     const units = choices.filter((c) => c.kind === 'unit' && unitType(c.id).cls !== 'nuke').sort((a, b) => a.cost - b.cost)
     const ship = units.find((c) => unitType(c.id).cls === 'ship')
     if (ship && scoresShips && harbours.length < HARBOURS && harbours.push({ type: ship.id, area: id })) for (const n of [1, 2, 3]) some(ship.id, id, n)
     const guard = units.find((c) => unitType(c.id).cls !== 'ship')
+    if (guard && settlers.length < SETTLERS && wanted(id).length) settlers.push({ type: guard.id, area: id })
     if (guard && danger.includes(id)) for (const n of [1, 2, 4, 6]) some(guard.id, id, n)
   }
   // An area may only take so many: one in each as well.
   for (let n = 2; n <= harbours.length; n++) more.push(harbours.slice(0, n).map((x) => ({ type: 'BUILD', unitType: x.type, area: x.area }) as BuildPlanPart))
+  for (let n = 1; n <= settlers.length; n++) more.push(settlers.slice(-n).map((x) => ({ type: 'BUILD', unitType: x.type, area: x.area }) as BuildPlanPart))
   return more.flatMap((add) => [parts, upkeep].flatMap((had) => {
     const list = [...had, ...add]
     const state = run(list)
     return state ? [{ parts: list, state }] : []
   }))
 }
-/** Places to build ships that are tried. */
+/** Places to build ships, and units to march on with, that are tried. */
 const HARBOURS = 3
+const SETTLERS = 4
+
+/** The free land beside an area that an empire's card scores, best first. */
+function freeLand(ctx: Ctx, id: EmpireId): (area: AreaId) => AreaId[] {
+  const m = ix(ctx)
+  const scored = gloryCategoriesOf(ctx, empire(ctx, id)).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource')
+  const good = (a: AreaId) => scored.filter((c) => countsFor(ctx, empire(ctx, id), c, a)).length
+  return (area) => (m.neighbours.get(area) ?? []).filter((a) => m.area.get(a)!.kind === 'land' && !ctx.g.areas[a]?.heldBy && !(ctx.unitsByArea!.get(a) ?? []).length && good(a)).sort((a, b) => good(b) - good(a))
+}
 
 /**
  * A march with one unit more or one less on each of its ways, with everybody who stands where it sets out, or with nobody. How many go and how many stay
@@ -931,8 +978,8 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
     }
   }
   if (WEIGHTS.sense && step.kind === 'move' && step.empireId) {
-    const to = spreading(start, step.empireId, moves)
-    for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n)])
+    const to = spreading(sorted(readingContext(start)), step.empireId, moves, (area) => movableUnits(start.game, area))
+    for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n).flat()])
     for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
   moves.forEach((x, i) => {
@@ -955,28 +1002,84 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
 
 /**
  * Units that aren't needed to hold their area, each to free land of its own next door, land its card scores first. The usual plan adds one march after
- * the other by its own worth, and a step that alone wins no first place looks like nothing: the Shang of the review stood three turns beside ten free areas.
+ * the other by its own worth, and a step that alone wins no first place looks like nothing: the Shang of the review stood three turns beside ten free areas,
+ * and the Norte Chico eight with two spare Archers one area behind the edge of their land.
  */
-function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[] {
-  const ctx = sorted(readingContext(start))
+function spreading(ctx: Ctx, id: EmpireId, moves: PlanMove[], able: (area: AreaId) => Unit[]): PlanMove[][] {
   const m = ix(ctx)
   const going = new Set(moves.flatMap((x) => x.unitIds))
   const taken = new Set(moves.map((x) => x.path[x.path.length - 1]))
-  const scored = gloryCategoriesOf(ctx, empire(ctx, id)).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource')
-  const good = (a: AreaId) => scored.filter((c) => countsFor(ctx, empire(ctx, id), c, a)).length
-  const out: PlanMove[] = []
+  const land = freeLand(ctx, id)
+  const out: PlanMove[][] = []
+  const free = (area: AreaId) => land(area).filter((a) => !taken.has(a))
+  const mover = (area: AreaId) => able(area).find((u) => u.empireId === id && !going.has(u.id) && unitType(u.type).cls !== 'ship')
+  /** The way through its own land, from the nearest area with free land beside it back to this one. */
+  const wayOut = (area: AreaId): AreaId[] | null => {
+    const back = new Map<AreaId, AreaId | null>([[area, null]])
+    let rim = [area]
+    for (let steps = 0; steps < HANDED_ON && rim.length; steps++) {
+      rim = rim.flatMap((a) => (m.neighbours.get(a) ?? []).filter((b) => {
+        if (back.has(b) || ctx.g.areas[b]?.heldBy !== id || m.area.get(b)!.kind !== 'land' || !mover(b)) return false
+        back.set(b, a)
+        return true
+      }))
+      const end = rim.find((a) => free(a).length)
+      if (!end) continue
+      const way = [end]
+      for (let a = back.get(end); a; a = back.get(a)) way.push(a)
+      return way
+    }
+    return null
+  }
   for (const area of areasOf(ctx, id)) {
     const here = (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id && !going.has(u.id))
-    const spare = movableUnits(start.game, area).filter((u) => u.empireId === id && !going.has(u.id) && unitType(u.type).cls !== 'ship').slice(0, here.length - 1)
-    const free = (m.neighbours.get(area) ?? []).filter((a) => m.area.get(a)!.kind === 'land' && !ctx.g.areas[a]?.heldBy && !(ctx.unitsByArea!.get(a) ?? []).length && good(a)).sort((a, b) => good(b) - good(a))
+    const spare = able(area).filter((u) => u.empireId === id && !going.has(u.id) && unitType(u.type).cls !== 'ship').slice(0, here.length - 1)
     for (const u of spare) {
-      const to = free.find((a) => !taken.has(a))
-      if (!to) break
-      taken.add(to)
-      out.push({ unitIds: [u.id], path: [to] })
+      const [near] = free(area)
+      if (near) {
+        taken.add(near)
+        going.add(u.id)
+        out.push([{ unitIds: [u.id], path: [near] }])
+        continue
+      }
+      // Nothing free beside it: it takes the next area over from the unit there, which marches on, and so forth to the edge.
+      const way = wayOut(area)
+      if (!way) break
+      const chain: PlanMove[] = []
+      let who = u.id
+      for (const to of way.slice(0, -1).reverse()) {
+        chain.push({ unitIds: [who], path: [to] })
+        going.add(who)
+        who = mover(to)!.id
+      }
+      const [land] = free(way[0])
+      chain.push({ unitIds: [who], path: [land] })
+      going.add(who)
+      taken.add(land)
+      out.push(chain)
     }
   }
-  return out.sort((a, b) => good(b.path[0]) - good(a.path[0]))
+  return out
+}
+
+/** Through how many of its own areas a unit's place is handed on. */
+const HANDED_ON = 3
+
+/**
+ * What the next Manoeuvre could add to a position by taking the free land in reach, a turn away. An empire with one unit in every area can't march at all,
+ * so units and a march after them look like nothing each: the Norte Chico stood five turns that way beside eight free areas.
+ */
+function marchTo(then: Ctx, id: EmpireId, judged: Judged): number {
+  if (!WEIGHTS.sense || !then.g.empires[id]) return 0
+  const ctx = sorted(then)
+  const steps = spreading(ctx, id, [], (area) => (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id))
+  if (!steps.length) return 0
+  const { ctx: trial } = new Trial(ctx)
+  for (const { unitIds, path } of steps.flat()) {
+    for (const u of unitIds) trial.g.units[u] = { ...trial.g.units[u], area: path[0] }
+    if (!trial.g.areas[path[0]].heldBy) trial.g.areas[path[0]].heldBy = id
+  }
+  return MODEL.each * Math.max(0, judged(sorted(trial), 'production') - judged(then, 'production'))
 }
 
 /**
@@ -1050,7 +1153,8 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     if (!then) continue
     // The forecast may count on something the rules or the money don't allow now: the Kush played Civilise three times for a religion they couldn't adopt.
     const step = WEIGHTS.sense && sameEmpire(ctx, then, empireId) ? 0 : (potential.first.find((x) => x.act === act)?.value ?? wait) - wait
-    if (WEIGHTS.greedy) worth.set(act, judged(then, act) - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0) + WEIGHTS.towards * SETTLES * step + WEIGHTS.means * (worth.get(act) ?? 0))
+    const ahead = act === 'production' && WEIGHTS.greedy ? marchTo(then, empireId, judged) - marchTo(ctx, empireId, judged) : 0
+    if (WEIGHTS.greedy) worth.set(act, judged(then, act) + ahead - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0) + WEIGHTS.towards * SETTLES * step + WEIGHTS.means * (worth.get(act) ?? 0))
     else worth.set(act, (worth.get(act) ?? 0) + share * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait))
   }
   // Cards are a means too, but where they are to find an empire: for one more, or in place of one that is done for.
@@ -1285,7 +1389,7 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
     case 'move':
       return (1 + WEIGHTS.bold) * gain(inOrder(bestWay(ctx, me, ev, empireId, action, (by) => planMoves(begun, me, by, true), (x) => regrouped(begun, me, x)).state, me, ev)) + card
     case 'civilise': {
-      const plan = bestWay(ctx, me, ev, empireId, action, (by) => planCivilise(begun, me, by, true), (x) => secular(begun, me, x))
+      const plan = bestWay(ctx, me, ev, empireId, action, (by) => planCivilise(begun, me, by, true), (x) => secular(begun, me, empireId, x))
       // The quick plan leaves out what needs the hand or the cup.
       const leader = empireId && leadersOf(ctx, empireId).length === 0 ? 0.25 : 0.1
       return gain(plan.state, empireId) + leader + card

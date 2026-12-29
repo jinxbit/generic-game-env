@@ -3,9 +3,11 @@
 // per turn with what it did, what was done to it, and its place and glory in
 // every category before and after, each change with who caused it (Lior, 28 Dec
 // 2026: "I don't have a view where I can see the actions that were taken and
-// the impact on the glory categories"). The numbers are made in the page
+// the impact on the glory categories"). Under a turn the same turn of other
+// empires can be added (29 Dec: "so that I can review what they did in the same
+// time"). The numbers are made in the page
 // (../src/training/glory.ts), so it opens for every game whose moves were kept.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MAP_SHAPES, ordinal, type AreaId, type EmpireId, type GameData } from '@game-platform/seven-ages/glory'
 import { gloryStory, toldOf, totalOf, unitsText, type Asked, type GloryChange, type GloryStory, type Standing, type TurnOf } from '../src/training/glory.ts'
 import type { WatchData } from '../src/training/view.ts'
@@ -48,9 +50,12 @@ export function GloryScreen({ round, game, empire, turn }: { round: string; game
   return <Story {...loaded} round={round} game={game} empire={empire} turn={turn} />
 }
 
+/** An empire by a part of its name, as somebody would write the address: "kush" for the Kingdom of Kush, "shang" for the Shang (Yin). */
+const called = <E extends { name: string }>(empires: E[], word: string | undefined): E | undefined => (word ? empires.find((e) => `-${slug(e.name)}-`.includes(`-${word}-`)) : undefined)
+
 function Story({ story, data, players, note, round, game, empire, turn }: Loaded & { round: string; game: number; empire?: string; turn: number | null }) {
   const byGlory = useMemo(() => [...story.empires].sort((a, b) => b.total - a.total), [story])
-  const one = story.empires.find((e) => slug(e.id) === empire) ?? story.empires.find((e) => slug(e.name) === empire) ?? byGlory[0]
+  const one = story.empires.find((e) => slug(e.id) === empire) ?? story.empires.find((e) => slug(e.name) === empire) ?? called(byGlory, empire) ?? byGlory[0]
   // Two empires may share a name (one card started twice): their ids tell them apart.
   const key = (e: { id: string; name: string }) => (story.empires.filter((x) => x.name === e.name).length > 1 ? e.id : e.name)
   const seat = (player: string) => players.findIndex((p) => p.id === player)
@@ -58,11 +63,15 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
     if (turn) document.getElementById(`turn-${turn}`)?.scrollIntoView()
     else scrollTo(0, 0)
   }, [one, turn])
+  const [beside, setBeside] = useBeside(`${round}/${game}/${data.at}`)
   if (!one) return <main className="training"><p>No empire was started in this game yet.</p></main>
   const names = new Map(story.empires.map((e) => [e.id, e]))
   const page = (t?: number) => gloryPage(round, game, key(one), t)
   const last = Math.max(data.turns > 20 ? 0 : data.turns, story.turns.at(-1)?.turn ?? 0)
-  const there = story.turns.filter((t, i) => t.endGlory[one.id] || story.turns[i - 1]?.endGlory[one.id] || t.start.empires[one.id])
+  const turnBefore = (t: TurnOf): TurnOf | undefined => story.turns[story.turns.indexOf(t) - 1]
+  const isThere = (t: TurnOf, id: EmpireId) => Boolean(t.endGlory[id] || turnBefore(t)?.endGlory[id] || t.start.empires[id])
+  const there = story.turns.filter((t) => isThere(t, one.id))
+  const card = (t: TurnOf, e: typeof one, remove?: () => void) => <Turn key={`${e.id} ${t.turn}`} {...{ story, t, players, names, data, round, remove }} one={e} before={turnBefore(t)} watch={watchPage(round, game, story.empires.filter((x) => x.full === e.full).length > 1 ? e.id : e.full, t.turn)} />
   return (
     <main className="training glory">
       <p className="bar">
@@ -86,10 +95,46 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
       </div>
       <p><strong>{one.name}</strong>, played by {players[seat(one.player)]?.name}, won {num(one.total)} glory at the Harvests. By turn, what its board was worth at the Harvest, before the best empire of that turn (grey):</p>
       <Rates story={story} id={one.id} last={last} />
-      {there.map((t) => <Turn key={`${one.id} ${t.turn}`} {...{ story, t, one, players, names, data, round }} before={story.turns[story.turns.indexOf(t) - 1]} watch={watchPage(round, game, story.empires.filter((x) => x.full === one.full).length > 1 ? one.id : one.full, t.turn)} />)}
+      {there.map((t) => {
+        const shown = (beside[t.turn] ?? []).filter((id) => id !== one.id && names.has(id))
+        const others = byGlory.filter((e) => e.id !== one.id && !shown.includes(e.id) && isThere(t, e.id))
+        return (
+          <Fragment key={`${one.id} ${t.turn}`}>
+            {card(t, one)}
+            {shown.map((id) => card(t, names.get(id)!, () => setBeside(t.turn, (l) => l.filter((x) => x !== id))))}
+            {others.length > 0 && (
+              <select className="add-empire" aria-label={`Add another empire’s turn ${t.turn}`} value="" onChange={(e) => setBeside(t.turn, (l) => [...l, e.target.value])}>
+                <option value="" disabled>+ Another empire in turn {t.turn}</option>
+                {players.map((p) => ({ p, own: others.filter((e) => e.player === p.id) })).filter(({ own }) => own.length).map(({ p, own }) => (
+                  <optgroup key={p.id} label={p.name}>{own.map((e) => <option key={e.id} value={e.id}>{e.name}: {headline(story, t, turnBefore(t), e.id)}{t.endGlory[e.id] && `, ${num(totalOf(t.endGlory[e.id]))} glory`}</option>)}</optgroup>
+                ))}
+              </select>
+            )}
+          </Fragment>
+        )
+      })}
       <p className="muted small">Places and glory are counted by the Harvest’s own rules, from the board after every move. <span className="tag">a guess</span> marks a change whose cause the game’s record doesn’t name: when it happened is certain, what did it is not.</p>
     </main>
   )
+}
+
+/** The empires added beside the one read, by turn. Kept while the tab is open: a phone loads a page left for a while anew. */
+function useBeside(key: string): [Record<number, EmpireId[]>, (turn: number, change: (l: EmpireId[]) => EmpireId[]) => void] {
+  const place = `glory beside ${key}`
+  const [beside, set] = useState<Record<number, EmpireId[]>>(() => JSON.parse(sessionStorage.getItem(place) ?? '{}') as Record<number, EmpireId[]>)
+  return [beside, (turn, change) => {
+    const next = { ...beside, [turn]: change(beside[turn] ?? []) }
+    sessionStorage.setItem(place, JSON.stringify(next))
+    set(next)
+  }]
+}
+
+const actionsOf = (story: GloryStory, t: TurnOf, id: EmpireId) => story.told.filter((x) => x.turn === t.turn && x.kind === 'action' && x.empires[0] === id).map((x) => x.text.replace(/^.*? turns? to /, '').replace(/\.$/, ''))
+
+/** An empire's turn in a few words: its actions, or why there was none. */
+function headline(story: GloryStory, t: TurnOf, before: TurnOf | undefined, id: EmpireId): string {
+  const idle = t.idle[id]
+  return actionsOf(story, t, id).join(', then ') || (idle ? (idle.action ? `${actionName(idle.action)}, ${STOPPED[idle.fate]}` : 'no action') : !before?.endGlory[id] && toldOf(story, t, id).own.length ? 'it starts' : 'no action')
 }
 
 const bestOf = (t: TurnOf): [EmpireId, number] | undefined => Object.entries(t.endGlory).map(([id, s]): [string, number] => [id, totalOf(s)]).sort((a, b) => b[1] - a[1])[0]
@@ -129,6 +174,8 @@ interface TurnProps {
   players: Loaded['players']
   names: Map<EmpireId, GloryStory['empires'][number]>
   watch: string
+  /** Of an empire added beside the one read: takes it away again. */
+  remove?: () => void
 }
 
 const NONE: Asked[] = []
@@ -136,7 +183,7 @@ const STOPPED = { heresy: 'lost to a Heresy', passed: 'but it passed', fell: 'bu
 const signed = (n: number) => (n > 0 ? `+${n}` : num(n))
 
 function Turn(props: TurnProps) {
-  const { story, t, before, one, names, watch, data, round } = props
+  const { story, t, before, one, names, watch, data, round, players, remove } = props
   const [open, setOpen] = useState(false)
   const [asked, setAsked] = useState(false)
   const id = one.id
@@ -144,7 +191,7 @@ function Turn(props: TurnProps) {
   const was = before?.endGlory[id]
   const [a, b] = [was && totalOf(was), now && totalOf(now)]
   const best = bestOf(t)
-  const actions = story.told.filter((x) => x.turn === t.turn && x.kind === 'action' && x.empires[0] === id).map((x) => x.text.replace(/^.*? turns? to /, '').replace(/\.$/, ''))
+  const actions = actionsOf(story, t, id)
   const { own, others } = toldOf(story, t, id)
   const idle = t.idle[id]
   const levels = t.levels.filter((x) => x.id === id)
@@ -154,11 +201,12 @@ function Turn(props: TurnProps) {
   const lost = !now && t.harvest !== undefined
   const cards = paid !== undefined && b !== undefined && paid !== b
   return (
-    <section className="panel" id={`turn-${t.turn}`}>
+    <section className={remove ? 'panel beside' : 'panel'} id={remove ? undefined : `turn-${t.turn}`} aria-label={`${one.name}, turn ${t.turn}`}>
       <div className="round-head">
-        <h2>Turn {t.turn}: {actions.join(', then ') || (idle ? (idle.action ? `${actionName(idle.action)}, ${STOPPED[idle.fate]}` : 'no action') : !was && own.length ? 'it starts' : 'no action')}</h2>
+        <h2>{remove ? one.name : `Turn ${t.turn}`}: {headline(story, t, before, id)}</h2>
         <a href={watch} className="small">On the board ›</a>
       </div>
+      {remove && <p className="round-head"><span className="muted">Turn {t.turn}, played by {players.find((p) => p.id === one.player)?.name}</span><button type="button" onClick={remove} aria-label={`Take the ${one.name} away from turn ${t.turn}`}>Remove</button></p>}
       {b === undefined ? <p className="tone-down"><strong>{lost ? 'The empire is gone.' : 'It is off the map.'}</strong></p> : (
         <p>Its board {t.harvest ? 'was' : 'would be'} worth <strong className={a !== undefined && a !== b ? (b > a ? 'tone-up' : 'tone-down') : ''}>{num(b)} glory</strong> at {t.harvest ? 'this turn’s Harvest' : 'a Harvest now'}{a !== undefined && (a === b ? ', the same as at the last one' : `, ${b > a ? 'up' : 'down'} from ${num(a)} at the last one`)}. <span className="muted">{best && (best[0] === id ? 'The best of all empires.' : `Best: ${names.get(best[0])?.name} with ${num(best[1])}.`)}</span></p>
       )}

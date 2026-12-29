@@ -26,6 +26,7 @@ import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
 import loop4 from './fixtures/positions/loop-7300004.json' with { type: 'json' }
 import late2 from './fixtures/positions/loop-7300002-late.json' with { type: 'json' }
+import loop4b from './fixtures/positions/loop-7300004-10100.json' with { type: 'json' }
 import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
 import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
@@ -308,5 +309,19 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     s.game.empires.e69.money = 78
     const move = chooseMove(s, 'p5')
     expect(move.type === 'BUY_GLORY' && move.purchases.e69).toBe(3)
+  })
+
+  // Turn 4: three Spears to empty Gaul, one each to Illyria and the Alps, two units left beside five Roman Spears, and the capital fell on turn 8.
+  it('the Etruscans take free land with one unit each', () => {
+    const then = standing(carriedOut(replayed(loop4b, 14, 181), 'p1'), 'Etruscans')
+    expect(then.cisalpine).toBeGreaterThanOrEqual(2)
+    const others = Object.entries(then).filter(([area]) => area !== 'cisalpine')
+    expect(others.length).toBeGreaterThanOrEqual(3)
+    expect(others.every(([, n]) => n === 1) || then.cisalpine >= 4).toBe(true)
+  })
+
+  // Turn 7: three of four Spears against one Chariot, beside five Spartan Spears.
+  it('the Hellenes stay in Greece', () => {
+    expect(standing(carriedOut(replayed(loop4b, 14, 352), 'p3'), 'Hellenes').greece).toBeGreaterThanOrEqual(3)
   })
 })

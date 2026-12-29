@@ -1317,7 +1317,16 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   if (WEIGHTS.greedy && !ev.doneFor(empireId) && empiresOf(ctx, me).length >= maxEmpires(ctx)) worth.set('destiny', WEIGHTS.means * (worth.get('destiny') ?? 0))
   // With nobody to take its place it still earns what it does.
   if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
-  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS || !ctx.g.players[me].hand.some((id) => startable(ctx, id))) return
+  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return
+  const goesOn = () => survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
+  if (!ctx.g.players[me].hand.some((id) => startable(ctx, id))) {
+    // An old empire that earns little has to justify its place: with nobody in the hand to follow it, its action may go into looking for one.
+    if (WEIGHTS.greedy && goesByRecord(ctx, empireId)) {
+      const found = 1 - (1 - startChance(state, me)) ** ctx.g.players[me].hand.length
+      worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * (NEWCOMERS * Math.min(TRIED, ev.turns - 2) - goesOn() * Math.min(1, TRIED / ev.turns) - WEIGHTS.patience)))
+    }
+    return
+  }
   const { g } = without(state, empireId)
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
   const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker, { ...marker, id: 'ai-later', face: 'discard' }], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
@@ -1325,9 +1334,12 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   if (!first || first.weak) return
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
-  const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * doubt(ctx, ev, empireId)))
+  worth.set('discard', best + share * (heir - goesOn() - WEIGHTS.patience * doubt(ctx, ev, empireId)))
 }
+
+/** Glory a Harvest that empires started from turn 15 on earned over their first ten (one game of 55 turns, 29 Dec 2026). */
+const NEWCOMERS = 2.8
+const TRIED = 10
 
 /** How far the forecasts of an empire and of the one to follow may be wrong. Where the empire's own record speaks, only the new one's is a guess. */
 function doubt(ctx: Ctx, ev: Evaluator, id: EmpireId): number {

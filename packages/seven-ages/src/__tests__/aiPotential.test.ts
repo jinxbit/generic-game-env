@@ -10,6 +10,7 @@ import { rankStarts } from '../ai/plans.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
+import { productionBuilds } from '../engine/production.ts'
 import { ix } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
@@ -174,6 +175,31 @@ describe('cities under temples', () => {
     const by = (act: string) => p.first.find((x) => x.act === act)!.value
     expect(by('civilise')).toBeGreaterThan(by('wait'))
     expect(p.religion?.religion).toBe('judaism')
+  })
+})
+
+describe('an empire with its last counters on the map', () => {
+  it('counts what the next level lets it build, if it may build that', () => {
+    const { state, id, home } = alone(1)
+    const free = Object.keys(state.game.areas).filter((a) => a !== home && ix(contextFor(state, null)).area.get(a)!.kind === 'land' && !state.game.areas[a].heldBy && !Object.values(state.game.units).some((u) => u.area === a))
+    const at = (noCavalry: boolean) => arrange(state, (g) => {
+      const e = g.empires[id]
+      // Chariots come with level 3.
+      Object.assign(e, { level: 2, money: 30, noCavalry })
+      const left = (type: string) => productionBuilds(contextFor({ ...state, game: g }, null), e).find((b) => b.id === type)?.pool?.left ?? 0
+      let i = 0
+      for (const type of ['spear', 'archer']) while (left(type) > 0 && i < free.length) {
+        const unit = `more-${i}` as UnitId
+        g.units[unit] = { id: unit, empireId: id, type, set: e.counterSet, area: free[i], mp: 0 }
+        Object.assign(g.areas[free[i++]], { heldBy: id, disordered: false })
+      }
+    })
+    const gain = (noCavalry: boolean) => {
+      const p = potentialOf(contextFor(at(noCavalry), null), id, 8)
+      return p.value - p.idle
+    }
+    expect(gain(true)).toBe(0)
+    expect(gain(false)).toBeGreaterThan(1)
   })
 })
 

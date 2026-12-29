@@ -676,6 +676,9 @@ const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
  */
 const YOUNG = 4
 
+/** A Civilise planned for the temples of the religion it goes for. */
+const DEVOUT: Partial<Weights> = { devout: 2 }
+
 /** A march planned as an attack on the player in front: the usual way seldom thinks of it, though it often wins glory for itself as well. */
 const STRIKE: Partial<Weights> = { pressure: 0, rivals: 2, front: 2, threat: 0.5 }
 
@@ -688,8 +691,8 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, STRIKE],
   // To build only what has work to do; an army for what is further off; or to save.
   production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
-  // To stay out of religion, or leave one that mostly feeds the others; and to grow cities, which temples count by.
-  civilise: [{ fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }, { city: 0.6 }],
+  // For the religion it goes for; to stay out of religion, or leave one that mostly feeds the others; and to grow cities, which temples count by.
+  civilise: [DEVOUT, { fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }, { city: 0.6 }],
 }
 /** By how much another way has to be better: the glory ahead is judged roughly. */
 const CLEARLY = 0.15
@@ -704,7 +707,7 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   let best = { x: usual, worth: judged(readingContext(usual.state), act) + CLEARLY }
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
-    if (change === STRIKE && !WEIGHTS.strike) continue
+    if ((change === STRIKE && !WEIGHTS.strike) || (change === DEVOUT && !WEIGHTS.devout)) continue
     const x = quietly(() => tuned(change, () => plan(judge(ev.start, me))))
     const key = print(x)
     if (seen.has(key)) continue

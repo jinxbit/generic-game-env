@@ -14,7 +14,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import { leaderOutlook, STAGES } from '../engine/civilise.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
-import { eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
+import { areaIncome, eliteCost, maintenanceCost, moneyForUpkeep } from '../engine/production.ts'
 import { areasOf, empiresOf, gameAge, isDowngrade, ix, landAreasOf, leaderNumber, leadersOf, religionsOf, statsOf, unitsOf, unitType } from '../engine/query.ts'
 import { mayVacate } from '../engine/manoeuvre.ts'
 import { picksStart, startAge, startBeside, startOptions } from '../engine/start.ts'
@@ -530,6 +530,15 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
     const fresh = new Set(empireId ? [empireId] : [])
     return { about: 'What to do with its Civilise', ...(empireId ? { empireId } : {}), options: optionsOf(chosen, others), because: changeOf(ev, readingContext(start), readingContext(state), fresh) }
   })
+  // The religion it goes for (./player.ts `WAYS`): its temples are worth building for the place they lead to, most where the income they count by is highest,
+  // though the first may pay nothing. In game 12 of the eighth round (29 Dec 2026) an empire promised itself 3 glory by its third temple for six turns
+  // and never built the second.
+  const goal = WEIGHTS.greedy && WEIGHTS.devout > 1 && empireId ? ev.potentialOf(empireId).religion : undefined
+  const devout = (part: CivilisePart, next: GameState): number => {
+    if (!goal || goal.leave || !empireId) return 0
+    if (part.type === 'BUILD_TEMPLE' && part.religion === goal.religion) return 2 + 0.2 * areaIncome(readingContext(next), next.game.empires[empireId], part.area)
+    return part.type === 'ADOPT' && ARTEFACT_BY_ID[part.artefact]?.religion === goal.religion ? 3 : 0
+  }
   for (const stage of STAGES.slice(step.stage)) {
     if (stage === 'leaders' && empireId && !quick) {
       // A Philosopher or an Artist is worth having whoever they are; the cup's are free.
@@ -567,7 +576,7 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
         if (!next || next.game.step.kind !== 'civilise') continue
         const fresh = new Set([...(empireId ? [empireId] : []), ...('empireId' in part ? [part.empireId] : []), ...('secondEmpireId' in part && part.secondEmpireId ? [part.secondEmpireId] : [])])
         const then = Math.max(ev.value(readingContext(next), fresh), ...((WEIGHTS.foresee || WEIGHTS.greedy) && stage === 'adopt' ? withTemple(next, me, ev, fresh) : []))
-        const gain = then - (fresh.size > 1 ? ev.value(ctx, fresh) : now)
+        const gain = then - (fresh.size > 1 ? ev.value(ctx, fresh) : now) + devout(part, next)
         if (listening()) others.push({ ...partText(state, part), worth: gain })
         if (gain > WORTHWHILE && (!best || gain > best.gain)) best = { part, next, gain }
       }

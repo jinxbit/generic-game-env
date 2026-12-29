@@ -22,6 +22,7 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
+import { isDark, LAST_LEVEL } from '../../data/progress.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionContest, ambitionExtras, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
@@ -161,7 +162,15 @@ interface Sketch {
   built: { land: number; cavalry: number; ship: number }
   civilised: number
   trades: number
+  /** Actions taken before it, so turns gone by. */
+  age: number
 }
+
+/** What there is to build of a kind at a level: what each costs, cheapest first, as far as the counters go. */
+interface Goods { foot: number[]; horse: number[]; ship: number[] }
+
+/** Fewer counters left to build than this, and it matters what the next levels unlock. */
+const SHORT = 5
 
 const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }
 
@@ -437,12 +446,37 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
 
   // ---- what it has to work with
   const { remaining, income, upkeep } = productionOutlook(ctx, e)
-  const builds = productionBuilds(ctx, e).filter((b) => b.id !== 'fort' && !b.blocked.length && (b.pool?.left ?? 0) > 0)
-  const cheapest = (classes: string[]) => {
-    const some = builds.filter((b) => classes.includes(cls(b.id)))
-    return { price: some.length ? Math.max(1, Math.min(...some.map((b) => b.cost))) : Infinity, left: Math.max(0, ...some.map((b) => b.pool?.left ?? 0)) }
+  // An empire that has its last Spear and Archer on the map builds nothing until it knows better units: "unlocking new units means it is possible to
+  // expand more" (Lior, 28 Dec 2026). Two of its own stood still for years with 50 money because this wasn't seen (29 Dec 2026).
+  const goodsOf = (at: Ctx): Goods => {
+    const builds = productionBuilds(at, at.g.empires[e.id]).filter((b) => b.id !== 'fort' && !b.blocked.length && (b.pool?.left ?? 0) > 0)
+    const list = (classes: string[]) => builds.filter((b) => classes.includes(cls(b.id))).flatMap((b) => Array<number>(Math.min(12, b.pool!.left)).fill(Math.max(1, b.cost))).sort((x, y) => x - y)
+    return { foot: list(['infantry', 'missile', 'cavalry']), horse: list(['cavalry', 'elephant']), ship: list(['ship']) }
   }
-  const [foot, horse, ship] = [cheapest(['infantry', 'missile', 'cavalry']), cheapest(['cavalry', 'elephant']), cheapest(['ship'])]
+  const goodsNow = goodsOf(ctx)
+  const scarce = goodsNow.foot.length < SHORT
+  const known = new Map<number, Goods>()
+  /** The same some turns and trades on, if it is short of counters now: a level comes by itself each turn but in a Dark age, more by trading. */
+  const goodsAt = (s: Sketch): Goods => {
+    if (!scarce || (!s.age && !s.trades)) return goodsNow
+    let level = Math.min(LAST_LEVEL, e.level + Math.round(levels * s.trades))
+    for (let t = 0; t < s.age && !isDark(level) && level < LAST_LEVEL; t++) level++
+    const key = level + (s.trades ? 1000 : 0)
+    let goods = known.get(key)
+    if (!goods) {
+      const { ctx: trial } = new Trial(ctx)
+      const me = trial.g.empires[e.id]
+      me.level = level
+      // Trading with one that can teaches it cavalry and ships as well.
+      if (s.trades && partner) {
+        if (!empires[partner.id].noCavalry) me.noCavalry = false
+        if (!empires[partner.id].noShips) me.noShips = false
+      }
+      goods = goodsOf(sorted(trial))
+      known.set(key, goods)
+    }
+    return goods
+  }
   const stacks = new Map<AreaId, { land: number; ships: number }>()
   for (const u of units) {
     const s = stacks.get(u.area) ?? { land: 0, ships: 0 }
@@ -465,7 +499,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   }).length : 0
   const cities = citiesAfter(ctx, e, far)
   const faith = faithAfter(ctx, e, far, room)
-  const partner = barbarian ? undefined : rankedTradePartners(ctx, e).map((id) => tradeOdds(ctx, e.id, id, WEIGHTS.averageCard)).sort((a, b) => b.win * b.levels - a.win * a.levels)[0]
+  const partner = barbarian ? undefined : rankedTradePartners(ctx, e).map((id) => ({ id, ...tradeOdds(ctx, e.id, id, WEIGHTS.averageCard) })).sort((a, b) => b.win * b.levels - a.win * a.levels)[0]
   const levels = partner ? partner.win * partner.levels : 0
   const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
   const calm = unrest.length > 0 && disorderCost(ctx, e, unrest) <= Math.max(e.money, remaining)
@@ -535,7 +569,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   }
 
   // ---- one action more
-  const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0 }
+  const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0, age: 0 }
   const reached = (s: Sketch, t: Target, marches: number) => (s.built.land + s.built.ship + s.built.cavalry ? t.steps : t.far) <= MODEL.march * marches - (t.holder ? 1 : 0)
   const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !s.got.includes(t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
   // Land without glory still feeds more units.
@@ -560,10 +594,12 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     if (what === 'production') {
       const next = { ...s, built: { ...s.built } }
       let money = s.budget
-      const buy = (kind: 'land' | 'cavalry' | 'ship', from: { price: number; left: number }, n: number) => {
-        const k = Math.max(0, Math.min(n, from.left - next.built[kind], Math.floor(money / from.price)))
+      const { foot, horse, ship } = goodsAt(s)
+      const buy = (kind: 'land' | 'cavalry' | 'ship', prices: number[], n: number) => {
+        let k = 0
+        // Cavalry comes out of the same counters.
+        for (let i = next.built[kind] + (kind === 'land' ? next.built.cavalry : 0); k < n && i < prices.length && prices[i] <= money; i++, k++) money -= prices[i]
         if (!k) return
-        money -= k * from.price
         next.built[kind] += k
         if (kind === 'ship') next.ships += k
         else next.land += k
@@ -582,7 +618,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       return next
     }
     if (what === 'civilise') return s.civilised < far ? { ...s, civilised: s.civilised + 1, surplus: s.surplus - (faith[s.civilised + 1].income - faith[s.civilised].income) } : null
-    return levels > 0.1 ? { ...s, trades: s.trades + 1 } : null
+    return levels > 0.1 && (has('progress') || s.trades < 2) ? { ...s, trades: s.trades + 1 } : null
   }
   /** Glory by source, religion last. */
   const partsOf = (s: Sketch, t: number) => [...contests.map((x, i) => gloryOf(x, i, s, t)), faith[s.civilised].glory]
@@ -595,7 +631,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   // ---- every order of them
   const kinds: Act[] = ['manoeuvre', 'production']
   if (has('cities') || has('artefacts') || calm || faith[far] !== faith[0]) kinds.push('civilise')
-  if (has('progress')) kinds.push('trade')
+  if (has('progress') || (scarce && levels > 0.5 && goodsAt({ ...start, trades: 1 }).foot.length > goodsNow.foot.length)) kinds.push('trade')
   /** At a Harvest: what the sketch says beside religion, and what of it is likely with religion, for the empire alone and on balance. */
   interface Rate { worldly: number; worldlyNet: number; likely: number; likelyNet: number; creed: number; creedNet: number }
   const rated = (s: Sketch, steps: number, parts: number[], was?: Rate, t = steps): Rate => {
@@ -635,7 +671,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     }
     let any = false
     for (const what of t > 1 ? kinds : only ? [only] : [...kinds, 'wait' as const]) {
-      const sketch = act(w.sketch, what)
+      const done = act(w.sketch, what)
+      const sketch = done && { ...done, age: w.acts.length + 1 }
       if (!sketch) continue
       any = true
       go(w, what, sketch, t)

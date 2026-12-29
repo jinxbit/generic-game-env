@@ -211,7 +211,8 @@ to that. Anything that goes through all areas takes them from `areaEntries`
 It doesn't look at other players' hands, face-down markers or hidden units. It
 doesn't yet make deals, attempt assassinations, play cards about other
 players' markers, or settle leaders where they would earn most. A hotseat
-room's lobby seats one with "Add computer player".
+room's lobby seats one with "Add computer player"; the home page's "Play 7 Ages
+against computers" starts a game with four at once (`src/games/quickGames.ts`).
 
 ## Where the data came from
 

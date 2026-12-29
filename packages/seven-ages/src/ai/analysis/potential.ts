@@ -344,11 +344,13 @@ export function sharesOf(ctx: Ctx, me: PlayerId): Map<PlayerId, number> {
   for (const x of Object.values(ctx.g.empires)) if (standing.has(x.owner)) standing.set(x.owner, standing.get(x.owner)! + left * gloryNow(ctx, x))
   const first = [...others].sort((a, b) => standing.get(b)! - standing.get(a)!)[0]
   const usual = WEIGHTS.rivals / Math.max(1, others.length)
-  if (!WEIGHTS.sense) return new Map(others.map((p) => [p, p === first ? HIGH_PERFORMER : usual]))
+  const most = WEIGHTS.whole ? 1 : HIGH_PERFORMER
+  if (!WEIGHTS.sense) return new Map(others.map((p) => [p, p === first ? most : usual]))
   // Who is nearly level with the first counts nearly as much: a glory more or less for one of two such players made the same move look cheap, and taking it back a gain.
   const top = standing.get(first) ?? 0
-  return new Map(others.map((p) => [p, usual + (HIGH_PERFORMER - usual) * Math.max(0, 1 - (top - standing.get(p)!) / Math.max(1, NEARLY * top))]))
+  return new Map(others.map((p) => [p, usual + (most - usual) * Math.max(0, 1 - (top - standing.get(p)!) / Math.max(1, NEARLY * top))]))
 }
+/** With `whole` it counts in full: "whoever else gains by it". */
 const HIGH_PERFORMER = 0.6
 /** Behind the first by this part of its glory a player is like any other. */
 const NEARLY = 0.15
@@ -811,8 +813,30 @@ const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.re
  * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it (`value`) and what it stands on. Fitted to 99 finished
  * games of its own (29 Dec 2026, 4,536 empires a turn).
  */
-export const forecast = (ctx: Ctx, id: EmpireId, value: number, turns: number, young: boolean): number =>
-  foothold(ctx, id, turns) * (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
+export function forecast(ctx: Ctx, id: EmpireId, value: number, turns: number, young: boolean): number {
+  const hoped = foothold(ctx, id, turns) * (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
+  // Of its own record an old empire is the best judge, in a game without a last turn.
+  const usual = goesByRecord(ctx, id) ? record(ctx, id) : null
+  return usual === null ? hoped : usual * turns + STEPS * (hoped - usual * turns)
+}
+/**
+ * What an empire earned at its last few Harvests, once it has been in play for long enough. In a game of 55 turns (29 Dec 2026) empires of eight turns or
+ * more that had earned up to 1, 2 or 4 went on to earn 0.7, 1.9 and 3.2 a Harvest over the next ten, where the forecast hoped for 3.2, 4.4 and 4.9. In
+ * games of 14 turns it was the other way round: poor empires of four to six turns earned more than the forecast said (9,886 cases).
+ */
+function record(ctx: Ctx, id: EmpireId): number | null {
+  const last: number[] = []
+  for (let i = ctx.g.chronicle.length - 1; i >= 0 && last.length < 3; i--) {
+    const event = ctx.g.chronicle[i]
+    if (event.kind === 'harvest') last.push((event.data as { lines: { empireId: string; glory: number }[] }).lines.reduce((n, l) => n + (l.empireId === id ? l.glory : 0), 0))
+  }
+  return last.length ? last.reduce((a, b) => a + b, 0) / last.length : null
+}
+const SEASONED = 8
+/** Whether an empire is judged by that record: in a long game, once it is old. */
+export const goesByRecord = (ctx: Ctx, id: EmpireId): boolean => Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0 && ctx.g.turn - ctx.g.empires[id].startedTurn >= SEASONED
+/** How much of what the forecast hopes for beyond that record came. */
+const STEPS = 0.1
 /**
  * What is left of an empire's glory ahead, as it could be wiped out first. One battle does it for an empire with a single area: in 76 of its own games (29
  * Dec 2026, 7,771 empires a turn) 12 to 16% of those older than a turn were gone within three turns, against 1% of those with two areas or more. Most

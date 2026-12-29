@@ -47,7 +47,9 @@ export function turnsLeft(ctx: Ctx): number {
   const levels = Object.values(g.empires).map((e) => e.level)
   const top = Math.max(1, ...levels)
   // The leading empire's own pace, kept within what empires usually make in a turn.
-  const pace = Math.min(3, Math.max(1.5, top / Math.max(1, g.turn)))
+  // Once a game has its pace it keeps it: one of 55 turns took 0.9 levels a turn, and with 1.5 at the least it looked half as long on turn 30.
+  const least = WEIGHTS.whole && g.turn >= 8 ? 0.8 : 1.5
+  const pace = Math.min(3, Math.max(least, top / Math.max(1, g.turn)))
   const byLevel = Math.ceil((50 - top) / pace)
   const byTurn = ctx.opts.endAfterTurn > 0 ? ctx.opts.endAfterTurn - g.turn + 1 : Infinity
   return Math.max(1, Math.min(byLevel, byTurn))

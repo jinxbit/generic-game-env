@@ -42,7 +42,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, MarkerFace, PlayerId, Religion, Step, Unit, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
 import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
@@ -559,7 +559,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       const rest = [...left]
       rest.splice(rest.indexOf(face), 1)
       if (face === 'wild') {
-        for (const [plan, n] of worth[i]) deal(i + 1, rest, [...picks, { face, plan }], total + again(picks, plan) * n - WEIGHTS.wild)
+        for (const [plan, n] of worth[i]) if (plan !== 'start' || !seats[i]) deal(i + 1, rest, [...picks, { face, plan }], total + again(picks, plan) * n - WEIGHTS.wild)
         // A marker that does nothing costs nothing either.
       } else deal(i + 1, rest, [...picks, { face }], total + again(picks, face as ActionKind) * (worth[i].get(face as ActionKind) ?? USELESS))
     }
@@ -1307,7 +1307,10 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     })
     for (const { act, then, by, open } of acts) {
       const gone = [...open.keys()].filter((a) => acts.some((x) => !x.open.has(a)))
-      if (gone.length) worth.set(act, worth.get(act)! + Math.min(0, guard.lost(then, by, gone) - judged(then, by)))
+      const cost = gone.length ? Math.min(0, guard.lost(then, by, gone) - judged(then, by)) : 0
+      worth.set(act, worth.get(act)! + cost)
+      // A marker that does nothing leaves it as open as a Destiny does: the Chams sat a turn out with their capital open, as every action but that one was judged with it lost.
+      if (act === 'destiny') worth.set('start', USELESS + cost)
     }
   }
   // Cards are a means too, but where they are to find an empire: for one more, or in place of one that is done for.
@@ -1323,7 +1326,14 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * (WEIGHTS.sense ? Math.max(1, ev.turns / USUAL) * (ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLED && gloryNow(sorted(ctx), empire(ctx, empireId)) <= 0 ? HAD_ITS_TIME : 1) : 1)))
+  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * doubt(ctx, ev, empireId)))
+}
+
+/** How far the forecasts of an empire and of the one to follow may be wrong. Where the empire's own record speaks, only the new one's is a guess. */
+function doubt(ctx: Ctx, ev: Evaluator, id: EmpireId): number {
+  if (!WEIGHTS.sense || goesByRecord(ctx, id)) return 1
+  const idle = ctx.g.turn - empire(ctx, id).startedTurn >= SETTLED && gloryNow(sorted(ctx), empire(ctx, id)) <= 0
+  return Math.max(1, ev.turns / USUAL) * (idle ? HAD_ITS_TIME : 1)
 }
 
 /** Whether an action left an empire as it was, but for its money. */

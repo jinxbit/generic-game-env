@@ -820,6 +820,10 @@ interface Weighed<T> { x: T; worth: number; open: Map<AreaId, Attack>; lost: (ar
  * The guard comes first: whoever leaves the capital, the homeland or a paying temple open, though another plan would hold it, is judged as if it were lost
  * already. As a price alone the danger lost against any hope that was big enough: 37 of the 137 mistakes found in the games of 29 Dec 2026 were such areas
  * left to one unit. Where no plan can hold one, all are judged as before.
+ *
+ * As lost in full it made the player timid: over five deals (29 Dec 2026) seats with it ended 14 glory behind those without, mostly for land not taken in
+ * the first turns. An open capital fell within three turns in 12 to 35 cases of 100, so WEIGHTS.guard is the share of the loss that counts, on top of the
+ * price it has anyway: other people go for a weak capital more often than the computer player does.
  */
 function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
   const on = WEIGHTS.guard > 0 && WEIGHTS.greedy > 0
@@ -848,7 +852,7 @@ function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
       const held = dear.filter((a) => all.some((x) => !x.open.has(a)))
       const worth = (x: Weighed<T>) => {
         const gone = held.filter((a) => x.open.has(a))
-        return gone.length && x.worth > -Infinity ? Math.min(x.worth, x.lost(gone)) : x.worth
+        return gone.length && x.worth > -Infinity ? x.worth + WEIGHTS.guard * Math.min(0, x.lost(gone) - x.worth) : x.worth
       }
       let [most, top] = [best, worth(best)]
       for (const x of all) {
@@ -1307,7 +1311,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     })
     for (const { act, then, by, open } of acts) {
       const gone = [...open.keys()].filter((a) => acts.some((x) => !x.open.has(a)))
-      const cost = gone.length ? Math.min(0, guard.lost(then, by, gone) - judged(then, by)) : 0
+      const cost = gone.length ? WEIGHTS.guard * Math.min(0, guard.lost(then, by, gone) - judged(then, by)) : 0
       worth.set(act, worth.get(act)! + cost)
       // A marker that does nothing leaves it as open as a Destiny does: the Chams sat a turn out with their capital open, as every action but that one was judged with it lost.
       if (act === 'destiny') worth.set('start', USELESS + cost)

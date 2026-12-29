@@ -81,7 +81,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 1, campaign: 1, whole: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, campaign: 1, whole: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))

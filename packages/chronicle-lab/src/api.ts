@@ -35,6 +35,7 @@ import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
 import { WORDING_FILE, wordingReport } from './wording.ts'
 import { listenable } from './items.ts'
 import { listenBook } from './listen.ts'
+import { keepThoughts, readThoughts, type KeptThought } from './training/thoughts.ts'
 import { trainingGame, trainingGames, trainingView } from './training/view.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
@@ -270,6 +271,13 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
     }
     // The games on this machine's own Supabase (localGames.ts): list, start a run from one, write a run's annals into one.
+    // What the AI weighed at each move of a game: read, and one that the page had to work out handed in.
+    if (head === 'training' && parts[3] === 'thoughts') {
+      if (method === 'GET') return readThoughts(id, Number(sub), url.searchParams.get('at') ?? '')
+      const { at, index, thought } = ((await body()) ?? {}) as { at: string; index: number; thought: KeptThought }
+      keepThoughts(id, Number(sub), at, { [index]: thought })
+      return { ok: true }
+    }
     if (head === 'training' && method === 'GET') return !id ? trainingView() : sub === undefined ? trainingGames(id) : trainingGame(id, Number(sub))
     if (head === 'local-games' && method === 'GET') return listLocalGames()
     if (head === 'local-games' && id && sub === 'push' && method === 'POST') {

@@ -1,5 +1,6 @@
 // What a training round keeps on disk (store.ts), read by the page as it is.
 import type { Weights } from '@game-platform/seven-ages/training'
+import type { KeptThought } from './thoughts.ts'
 
 /** `learn`: every seat plays with its own shaken-up weights, to see which numbers matter. `test`: a candidate against today's AI. */
 export type RoundKind = 'learn' | 'test'
@@ -94,4 +95,6 @@ export interface GameResult {
   /** Why a seat that isn't the AI's made its moves, by their place in the log (seat.ts). */
   reasons?: Record<number, string>
   looks?: TurnRow[]
+  /** What the AI weighed at its moves, by their place in the log: saved in a file of its own (thoughts.ts), not in the game's line. */
+  thoughts?: Record<number, KeptThought>
 }

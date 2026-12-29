@@ -12,7 +12,7 @@ import './watch.css'
 import { applyLoggedAction, buildGameLogFrom, type GameEvent } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import type { GameState } from '@game-platform/seven-ages/rules'
-import { GameView as Board, tellWith, thinkWith } from '@game-platform/seven-ages/view'
+import { GameView as Board, recallWith, tellWith, thinkWith } from '@game-platform/seven-ages/view'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GameLogPanel } from '../../../src/components/GameLogPanel.tsx'
@@ -21,6 +21,7 @@ import { replayedPast } from '../../../src/lib/pastStates.ts'
 import type { WatchData } from '../src/training/view.ts'
 import { gloryPage } from './links.ts'
 import { genesisOf, ungzip } from './replay.ts'
+import { whyMove } from './thoughts.ts'
 
 const params = new URLSearchParams(location.search)
 const [ROUND, GAME] = [params.get('round') ?? '', Number(params.get('game') ?? 0)]
@@ -61,6 +62,7 @@ function Watch() {
       setData(d)
       tellWith((player, index) => (d.outside?.includes(Number(player.slice(1)) - 1) ? toldAt(d, index) : undefined))
       thinkWith((player) => d.numbers[Number(player.slice(1)) - 1] ?? {})
+      recallWith((state, player, made, index) => whyMove(ROUND, d, index, state, player, made))
       if (first) states = [genesisOf(d)]
       const had = states.length
       for (const [i, entry] of log.entries()) {

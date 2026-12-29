@@ -12,6 +12,7 @@ import { effects, lessons, proposal, testResult } from './stats.ts'
 import { addGame, listRounds, readGames, readRound, saveRound, trainingDir } from './store.ts'
 import type { GameResult, Round } from './types.ts'
 import { MEANS } from './look.ts'
+import { reasonsOf } from './reasons.ts'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
 const HELP = `Training the 7 Ages computer player.
@@ -25,6 +26,9 @@ const HELP = `Training the 7 Ages computer player.
       Plays the games that are missing, of these rounds or of every undecided one, oldest first.
       Stop it whenever; it goes on where it was.
   npm run train -- show [<id>]
+  npm run train -- reasons <id> [--from <n>] [--to <n>]
+      Works out why the AI made each move of the round's games and saves it, where a game didn't note it as it was played,
+      so the page needn't. A minute or a few a game.
   npm run train -- decide <id> --kept yes|no --text <why>
 `
 
@@ -196,7 +200,13 @@ const [command, ...ids] = positionals
 if (command === 'learn' || command === 'test') start(command, ids[0])
 else if (command === 'play') for (const r of ids.length ? ids.map((id) => readRound(id)) : listRounds().filter((r) => !r.verdict)) await playRound(r, number('at-once', 3))
 else if (command === 'show') for (const r of ids.length ? ids.map((id) => readRound(id)) : listRounds()) show(r)
-else if (command === 'decide' && ids[0]) {
+else if (command === 'reasons' && ids[0]) {
+  for (const g of readGames(ids[0])) {
+    if (!g.finished || !g.log || g.n < number('from', 0) || g.n > number('to', Infinity)) continue
+    const { asked, other } = reasonsOf(ids[0], g.n)
+    console.log(`Game ${g.n + 1}: ${asked} moves worked out${other ? `, ${other} of them as another version of the AI than played` : ''}.`)
+  }
+} else if (command === 'decide' && ids[0]) {
   const kept = text('kept')
   if ((kept !== 'yes' && kept !== 'no') || !text('text')) throw new Error('decide takes --kept yes|no and --text.')
   saveRound({ ...readRound(ids[0]), verdict: { kept: kept === 'yes', text: text('text')!, at: new Date().toISOString() } })

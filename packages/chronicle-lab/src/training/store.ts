@@ -1,11 +1,12 @@
 // The training folder: one folder per round, `round.json` for what it is and
 // `games*.jsonl` for the games played, one line each, written as they end.
-// Nothing else is kept, so a round survives whatever stops its program: the
+// Beside them only what the AI weighed is kept (thoughts.ts), so a round survives whatever stops its program: the
 // next start plays the games that have no line yet. Two machines may play the
 // same round, each into its own games file.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { runsDir } from '../env.ts'
+import { saveThoughts } from './thoughts.ts'
 import type { GameResult, Round } from './types.ts'
 
 export function trainingDir(): string {
@@ -53,6 +54,8 @@ export function readGames(id: string, dir = trainingDir()): GameResult[] {
 }
 
 export function addGame(id: string, game: GameResult, machine = '', dir = trainingDir()): void {
+  const { thoughts, ...line } = game
+  if (thoughts) saveThoughts(id, game.n, game.at, thoughts, dir)
   // A line cut off earlier has no line end: starting on a fresh one keeps this game whole.
-  appendFileSync(join(roundDir(id, dir), `games${machine ? `-${machine}` : ''}.jsonl`), '\n' + JSON.stringify(game) + '\n')
+  appendFileSync(join(roundDir(id, dir), `games${machine ? `-${machine}` : ''}.jsonl`), '\n' + JSON.stringify(line) + '\n')
 }

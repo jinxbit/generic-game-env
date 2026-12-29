@@ -11,6 +11,7 @@
     "./testing": "./src/testing.ts",
     "./training": "./src/training.ts",
     "./glory": "./src/glory.ts",
+    "./why": "./src/why.ts",
     "./chronicle": "./src/chronicle.ts",
     "./lab": "./src/lab.ts"
   },

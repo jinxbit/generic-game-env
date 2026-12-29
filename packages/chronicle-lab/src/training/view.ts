@@ -52,7 +52,7 @@ const seen = new Map<string, { stamp: string; line: RoundLine }>()
 
 function lineOf(round: Round, dir: string): RoundLine {
   const folder = roundDir(round.id, dir)
-  const stamp = readdirSync(folder).map((f) => `${f}:${statSync(join(folder, f)).size}:${statSync(join(folder, f)).mtimeMs}`).join()
+  const stamp = readdirSync(folder).filter((f) => f !== 'thoughts').map((f) => `${f}:${statSync(join(folder, f)).size}:${statSync(join(folder, f)).mtimeMs}`).join()
   const known = seen.get(folder)
   if (known?.stamp === stamp) return known.line
   const games = readGames(round.id, dir)
@@ -92,6 +92,8 @@ export interface WatchData {
   reasons?: GameResult['reasons']
   /** Whether it is over; while it isn't, the board asks for its new moves. */
   finished: boolean
+  /** When it ended: what the AI weighed is saved under it (thoughts.ts). */
+  at: string
   /** The numbers each seat played with. */
   numbers: GameResult['seats']
   log: string
@@ -102,7 +104,7 @@ export function trainingGame(id: string, n: number, dir = trainingDir()): WatchD
   const game = readGames(id, dir).find((g) => g.n === n)
   if (!game) throw new Error('There is no such game.')
   if (!game.log) throw new Error('This game was played before the moves were kept, so it can’t be watched.')
-  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: changedSeats(round, n), names: round.names, options: round.options, outside: round.outside, reasons: game.reasons, finished: game.finished, numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
+  return { n, seed: game.seed, players: round.players, turns: round.turns, rulesVersion: game.rulesVersion, candidate: changedSeats(round, n), names: round.names, options: round.options, outside: round.outside, reasons: game.reasons, finished: game.finished, at: game.at, numbers: game.seats.map((s) => ({ ...round.base, ...s })), log: game.log }
 }
 
 /** The games of a round, the newest first. */

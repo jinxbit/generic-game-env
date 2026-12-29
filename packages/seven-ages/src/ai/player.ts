@@ -580,14 +580,14 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
 }
 
 /** An empire started, with its units on the map, its capital chosen and the battles for its land fought, everybody choosing as at the table. */
-export function setUp(starting: GameState, start: GameAction): GameState | null {
-  let s = after(starting, start)
+export function setUp(starting: GameState, start: GameAction, seed = 1): GameState | null {
+  let s = after(starting, start, seed)
   for (let i = 0; s && i < 40; i++) {
     const g: GameState['game'] = s.game
     const who = pendingOf(g)[0]
     if (!who || (!g.window && !g.reaction && !g.choices?.length && !['startEmpire', 'setup', 'conflicts'].includes(g.step.kind)) || (g.step.kind === 'startEmpire' && !g.window && i > 0)) break
     const idle: GameAction = g.reaction ? { type: 'REACT', playerId: who } : g.window ? { type: 'PASS_WINDOW', playerId: who } : chooseMove(s, who)
-    s = after(s, idle)
+    s = after(s, idle, seed)
   }
   return s
 }
@@ -668,7 +668,13 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + WEIGHTS.army * footing(ctx, id, turns) : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
+/**
+ * Turns in which an empire's units and income count for all they usually lead to, beyond the goals in sight: its first units decide how far it can spread.
+ * The same empire in the same deal earned 4 glory more where its second action was a Production, and 6 less without one in its first five (150 games of the
+ * computer player with itself, 29 Dec 2026). Later on, counting them so only made armies with nothing to win.
+ */
+const YOUNG = 4
 
 /** A march planned as an attack on the player in front: the usual way seldom thinks of it, though it often wins glory for itself as well. */
 const STRIKE: Partial<Weights> = { pressure: 0, rivals: 2, front: 2, threat: 0.5 }
@@ -752,15 +758,29 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
 function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number, quick = false): { action: GameAction; glory: number; weak: boolean } | null {
   const now = readingContext(state)
   const hurt = weapon(now, me)
-  const found = rankStarts(state, me, ev, quick).flatMap(({ action, id }) => {
-    const begun = id && quietly(() => setUp(state, action))
-    if (!begun || !begun.game.empires[id]) return []
-    const then = readingContext(begun)
-    const { value } = potentialOf(then, id, turns)
-    return [{ action, glory: forecast(then, id, value, turns, true) + lasting(turns) * hurt(then), weak: turns >= NEWCOMER_NEEDS && value < POOR * turns }]
+  const found = rankStarts(state, me, ev, quick).flatMap(({ action, id, built }) => {
+    if (!id) return []
+    // A start that has to fight for its land is as good as the average of a few battles, not as one of them happened to go.
+    const units = Object.values(built.game.units)
+    const lands = new Set(units.filter((u) => u.empireId === id).map((u) => u.area))
+    const fights = units.some((u) => u.empireId !== id && lands.has(u.area))
+    const ends = Array.from({ length: fights ? BATTLES : 1 }, (_, i) => quietly(() => setUp(state, action, i + 1))).filter((x) => x !== null)
+    if (!ends.length) return []
+    let [glory, value] = [0, 0]
+    for (const end of ends) {
+      const then = readingContext(end)
+      glory += lasting(turns) * hurt(then)
+      if (!end.game.empires[id]) continue
+      const promise = potentialOf(then, id, turns).value
+      value += promise
+      glory += forecast(then, id, promise, turns, true)
+    }
+    return [{ action, glory: glory / ends.length, weak: turns >= NEWCOMER_NEEDS && value / ends.length < POOR * turns }]
   })
   return found.sort((a, b) => b.glory - a.glory)[0] ?? null
 }
+/** How often the battles of a start are tried. */
+const BATTLES = 5
 /** Glory at a Harvest that a start has to promise. */
 const POOR = 0.7
 

@@ -675,7 +675,11 @@ npm run train -- decide r1-test --kept yes --text "…"
   line per game as it ends. A game is a function of its round and number, so nothing is lost when the program stops,
   and two machines can play one round (`--machine <name> --from <n> --to <n>`), their files put side by side.
 - The page is **Computer player** (`#/training`), made for the phone too: what is being played, each round with its result and how sure it
-  is, the AI's numbers and what training made of them, any game up close: the glory of its players turn by turn, and that of each of their empires on a graph of its own, with a table of each one's total glory and glory per turn. **Watch it on the board** (`/watch.html?round=r1&game=5`; with `&empire=Mitanni&turn=4` it opens on that empire's history from that turn) shows a game on the
+  is, the AI's numbers and what training made of them, any game up close: the glory of its players turn by turn, and that of each of their empires on a graph of its own, with a table of each one's total glory and glory per turn. **What each action did to the glory**
+  (`#/training/r1/5/mitanni/4`, `ui/GloryScreen.tsx`) opens for every game whose moves were kept: one empire at a time, a block per turn
+  with what it did, what was done to it, and its place and glory in every category before and after, each change with who caused it. The page
+  replays the game and asks the Harvest's own scoring after each move (`src/training/glory.ts`), so the numbers and the moment are certain; a cause the
+  game's record doesn't name is marked "a guess". **Watch it on the board** (`/watch.html?round=r1&game=5`; with `&empire=Mitanni&turn=4` it opens on that empire's history from that turn) shows a game on the
   real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
   History map. Both only read the folder.
 

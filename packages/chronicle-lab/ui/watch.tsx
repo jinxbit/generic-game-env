@@ -9,11 +9,9 @@
 // empire's history (../../seven-ages/src/view/table/historyLink.tsx).
 import './keepPage.ts'
 import './watch.css'
-import { applyLoggedAction, buildGameLogFrom, findGameDefinition, registerGame, type GameEvent, type LoggedAction } from '@game-platform/sdk'
+import { applyLoggedAction, buildGameLogFrom, type GameEvent } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { newGame } from '@game-platform/seven-ages/testing'
-import * as rules from '@game-platform/seven-ages/rules'
-import { NEW_ROOM_OPTIONS, type GameState } from '@game-platform/seven-ages/rules'
+import type { GameState } from '@game-platform/seven-ages/rules'
 import { GameView as Board, tellWith, thinkWith } from '@game-platform/seven-ages/view'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,26 +19,12 @@ import { GameLogPanel } from '../../../src/components/GameLogPanel.tsx'
 import type { PlayerRow } from '../../../src/lib/dbTypes.ts'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
 import type { WatchData } from '../src/training/view.ts'
-
-// A game kept from before a change of the rules is played back by the rules it was played with.
-for (const [name, d] of Object.entries(rules)) if (/^gameDefinition(V\d+)?$/.test(name)) {
-  const known = d as typeof rules.gameDefinition
-  if (!findGameDefinition(known.id, known.rulesVersion)) registerGame(known)
-}
+import { gloryPage } from './links.ts'
+import { genesisOf, ungzip } from './replay.ts'
 
 const params = new URLSearchParams(location.search)
 const [ROUND, GAME] = [params.get('round') ?? '', Number(params.get('game') ?? 0)]
 const COLOURS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#9333ea', '#0891b2', '#db2777']
-
-async function ungzip(b64: string): Promise<LoggedAction[]> {
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()) as LoggedAction[]
-}
-
-const genesisOf = (d: WatchData): GameState => {
-  const state = newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...d.options, endAfterTurn: d.turns } })
-  return d.names ? { ...state, players: state.players.map((p, i) => ({ ...p, displayName: d.names![i] ?? p.displayName })) } : state
-}
 
 /** Why somebody other than the AI made the move at a place in the log: a reason stands for all the moves made on it. */
 const toldAt = (d: WatchData, index: number): string => {
@@ -132,9 +116,16 @@ function Watch() {
 
   const go = (n: number) => setReview(Math.max(0, Math.min(last, n)))
   const step = 'rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40 pointer-coarse:py-2'
+  const link = 'whitespace-nowrap rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200'
   const platform: PlatformSlots = {
     title: data.names ? `${data.names.filter((_, i) => data.outside?.includes(i)).join(', ')} against the AI${data.finished ? '' : ', live'}` : `Game ${data.n + 1}`,
-    menu: <a href={`/#/training/${encodeURIComponent(ROUND)}`} className="rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200">‹ Training</a>,
+    menu: (
+      <span className="flex gap-1">
+        <a href={`/#/training/${encodeURIComponent(ROUND)}`} className={link}>‹ Training</a>
+        {/* The empire followed and its turn are in this page's address as they change (historyLink.tsx): the other page opens on them. */}
+        <a href={gloryPage(ROUND, GAME)} onClick={(e) => { const at = new URLSearchParams(location.search); e.currentTarget.href = gloryPage(ROUND, GAME, at.get('empire'), at.get('turn')) }} className={link}>Glory by action</a>
+      </span>
+    ),
     nextGame: null,
     history: null,
     // As on the site, only while a single move is looked at from "All moves".

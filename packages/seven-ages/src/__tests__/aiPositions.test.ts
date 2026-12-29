@@ -21,6 +21,9 @@ import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'j
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
 import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
+import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
+import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
+import loop4 from './fixtures/positions/loop-7300004.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -217,8 +220,36 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     }
   })
 
-  // Turn 14: five of the six Siamese left their capital beside five Spears of the Chams, and it fell.
+  // Turn 14: five of the six Siamese left their capital beside five Spears of the Chams, and it fell. Burma can be had with three.
   it('the Siamese keep their capital guarded', () => {
-    expect(standing(carriedOut(at(776), 'p1'), 'Siamese').siam).toBeGreaterThanOrEqual(3)
+    expect(standing(carriedOut(at(776), 'p1'), 'Siamese').siam).toBeGreaterThanOrEqual(2)
+  })
+
+  // Three games of the first round of the review loop (seeds 7300002 to 7300004). 18 of 77 religions were taken up without a temple to them: their own
+  // players got 33 glory by them and the others 66, while those with a temple brought 516 and 7.
+  it('no religion is taken up without a temple to it, unless the player gains most', () => {
+    const adopted = (s: GameState, faith: string) => {
+      const { step } = s.game
+      const id = 'empireId' in step ? step.empireId : null
+      const then = carriedOut(s, s.pendingPlayerIds[0])
+      return Boolean(id && then.game.empires[id]?.cardArtefacts.includes(faith))
+    }
+    expect(adopted(replayed(loop2, 0, 722), 'pantheism')).toBe(false)
+    expect(adopted(replayed(loop2, 0, 792), 'judaism')).toBe(false)
+    expect(adopted(replayed(loop3, 0, 609), 'pantheism')).toBe(false)
+    expect(adopted(replayed(loop3, 0, 804), 'buddhism')).toBe(false)
+    // The Papal States fed the player's other empire, and nobody else as much.
+    expect(adopted(replayed(loop3, 0, 802), 'pantheism')).toBe(true)
+  })
+
+  // Turn 5: the Hittites two areas away with three Chariots took the capital with its one Chariot two turns later.
+  it('the Egyptians don’t leave one unit in the reach of an army two areas away', () => {
+    expect(standing(carriedOut(replayed(loop3, 0, 251), 'p4'), 'Pharaonic Egyptians').egypt).toBeGreaterThanOrEqual(2)
+  })
+
+  // Turn 4: two Spears and Hammurabi against six Spears, with 8% to win.
+  it('the Babylonians don’t throw an attack away', () => {
+    const then = carriedOut(replayed(loop4, 0, 175), 'p5')
+    expect(standing(then, 'Babylonians').palestine ?? 0).toBe(0)
   })
 })

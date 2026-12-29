@@ -22,12 +22,13 @@ const TAKEN = {
 /** The turns those shares are for. */
 const WITHIN = 3
 
-/** The best odds a rival next door would have of winning an area, with all it has there but one that stays behind. */
-export function oddsAgainst(ctx: Ctx, area: AreaId, id: EmpireId): number {
+/** The attack a rival next door could make on an area with the best odds, with all it has there but one that stays behind. */
+export interface Attack { odds: number; rival?: EmpireId; units: Unit[] }
+export function attackOn(ctx: Ctx, area: AreaId, id: EmpireId): Attack {
   const m = ix(ctx)
   const { empires, units } = ctx.g
   const { owner } = empires[id]
-  let most = 0
+  let most: Attack = { odds: 0, units: [] }
   const stacks = new Map<string, { rival: EmpireId; near: AreaId; units: Unit[] }>()
   for (const near of m.neighbours.get(area) ?? []) {
     if (m.area.get(near)!.kind !== 'land') continue
@@ -46,7 +47,8 @@ export function oddsAgainst(ctx: Ctx, area: AreaId, id: EmpireId): number {
     // As it will be on the rival's own Manoeuvre, a river or a crossing between them counted.
     const step = { kind: 'move', invaded: [], crossed: ['river', 'arrow'].includes(wayIn(ctx, near, area)) ? [area] : [] } as unknown as Step
     const then: Ctx = { ...ctx, g: { ...ctx.g, step }, unitsByArea: new Map([...(ctx.unitsByArea ?? sorted(ctx).unitsByArea!), [area, [...here, ...sent]]]) }
-    most = Math.max(most, winChance(then, area, rival, id, empires[rival].owner))
+    const odds = winChance(then, area, rival, id, empires[rival].owner)
+    if (odds > most.odds) most = { odds, rival, units: sent }
   }
   return most
 }
@@ -59,15 +61,18 @@ export function falls(odds: number, areas: number, turns: number): number {
   return share * Math.min(1, turns / WITHIN)
 }
 
-/** The land areas most likely to fall, the likeliest first. */
-export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { area: AreaId; chance: number }[] {
+/** Rivals come for their own homeland about twice as often (300 cases in the same games). */
+const THEIRS = 2
+
+/** The land areas most likely to fall, the likeliest first, each with the attack to fear most. */
+export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { area: AreaId; chance: number; by: Attack }[] {
   const m = ix(ctx)
   const land = areasOf(ctx, id).filter((a) => m.area.get(a)!.kind === 'land')
   return land
-    .map((area) => ({ area, odds: oddsAgainst(ctx, area, id) }))
+    .map((area) => ({ area, by: attackOn(ctx, area, id) }))
     // Nobody stands beside these: what still happens to them happens to all alike.
-    .filter((x) => x.odds > 0 || land.length === 1)
-    .map(({ area, odds }) => ({ area, chance: falls(odds, land.length, turns) }))
+    .filter((x) => x.by.odds > 0 || land.length === 1)
+    .map(({ area, by }) => ({ area, by, chance: Math.min(0.9, falls(by.odds, land.length, turns) * (by.rival && ctx.g.empires[by.rival].homeland === area ? THEIRS : 1)) }))
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)
 }

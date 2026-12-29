@@ -4,13 +4,17 @@
 // position is played well here (Lior, 29 Dec 2026). What is checked is what the
 // move comes to, not one exact move: there is often more than one good one.
 
-import { createNewGame } from '@game-platform/sdk'
+import { gunzipSync } from 'node:zlib'
+import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chooseMove } from '../ai/player.ts'
 import { WEIGHTS } from '../ai/weights.ts'
-import { gameDefinition, type GameState } from '../rules.ts'
-import { play } from '../testing.ts'
+import { gameDefinition, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
+import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
+import babylonians from './fixtures/positions/babylonians-capital.json' with { type: 'json' }
+import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
+import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
 interface Position { rulesVersion: number; options: object; setupRandom: number[]; players: string[]; actions: object[] }
@@ -29,6 +33,16 @@ function reached(p: Position): GameState {
   return p.actions.reduce<GameState>((s, a) => play(s, a as GameAction, 0), start)
 }
 
+/** The same for one of its games with itself, kept as the seed and the packed log up to there. */
+function replayed(p: { seed: number; rulesVersion: number; log: string }): GameState {
+  const start = newGame({ players: 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3, endAfterTurn: 14 } })
+  return (JSON.parse(gunzipSync(Buffer.from(p.log, 'base64')).toString()) as LoggedAction[]).reduce<GameState>((s, entry) => {
+    const r = applyLoggedAction(s, entry)
+    if (!r.ok) throw new Error(r.error)
+    return r.state as GameState
+  }, start)
+}
+
 /** The computer player carries out the action that is under way, and the position after it. */
 function carriedOut(s: GameState, player: string): GameState {
   const { kind } = s.game.step
@@ -43,7 +57,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -57,5 +71,28 @@ describe('positions the computer player once played badly', () => {
     const units = standing(carriedOut(s, 'p3'), 'Aryans')
     expect(units.bihar).toBeGreaterThanOrEqual(3)
     expect(Object.values(units).reduce((a, b) => a + b, 0)).toBe(4)
+  })
+
+  // Turn 10: Egypt in disorder keeps the Kush from adopting a religion that would lead to 2.8 glory a Harvest. Three times they played Civilise for it and did nothing.
+  it('the Kush bring back order before they go for a religion', () => {
+    const s = replayed(kush)
+    expect(s.game.areas.egypt.disordered).toBe(true)
+    expect(carriedOut(s, s.pendingPlayerIds[0]).game.areas.egypt.disordered).toBe(false)
+  })
+
+  // Turn 7: scored for seas only, one Galley at sea, $17, and nothing was built.
+  it('the Pirate State builds ships for the seas its card scores', () => {
+    const s = replayed(pirates)
+    const ships = (at: GameState) => Object.values(at.game.units).filter((u) => u.type === 'galley' && u.empireId !== 'kingdom' && at.game.empires[u.empireId]?.name === 'Pirate State').length
+    expect(ships(s)).toBe(1)
+    expect(ships(carriedOut(s, s.pendingPlayerIds[0]))).toBeGreaterThanOrEqual(3)
+  })
+
+  // Turn 5: all but one Archer marched on Assyria, with five Spears of the Elamites next to the capital, which fell the turn after.
+  it('the Babylonians keep more than one unit in their capital', () => {
+    const s = replayed(babylonians)
+    expect(standing(s, 'Babylonians').mesopotamia).toBe(7)
+    const move = chooseMove(s, s.pendingPlayerIds[0])
+    expect(standing(play(s, move, 0), 'Babylonians').mesopotamia).toBeGreaterThanOrEqual(2)
   })
 })

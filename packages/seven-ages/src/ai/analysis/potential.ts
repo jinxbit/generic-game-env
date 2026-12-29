@@ -263,10 +263,12 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
       const near = new Set<EmpireId>()
       for (const b of m.neighbours.get(a) ?? []) {
         const h = holderOf(ctx, b)
-        if (h && h !== 'kingdom' && ctx.g.empires[h] && ctx.g.empires[h].owner !== e.owner) near.add(h)
+        // Whoever only stands ashore doesn't keep a ship from the sea.
+        if (h && h !== 'kingdom' && ctx.g.empires[h] && ctx.g.empires[h].owner !== e.owner && !(WEIGHTS.sense && !land(a) && land(b))) near.add(h)
       }
       const goes = (a === e.homeland ? MODEL.homeGoes : MODEL.goes)[Math.min(near.size, 3)]
-      out.push({ ...base, units: 1, chance: way * (near.size ? MODEL.contested : MODEL.alone), goes })
+      // Ships sail there by themselves: only what they carry ashore has a crossing before it.
+      out.push({ ...base, units: 1, chance: (WEIGHTS.sense && !land(a) ? 1 : way) * (near.size ? MODEL.contested : MODEL.alone), goes })
       return true
     }
     const other = holder === 'kingdom' ? undefined : ctx.g.empires[holder]

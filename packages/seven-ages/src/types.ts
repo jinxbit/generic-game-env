@@ -1742,6 +1742,12 @@ export interface GameData {
    */
   tradeCardsOnTrade?: boolean
   /**
+   * Rules version 63 (RULES.md AMBIG-240): Guerillas costs a unit in every area
+   * its target takes control of, vacant ones and neutral kingdoms' too, not
+   * only in those won from another empire.
+   */
+  guerillasEverywhere?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

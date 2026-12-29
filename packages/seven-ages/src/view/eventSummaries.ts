@@ -149,7 +149,7 @@ export const CE_EVENT_SUMMARIES: Record<string, string> = {
   'Reform the Army': 'Upgrade up to 5 units for free',
   'Efficient Mines': '+4 income per mountain, or double a mine',
   'Cabinet Reshuffle': 'Replace any number of leaders',
-  Guerillas: 'Lose a unit in each area liberated',
+  Guerillas: 'Lose a unit in each area gained',
   Kamikaze: 'Double strength units that are always lost',
   'Alms for the Poor': 'Players give glory to those with less',
   'Decisive? Not sure': 'An empire takes another’s action first',

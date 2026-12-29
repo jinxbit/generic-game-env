@@ -1,6 +1,7 @@
 // Events of a Manoeuvre: how far units go, what they may leave behind, and what becomes of the areas they take.
 
 import { battleOver, by, check, cityIs, disordered, endMovement, flip, has, hasNot, holds, march, placeName, play, refuse, rounds, unitsIn, until, world, type EffectCase, type EmpireSpec, type ScriptStep, type WorldSpec } from '../kit.ts'
+import type { GameData } from '../../src/types.ts'
 import { event, mayPlay, passWindow } from './parts.ts'
 
 /** Red manoeuvres with `hand`. Cards of its own Manoeuvre are played before it moves. */
@@ -28,6 +29,11 @@ const conquest = {
   deck: [3],
   red: { areas: ['gaul'], units: { gaul: [['sword', 6]] } } satisfies EmpireSpec,
   blue: { areas: ['burgundy', 'normandy'], cities: { normandy: 3 } } satisfies EmpireSpec,
+}
+/** One Spear of a neutral kingdom's holds an area. */
+const kingdomIn = (area: string) => (g: GameData) => {
+  g.units['k-1'] = { id: 'k-1', empireId: 'kingdom', type: 'spear', set: 'kingdom', area, mp: 0 }
+  g.areas[area].heldBy = 'kingdom'
 }
 const strike = play('5 Swords march into Normandy.', march('red', 'gaul', ['normandy'], { count: 5 }))
 const onward = play('Red moves no more.', endMovement('red'))
@@ -189,6 +195,53 @@ export const cases: EffectCase[] = [
       strike,
       onward,
       fight('Red wins without a loss in the battle, and still loses a Sword in Normandy.', holds('red', 'normandy'), unitsIn('red', 'normandy', 4), check('No Sword fell in the battle', (s) => (s.game.chronicle.findLast((x) => x.kind === 'battle')?.data?.losses as { active: number } | undefined)?.active, 0)),
+    ],
+  }),
+  marching({
+    id: 'C149-5a',
+    title: 'Guerillas: empty land is liberated as well',
+    covers: ['C149-5', 'C149-6'],
+    world: { red: { areas: ['rome', 'cisalpine'], units: { rome: [['spear', 7]], cisalpine: [['spear', 1]] } }, blue: { areas: ['illyria'] }, hands: { blue: ['Guerillas'] } },
+    script: [
+      ...blues('Blue’s people take to the woods.', 'Guerillas', 'red'),
+      play('One Spear joins the one in Cis-Alpine, which Red holds already.', march('red', 'rome', ['cisalpine'], { count: 1 })),
+      play('3 Spears march into empty Apulia,', march('red', 'rome', ['apulia'], { count: 3 }), unitsIn('red', 'apulia', 3)),
+      play('and a single one into empty Gaul.', march('red', 'cisalpine', ['gaul'], { count: 1 }), unitsIn('red', 'gaul', 1)),
+      play(
+        'The movement ends: Red loses a Spear in Apulia and the only one in Gaul, which is empty again. Rome and Cis-Alpine lose nothing.',
+        endMovement('red'),
+        unitsIn('red', 'apulia', 2),
+        unitsIn('red', 'gaul', 0),
+        unitsIn('red', 'rome', 3),
+        unitsIn('red', 'cisalpine', 1),
+        check('The Events panel names both losses', (s) => s.game.playedEvents?.at(-1)?.did?.filter((x) => /lose a Spear in/.test(x)).length, 2),
+      ),
+    ],
+  }),
+  marching({
+    id: 'C149-5b',
+    title: 'Guerillas: an empire that scatters into empty land is gone',
+    covers: ['C149-5'],
+    // Lior's game of 29 Dec 2026: the Aryans (card 7) left Oxiana, one Spear to each area.
+    world: { red: { card: 7, age: 1, areas: ['oxiana'], units: { oxiana: [['spear', 3]] } }, blue: { areas: ['turkestan'] }, hands: { blue: ['Guerillas'] } },
+    script: [
+      ...blues('Blue’s people take to the hills.', 'Guerillas', 'red'),
+      play('A Spear to Bihar,', march('red', 'oxiana', ['bihar'], { count: 1 })),
+      play('one to Parthia,', march('red', 'oxiana', ['parthia'], { count: 1 })),
+      play('and the last to Trans-Oxiana. The Aryans may leave land empty.', march('red', 'oxiana', ['transOxiana'], { count: 1 })),
+      play('Each area costs a unit, and each had only one.', endMovement('red'), check('Red has no units left', (s) => Object.values(s.game.units).filter((u) => u.empireId === 'red').length, 0), check('The Manoeuvre is over', (s) => s.game.step.kind !== 'move')),
+    ],
+  }),
+  marching({
+    id: 'C149-7a',
+    title: 'Guerillas: a kingdom’s land too',
+    covers: ['C149-7'],
+    world: { deck: [3], red: conquest.red, blue: { areas: ['burgundy'] }, hands: { blue: ['Guerillas'] }, edit: kingdomIn('normandy') },
+    script: [
+      ...blues('Blue’s people take to the woods.', 'Guerillas', 'red'),
+      play('5 Swords march on the kingdom in Normandy.', march('red', 'gaul', ['normandy'], { count: 5 })),
+      onward,
+      fight('Red wins and loses a Sword to the guerillas.', holds('red', 'normandy'), check('One Sword less than the battle left', (s) => Object.values(s.game.units).filter((u) => u.empireId === 'red' && u.area === 'normandy').length + ((s.game.chronicle.findLast((x) => x.kind === 'battle')?.data?.losses as { active: number } | undefined)?.active ?? 0), 4)),
     ],
   }),
   marching({

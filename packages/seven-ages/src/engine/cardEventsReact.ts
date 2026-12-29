@@ -630,7 +630,14 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   godWillProtect: manoeuvreCard('godWillProtect', 'God will protect', 'the areas of empires of its religion are closed to it'),
   lost: manoeuvreCard('lost', 'Lost!', 'every area costs +1 movement point to enter'),
   veniVidiVici: manoeuvreCard('veniVidiVici', 'Veni! Vidi! Vici!', 'the cities it liberates are neither reduced nor disordered', true),
-  guerillas: manoeuvreCard('guerillas', 'Guerillas', 'it loses a unit in each area it liberates'),
+  guerillas: {
+    at: ['manoeuvreStart'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      addActionEffect(e, 'guerillas', play.marker)
+      announce(ctx, `Guerillas: in this Manoeuvre the ${e.name} lose one unit in each area they ${ctx.g.guerillasEverywhere ? 'gain, empty land included' : 'take from another empire'}.`, e)
+    },
+  },
   shipsInTheNight: manoeuvreCard('shipsInTheNight', 'Ships in the Night', 'its ships and their cargo slip through seas held by others', true),
   // c129 Stolen March: on an area of the holder's own empire; its units (bar the last) move to an adjacent area of either empire. Moving units there stay put this Manoeuvre.
   stolenMarch: {

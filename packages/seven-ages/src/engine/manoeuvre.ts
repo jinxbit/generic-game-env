@@ -16,7 +16,7 @@ import { askAboutTemples, buddhistsAnswer, censuredNow, censureMovement, othersA
 import { CANAL_NAMES, canalOpen, canalOwned, coastOf, coastStep, payCanals, setCoast } from './coasts.ts'
 import { checkLeaders, checkPassed, flies, ledBy, loadShips, passThrough, rememberMove, tooFar, unmoved } from './passage.ts'
 import { canalBetween } from './rivers.ts'
-import { startConflicts } from './conflict.ts'
+import { guerillasStrike, startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, fortifiedFor, hasEffect, hasLeaderIn, ix, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
@@ -649,6 +649,8 @@ export function endMovement(ctx: Ctx, player: PlayerId): void {
   // The temples of vacant land it took: it may destroy them (rules version 59).
   if (askAboutTemples(ctx, step.marker, e)) return
   delete g.leftFrom
+  // Guerillas (c149): land and sea taken without a battle are liberated too (rules version 63, RULES.md AMBIG-240); those fought over follow in conflict.ts.
+  if (g.guerillasEverywhere) guerillasStrike(ctx, e, areasOf(ctx, e.id).filter((a) => !step.startControl.includes(a) && presentIn(ctx, a).length === 1))
   const contested = areasWithConflict(ctx, e)
   g.moveMemory = { pass: step.pass, strategistOnly: step.strategistOnly, specialLeft: step.specialLeft, invaded: step.invaded, crossed: step.crossed, ...(step.crossedBy ? { crossedBy: step.crossedBy } : {}), startControl: step.startControl }
   if (contested.length) return startConflicts(ctx, step.marker, player, e, contested, 'move')

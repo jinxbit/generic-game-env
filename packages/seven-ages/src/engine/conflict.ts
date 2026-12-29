@@ -20,7 +20,7 @@ import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId, UnitType } from '../types.ts'
-import { areaName, chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { areaName, chronicle, fail, halve, laterDid, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { askAboutTemple, askArtefact, confucianConquest, printedArtefacts, wrongBuddhists } from './artefactChoices.ts'
 import { coastOf, coastStep, setCoast } from './coasts.ts'
 import { battleCardDid } from './battleCards.ts'
@@ -1763,6 +1763,27 @@ export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser:
   if (sp.elitesFromLiberation && land && !c.duringStart && loser.owner !== winner.owner) claimSpecialOnce(winner, `eliteFromLiberation:${marker}`)
 }
 
+/**
+ * Guerillas (c149): an empire it was played on loses its weakest unit in each
+ * of these areas, just liberated; a ship with cargo only where it has nothing
+ * else. Called as a battle is won, and by endMovement (./manoeuvre.ts) for the
+ * areas taken without one.
+ */
+export function guerillasStrike(ctx: Ctx, e: Empire, areas: AreaId[]): void {
+  if (!areas.length || !actionEffect(ctx, e, 'guerillas')) return
+  const lines: string[] = []
+  for (const area of areas) {
+    const carries = (u: Unit) => Number(Boolean(ctx.g.guerillasEverywhere) && Object.values(ctx.g.units).some((x) => x.aboard === u.id))
+    const weakest = unitsIn(ctx, area, e.id).sort((x, y) => carries(x) - carries(y) || statsOf(x).front - statsOf(y).front)[0]
+    if (!weakest) continue
+    removeUnit(ctx, weakest.id)
+    const lost = ctx.g.guerillasEverywhere ? unitWords(ctx, [weakest.type]) : `a ${UNIT_TYPE[weakest.type].name}`
+    lines.push(`Guerillas: the ${e.name} lose ${lost} in ${areaName(ctx, area)}.`)
+  }
+  for (const line of lines) say(ctx, line)
+  if (ctx.g.guerillasEverywhere) laterDid(ctx, 'Guerillas:', lines)
+}
+
 /** Control changes hands (06.061-06.072). Returns what was liberated from another empire, for its immediate glory. */
 function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): Liberation | null {
   const g = ctx.g
@@ -1810,13 +1831,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   // A temple stays and is now the liberator's (rules version 17, `GameData.templesStay`).
   if (ctx.g.templesStay && winner && st.temple) st.temple = { ...st.temple, empireId: winner.id }
   // Guerillas (c149, rules version 12): the winner removes one of its units in each area it liberates this action.
-  if (winner && loser && winner.id !== loser.id && actionEffect(ctx, winner, 'guerillas')) {
-    const weakest = unitsIn(ctx, area, winner.id).sort((x, y) => statsOf(x).front - statsOf(y).front)[0]
-    if (weakest) {
-      removeUnit(ctx, weakest.id)
-      say(ctx, `Guerillas: the ${winner.name} lose a ${UNIT_TYPE[weakest.type].name} in ${m.area.get(area)!.name}.`)
-    }
-  }
+  // From rules version 63 an area won from a neutral kingdom is liberated too (RULES.md AMBIG-240).
+  if (winner && (loser ? winner.id !== loser.id : g.guerillasEverywhere)) guerillasStrike(ctx, winner, [area])
   c.sack = sack
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
   if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)

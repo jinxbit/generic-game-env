@@ -1050,7 +1050,10 @@ In the game (`c149`): “Cancel Secret Valley or Shortcut. Alternatively, play o
 
 | Id | What must be true | Cases |
 | --- | --- | --- |
-| C149-1 | The empire loses one unit in each area it liberates. | C149-1a |
+| C149-1 | The empire loses one unit in each area it liberates from another empire. | C149-1a |
+| C149-5 | Vacant areas it takes are liberated too: one unit in each, a single one lost (rules version 63, AMBIG-240). | C149-5a, C149-5b |
+| C149-6 | Areas it held when the movement began cost nothing. | C149-5a |
+| C149-7 | An area won from a neutral kingdom costs a unit too (rules version 63). | C149-7a |
 | C149-2 | It may be played by a neighbour on another empire's Manoeuvre. | C149-1a |
 | C149-3 | It cancels Secret Valley. | C149-3a |
 | C149-4 | It cancels Shortcut. | C149-4a |

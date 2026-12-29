@@ -7,6 +7,7 @@
 
 import type { Ctx } from '../../engine/context.ts'
 import { landCost } from '../../engine/manoeuvre.ts'
+import { productionOutlook, unitCost } from '../../engine/production.ts'
 import { areasOf, ix, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, EmpireId, Step, Unit } from '../../types.ts'
 import { sorted, winChance } from '../evaluate.ts'
@@ -34,7 +35,7 @@ interface Comers { from: AreaId; over: 'land' | 'river' | 'arrow' | 'sea'; far: 
 
 /**
  * Who could come into an area with one Manoeuvre, by rival: from next door, from two areas away as far as their movement points go over land nobody else
- * holds, and over the sea with the ships there are. Only the first were seen at first: of 30 areas lost in three games of the review (29 Dec 2026) the odds
+ * holds, and over the sea with the ships there are, which fight on a coast as well. Only the first were seen at first: of 30 areas lost in three games of the review (29 Dec 2026) the odds
  * had said less than half for 14, and in 7 of those nobody of the attacker's stood next door.
  */
 function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]> {
@@ -72,10 +73,19 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
       }
       continue
     }
-    // Ships in that sea, and those in a port beside it that can still come ashore.
+    // Ships in that sea, and those in a port beside it that can still come ashore: they fight there themselves, and carry a unit each.
     const ships = new Map<EmpireId, number>()
     const ports = m.neighbours.get(a) ?? []
-    for (const b of [a, ...ports]) for (const u of here(b)) if (u.empireId !== 'kingdom' && empires[u.empireId]?.owner !== owner && unitType(u.type).cls === 'ship' && (b === a || statsOf(u).move >= 2)) ships.set(u.empireId, (ships.get(u.empireId) ?? 0) + 1)
+    for (const b of [a, ...ports]) {
+      const fleets = new Map<EmpireId, Unit[]>()
+      for (const u of here(b)) if (u.empireId !== 'kingdom' && empires[u.empireId]?.owner !== owner && unitType(u.type).cls === 'ship' && (b === a || (b !== area && statsOf(u).move >= 2))) fleets.set(u.empireId, [...(fleets.get(u.empireId) ?? []), u])
+      for (const [rival, fleet] of fleets) {
+        // One stays where the port would be left empty.
+        const able = b !== a && !here(b).some((u) => u.empireId === rival && unitType(u.type).cls !== 'ship') ? fleet.slice(1) : fleet
+        ships.set(rival, (ships.get(rival) ?? 0) + able.length)
+        join(rival, { from: `${b}~` as AreaId, over: 'sea', far: true, units: able })
+      }
+    }
     for (const b of ships.size ? ports : []) {
       if (b === area || !land(b)) continue
       for (const [rival, stack] of from(b)) {
@@ -90,13 +100,36 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
   return new Map([...out].map(([rival, x]) => [rival, [...x.values()]]))
 }
 
-export function attackOn(position: Ctx, area: AreaId, id: EmpireId): Attack {
+/** What each empire has to spend at its next Production, roughly, while its own lot stays as it is. */
+const SPARE = new WeakMap<object, number>()
+/** Units a rival could still buy next door with its money before it marches: copies of the strongest it has there. */
+function hired(ctx: Ctx, rival: EmpireId, from: AreaId): Unit[] {
+  const best = (ctx.unitsByArea!.get(from) ?? []).filter((u) => u.empireId === rival && unitType(u.type).cls !== 'ship').sort((a, b) => statsOf(b).front - statsOf(a).front)[0]
+  if (!best) return []
+  const spare = SPARE.get(ctx.g.empires[rival]) ?? productionOutlook(ctx, ctx.g.empires[rival]).remaining
+  SPARE.set(ctx.g.empires[rival], spare)
+  const n = Math.min(HIRED, Math.floor(spare / Math.max(1, unitCost(ctx, ctx.g.empires[rival], unitType(best.type), from))))
+  return n > 0 ? Array.from({ length: n }, (_, i) => ({ ...best, id: `${best.id}+${i}` })) : []
+}
+/** How many of them at most. */
+const HIRED = 3
+/**
+ * How much of the odds with those bought units counts. In the 124 games areas that looked safe (under 5%), but not once the neighbour had spent its money
+ * (50% or more), fell in 12 cases of 100 within three turns, against 5 of those safe either way; capitals and homelands in 18 against 6. That is
+ * less than where the units stand there already. The Sumerians lost Mesopotamia that way to two units bought the turn before (review, 29 Dec 2026).
+ */
+const ARMING = 0.4
+
+/** The attack to fear most on an area; with `arming`, once the rivals have spent their money next door. */
+export function attackOn(position: Ctx, area: AreaId, id: EmpireId, arming = false): Attack {
   const ctx = position.unitsByArea ? position : sorted(position)
   const { empires } = ctx.g
   let most: Attack = { odds: 0, units: [] }
   const here = ctx.unitsByArea!.get(area) ?? []
   for (const [rival, comers] of comersTo(ctx, area, id)) {
-    if (!comers.length || bound(ctx, rival, id)) continue
+    if (bound(ctx, rival, id)) continue
+    const next = arming ? comers.find((x) => !x.far) : undefined
+    if (next) next.units = [...next.units, ...hired(ctx, rival, next.from)]
     // The Mitanni came to Mesopotamia from three areas with a Chariot each (Lior's game, 29 Dec 2026): each stack by itself looked harmless. But a landing or a river helps the defence against all of them.
     const ways = [comers, comers.filter((x) => x.over !== 'sea'), comers.filter((x) => x.over === 'land'), comers.filter((x) => !x.far)]
     const tried = new Set<string>()
@@ -129,8 +162,9 @@ export function falls(odds: number, areas: number, turns: number): number {
 /** Rivals come for their own homeland about twice as often (300 cases in the same games). */
 const THEIRS = 2
 /**
- * An empire's own capital and homeland fall more often than its other areas (124 games, 29 Dec 2026): a fifth more at even odds, and from 92% on nearly
- * twice as often where they hold a city of size 3 or more, or belong to a large empire.
+ * An empire's own capital and homeland fall more often than its other areas, a fifth more at even odds and up to nearly twice as often from 92% on where
+ * they hold a city of size 3 or more or belong to a large empire. And more land elsewhere doesn't guard them: from 92% on capitals fell in 40 to 48 cases
+ * of 100 whether the empire had two areas or ten (124 games, 29 Dec 2026), other areas in 39 and 19.
  */
 const heart = (odds: number, prize: boolean): number => 1.2 + (prize ? 0.7 : 0.2) * odds ** 3
 
@@ -142,7 +176,14 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
     .map((area) => ({ area, by: attackOn(ctx, area, id) }))
     // Nobody stands beside these: what still happens to them happens to all alike.
     .filter((x) => x.by.odds > 0 || land.length === 1)
-    .map(({ area, by }) => ({ area, by, chance: Math.min(0.9, falls(by.odds, land.length, turns) * (by.rival && ctx.g.empires[by.rival].homeland === area ? THEIRS : land.length > 1 && [ctx.g.empires[id].capital, ctx.g.empires[id].homeland].includes(area) ? heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY) : 1)) }))
+    .map(({ area, by }) => ({ area, by: { ...by, odds: Math.max(by.odds, by.odds + ARMING * (attackOn(ctx, area, id, true).odds - by.odds)) } }))
+    .map(({ area, by }) => {
+      const { capital, homeland } = ctx.g.empires[id]
+      const theirs = by.rival && ctx.g.empires[by.rival].homeland === area
+      const own = !theirs && land.length > 1 && (area === capital || area === homeland)
+      const more = theirs ? THEIRS : own ? heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY) : 1
+      return { area, by, chance: Math.min(0.9, more * falls(by.odds, own ? Math.min(FEW, land.length) : land.length, turns)) }
+    })
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)
 }

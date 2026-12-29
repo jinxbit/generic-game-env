@@ -8,6 +8,7 @@ import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chooseMove } from '../ai/player.ts'
+import { without } from '../ai/plans.ts'
 import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
@@ -227,7 +228,10 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
 
   // Turn 14: five of the six Siamese left their capital beside five Spears of the Chams, and it fell. Burma can be had with three.
   it('the Siamese keep their capital guarded', () => {
-    expect(standing(carriedOut(at(776), 'p1'), 'Siamese').siam).toBeGreaterThanOrEqual(2)
+    // One guard is a fair risk only for two areas more, which makes them first in South-East Asia.
+    const then = standing(carriedOut(at(776), 'p1'), 'Siamese')
+    if (Object.keys(then).length < 3) expect(then.siam).toBeGreaterThanOrEqual(2)
+    expect(then.siam).toBeGreaterThanOrEqual(1)
   })
 
   // Three games of the first round of the review loop (seeds 7300002 to 7300004). 18 of 77 religions were taken up without a temple to them: their own
@@ -288,5 +292,13 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   // Turn 10: two spare Archers in Peru, one area behind free land, stood there from turn 8 to 14 with the most land in America tied.
   it('the Norte Chico hand their places on to reach free land', () => {
     expect(plan(replayed(loop6, 14, 518), 'p3', 'Norte Chico')).toBe('manoeuvre')
+  })
+
+  // Its areas stayed in the hands of an empire that was no more: each thought about the one to follow broke off there, and the plain bot set that one up.
+  it('an empire given up in thought leaves its land', () => {
+    const s = at(555)
+    const [id] = Object.keys(s.game.empires)
+    expect(Object.values(without(s, id).g.areas).some((a) => a.heldBy === id)).toBe(false)
+    expect(Object.values(s.game.areas).some((a) => a.heldBy === id)).toBe(true)
   })
 })

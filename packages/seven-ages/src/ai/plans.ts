@@ -846,6 +846,8 @@ export function without(state: GameState, empireId: EmpireId): Ctx {
   const { g } = ctx
   for (const u of Object.values(g.units)) if (u.empireId === empireId) delete g.units[u.id]
   for (const l of leadersOf(ctx, empireId)) delete g.leaders[l.id]
+  // Its land is free. Left in the hands of an empire that is no more, every thought about the one to follow broke off there and the plain bot set it up.
+  for (const a of Object.values(g.areas)) if (a.heldBy === empireId) a.heldBy = null
   delete g.empires[empireId]
   return ctx
 }

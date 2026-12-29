@@ -746,7 +746,11 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number): number {
     for (const u of own) if (u.area === area) delete trial.g.units[u.id]
     for (const u of by.units) trial.g.units[u.id] = u
     trial.g.areas[area].heldBy = by.rival ?? null
-    return future(sorted(trial), id, turns)
+    // With the capital goes the treasury. In 124 games (29 Dec 2026) an empire that lost its capital fell from 2.5 glory a Harvest to 0.4 at once and had 1.1
+    // over the three turns after, against 2.9 where it stood.
+    if (trial.g.empires[id].capital === area) Object.assign(trial.g.empires[id], { capital: null, money: 0 })
+    // What is left of an empire that would only cost glory is given up.
+    return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
   }
   return all - WEIGHTS.beside * weakest(ctx, id, turns, IN_DANGER).reduce((n, { area, chance, by }) => n + chance * (all - taken(area, by)), 0)
 }

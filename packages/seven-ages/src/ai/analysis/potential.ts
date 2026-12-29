@@ -371,9 +371,15 @@ export function sharesOf(ctx: Ctx, me: PlayerId): Map<PlayerId, number> {
   const left = turnsLeft(ctx)
   for (const x of Object.values(ctx.g.empires)) if (standing.has(x.owner)) standing.set(x.owner, standing.get(x.owner)! + left * gloryNow(ctx, x))
   const first = [...others].sort((a, b) => standing.get(b)! - standing.get(a)!)[0]
-  return new Map(others.map((p) => [p, p === first ? HIGH_PERFORMER : WEIGHTS.rivals / Math.max(1, others.length)]))
+  const usual = WEIGHTS.rivals / Math.max(1, others.length)
+  if (!WEIGHTS.sense) return new Map(others.map((p) => [p, p === first ? HIGH_PERFORMER : usual]))
+  // Who is nearly level with the first counts nearly as much: a glory more or less for one of two such players made the same move look cheap, and taking it back a gain.
+  const top = standing.get(first) ?? 0
+  return new Map(others.map((p) => [p, usual + (HIGH_PERFORMER - usual) * Math.max(0, 1 - (top - standing.get(p)!) / Math.max(1, NEARLY * top))]))
 }
 const HIGH_PERFORMER = 0.6
+/** Behind the first by this part of its glory a player is like any other. */
+const NEARLY = 0.15
 /** Glory at a Harvest a new religion has to bring on balance: in doubt an empire rather stays out. What else religions let their followers do isn't counted yet. */
 const DOUBT = 0.3
 
@@ -434,14 +440,15 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     // An empire with an area in disorder may not adopt (08.031): order first.
     if (Object.values(ctx.g.empires).some((o) => o.id !== e.id && religionsOf(o).includes(def.religion!) && inRangeOfEmpire(ctx, e, o.id))) ways.push({ r: def.religion, artefact: def.id, from: unrest.length ? 1 : 0 })
   }
-  // Leaving one that mostly pays the others.
+  // Leaving one that mostly pays the others. What the rest pays shrinks as well: counted whole, taking up a religion to leave it again looked like a gain.
+  const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room)) : faithGlory(at, me))
   const leaving = religionsOf(e).map((r): Faith => {
     const { ctx: trial } = new Trial(ctx)
     const me = trial.g.empires[e.id]
     me.cardArtefacts = me.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.religion !== r)
     for (const a of areasOf(ctx, e.id)) if (trial.g.areas[a].temple?.religion === r) trial.g.areas[a].temple = null
     const at = sorted(trial)
-    return { ...others(at, r), sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithGlory(at, me), religion: r, adopt: false, leave: true }
+    return { ...others(at, r), sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithStays(at, me), religion: r, adopt: false, leave: true }
   })
   const out = [still]
   for (let k = 1; k <= times; k++) {

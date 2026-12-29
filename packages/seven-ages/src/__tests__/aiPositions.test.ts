@@ -13,8 +13,8 @@ import { gameDefinition, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
-import shang from './fixtures/positions/shang-spread.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
+import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -37,11 +37,18 @@ function reached(p: Position): GameState {
 /** The same for one of its games with itself, kept as the seed and the packed log up to there. */
 function replayed(p: { seed: number; rulesVersion: number; log: string }): GameState {
   const start = newGame({ players: 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3, endAfterTurn: 14 } })
-  return (JSON.parse(gunzipSync(Buffer.from(p.log, 'base64')).toString()) as LoggedAction[]).reduce<GameState>((s, entry) => {
-    const r = applyLoggedAction(s, entry)
-    if (!r.ok) throw new Error(r.error)
-    return r.state as GameState
-  }, start)
+  return unpacked(p.log).reduce(entered, start)
+}
+const unpacked = (log: string) => JSON.parse(gunzipSync(Buffer.from(log, 'base64')).toString()) as LoggedAction[]
+const entered = (s: GameState, entry: LoggedAction): GameState => {
+  const r = applyLoggedAction(s, entry)
+  if (!r.ok) throw new Error(r.error)
+  return r.state as GameState
+}
+
+/** A game with people in it, kept packed as well, up to its `n`th move. */
+function played({ log, ...p }: Omit<Position, 'actions'> & { log: string }, n: number): GameState {
+  return unpacked(log).slice(0, n).reduce(entered, reached({ ...p, actions: [] }))
 }
 
 /** The computer player carries out the action that is under way, and the position after it. */
@@ -96,12 +103,22 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(units(carriedOut(s, s.pendingPlayerIds[0]))).toBeGreaterThanOrEqual(units(s) + 2)
   })
 
-  // Turn 7: four units to spare beside ten free areas, and three turns in a row nobody marched, as no single march won a first place by itself.
-  it('the Shang choose to spread to the free land around them', () => {
-    const s = replayed(shang)
-    const move = chooseMove(s, 'p3')
-    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
-    const [id] = Object.values(s.game.empires).filter((e) => e.name === 'Shang (Yin)').map((e) => e.id)
-    expect(move.placements.find((x) => x.empireId === id)).toMatchObject({ face: 'manoeuvre' })
+  // Turn 6 of a game without an end: two empires of the same player took up Pantheism for 1 glory at once. Every follower more pays those with the most
+  // temples, here the leading player's Sumerians, and one of them pushed the player's own Mitanni down.
+  it('an empire doesn’t follow a religion that pays the leader more than its own player', () => {
+    for (const [n, name] of [[289, 'Sea People'], [292, 'Kingdom of Israel & Judah']] as const) {
+      const s = played(longGame, n)
+      const then = carriedOut(s, 'p5')
+      expect(Object.values(then.game.empires).find((e) => e.name === name)?.cardArtefacts).not.toContain('pantheism')
+    }
+  })
+
+  // The same game, played well: nothing that makes the computer player more careful may keep these at home.
+  it('the Shang and the Beaker People spread with single units', () => {
+    const areas = (s: GameState, name: string) => Object.keys(standing(s, name)).length
+    for (const [n, name, more] of [[212, 'Shang (Yin)', 2], [264, 'Beaker People', 6]] as const) {
+      const s = played(longGame, n)
+      expect(areas(carriedOut(s, s.pendingPlayerIds[0]), name)).toBeGreaterThanOrEqual(areas(s, name) + more)
+    }
   })
 })

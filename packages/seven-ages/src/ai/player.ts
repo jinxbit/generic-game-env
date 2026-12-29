@@ -47,7 +47,7 @@ import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
-import { gloryNow, moneyGlory } from './goals/sources.ts'
+import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
@@ -641,20 +641,41 @@ const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id ==
 function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
   const shares = sharesOf(ctx, me)
   const brief = WEIGHTS.sense * (1 - 1 / Math.max(1, lasting(turns)))
-  const paid = (at: Ctx) => Object.values(at.g.empires).reduce((n, e) => n + (shares.get(e.owner) ?? 0) * (gloryNow(at, e) - brief * moneyGlory(at, e)), 0)
+  // What a religion hands them lasts, as the forecast has it for the empire's own part: counted for less here, an adoption that feeds the leader more than itself passed.
+  const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * turns) / Math.max(1, lasting(turns)) - 1)
+  const paid = (at: Ctx) => {
+    const by = new Map<PlayerId, number>()
+    for (const e of Object.values(at.g.empires)) if (shares.has(e.owner)) by.set(e.owner, (by.get(e.owner) ?? 0) + gloryNow(at, e) - brief * moneyGlory(at, e) + (lasts ? lasts * faithGlory(at, e) : 0))
+    return by
+  }
   const now = paid(sorted(ctx))
-  return (then) => now - paid(sorted(then))
+  return (then) => {
+    const at = sorted(then)
+    const by = paid(at)
+    // By who is ahead then as well: what lifts a rival to the top counts as given to the first.
+    const later = WEIGHTS.sense ? sharesOf(at, me) : shares
+    return [...shares].reduce((n, [p, share]) => n + Math.max(share, later.get(p) ?? 0) * ((now.get(p) ?? 0) - (by.get(p) ?? 0)), 0)
+  }
 }
 
 /**
  * What the player's other empires stand to lose where one of its own settles in their homeland: it doesn't attack its own, so they can't have it back.
- * They'd often have lost it for good anyway, so half of it counts.
+ * They'd often have lost it for good anyway, so half of it counts. With WEIGHTS.sense also what they earn less from now on.
  */
 function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) => number {
+  // What its own action takes from them, like the most areas somewhere, or a place in a religion, which lasts: the forecast of the empire that acts doesn't see
+  // it any more once it is done.
+  const [brief, long] = [lasting(turns), Math.max(lasting(turns), SETTLES * turns)]
+  const rate = (at: Ctx) => empiresOf(at, me).reduce((n, e) => {
+    if (e.id === id) return n
+    const faith = faithGlory(at, e)
+    return n + long * faith + brief * (gloryNow(at, e) - moneyGlory(at, e) - faith)
+  }, 0)
+  const had = WEIGHTS.sense ? rate(sorted(ctx)) : 0
   const homes = !WEIGHTS.apart ? [] : empiresOf(ctx, me).flatMap((e) => (e.id !== id && e.homeland ? [e.homeland] : []))
   const ours = (at: Ctx) => homes.filter((a) => at.g.areas[a]?.heldBy === id).length
   const now = ours(ctx)
-  return (then) => (homes.length ? -turns * (ours(then) - now) : 0)
+  return (then) => (homes.length ? -turns * (ours(then) - now) : 0) + (WEIGHTS.sense ? rate(sorted(then)) - had : 0)
 }
 
 /** The goal an empire goes for, and the next best, in a sentence. */
@@ -885,7 +906,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
 
 /**
  * Units that aren't needed to hold their area, each to free land of its own next door, land its card scores first. The usual plan adds one march after
- * the other by its own worth, and a step that alone wins no first place looks like nothing: the Shang stood three turns beside ten free areas (29 Dec 2026).
+ * the other by its own worth, and a step that alone wins no first place looks like nothing: the Shang of the review stood three turns beside ten free areas.
  */
 function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[] {
   const ctx = sorted(readingContext(start))

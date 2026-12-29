@@ -260,7 +260,7 @@ function planUpkeep(state: GameState, ev: Evaluator): BuildPlanPart | null {
 
 // ---------------------------------------------------------------- moves
 
-interface PlanMove {
+export interface PlanMove {
   unitIds: UnitId[]
   leaderIds?: LeaderId[]
   path: AreaId[]

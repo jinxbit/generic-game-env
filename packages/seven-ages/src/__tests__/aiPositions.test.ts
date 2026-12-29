@@ -31,6 +31,7 @@ import loop4b from './fixtures/positions/loop-7300004-10100.json' with { type: '
 import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
 import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
 import ipad5 from './fixtures/positions/ipad-9000005.json' with { type: 'json' }
+import ipad14 from './fixtures/positions/ipad-9000014.json' with { type: 'json' }
 import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
@@ -294,6 +295,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const then = carriedOut(replayed(ipad5), 'p3')
     expect(then.game.areas.palestine.disordered).toBeFalsy()
     expect(Object.values(then.game.areas).filter((a) => a.heldBy === then.game.areas.palestine.heldBy && a.temple?.religion === 'judaism').length).toBeGreaterThanOrEqual(2)
+  })
+
+  // Turn 9, with $0: order in Mesopotamia had cost them $5 the turn before, and a temple to Hinduism in Persia took it away again for good, 12 glory by the end.
+  it('the Elamites keep their homeland in order', () => {
+    const then = carriedOut(replayed(ipad14), 'p5')
+    expect(['mesopotamia', 'makram'].filter((a) => then.game.areas[a].disordered)).toEqual([])
   })
 
   // Turn 9: $30, eight areas with a unit each and free land all around, and they traded.

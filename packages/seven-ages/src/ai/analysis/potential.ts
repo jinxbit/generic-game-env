@@ -397,16 +397,21 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     const { ctx: trial } = new Trial(ctx)
     const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
-    for (const a of areasOf(ctx, e.id)) trial.g.areas[a].disordered = false
+    // Order comes back only where it can be paid for.
+    if (!WEIGHTS.whole || !unrest.length || disorderCost(ctx, e, unrest) <= Math.max(e.money, productionOutlook(ctx, e).remaining)) for (const a of unrest) trial.g.areas[a].disordered = false
     const work = sorted(trial)
     let [n, income] = [0, 0]
+    /** Its temples to other religions next door, which one here puts in disorder (08.047). In 40 deals of the iPad (29 Dec 2026) such a temple came 77 times, and the area it cost mostly stayed in disorder to the end. */
+    const torn = (a: AreaId) => (WEIGHTS.whole ? (ix(ctx).neighbours.get(a) ?? []).filter((b) => ctx.g.areas[b]?.heldBy === e.id && ctx.g.areas[b].temple && ctx.g.areas[b].temple!.religion !== r) : [])
+    const places = WEIGHTS.whole ? [...sites.filter((a) => !torn(a).length), ...sites.filter((a) => torn(a).length)] : sites
     return () => {
-      const site = ctx.opts.deusVult ? sites[n] : undefined
+      const site = ctx.opts.deusVult ? places[n] : undefined
       n++
       if (site) {
         const before = areaIncome(work, me, site)
         trial.g.areas[site].temple = { religion: r, empireId: e.id }
         income += before - areaIncome(work, me, site)
+        for (const a of torn(site)) trial.g.areas[a].disordered = true
       }
       // A temple counts by the income of its area, so the same Civilise also grows a city under one.
       const city = grownUnder(work, me, r)[0]

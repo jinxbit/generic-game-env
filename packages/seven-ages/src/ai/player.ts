@@ -1364,7 +1364,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
   const sober = (hoped: number, turns: number) => (long ? (hoped + NEWCOMERS * turns) / 2 : hoped)
-  const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED ? SURE : 1)
+  const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
   const goesOn = () => {
     const hoped = survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
     return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns)
@@ -1401,6 +1401,12 @@ const NEWCOMERS_SHORT = 2.4
  * and is so where more turns are left than those games had.
  */
 const SURE = 0.25
+/**
+ * Turns before an empire is given up that easily. Of 129 given up in 38 deals (iPad, 29 Dec 2026) those of four turns and more made way for 13.3 glory where
+ * 7.4 were expected of them, as was said; those started the turn before for 15.6, no more than the 16 expected of them, where 23 were said: two starts for
+ * one empire, seven times for a card that had been in the hand all along.
+ */
+const SETTLING = 3
 
 /** How far the forecasts of an empire and of the one to follow may be wrong. Where the empire's own record speaks, only the new one's is a guess. */
 function doubt(ctx: Ctx, ev: Evaluator, id: EmpireId): number {

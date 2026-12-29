@@ -6,9 +6,11 @@ import type { GameState } from '@game-platform/seven-ages/rules'
 
 self.onmessage = ({ data: { id, state, player, action, numbers } }: MessageEvent<{ id: number; state: GameState; player: PlayerId; action: GameAction; numbers: Weights }>) => {
   try {
-    // A number this version of the AI has never heard of, and that was in use: a later or another version played.
+    // A number this version of the AI has never heard of, and that was in use: another version played. Only the known ones
+    // are set, since `tuned` would leave the others behind, to look known at the next question.
+    const known = Object.fromEntries(Object.entries(numbers).filter(([k]) => k in WEIGHTS)) as Weights
     const strange = Object.entries(numbers).some(([k, n]) => n && !(k in WEIGHTS))
-    const thought = tuned(numbers, () => explain(state, player, action))
+    const thought = tuned(known, () => explain(state, player, action))
     self.postMessage({ id, thought: { ...thought, same: thought.same && !strange } })
   } catch (error) {
     self.postMessage({ id, error: error instanceof Error ? error.message : String(error) })

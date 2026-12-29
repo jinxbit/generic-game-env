@@ -9,7 +9,7 @@
 
 import { createRandom, type Random } from '@game-platform/sdk'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { cardById } from '../data/cards/index.ts'
+import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { leaderOutlook, STAGES } from '../engine/civilise.ts'
 import { sorted, type Ctx } from '../engine/context.ts'
@@ -868,12 +868,15 @@ export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[
   const hand = ctx.g.players[me].hand
   const searching = searchesEmpire(state, me, ev)
   if (searching && (WEIGHTS.redraw >= 2 || (WEIGHTS.redraw && !empiresOf(ctx, me).length))) return [...hand]
-  const least = searching ? 0.8 : 0.35
+  // A Destiny with a full hand draws only for what is given up, so any card worth less than one from the deck goes: in a full game six Destinies with
+  // cards of the third and fourth age in the hand changed nothing.
+  const usual = WEIGHTS.sense && !searching ? ALL_CARDS.reduce((n, c) => n + cardWorth(state, me, c.id), 0) / ALL_CARDS.length : 0
+  const least = searching ? 0.8 : usual || 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.
     .map((id) => ({ id, worth: searching && startable(ctx, id) ? cardById(id).value / 7 : cardWorth(state, me, id) }))
     .sort((a, b) => b.worth - a.worth)
-    .slice(searching ? 2 : 3)
+    .slice(searching ? 2 : usual ? 0 : 3)
     .filter((c) => c.worth < least)
     .map((c) => c.id)
 }

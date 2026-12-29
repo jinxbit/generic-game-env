@@ -40,7 +40,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { countsFor, type Aim, foothold, footing, forecast, homeless, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { type Attack, weakest } from './analysis/falls.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
@@ -51,7 +51,7 @@ import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
-import { tradeOutlook, tradeUnderWay } from './trades.ts'
+import { progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
@@ -748,6 +748,15 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number): number {
   }
   return all - WEIGHTS.beside * weakest(ctx, id, turns, IN_DANGER).reduce((n, { area, chance, by }) => n + chance * (all - taken(area, by)), 0)
 }
+/**
+ * The chance that an empire with a single area lives through the next turns. One battle ends it, so it is what stands next door that counts, not what befell
+ * such empires on average (`foothold`): the Crusaders came to Palestine beside eight Assyrian units, 96% against them, the turn after the Phoenicians had
+ * died in Syria, and were gone the same turn.
+ */
+function survives(ctx: Ctx, id: EmpireId, turns: number): number {
+  if (!WEIGHTS.beside || areasOf(ctx, id).length > 1) return 1
+  return 1 - WEIGHTS.beside * Math.max(0, weakest(sorted(ctx), id, turns, 1)[0]?.chance ?? 0)
+}
 /** How many areas in danger are looked at. */
 const IN_DANGER = 3
 /** What an empire could earn if nothing of it falls. */
@@ -931,6 +940,13 @@ function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[
   return out.sort((a, b) => good(b.path[0]) - good(a.path[0]))
 }
 
+/** Glory the progress of its best trade is worth over the turns ahead, played with its best card. */
+function outOfTheDark(ctx: Ctx, ev: Evaluator, empireId: EmpireId): number {
+  const card = Math.max(0, ...ctx.g.players[empire(ctx, empireId).owner!].hand.map((c) => cardById(c).value))
+  const gains = rankedTradePartners(ctx, empire(ctx, empireId)).map((id) => progressAhead(ctx, ev.turns, empireId, id, tradeOdds(ctx, empireId, id, card)))
+  return Math.max(0, ...gains)
+}
+
 /**
  * What an empire's actions are worth by the glory they lead to. With WEIGHTS.greedy that is all, but for Destiny and Trade, which bring means of later
  * glory only; with WEIGHTS.foresee it is added to what the action looks worth by the older judgement. Giving the empire up is judged by the best one its player could start next
@@ -943,6 +959,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const share = WEIGHTS.greedy ? 1 : WEIGHTS.foresee
   const trade = potential.first.find((x) => x.act === 'trade')
   if (trade) worth.set('trade', (WEIGHTS.greedy ? WEIGHTS.means : 1) * (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
+  if (WEIGHTS.greedy && WEIGHTS.sense && worth.has('trade')) worth.set('trade', worth.get('trade')! + outOfTheDark(ctx, ev, empireId))
   const judged = gloryAhead(ctx, me, ev, empireId)
   const idle = WEIGHTS.greedy ? judged(ctx, 'destiny') : 0
   for (const act of ['manoeuvre', 'production', 'civilise'] as const) {
@@ -966,7 +983,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience))
+  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience))
 }
 
 /** Whether an action left an empire as it was, but for its money. */
@@ -1003,6 +1020,9 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
   const hurt = weapon(now, me, turns)
   // Two empires that want the same land "take space from each other" (Lior, 28 Dec 2026): what the player's others could still earn counts as well.
   const others = quick || !WEIGHTS.apart ? [] : empiresOf(now, me).map((e) => ({ id: e.id, before: potentialOf(now, e.id, turns).value }))
+  // With two places free a modest empire keeps no better one out, and one of its empires can draw the next: in a full game the Andronovo waited in the hand
+  // for three turns while the Minoans earned 1 glory a Harvest alone.
+  const picky = !WEIGHTS.sense || empiresOf(now, me).length + 1 >= maxEmpires(now)
   const found = rankStarts(state, me, ev, quick).flatMap(({ action, id, built }) => {
     if (!id) return []
     // A start that has to fight for its land is as good as the average of a few battles, not as one of them happened to go.
@@ -1018,15 +1038,17 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     let [glory, value] = [-beside * ends.length, 0]
     for (const end of ends) {
       const then = readingContext(end)
-      glory += lasting(turns) * hurt(then) + SETTLES * others.reduce((n, x) => n + (end.game.empires[x.id] ? potentialOf(then, x.id, turns).value : 0) - x.before, 0)
+      const lives = end.game.empires[id] ? survives(then, id, turns) : 1
+      glory += lives * lasting(turns) * hurt(then) + SETTLES * others.reduce((n, x) => n + (end.game.empires[x.id] ? potentialOf(then, x.id, turns).value : 0) - x.before, 0)
       if (!end.game.empires[id]) continue
       const promise = potentialOf(then, id, turns).value
       value += promise
-      glory += forecast(then, id, promise, turns, true) - Math.min(1, SPOILT * spoilt) * promise
+      glory += lives * forecast(then, id, promise, turns, true) - Math.min(1, SPOILT * spoilt) * promise
     }
-    return [{ action, glory: glory / ends.length, weak: turns >= NEWCOMER_NEEDS && value / ends.length < POOR * turns }]
+    return [{ action, glory: glory / ends.length, weak: picky && turns >= NEWCOMER_NEEDS && value / ends.length < POOR * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) }]
   })
-  return found.sort((a, b) => b.glory - a.glory)[0] ?? null
+  // A strong blow that earns nothing of its own is no reason to refuse the good starts beside it: the Thracians in Thracia kept the Numidians in the hand.
+  return found.sort((a, b) => WEIGHTS.sense * (Number(a.weak) - Number(b.weak)) || b.glory - a.glory)[0] ?? null
 }
 /** How often the battles of a start are tried. */
 const BATTLES = 5

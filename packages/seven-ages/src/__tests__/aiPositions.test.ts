@@ -18,6 +18,7 @@ import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'j
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
+import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -39,9 +40,9 @@ function reached(p: Position): GameState {
 }
 
 /** The same for one of its games with itself, kept as the seed and the packed log up to there. */
-function replayed(p: { seed: number; rulesVersion: number; log: string }): GameState {
-  const start = newGame({ players: 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3, endAfterTurn: 14 } })
-  return unpacked(p.log).reduce(entered, start)
+function replayed(p: { seed: number; rulesVersion: number; log: string }, endAfterTurn = 14, n = Infinity): GameState {
+  const start = newGame({ players: 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3, endAfterTurn } })
+  return unpacked(p.log).slice(0, n).reduce(entered, start)
 }
 const unpacked = (log: string) => JSON.parse(gunzipSync(Buffer.from(log, 'base64')).toString()) as LoggedAction[]
 const entered = (s: GameState, entry: LoggedAction): GameState => {
@@ -149,5 +150,59 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const s = replayed(mitanniSpread)
     expect(Object.keys(standing(s, 'Mitanni'))).toEqual(['alamut'])
     expect(Object.keys(standing(carriedOut(s, s.pendingPlayerIds[0]), 'Mitanni')).length).toBeGreaterThanOrEqual(4)
+  })
+
+  // A game without an end, seed 7300001 (29 Dec 2026), by the moves that lead to each decision.
+  const at = (n: number) => replayed(fullGame, 0, n)
+  const plan = (s: GameState, player: string, name: string) => {
+    const move = chooseMove(s, player)
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    const own = move.placements.find((p) => p.empireId && s.game.empires[p.empireId].name === name)
+    return own?.plan ?? own?.face
+  }
+
+  // Turns 8 and 11: on level 7 an empire makes no more progress by itself. 161 of the first 300 empire turns were spent so, and 8 trades were made.
+  it('an empire in a Dark age trades to get out of it', () => {
+    expect(plan(at(359), 'p5', 'Babylonians')).toBe('trade')
+    expect(plan(at(555), 'p4', 'Aryans')).toBe('trade')
+  })
+
+  // Turn 2: the one card that could start was played for a small event with the Start marker already down.
+  it('the only empire to start isn’t played as an event', () => {
+    expect(chooseMove(at(39), 'p1').type).not.toBe('PLAY_EVENT')
+  })
+
+  // Turn 4: two places free, the Andronovo in the hand, and no start until turn 7. Turn 10: a strong blow that earned nothing was judged best, and so none of four was started.
+  it('a free place is filled', () => {
+    const move = chooseMove(at(135), 'p1')
+    expect(move.type === 'PLACE_MARKERS' && move.placements.some((p) => p.face === 'start')).toBe(true)
+    expect(chooseMove(at(478), 'p1').type).toBe('START_EMPIRE')
+  })
+
+  // Turn 4: a full hand with cards of the third and fourth age, and a Destiny that changed nothing.
+  it('a Destiny with a full hand gives up cards of later ages', () => {
+    for (const [n, player] of [[171, 'p1'], [173, 'p2']] as const) {
+      const move = chooseMove(at(n), player)
+      expect(move.type === 'DESTINY' && move.discard.length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  // Turn 12: 3 glory a Harvest, $47 and the first place in Money, given up for an empire that earned 3 in all.
+  it('the Andronovo aren’t given up while they earn', () => {
+    expect(plan(at(612), 'p1', 'Andronovo')).not.toBe('discard')
+  })
+
+  // Turns 18 and 19: the Phoenicians in Syria, then the Crusaders in Palestine, each beside eight units of the Assyrians and gone the same turn.
+  it('no empire starts beside an army that would end it at once', () => {
+    for (const n of [994, 1074]) {
+      const move = chooseMove(at(n), 'p1')
+      if (move.type !== 'START_EMPIRE') throw new Error(move.type)
+      expect(['syria', 'palestine']).not.toContain(move.starts?.[0] ?? 'syria')
+    }
+  })
+
+  // Turn 14: five of the six Siamese left their capital beside five Spears of the Chams, and it fell.
+  it('the Siamese keep their capital guarded', () => {
+    expect(standing(carriedOut(at(776), 'p1'), 'Siamese').siam).toBeGreaterThanOrEqual(3)
   })
 })

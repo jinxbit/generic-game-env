@@ -818,7 +818,8 @@ export const forecast = (ctx: Ctx, id: EmpireId, value: number, turns: number, y
  * have spread some turns later, so only the next few count.
  */
 export function foothold(ctx: Ctx, id: EmpireId, turns: number): number {
-  return areasOf(ctx, id).length > 1 ? 1 : 1 - WIPED_OUT * Math.min(turns, 4)
+  // With `beside` it is judged by who stands next to it (player.ts `survives`).
+  return WEIGHTS.beside || areasOf(ctx, id).length > 1 ? 1 : 1 - WIPED_OUT * Math.min(turns, 4)
 }
 /** The chance each turn that an empire's only area falls. */
 const WIPED_OUT = 0.04
@@ -865,7 +866,7 @@ export function footing(ctx: Ctx, id: EmpireId, turns: number): number {
 }
 const ARMY = 0.0095
 /** Turns left at the start of the games those were measured in. */
-const MEASURED = 13
+export const MEASURED = 13
 const INCOME = 0.006
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */

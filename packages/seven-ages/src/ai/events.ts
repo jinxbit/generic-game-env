@@ -23,13 +23,14 @@ import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, eventMoment, MOMENT_TIMING, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
+import { actionEffect, ageOfEmpire, areaEntries, empiresOf, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
+import { maxEmpires } from '../engine/turn.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
-import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
+import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts, startable } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
 
 type EventPlay = Extract<GameAction, { type: 'PLAY_EVENT' }>
@@ -59,7 +60,14 @@ function attempt(state: GameState, action: GameAction, seed: number): GameState 
 }
 
 /** What an event has to bring to be worth its card: less and less as the turns left to use the card run out. */
-const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId)
+const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => (WEIGHTS.sense && toStart(state, me, cardId) ? Infinity : WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId))
+
+/** Whether a card is needed to fill a free place: no other in the hand could start in its stead. The Akkadians were once played for a small event with the Start marker already down for them. */
+function toStart(state: GameState, me: PlayerId, cardId: number): boolean {
+  const ctx = readingContext(state)
+  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
+  return free > 0 && startable(ctx, cardId) && ctx.g.players[me].hand.filter((id) => startable(ctx, id)).length <= free
+}
 
 let glancing = false
 

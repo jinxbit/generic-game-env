@@ -70,6 +70,8 @@ export function falls(odds: number, areas: number, turns: number): number {
 
 /** Rivals come for their own homeland about twice as often (300 cases in the same games). */
 const THEIRS = 2
+/** An empire's own capital and homeland fall more often than its other areas (124 games, 29 Dec 2026: at odds of 92% and more 39% against 27% within three turns, of empires with many areas). */
+const HEART = 1.4
 
 /** The land areas most likely to fall, the likeliest first, each with the attack to fear most. */
 export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { area: AreaId; chance: number; by: Attack }[] {
@@ -79,7 +81,7 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
     .map((area) => ({ area, by: attackOn(ctx, area, id) }))
     // Nobody stands beside these: what still happens to them happens to all alike.
     .filter((x) => x.by.odds > 0 || land.length === 1)
-    .map(({ area, by }) => ({ area, by, chance: Math.min(0.9, falls(by.odds, land.length, turns) * (by.rival && ctx.g.empires[by.rival].homeland === area ? THEIRS : 1)) }))
+    .map(({ area, by }) => ({ area, by, chance: Math.min(0.9, falls(by.odds, land.length, turns) * (by.rival && ctx.g.empires[by.rival].homeland === area ? THEIRS : land.length > 1 && [ctx.g.empires[id].capital, ctx.g.empires[id].homeland].includes(area) ? HEART : 1)) }))
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)
 }

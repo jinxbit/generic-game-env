@@ -6,19 +6,17 @@
 // held). Only cards the viewer can see get one: a hidden card is a null in
 // the redacted hand, and has nothing to hover.
 //
-// The card: its empire face (ages, with the special starting ages and their
-// conditions (../startConditionsText.ts), value, the age and level it would
-// start at now or why it can't, money, trade number, leaders (named ones with their types), start areas,
+// The card: its empire face (ages, value, its start conditions with the age and
+// level it would start at now or why it can't (../StartConditions.tsx), trade
+// number, leaders (named ones with their types),
 // whether it is Barbarian and what it can't build (../Limits.tsx), its
 // ambitions (glory categories, ../Ambitions.tsx), the special with what the engine runs), its artefact and its event (when it
 // may be played, its text, and whether this version runs it).
 
 import type { MouseEvent } from 'react'
 import { cardById, hasCard } from '../../data/cards/index.ts'
-import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { agesText } from '../agesText.ts'
-import { conditionalStarts, onlyIfText, hasSetup, setupText, startAreasText, startMoneyText } from '../startConditionsText.ts'
+import { StartConditions } from '../StartConditions.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, cardLimits } from '../Limits.tsx'
@@ -51,19 +49,6 @@ export function cardHover(t: Table, card: number | null | undefined) {
 export function CardTipCard({ t, id }: { t: Table; id: number }) {
   const c = cardById(id)
   const e = c.empire
-  let start: ReturnType<typeof startAge> | null = null
-  try {
-    start = startAge(t.ctx, c)
-  } catch {
-    start = null
-  }
-  const starts = startAreasText(e, t.areaName)
-  const nameOf = (a: string) => {
-    const grid = t.g.map.areas.find((x) => x.id === a)?.grid
-    return grid ? `${t.areaName(a)} (${grid})` : t.areaName(a)
-  }
-  const special = conditionalStarts(e, nameOf)
-  const onlyIf = onlyIfText(e, nameOf)
   return (
     <div className="flex w-80 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} card`}>
       <div className="flex items-center gap-1.5">
@@ -74,26 +59,10 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
           {c.value}
         </span>
       </div>
-      <div className="text-neutral-300">
-        Empire · age{e.ages.length === 1 ? '' : 's'} {agesText(e.ages)}
-        {onlyIf ? `, ${onlyIf}` : ''}
-      </div>
-      {special.length > 0 && (
-        <div className="text-amber-200">
-          {special.map((x, i) => (
-            <div key={i}>
-              Also age{x.ages.length === 1 ? '' : 's'} {agesText(x.ages)} {x.when}
-            </div>
-          ))}
-          {(e.startConditions || e.startAreaAges) && !t.g.lateSpecials ? <div className="text-neutral-500">Printed only: this game's rules version doesn't apply these.</div> : null}
-        </div>
-      )}
-      {start && ('age' in start ? <div className="text-emerald-300">Could start now: age {start.age}, level {start.level}</div> : <div className="text-neutral-400">{start.problem}</div>)}
+      <StartConditions g={t.g} card={c} now={t.ctx} />
       <div className="text-neutral-400">
-        {startMoneyText(e)} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
-        {hasSetup(e) ? ` · set-up ${setupText(e)}` : ''}
+        Trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
       </div>
-      {starts && <div className="text-neutral-400">Starts in {starts}</div>}
       <LimitsLine limits={cardLimits(t.g, c)} />
       {e.namedLeaders?.length ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-neutral-400">

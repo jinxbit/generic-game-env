@@ -1,38 +1,5 @@
 [
  {
-  "id": 1,
-  "kind": "guard",
-  "game": "logs/duel-7300003-01001.json.gz",
-  "seat": "Erin",
-  "empire": "Babylonians",
-  "note": "",
-  "known": true,
-  "index": 65,
-  "check": "A.n('mesopotamia')>=3"
- },
- {
-  "id": 2,
-  "kind": "guard",
-  "game": "logs/duel-7300003-01001.json.gz",
-  "seat": "Dave",
-  "empire": "Oxus",
-  "note": "",
-  "known": true,
-  "index": 116,
-  "check": "A.n('oxiana')>=3"
- },
- {
-  "id": 3,
-  "kind": "guard",
-  "game": "logs/duel-7300003-01001.json.gz",
-  "seat": "Erin",
-  "empire": "Hellenes",
-  "note": "",
-  "known": true,
-  "index": 119,
-  "check": "A.n('greece')>=3"
- },
- {
   "id": 4,
   "kind": "guard",
   "game": "logs/duel-7300003-10110.json.gz",
@@ -108,28 +75,6 @@
   "known": true,
   "index": 103,
   "check": "A.n('alamut')>=3"
- },
- {
-  "id": 11,
-  "kind": "guard",
-  "game": "logs/duel-7300011-01100.json.gz",
-  "seat": "Erin",
-  "empire": "Babylonians",
-  "note": "",
-  "known": true,
-  "index": 59,
-  "check": "A.n('mesopotamia')>=3"
- },
- {
-  "id": 12,
-  "kind": "guard",
-  "game": "logs/duel-7300011-01100.json.gz",
-  "seat": "Alice",
-  "empire": "Pharaonic",
-  "note": "",
-  "known": true,
-  "index": 355,
-  "check": "A.n('egypt')>=2"
  },
  {
   "id": 13,

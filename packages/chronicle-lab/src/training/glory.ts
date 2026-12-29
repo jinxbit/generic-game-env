@@ -13,9 +13,10 @@
 //
 // It runs in the browser: the game is replayed there anyway, to watch it.
 import {
-  ambitionContest, ambitionExtras, ambitionOf, ambitionStanding, areasOf, cardById, contextFor, countsAsArea, extraAmbitionOf, gloryCategoriesOf, harvestWhat, inRegion, ix, readingContext, resourceCounts,
-  siteReligions, sorted, startAge, unitType, type AreaId, type ChronicleEvent, type Empire, type EmpireId, type GameData, type GameState, type GloryCategory, type HarvestLine,
+  ambitionContest, ambitionExtras, ambitionOf, ambitionStanding, areasOf, cardById, contextFor, countsAsArea, extraAmbitionOf, gloryCategoriesOf, harvestWhat, inRegion, ix, readingContext, religionsOf, resourceCounts,
+  siteReligions, sorted, startAge, unitType, type AreaId, type ChronicleEvent, type Empire, type EmpireId, type GameAction, type GameData, type GameState, type GloryCategory, type HarvestLine,
 } from '@game-platform/seven-ages/glory'
+import { ROUTINE } from './routine.ts'
 
 type Ctx = ReturnType<typeof readingContext>
 
@@ -83,7 +84,25 @@ export interface Told {
   areas: AreaId[]
   /** An event card: who played it and on what (an empire, an area, a player); its later lines have those of the card. */
   player?: string
+  by?: string
   target?: string | null
+}
+
+/** A move somebody made, with the position it was made in: enough to ask the AI why. */
+export interface Asked {
+  /** Its place in the log. */
+  at: number
+  player: string
+  state: GameState
+  action: GameAction
+}
+
+/** An action chosen for an empire that never came to be, and what became of it. */
+export interface Idle {
+  /** Null where none was chosen. */
+  action: string | null
+  fate: 'heresy' | 'passed' | 'fell' | 'none'
+  why: string
 }
 
 export interface TurnOf {
@@ -97,6 +116,14 @@ export interface TurnOf {
   harvest?: { lines: HarvestLine[]; paid: Record<EmpireId, number> }
   /** By player: the empires on the cards in hand that could have been started, as the turn's actions were chosen. */
   hands: Record<string, { name: string; glory: string[] }[]>
+  /** By player: where they chose the actions of their empires. */
+  chose: Record<string, Asked>
+  /** By empire: the moves that carried its actions out. */
+  moves: Record<EmpireId, Asked[]>
+  /** The empires that were there and did nothing, and why. */
+  idle: Record<EmpireId, Idle>
+  /** Levels won and lost, in order, with the log's own reason. */
+  levels: { id: EmpireId; by: number; why: string }[]
 }
 
 export interface GloryStory {
@@ -276,10 +303,13 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
   let glory: Record<EmpireId, Standings> = {}
   let known = states[0]
   let open: TurnOf | null = null
+  /** Who put a Heresy on an empire's card, by that empire. */
+  const heresies = new Map<EmpireId, { by: EmpireId | null; turn: number }>()
   /** The Harvest just scored: what it leads to, before anyone acts, belongs to the next turn. */
   let fresh = false
   const close = (state: GameState, scored = glory) => {
     if (!open) return
+    idlers(open, state.game, told)
     open.end = state.game
     open.endGlory = scored
     turns.push(open)
@@ -298,9 +328,21 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
     for (const x of news) {
       // A turn's lines after its Harvest (a new age, the game's end) stay with it; only the board goes on to the next.
       if (x.kind === 'action' || x.kind === 'empireRises') [actor, action, own] = [x.empires?.[0] ?? null, x.kind === 'action' ? String(x.data?.action ?? '') : 'start', true]
+      // A Heresy makes a vote of the action before it is told.
+      if (x.kind === 'heresy') [actor, action, own] = [x.empires?.[0] ?? null, 'vote', true]
+      if (x.kind === 'artefact' && x.data?.artefact === 'heresy' && x.empires?.[0]) heresies.set(x.empires[0], { by: actor, turn: x.turn })
       const line = lineOf(x, actor, last, names)
       if (line.kind === 'event') last = line
       lines.push(line)
+    }
+    const entry = (state.actionHistory.length > before.actionHistory.length ? state.actionHistory.at(-1)?.action : undefined) as unknown as GameAction | undefined
+    const levels = levelsOf(p, g)
+    unsaid(before, state, entry, actor, action, levels, lines, turn)
+    if (open && entry) {
+      const asked: Asked = { at: i - 1, player: entry.playerId, state: before, action: entry }
+      if (entry.type === 'PLACE_MARKERS') open.chose[entry.playerId] = asked
+      else if (actor && !ROUTINE.has(entry.type) && g.empires[actor]?.owner === entry.playerId) (open.moves[actor] ??= []).push(asked)
+      stopped(open, p, g, heresies, lines, names)
     }
     // Back at the table with no action begun: what is played there belongs to nobody's action.
     const idle = !own && p.step.kind === 'flip' && states[i - 2]?.game.step.kind !== 'flip'
@@ -325,6 +367,7 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
         known = state
         stamp = stampOf(g)
       } else close(before)
+      turns.at(-1)?.levels.push(...levels.filter((x) => x.beforeHarvest))
       if (turns.length) turns[turns.length - 1].harvest = { lines: scored, paid }
       for (const [id, n] of Object.entries(paid)) if (empires.has(id)) empires.get(id)!.total += n
       turn = harvest.turn + 1
@@ -341,7 +384,8 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
       glory = next
       known = state
     }
-    if (!open) open = { turn, start: g, end: g, startGlory: glory, endGlory: glory, hands: {} }
+    if (!open) open = { turn, start: g, end: g, startGlory: glory, endGlory: glory, hands: {}, chose: {}, moves: {}, idle: {}, levels: [] }
+    open.levels.push(...levels.filter((x) => !harvest || !x.beforeHarvest))
     if (g.step.kind === 'markers' && !Object.keys(open.hands).length) open.hands = handsOf(state)
   }
   const end = states[states.length - 1]
@@ -350,11 +394,93 @@ export async function gloryStory(states: GameState[], rest?: (done: number) => P
 }
 
 function lineOf(x: ChronicleEvent, actor: EmpireId | null, last: Told | undefined, names: Record<string, string>): Told {
-  const line: Told = { turn: x.turn, actor, kind: x.kind, text: x.text.replace(/ \((Hsia|Chou)\)/g, ''), empires: x.empires ?? [], areas: x.areas ?? [] }
+  const line: Told = { turn: x.turn, actor, kind: x.kind, text: x.text.replace(/ \((Hsia|Chou)\)/g, '').replace(/\b(faithful|temple) of ([a-z])/g, (_, word, c) => `${word} of ${c.toUpperCase()}`), empires: x.empires ?? [], areas: x.areas ?? [] }
   if (x.kind !== 'event') return line
-  if (x.data?.cardId !== undefined) return { ...line, player: names[x.players?.[0] ?? ''] ?? '', target: (x.data.target as string | null | undefined) ?? null }
+  if (x.data?.cardId !== undefined) return { ...line, player: names[x.players?.[0] ?? ''] ?? '', by: x.players?.[0], target: (x.data.target as string | null | undefined) ?? null }
   // The card's own later lines ("Plague: …") name neither, but come in the same move.
   return last ? { ...line, target: last.target } : line
+}
+
+
+/** The levels a move won and lost, which only its own log tells with the reason: "Thracians fall back 3 levels to 2 (atoning for heresy)." */
+function levelsOf(p: GameData, g: GameData): (TurnOf['levels'][number] & { beforeHarvest: boolean })[] {
+  const scored = g.lastEvents.findIndex((x) => x.startsWith('Harvest of turn'))
+  return g.lastEvents.flatMap((x, i) => {
+    const [, name, way, n, why] = /^(.+) (advance|fall back) (\d+) levels? to \S+ \((.+)\)\.$/.exec(x) ?? []
+    const e = name && (Object.values(g.empires).find((y) => y.name === name) ?? Object.values(p.empires).find((y) => y.name === name))
+    return e ? [{ id: e.id, by: way === 'advance' ? Number(n) : -Number(n), why, beforeHarvest: i < scored }] : []
+  })
+}
+
+const plain = (name: string) => name.replace(/ \((Hsia|Chou)\)$/, '')
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** What the chronicle leaves out of a move or says too little of: what a vote on a Heresy cost whom, a new empire's first units, the cards a Destiny drew, areas left empty. */
+function unsaid(before: GameState, state: GameState, entry: GameAction | undefined, actor: EmpireId | null, action: string | null, levels: TurnOf['levels'], lines: Told[], turn: number): void {
+  const [p, g] = [before.game, state.game]
+  const add = (kind: string, id: EmpireId, text: string, areas: AreaId[] = []) => lines.push({ turn, actor, kind, text, empires: [id], areas })
+  const settled = lines.find((x) => x.kind === 'heresyResolved')
+  const lost = levels.filter((x) => x.why === 'atoning for heresy')
+  if (settled && lost.length) {
+    settled.text = `${settled.text.replace(/\.$/, '')}: ${lost.map((x, i) => `the ${plain(g.empires[x.id].name)} ${i ? '' : 'lose '}${many(-x.by, 'level')}`).join(', ')}.`
+    settled.empires = [...new Set([...(actor ? [actor] : []), ...settled.empires])]
+  }
+  if (!entry) return
+  if (p.step.kind === 'setup' && actor && g.empires[actor]) {
+    const had = Object.values(p.units).some((u) => u.empireId === actor)
+    const areas = [...new Set(Object.values(g.units).filter((u) => u.empireId === actor).map((u) => u.area))]
+    if (!had && areas.length) add('setOut', actor, `The ${plain(g.empires[actor].name)} set out with ${areas.map((a) => `${unitsText(g, a, actor)} in ${g.map.areas.find((x) => x.id === a)?.name}`).join('; ')}.`, areas)
+  }
+  if (action === 'destiny' && actor && p.players[entry.playerId]) {
+    const [had, has] = [p.players[entry.playerId].hand, g.players[entry.playerId].hand]
+    const cards = (from: number[], not: number[]) => from.filter((x) => !not.includes(x)).map((x) => cardById(x).empire.name)
+    const [drew, gave] = [cards(has, had), cards(had, has)]
+    if (drew.length || gave.length) add('drew', actor, `${[drew.length ? `Drew the cards ${drew.join(', ')}` : '', gave.length ? `${drew.length ? 'gave' : 'Gave'} up ${gave.join(', ')}` : ''].filter(Boolean).join('; ')}.`)
+  }
+  for (const id of Object.keys(g.empires)) {
+    if (lines.some((x) => x.empires.includes(id))) continue
+    const left = Object.keys(g.areas).filter((a) => p.areas[a].heldBy === id && !g.areas[a].heldBy)
+    if (left.length) add('leftEmpty', id, `Left empty, so no longer its own: ${left.map((a) => g.map.areas.find((x) => x.id === a)?.name).join(', ')}.`, left)
+  }
+}
+
+/** Chosen actions this move made nothing of: a Heresy among an empire's faithful turns its action into a vote, a card or its own Forum makes it a pass. */
+function stopped(open: TurnOf, p: GameData, g: GameData, heresies: Map<EmpireId, { by: EmpireId | null; turn: number }>, lines: Told[], names: Record<string, string>): void {
+  for (const m of g.markers) {
+    const id = m.empireId
+    if (!id || !m.flipped || (m.usedAs !== 'vote' && m.usedAs !== 'pass') || p.markers.find((x) => x.id === m.id)?.flipped) continue
+    const action = m.plan ?? (m.face === 'wild' ? p.step.kind === 'flip' ? p.step.action : 'wild' : m.face)
+    if (m.usedAs === 'pass') {
+      const card = cardOf(lines)
+      open.idle[id] = { action, fate: 'passed', why: card ? `The card ${card.name} of ${card.player} made it a pass.` : 'It passed, to do two actions another time (its Forum).' }
+      continue
+    }
+    const faith = religionsOf(p.empires[id])[0]
+    const from = Object.values(p.empires).filter((e) => e.heresy && religionsOf(e)[0] === faith).map((e) => {
+      const put = heresies.get(e.id)
+      const by = put?.by && (p.empires[put.by] ?? g.empires[put.by])
+      const on = e.id === id ? 'it' : `the ${plain(e.name)}, who follow the same religion`
+      return by ? `${put.turn < open.turn ? `on turn ${put.turn} ` : ''}the ${plain(by.name)} of ${names[by.owner]} had put a Heresy on ${on}` : `a Heresy lay on ${on}`
+    })
+    open.idle[id] = { action, fate: 'heresy', why: `It became a vote on ${faith ? faith[0].toUpperCase() + faith.slice(1) : 'its religion'} instead: ${from.join(', and ')}.` }
+  }
+  const end = lines.find((x) => x.kind === 'heresyResolved' || x.kind === 'heresyFails')
+  const voter = end && p.step.kind === 'heresyVote' ? g.markers.find((m) => p.step.kind === 'heresyVote' && m.id === p.step.marker)?.empireId : end?.empires[0]
+  if (end && voter && open.idle[voter]) open.idle[voter].why += ` ${end.text}`
+}
+
+/** As a turn ends: the empires that chose an action it never came to, or chose none. */
+function idlers(t: TurnOf, end: GameData, told: Told[]): void {
+  const acted = new Set(told.filter((x) => x.turn === t.turn && (x.kind === 'action' || x.kind === 'empireRises')).map((x) => x.empires[0]))
+  const placed = Object.values(t.chose).flatMap(({ action }) => (action.type === 'PLACE_MARKERS' ? action.placements : []))
+  for (const id of Object.keys(t.start.empires)) {
+    if (acted.has(id) || t.idle[id]) continue
+    const mark = placed.find((m) => m.empireId === id)
+    const action = mark ? mark.plan ?? mark.face : null
+    if (!end.empires[id]) t.idle[id] = { action, fate: 'fell', why: mark ? 'It fell before its action came up.' : 'It fell before the actions of the turn were chosen.' }
+    else if (mark) t.idle[id] = { action, fate: 'passed', why: 'Its marker was never turned.' }
+    else if (Object.keys(t.chose).length) t.idle[id] = { action, fate: 'none', why: 'No action was chosen for it.' }
+  }
 }
 
 function handsOf(state: GameState): TurnOf['hands'] {
@@ -418,13 +544,13 @@ export function unitsText(g: GameData, area: AreaId, id: EmpireId): string {
 }
 
 /** Skipped where a turn is told: what is said elsewhere on the page, or says nothing. */
-const UNTOLD = new Set(['harvest', 'action', 'gameOver', 'firstPlayer', 'newAge', 'income', 'power', 'colour', 'turn', 'leaderDeclined'])
+const UNTOLD = new Set(['harvest', 'action', 'gameOver', 'firstPlayer', 'newAge', 'income', 'power', 'colour', 'turn'])
 
 /** What the chronicle tells of an empire in a turn: what it did itself, and what others and cards did to it. */
 export function toldOf(story: GloryStory, t: TurnOf, id: EmpireId): { own: Told[]; others: Told[] } {
   const player = story.empires.find((e) => e.id === id)?.player
   const lands = new Set([t.start, t.end].flatMap((g) => Object.keys(g.areas).filter((a) => g.areas[a].heldBy === id)))
-  const mine = story.told.filter((x) => x.turn === t.turn && !UNTOLD.has(x.kind) && (x.empires.includes(id) || (x.target !== undefined && (x.target === null || x.target === id || x.target === player || lands.has(x.target)))))
+  const mine = story.told.filter((x) => x.turn === t.turn && !UNTOLD.has(x.kind) && (x.empires.includes(id) || (x.by !== undefined && x.by === player) || (x.target !== undefined && (x.target === null || x.target === id || x.target === player || lands.has(x.target)))))
   const own = (x: Told) => x.actor === id && (x.empires[0] === id || x.kind === 'event')
   return { own: mine.filter(own), others: mine.filter((x) => !own(x)) }
 }

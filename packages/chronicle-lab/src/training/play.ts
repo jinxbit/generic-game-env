@@ -9,9 +9,10 @@
 // after the game.
 import { gzipSync } from 'node:zlib'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
-import { chooseWithCare, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import { chooseWithCare, explain, holds, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
+import type { KeptThought } from './thoughts.ts'
 import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
 
 export interface Job {
@@ -41,6 +42,7 @@ export function playGame(job: Job): GameResult {
   const looks: TurnRow[] = []
   const owners = new Map<string, { seat: number; name: string; card: number; age: number; started: number }>()
   const refused: string[] = []
+  const thoughts: Record<number, KeptThought> = {}
   let turn = 0
   let moves = 0
   try {
@@ -58,9 +60,18 @@ export function playGame(job: Job): GameResult {
       }
       const seat = ids.indexOf(me)
       Object.assign(WEIGHTS, quick, job.seats[seat])
-      const wish = chooseWithCare(s, me, job.seed)
+      const at = s.actionHistory.length
+      // It takes its notes as it chooses, which costs nothing. Only where it plays ahead or rehearses is it asked afterwards.
+      const ahead = WEIGHTS.plans || WEIGHTS.rehearse
+      const first = ahead ? null : explain(s, me, null, job.seed)
+      // Its first idea that the rules take is its move only if it holds with other draws too; else it goes on to its next, as always.
+      const noted = first && holds(s, first.action) ? first : null
+      const wish = noted?.action ?? chooseWithCare(s, me, job.seed)
+      const thought = noted ?? (wish.type === 'PASS_WINDOW' ? null : explain(s, me, wish, job.seed))
       try {
         s = play(s, wish, random)
+        // Passing by what it could react to is most of its moves, and says nothing.
+        if (thought && (noted || thought.same) && (wish.type !== 'PASS_WINDOW' || thought.choices.length || thought.said.length)) thoughts[at] = { same: true, choices: thought.choices, said: thought.said }
       } catch (error) {
         // It tried its move with draws of its own; with the game's, the rules can refuse it. The page and `show` count these.
         refused.push(`${wish.type}: ${error instanceof Error ? error.message : String(error)}`)
@@ -123,5 +134,6 @@ export function playGame(job: Job): GameResult {
     rulesVersion: s.rulesVersion,
     log: gzipSync(JSON.stringify(s.actionHistory)).toString('base64'),
     ...(job.positions ? { looks } : {}),
+    thoughts,
   }
 }

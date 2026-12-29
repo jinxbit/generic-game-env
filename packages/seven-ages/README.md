@@ -133,7 +133,8 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   `scripts/train-combat.ts`; run that again after a change to the combat rules
   or to what `worth.ts` reads). Where the best is a mix of ways it draws one, so
   nobody can count on what it does. `stake.ts` asks the judge what the area is
-  worth in units. `tactics` 0 fights as before: everybody at once.
+  worth in units. Where the area is as good as lost, the enemy's losses count
+  for more (`pain`). `tactics` 0 fights as before: everybody at once.
 - `goals/`: what the player wants beyond the glory it can count, one file per
   goal. A goal asks a question of each of the player's empires and answers with
   a verdict, the glory at stake and the reasons; the same assessment is added to

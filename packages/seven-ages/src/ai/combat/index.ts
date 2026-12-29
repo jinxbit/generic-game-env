@@ -9,6 +9,9 @@
 // battle is then worth it goes by the weights it learned (./worth.ts). Looking
 // a round further ahead won it no more in a thousand battles, so it doesn't.
 //
+// Where the area is as good as lost it goes for the enemy's units instead: they
+// count for more then (the weight `pain`), also against leaving in time.
+//
 // Where the best is a mix of ways it draws one, so that it can't be read. The
 // draw hangs on its own card, which nobody else knows, and on the moment in the
 // game: the same position still gives the same move.
@@ -18,21 +21,32 @@ import { cardById } from '../../data/cards/index.ts'
 import { commitChoices } from '../../engine/conflict.ts'
 import type { Ctx } from '../../engine/context.ts'
 import type { PlayerId, UnitId } from '../../types.ts'
-import { commitments, leaving, mayLeave, utility, type Commitment, type Outcome, type Pair, type Side } from './model.ts'
+import { commitments, ENEMY, leaving, mayLeave, utility, type Commitment, type Outcome, type Pair, type Side } from './model.ts'
 import { readBattle, unitsOf, type Read } from './read.ts'
-import { solveRound } from './solve.ts'
+import { solveRound, type Solution } from './solve.ts'
 import { stakeOf } from './stake.ts'
+import { WEIGHTS } from '../weights.ts'
 import { expected } from './worth.ts'
 
 /** Ways it would go less often than this are left out: they are what the search hasn't quite ruled out yet. */
 const SELDOM = 0.05
 
-function look(ctx: Ctx, me: PlayerId): Read | null {
+/** Below this chance to hold the area it is as good as lost. */
+export const HOPELESS = 0.1
+
+/** The battle as `me` sees it, and the round thought through. */
+function look(ctx: Ctx, me: PlayerId, side: Side): { read: Read; solution: Solution } | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
   if (!c) return null
   // What the other side is after is not for it to know: it takes the area to be worth as much to them.
   const stake = stakeOf(ctx, c, me)
-  return readBattle(ctx, me, [stake, stake])
+  const read = readBattle(ctx, me, [stake, stake])
+  if (!read) return null
+  const solution = solveRound(read.battle, read.at, expected)
+  if (solution.outcome[side] >= HOPELESS || WEIGHTS.pain <= ENEMY) return { read, solution }
+  // "In battles where the ai can't win, perhaps it should prioritize inflicting pain" (Lior, 29 Dec 2026).
+  read.battle.sides[side].pain = WEIGHTS.pain
+  return { read, solution: solveRound(read.battle, read.at, expected) }
 }
 
 export interface Fight {
@@ -41,13 +55,16 @@ export interface Fight {
   /** How often it would go this way with this card, and the chance to hold the area at the round's start. */
   often: number
   hold: number
+  /** The area is as good as lost, so it goes for the enemy's units. */
+  hopeless: boolean
 }
 
 /** Whom to send in this round, with the card it has picked. Null where the battle is beyond the model (./read.ts). */
 export function sendIn(ctx: Ctx, me: PlayerId, side: Side, seed: number): Fight | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
-  const read = look(ctx, me)
-  if (!c || !read) return null
+  const seen = look(ctx, me, side)
+  if (!c || !seen) return null
+  const { read } = seen
   const own = side === 0 ? c.active : c.defender
   if (own.card === null) return null
   const choices = commitChoices(ctx, me)
@@ -57,7 +74,7 @@ export function sendIn(ctx: Ctx, me: PlayerId, side: Side, seed: number): Fight 
   // A Spy has shown it the other side's card.
   if (choices?.spyCard != null) read.battle.sides[1 - side].cards = read.battle.sides[1 - side].cards.map((_, v) => (v === cardById(choices.spyCard!).value ? 1 : 0))
   if (only[side]?.length === 0) return null
-  const solution = solveRound(read.battle, read.at, expected, only)
+  const solution = only[side] || choices?.spyCard != null ? solveRound(read.battle, read.at, expected, only) : seen.solution
   const value = cardById(own.card).value
   const mix = Array.from(solution.mix[side][value], (p) => (p < SELDOM ? 0 : p))
   const all = mix.reduce((n, p) => n + p, 0)
@@ -69,12 +86,12 @@ export function sendIn(ctx: Ctx, me: PlayerId, side: Side, seed: number): Fight 
     break
   }
   const way = solution.ways[side][pick]
-  return { unitIds: unitsOf(read, side, way), tactician: way.tactician, often: mix[pick] / all, hold: solution.outcome[side] }
+  return { unitIds: unitsOf(read, side, way), tactician: way.tactician, often: mix[pick] / all, hold: solution.outcome[side], hopeless: read.battle.sides[side].pain !== undefined }
 }
 
 /** The battle from the start of a round, if both fight on now. The other side may still leave after the attacker has chosen to stay. */
-function fightingOn(read: Read, side: Side): Outcome {
-  let { outcome } = solveRound(read.battle, read.at, expected)
+function fightingOn(read: Read, side: Side, solution: Solution): Outcome {
+  let { outcome } = solution
   if (side === 0 && mayLeave(read.battle, read.at, 1)) {
     const away = leaving(read.battle, read.at, 1)
     if (utility(read.battle, 1, away) > utility(read.battle, 1, outcome)) outcome = away
@@ -84,18 +101,19 @@ function fightingOn(read: Read, side: Side): Outcome {
 
 /** Whether to leave the battle now, and the chance to hold the area by staying. */
 export function leaves(ctx: Ctx, me: PlayerId, side: Side): { leave: boolean; hold: number } | null {
-  const read = look(ctx, me)
-  if (!read) return null
-  const outcome = fightingOn(read, side)
+  const seen = look(ctx, me, side)
+  if (!seen) return null
+  const { read } = seen
+  const outcome = fightingOn(read, side, seen.solution)
   return { leave: read.battle.sides[side].escape && utility(read.battle, side, leaving(read.battle, read.at, side)) > utility(read.battle, side, outcome), hold: outcome[side] }
 }
 
 /** Whether another card is likely to be better than the one it has (06.033). */
 export function wantsAnother(ctx: Ctx, me: PlayerId, side: Side, card: number): boolean | null {
-  const read = look(ctx, me)
-  if (!read) return null
+  const seen = look(ctx, me, side)
+  if (!seen) return null
   // The others can't tell whether it has a new card already, so its next one is any of those left.
-  const { byCard } = solveRound(read.battle, read.at, expected)
-  const next = read.unseen.reduce((n, p, v) => n + p * byCard[side][v], 0)
+  const { byCard } = seen.solution
+  const next = seen.read.unseen.reduce((n, p, v) => n + p * byCard[side][v], 0)
   return next > byCard[side][card]
 }

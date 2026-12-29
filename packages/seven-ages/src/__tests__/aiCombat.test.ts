@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { DECK, dice, madeUp } from '../ai/combat/field.ts'
+import { HOPELESS, sendIn } from '../ai/combat/index.ts'
 import { commitments, facing, follow, strength, total, type Battle, type Commitment, type Fighter, type Kind, type Position } from '../ai/combat/model.ts'
 import { readBattle, unitsOf } from '../ai/combat/read.ts'
 import { lookAhead, solveRound } from '../ai/combat/solve.ts'
@@ -159,6 +160,18 @@ describe('what it makes of a battle', () => {
     expect(off / n / 2).toBeLessThan(0.04)
   })
 
+  // Lior against the computer, 29 Dec 2026: its last two spears can't hold Palestine.
+  it('risks more to hurt the enemy once it goes for its units', () => {
+    const both = (pain?: number) => {
+      const battle = battleOf([kind(unit(4, 3, true)), kind(unit(3, 2, true))], [kind(unit(1, 2))], [3, 0], 1)
+      battle.sides[1].pain = pain
+      const { ways, mix, outcome } = solveRound(battle, { ...start([0, 2], [2]), set: [[2, 0], [0]] }, expected)
+      expect(outcome[1]).toBeLessThan(HOPELESS)
+      return mix[1][5][ways[1].findIndex((w) => w.counts[0] === 2)]
+    }
+    expect(both(2)).toBeGreaterThan(both() + 0.2)
+  })
+
   it('holds units back against an equal army of spears', () => {
     const { ways, mix } = solveRound(battleOf([kind(unit(2, 3))], [kind(unit(2, 3))], [0, 0]), start([4], [4]), expected)
     const everybody = ways[0].findIndex((w) => w.counts[0] === 4)
@@ -178,6 +191,15 @@ describe('the computer player in a battle', () => {
     const s = armies(four('spear'), four('spear'), [2, 4])
     expect(tuned({ tactics: 0 }, () => sentIn(s)).unitIds).toHaveLength(4)
     expect(sentIn(s).unitIds.length).toBeLessThan(4)
+  })
+
+  it('says so when it fights a lost battle for the enemy’s units, and counts them for more only then', () => {
+    const lost = armies(['spear', 'spear'], ['sword', 'sword', 'sword', 'sword', 'sword', 'sword'], [3, 4])
+    const me = conflictOf(lost)!.active.player
+    expect(sendIn(contextFor(lost, null), me, 0, 0)!.hopeless).toBe(true)
+    expect(tuned({ pain: 0.5 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(false)
+    const even = armies(four('spear'), four('spear'), [3, 4])
+    expect(sendIn(contextFor(even, null), conflictOf(even)!.active.player, 0, 0)!.hopeless).toBe(false)
   })
 
   it('makes the same move in the same position, whatever the other side holds', () => {

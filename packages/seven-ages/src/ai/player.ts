@@ -636,7 +636,7 @@ export function aimsText(name: string, { aims: [first, next], now }: Potential):
 
 /** Where the player and the one in front are heading: a rate of 4 is poor beside a leader's 8 (Lior, 28 Dec 2026). */
 function raceText(ctx: Ctx, me: PlayerId, ev: Evaluator): string {
-  const ends = ctx.seats.map((p) => [p, ctx.g.players[p].glory + empiresOf(ctx, p).reduce((n, e) => n + forecast(ev.potentialOf(e.id).value, ev.turns, ctx.g.turn - e.startedTurn < 3), 0)] as const)
+  const ends = ctx.seats.map((p) => [p, ctx.g.players[p].glory + empiresOf(ctx, p).reduce((n, e) => n + forecast((p === me ? ev.potentialOf(e.id) : potentialOf(ctx, e.id, ev.turns, false)).value, ev.turns, ctx.g.turn - e.startedTurn < 3), 0)] as const)
   const mine = Math.round(ends.find(([p]) => p === me)![1])
   const [, most] = ends.filter(([p]) => p !== me).sort((a, b) => b[1] - a[1])[0]
   return `With the empires on the map it is heading for about ${mine} glory at the end, the best of its rivals for about ${Math.round(most)}.`
@@ -680,7 +680,8 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, { pressure: 0, rivals: 2, front: 2, threat: 0.5 }],
   // To build only what has work to do; an army for what is further off; or to save.
   production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
-  civilise: [{ fed: 0 }],
+  // To stay out of religion, or leave one that mostly feeds the others.
+  civilise: [{ fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }],
 }
 /** By how much another way has to be better: the glory ahead is judged roughly. */
 const CLEARLY = 0.15

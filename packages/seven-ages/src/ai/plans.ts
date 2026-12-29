@@ -643,7 +643,8 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
     case 'cards':
       for (const cardId of g.players[me].hand) {
         // The quick plan looks at a religion the empire's own card scores: it can be worth the action by itself.
-        if (quick && !(e && scoredReligions(ctx, e).includes(ARTEFACT_BY_ID[cardById(cardId).artefact]?.religion ?? 'none'))) continue
+        // By the glory alone an artefact counts too, where its card scores them.
+        if (quick && !(e && scoredReligions(ctx, e).includes(ARTEFACT_BY_ID[cardById(cardId).artefact]?.religion ?? 'none')) && !(e && WEIGHTS.greedy && ARTEFACT_BY_ID[cardById(cardId).artefact]?.kind !== 'religion' && gloryCategoriesOf(ctx, e).some((c) => c.kind === 'artefacts'))) continue
         const colour = ARTEFACT_BY_ID[cardById(cardId).artefact]?.colour
         // Red ones cost whoever holds them glory (11.009): for the others.
         if (colour === 'red') for (const x of Object.values(g.empires)) { if (x.owner !== me) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: x.id }) }

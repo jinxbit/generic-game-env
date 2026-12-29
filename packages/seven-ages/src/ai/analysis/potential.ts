@@ -21,6 +21,7 @@
 // sister down in a category that isn't on its own card.
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { cardById } from '../../data/cards/index.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionContest, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
@@ -55,6 +56,11 @@ export const MODEL = {
   artefact: 0.2,
   /** What is left of the glory a religion promises, as others may take it up later, beside the temples the present ones have room for (../room.ts). */
   outbuilt: 0.9,
+  /**
+   * What each turn it is off leaves of a gain. In the first round played by it (18 games, 29 Dec 2026) goals one turn off brought 0.9 of the 1.2 they
+   * promised, those two or three turns off half, those five or six a quarter: rivals, wars and other goals come in between. Religion kept its promises.
+   */
+  each: 0.75,
 }
 
 /** `wait` is any action that does nothing for the empire itself, such as a Destiny: tried only as the first. */
@@ -324,8 +330,8 @@ const AREAS: GloryCategory['kind'][] = ['areas', 'nonEuropean']
 /** What a value is worth among the rivals of `t` turns from now. */
 const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places)
 
-/** `turns`: Harvests left, this turn's included. */
-export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): Potential {
+/** `turns`: Harvests left, this turn's included. `hand`: whether its owner's cards may be looked at. */
+export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, hand = true): Potential {
   const ctx = sorted(position)
   const { empires } = ctx.g
   const e = empires[empireId]
@@ -393,6 +399,11 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
       spareShips += s.land ? s.ships : Math.max(0, s.ships - 1)
     }
   }
+  /** Artefacts in hand it could take now: not left to the draw. */
+  const ready = hand ? ctx.g.players[e.owner].hand.filter((id) => {
+    const def = ARTEFACT_BY_ID[cardById(id).artefact]
+    return def && def.kind !== 'religion' && def.colour !== 'red' && !artefactProblem(ctx, def, e)
+  }).length : 0
   const cities = citiesAfter(ctx, e, far)
   const faith = faithAfter(ctx, e, far, room)
   const partner = barbarian ? undefined : rankedTradePartners(ctx, e).map((id) => tradeOdds(ctx, e.id, id, WEIGHTS.averageCard)).sort((a, b) => b.win * b.levels - a.win * a.levels)[0]
@@ -431,7 +442,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
       case 'money':
         return own ? s.budget - Math.max(0, income.total - upkeep) + 0 : 0
       case 'artefacts':
-        return base + s.civilised * MODEL.artefact
+        return base + Math.min(ready, s.civilised) + Math.max(0, s.civilised - ready) * MODEL.artefact
       default:
         return base
     }
@@ -441,6 +452,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
     const v = x.category.kind === 'money' && !s.trades && !s.civilised && !s.marches && !s.built.land && !s.built.ship && !s.built.cavalry && s.budget === start.budget ? x.value : valueOf(x, i, s)
     if (x.category.kind === 'homeland') return v
     if (x.alone) return Math.min(x.most, v)
+    // A chance of one more is only a chance of what one more would win.
+    if (x.category.kind === 'artefacts') return placesAt(x, Math.floor(v), t) + (v % 1 ? (v % 1) * (placesAt(x, Math.floor(v) + 1, t) - placesAt(x, Math.floor(v), t)) : 0)
     return placesAt(x, v, t)
   }
   /** What a sister loses as this empire's value in one of the sister's contests goes up. */
@@ -517,17 +530,29 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
   const sumOf = (parts: number[]) => parts.reduce((a, b) => a + b, 0)
   const total = (s: Sketch, t: number) => sumOf(partsOf(s, t))
   const net = (s: Sketch, t: number, all = total(s, t)) => all - costs(s, t) + faith[s.civilised].sisters - faith[s.civilised].rivals
+  /** A gain further off is less sure (`MODEL.each`), a loss isn't, nor what religion pays. */
+  const hoped = (likely: number, more: number, t: number) => likely + (more > 0 ? more * MODEL.each ** (t - 1) : more)
 
   // ---- every order of them
   const kinds: Act[] = ['manoeuvre', 'production']
   if (has('cities') || has('artefacts') || calm || faith[far] !== faith[0]) kinds.push('civilise')
   if (has('progress')) kinds.push('trade')
-  interface Way { acts: Act[]; sketch: Sketch; paid: number[]; sum: number; nets: number[]; parts: number[][] }
+  /** At a Harvest: what the sketch says beside religion, and what of it is likely with religion, for the empire alone and on balance. */
+  interface Rate { worldly: number; worldlyNet: number; likely: number; likelyNet: number; creed: number; creedNet: number }
+  const rated = (s: Sketch, t: number, parts: number[], was?: Rate): Rate => {
+    const f = faith[s.civilised]
+    const all = sumOf(parts)
+    const [creed, creedNet] = [f.glory, f.glory + f.sisters - f.rivals]
+    const [worldly, worldlyNet] = [all - creed, net(s, t, all) - creedNet]
+    if (!was) return { worldly, worldlyNet, creed, creedNet, likely: all, likelyNet: worldlyNet + creedNet }
+    return { worldly, worldlyNet, creed, creedNet, likely: hoped(was.likely, worldly - was.worldly, t) + creed - was.creed, likelyNet: hoped(was.likelyNet, worldlyNet - was.worldlyNet, t) + creedNet - was.creedNet }
+  }
+  interface Way { acts: Act[]; sketch: Sketch; rates: Rate[]; sum: number; parts: number[][] }
   const still = Array.from({ length: far }, (_, t) => partsOf(start, t + 1))
   /** By the source of glory that each way raises most. */
   const aims = new Map<number, { way: Way; rise: number }>()
   const after = turns - far
-  const finish = (w: Way) => w.sum + after * w.nets[w.nets.length - 1]
+  const finish = (w: Way) => w.sum + after * w.rates[w.rates.length - 1].likelyNet
   const best = new Map<Act, Way>()
   let [near, potential, by] = [0, 0, 1]
   let top: Sketch = start
@@ -554,18 +579,18 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
       const sketch = act(w.sketch, what)
       if (!sketch) continue
       any = true
-      const parts = partsOf(sketch, t)
-      const rate = sumOf(parts)
-      const sure = net(sketch, t, rate)
-      note(rate, t, sketch)
-      walk({ acts: [...w.acts, what], sketch, paid: [...w.paid, rate], nets: [...w.nets, sure], parts: [...w.parts, parts], sum: w.sum + sure })
+      go(w, what, sketch, t)
     }
-    if (!any) {
-      const sketch = w.sketch
-      walk({ acts: [...w.acts, 'production'], sketch, paid: [...w.paid, total(sketch, t)], nets: [...w.nets, net(sketch, t)], parts: [...w.parts, partsOf(sketch, t)], sum: w.sum + net(sketch, t) })
-    }
+    if (!any) go(w, 'production', w.sketch, t)
   }
-  walk({ acts: [], sketch: start, paid: [], nets: [], parts: [], sum: 0 })
+  const outset = rated(start, 1, partsOf(start, 1))
+  const go = (w: Way, what: Act, sketch: Sketch, t: number) => {
+    const parts = partsOf(sketch, t)
+    const rate = rated(sketch, t, parts, w.rates[t - 2] ?? outset)
+    note(rate.likely, t, sketch)
+    walk({ acts: [...w.acts, what], sketch, rates: [...w.rates, rate], parts: [...w.parts, parts], sum: w.sum + rate.likelyNet })
+  }
+  walk({ acts: [], sketch: start, rates: [], parts: [], sum: 0 })
   const first = [...best].map(([what, w]) => ({ act: what, value: finish(w) })).sort((a, b) => b.value - a.value)
   const way = best.get(first[0].act)!
   let idle = 0
@@ -589,26 +614,27 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number): P
   const creed = faith[way.sketch.civilised]
   if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faith[0].glory, coming: faith[0].glory, near: faith[Math.min(way.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
   return {
-    empireId, now: gloryNow(ctx, e), coming: paidThen(ctx, e, later, room), near, potential, by, acts: way.acts, curve: way.paid, value: finish(way), idle, first, sisters: costs(top, by) - creed.sisters,
+    empireId, now: gloryNow(ctx, e), coming: paidThen(ctx, e, later, room), near, potential, by, acts: way.acts, curve: way.rates.map((x) => x.likely), value: finish(way), idle, first, sisters: costs(top, by) - creed.sisters,
     ...(creed.religion ? { religion: { religion: creed.religion, adopt: creed.adopt, leave: Boolean(creed.leave), glory: creed.glory - faith[0].glory, hands: creed.hands, risk: creed.sure - creed.glory, civilises: faith.indexOf(creed), income: creed.income } } : {}),
     categories,
     aims: [...aims].map(([i, { way: w }]): Aim => {
       const mine = w.parts.map((p, k) => p[i] - still[k][i])
-      const gain = Math.max(...mine)
-      return { id: i < contests.length ? idOf(contests[i].category) : 'religion', label: i < contests.length ? labelOf(ctx, contests[i].category) : 'Religion', gain, by: mine.findIndex((x) => x >= 0.8 * gain) + 1, acts: w.acts, value: finish(w) }
+      const by = mine.findIndex((x) => x >= 0.8 * Math.max(...mine)) + 1
+      const gain = Math.max(...mine) * (i < contests.length ? MODEL.each ** (by - 1) : 1)
+      return { id: i < contests.length ? idOf(contests[i].category) : 'religion', label: i < contests.length ? labelOf(ctx, contests[i].category) : 'Religion', gain, by, acts: w.acts, value: finish(w) }
     }).sort((a, b) => b.value - a.value),
   }
 }
 const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.resource ?? ''}`
 
 /**
- * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it. In 99 finished games of its own (28 Dec 2026, 5,022
- * empires a turn) the way found came to what they earned on average, but the poorest did better than it says and the richest worse: wars and cards
- * even things out, for new empires most.
+ * What an empire is likely to earn over the turns left, from what `potentialOf` finds for it. In 99 finished games of its own (29 Dec 2026, 7,537
+ * empires a turn) the way found came close to what they earned on average, but the poorest did better than it says and the richest worse: wars and
+ * cards even things out, for new empires most.
  */
-export const forecast = (value: number, turns: number, young: boolean): number => (young ? 1.35 * turns + 0.5 * value : 0.95 * turns + SETTLES * value)
+export const forecast = (value: number, turns: number, young: boolean): number => (young ? 1.4 * turns + 0.5 * value : 0.8 * turns + SETTLES * value)
 /** What a glory more by that way is worth in glory earned, once an empire has settled. */
-export const SETTLES = 0.68
+export const SETTLES = 0.72
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */
 const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)

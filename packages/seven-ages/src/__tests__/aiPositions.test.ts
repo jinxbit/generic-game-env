@@ -16,6 +16,7 @@ import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
 import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'json' }
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
+import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
@@ -141,5 +142,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(s, s.pendingPlayerIds[0])
     if (move.type !== 'START_EMPIRE') throw new Error(move.type)
     expect(['mysore', 'hyderabad', 'pallava', 'maharashtra', 'deccan', 'bengal', 'bihar', 'sind']).not.toContain(move.starts?.[0])
+  })
+
+  // Turn 2: four free areas next door and nobody strong beside them, and one Spear of five went out. With three the game was worth 20 glory more.
+  it('the Mitanni spread to the free land beside them', () => {
+    const s = replayed(mitanniSpread)
+    expect(Object.keys(standing(s, 'Mitanni'))).toEqual(['alamut'])
+    expect(Object.keys(standing(carriedOut(s, s.pendingPlayerIds[0]), 'Mitanni')).length).toBeGreaterThanOrEqual(4)
   })
 })

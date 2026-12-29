@@ -680,8 +680,10 @@ npm run train -- decide r1-test --kept yes --text "…"
   with what it did, what was done to it, and its place and glory in every category before and after, each change with who caused it. The page
   replays the game and asks the Harvest's own scoring after each move (`src/training/glory.ts`), so the numbers and the moment are certain; a cause the
   game's record doesn't name is marked "a guess". A turn in which an empire's chosen action came to nothing says what stopped it (a Heresy, its fall, a card).
-  "Why the AI chose this" (`ui/WhyTurn.tsx`) asks the AI again in the position it was in, with the seat's own numbers: what it valued each action at, the runner-up,
-  its goal if it tells one, and how it carried the action out; it says so where the AI in this checkout would choose otherwise than the one that played. **Watch it on the board** (`/watch.html?round=r1&game=5`; with `&empire=Mitanni&turn=4` it opens on that empire's history from that turn) shows a game on the
+  "Why the AI chose this" (`ui/WhyTurn.tsx`) says what it valued each action at, the runner-up,
+  its goal if it tells one, and how it carried the action out; it reads what the AI noted as it played, saved with the game (`src/training/thoughts.ts`, `thoughts/<game>.json.gz` in the
+  round's folder). For a game from before 29 December 2026, or a move without a note, the AI is asked again in the position it was in, with the seat's own numbers, and the answer
+  is saved, so each move is worked out once; it says so where the AI in this checkout would choose otherwise than the one that played, and such an answer is asked anew once the AI's code has changed. The board's Why reads the same. **Watch it on the board** (`/watch.html?round=r1&game=5`; with `&empire=Mitanni&turn=4` it opens on that empire's history from that turn) shows a game on the
   real 7 Ages board, replayed from the moves it kept, and one goes through it with the game's own What happened, Log and
   History map. Both only read the folder.
 

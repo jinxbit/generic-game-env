@@ -6,12 +6,10 @@
 import { resolveHistory } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { explain, tuned, type Thought, type Weights } from '../../ai/player.ts'
+import type { Thought, Weights } from '../../ai/player.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
-
-let worker: Worker | null = null
-let requests = 0
+import { askAgain } from './askAgain.ts'
 
 /** What a computer player went by, where that isn't today's numbers: a training game watched in the lab, whose seats each had their own. */
 let numbersOf: (player: PlayerId) => Weights = () => ({})
@@ -25,31 +23,10 @@ export function tellWith(told: typeof toldOf): void {
   toldOf = told
 }
 
-async function ask(state: GameState, playerId: PlayerId, made: GameAction): Promise<Thought> {
-  if (typeof Worker === 'undefined') return tuned(numbersOf(playerId), () => explain(state, playerId, made))
-  const w = (worker ??= new Worker(new URL('../thoughts.worker.ts', import.meta.url), { type: 'module' }))
-  const id = ++requests
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      w.removeEventListener('message', onMessage)
-      w.removeEventListener('error', onError)
-    }
-    const onMessage = ({ data }: MessageEvent<{ id: number; thought?: Thought; error?: string }>) => {
-      if (data.id !== id) return
-      done()
-      if (data.thought) resolve(data.thought)
-      else reject(new Error(data.error))
-    }
-    const onError = () => {
-      done()
-      w.terminate()
-      if (worker === w) worker = null
-      reject(new Error('The computer player could not be asked.'))
-    }
-    w.addEventListener('message', onMessage)
-    w.addEventListener('error', onError)
-    w.postMessage({ id, state, playerId, made, numbers: numbersOf(playerId) })
-  })
+/** Where the reasons of a move come from, by its place in the log: the lab keeps those of its games. Without it the computer player is asked again. */
+let whyOf: (state: GameState, player: PlayerId, made: GameAction, index: number) => Promise<Thought> = (state, player, made) => askAgain(state, player, made, numbersOf(player))
+export function recallWith(recall: typeof whyOf): void {
+  whyOf = recall
 }
 
 export interface TheirThought extends Thought {
@@ -87,7 +64,7 @@ export function useThoughts(platform: PlatformSlots | undefined, computers: Play
           const player = entry.action.playerId as PlayerId
           asked = Promise.resolve(stateAfter(index - 1)).then(async (state) => {
             if (!state) throw new Error('No position to think from.')
-            return { ...(await ask(state as unknown as GameState, player, entry.action as unknown as GameAction)), player, index }
+            return { ...(await whyOf(state as unknown as GameState, player, entry.action as unknown as GameAction, index)), player, index }
           })
           known.set(entry, asked)
           asked.catch(() => known.delete(entry))

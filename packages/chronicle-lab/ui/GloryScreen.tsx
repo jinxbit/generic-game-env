@@ -86,7 +86,7 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
       </div>
       <p><strong>{one.name}</strong>, played by {players[seat(one.player)]?.name}, won {num(one.total)} glory at the Harvests. By turn, what its board was worth at the Harvest, before the best empire of that turn (grey):</p>
       <Rates story={story} id={one.id} last={last} />
-      {there.map((t) => <Turn key={`${one.id} ${t.turn}`} {...{ story, t, one, players, names, data }} before={story.turns[story.turns.indexOf(t) - 1]} watch={watchPage(round, game, story.empires.filter((x) => x.full === one.full).length > 1 ? one.id : one.full, t.turn)} />)}
+      {there.map((t) => <Turn key={`${one.id} ${t.turn}`} {...{ story, t, one, players, names, data, round }} before={story.turns[story.turns.indexOf(t) - 1]} watch={watchPage(round, game, story.empires.filter((x) => x.full === one.full).length > 1 ? one.id : one.full, t.turn)} />)}
       <p className="muted small">Places and glory are counted by the Harvest’s own rules, from the board after every move. <span className="tag">a guess</span> marks a change whose cause the game’s record doesn’t name: when it happened is certain, what did it is not.</p>
     </main>
   )
@@ -121,6 +121,7 @@ function Rates({ story, id, last }: { story: GloryStory; id: EmpireId; last: num
 
 interface TurnProps {
   data: WatchData
+  round: string
   story: GloryStory
   t: TurnOf
   before?: TurnOf
@@ -135,7 +136,7 @@ const STOPPED = { heresy: 'lost to a Heresy', passed: 'but it passed', fell: 'bu
 const signed = (n: number) => (n > 0 ? `+${n}` : num(n))
 
 function Turn(props: TurnProps) {
-  const { story, t, before, one, names, watch, data } = props
+  const { story, t, before, one, names, watch, data, round } = props
   const [open, setOpen] = useState(false)
   const [asked, setAsked] = useState(false)
   const id = one.id
@@ -159,13 +160,13 @@ function Turn(props: TurnProps) {
         <a href={watch} className="small">On the board ›</a>
       </div>
       {b === undefined ? <p className="tone-down"><strong>{lost ? 'The empire is gone.' : 'It is off the map.'}</strong></p> : (
-        <p><strong className={a !== undefined && a !== b ? (b > a ? 'tone-up' : 'tone-down') : ''}>{a !== undefined && a !== b ? `${num(a)} to ${num(b)}` : num(b)}</strong> glory at a Harvest{a === b && ', unchanged'}. <span className="muted">{best && (best[0] === id ? 'The best of all empires.' : `Best: ${names.get(best[0])?.name} with ${num(best[1])}.`)}</span></p>
+        <p>Its board {t.harvest ? 'was' : 'would be'} worth <strong className={a !== undefined && a !== b ? (b > a ? 'tone-up' : 'tone-down') : ''}>{num(b)} glory</strong> at {t.harvest ? 'this turn’s Harvest' : 'a Harvest now'}{a !== undefined && (a === b ? ', the same as at the last one' : `, ${b > a ? 'up' : 'down'} from ${num(a)} at the last one`)}. <span className="muted">{best && (best[0] === id ? 'The best of all empires.' : `Best: ${names.get(best[0])?.name} with ${num(best[1])}.`)}</span></p>
       )}
       {idle && <p>{idle.action && `It had chosen ${actionName(idle.action)}. `}{idle.why}</p>}
       {chose && (now || actions.length > 0 || idle) && (
         <details onToggle={(e) => e.currentTarget === e.target && setAsked(e.currentTarget.open)}>
           <summary>Why the AI chose this</summary>
-          {asked && <WhyTurn chose={chose} moves={t.moves[id] ?? NONE} data={data} empire={id} name={one.full} />}
+          {asked && <WhyTurn round={round} chose={chose} moves={t.moves[id] ?? NONE} data={data} empire={id} name={one.full} />}
         </details>
       )}
       <Lines title={`What the ${one.name} did`} lines={own.filter((x) => !(idle?.fate === 'heresy' && x.kind.startsWith('heresy'))).map((x) => x.text)} none={actions.some((x) => /Destiny/i.test(x)) ? 'Drew cards, nothing on the board.' : 'Nothing on the board.'} />

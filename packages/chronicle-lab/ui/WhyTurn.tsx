@@ -2,49 +2,15 @@
 // you can add to the report the decision making data of the empire, that would
 // be great!"): its goal where the AI has one, what it valued each possible
 // action at, the chosen one against the runner-up, what weighed most, and how it
-// then carried the action out. Nothing of it was kept in the game: the AI is
-// asked again in the position it was in, with the numbers it played with (the
-// same way as the Why in "What happened" on the board), so where today's AI
-// would choose otherwise the page says so.
+// then carried the action out. It is read from what was saved as the game was
+// played (./thoughts.ts); for an older game the AI is asked again in the position
+// it was in, with the numbers it played with, and where today's AI would choose
+// otherwise the page says so.
 import { useEffect, useState } from 'react'
 import { named, sentence, signed, type Change, type Choice, type Option, type Thought } from '@game-platform/seven-ages/why'
 import type { Asked } from '../src/training/glory.ts'
 import type { WatchData } from '../src/training/view.ts'
-
-let worker: Worker | null = null
-let requests = 0
-const known = new WeakMap<Asked, Promise<Thought>>()
-
-function ask(asked: Asked, data: WatchData): Promise<Thought> {
-  const before = known.get(asked)
-  if (before) return before
-  const w = (worker ??= new Worker(new URL('./why.worker.ts', import.meta.url), { type: 'module' }))
-  const id = ++requests
-  const thought = new Promise<Thought>((resolve, reject) => {
-    const done = () => {
-      w.removeEventListener('message', onMessage)
-      w.removeEventListener('error', onError)
-    }
-    const onMessage = ({ data: answer }: MessageEvent<{ id: number; thought?: Thought; error?: string }>) => {
-      if (answer.id !== id) return
-      done()
-      if (answer.thought) resolve(answer.thought)
-      else reject(new Error(answer.error))
-    }
-    const onError = () => {
-      done()
-      w.terminate()
-      if (worker === w) worker = null
-      reject(new Error('The AI could not be asked.'))
-    }
-    w.addEventListener('message', onMessage)
-    w.addEventListener('error', onError)
-    w.postMessage({ id, state: asked.state, player: asked.player, action: asked.action, numbers: data.numbers[seatOf(asked)] ?? {} })
-  })
-  known.set(asked, thought)
-  thought.catch(() => known.delete(asked))
-  return thought
-}
+import { whyMove } from './thoughts.ts'
 
 const seatOf = (asked: Asked) => Number(asked.player.slice(1)) - 1
 /** What somebody other than the AI said of a move: a reason stands for all the moves made on it. */
@@ -55,31 +21,32 @@ const toldBy = (asked: Asked, data: WatchData): string | null => {
 }
 
 /** `chose`: where its player placed the markers; `moves`: those that carried its actions out. `name` as the game has it. */
-export function WhyTurn({ chose, moves, data, empire, name }: { chose?: Asked; moves: Asked[]; data: WatchData; empire: string; name: string }) {
+export function WhyTurn({ round, chose, moves, data, empire, name }: { round: string; chose?: Asked; moves: Asked[]; data: WatchData; empire: string; name: string }) {
   const [thoughts, setThoughts] = useState<{ chose?: Thought; moves: Thought[] } | null>(null)
   const [error, setError] = useState('')
   const told = chose && toldBy(chose, data)
   useEffect(() => {
     if (told !== undefined && told !== null) return
     let left = false
+    const ask = (x: Asked) => whyMove(round, data, x.at, x.state, x.player, x.action)
     void (async () => {
-      const first = chose && (await ask(chose, data))
+      const first = chose && (await ask(chose))
       if (!left) setThoughts({ chose: first, moves: [] })
       const rest: Thought[] = []
       for (const m of moves) {
         if (left) return
-        rest.push(await ask(m, data))
+        rest.push(await ask(m))
       }
       if (!left) setThoughts({ chose: first, moves: rest })
     })().catch((e: Error) => { if (!left) setError(e.message) })
     return () => { left = true }
-  }, [chose, moves, data, told])
+  }, [round, chose, moves, data, told])
   if (told !== undefined && told !== null) {
     const reasons = [...new Set([told, ...moves.map((m) => toldBy(m, data) ?? '')])].filter(Boolean)
     return reasons.length ? <>{reasons.map((x) => <p key={x}>{x}</p>)}</> : <p>This seat wasn’t played by the AI, and gave no reason.</p>
   }
   if (error) return <p className="error">Its reasons could not be worked out: {error}</p>
-  if (!thoughts) return <p className="muted">Asking the AI again…</p>
+  if (!thoughts) return <p className="muted">Looking it up…</p>
   // Its own marker's, or for an empire started this turn the one in front of the player.
   const all = thoughts.chose?.choices ?? []
   const choice = all.find((c) => c.empireId === empire) ?? (moves.some((m) => m.action.type === 'START_EMPIRE') || !chose?.state.game.empires[empire] ? all.find((c) => !c.empireId && c.action === 'start') : undefined)

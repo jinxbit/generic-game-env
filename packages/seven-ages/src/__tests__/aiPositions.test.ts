@@ -81,7 +81,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 1, campaign: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -337,5 +337,20 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const then = carriedOut(replayed(loop4c, 14, 417), 'p4')
     expect(Object.values(then.game.empires).find((e) => e.name === 'Sea People')!.cardArtefacts).toContain('pantheism')
     expect(then.game.areas.ukraine.temple?.religion).toBe('pantheism')
+  })
+
+  // Turn 38: nine units stood on Sikhote for 20 turns while one Knight held Shansi, the homeland they had lost, three marches away. Played on from here
+  // for six turns, taking up the march brought their player 74 glory against 50.
+  it('the Zhou set out for their homeland though it takes three marches', () => {
+    const s = at(2575)
+    const zhou = Object.values(s.game.empires).find((e) => e.name.startsWith('Zhou'))!
+    const marker = { id: 'zhou-now', owner: zhou.owner, face: 'manoeuvre', empireId: zhou.id, flipped: false, usedAs: null }
+    const passed = Object.keys(s.game.players).filter((p) => p !== zhou.owner)
+    const flipping = { ...s, pendingPlayerIds: [zhou.owner], game: { ...s.game, window: undefined, markers: [marker], step: { kind: 'flip', action: 'manoeuvre', player: zhou.owner, passed } } } as unknown as GameState
+    const start = play(flipping, { type: 'FLIP', playerId: zhou.owner, markerId: marker.id } as GameAction, 0)
+    expect(standing(start, zhou.name).sikhote).toBe(9)
+    const then = standing(carriedOut(start, zhou.owner), zhou.name)
+    expect(then.sikhote).toBe(1)
+    expect(then.buryat).toBeGreaterThanOrEqual(8)
   })
 })

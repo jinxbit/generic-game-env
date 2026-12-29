@@ -682,8 +682,8 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, STRIKE],
   // To build only what has work to do; an army for what is further off; or to save.
   production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
-  // To stay out of religion, or leave one that mostly feeds the others.
-  civilise: [{ fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }],
+  // To stay out of religion, or leave one that mostly feeds the others; and to grow cities, which temples count by.
+  civilise: [{ fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }, { city: 0.6 }],
 }
 /** By how much another way has to be better: the glory ahead is judged roughly. */
 const CLEARLY = 0.15

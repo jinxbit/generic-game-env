@@ -20,16 +20,16 @@
 // Places count everybody's areas, wanted or not, so an empire can also push a
 // sister down in a category that isn't on its own card.
 
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ARTEFACT_BY_ID, templeGlory } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
-import { ambitionContest, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
+import { ambitionContest, ambitionExtras, ambitionStanding, categoryValue, gloryCategoriesOf } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
-import { faithThen, paidThen } from '../ahead.ts'
+import { paidThen } from '../ahead.ts'
 import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft } from '../evaluate.ts'
 import { faithGlory, gloryNow } from '../goals/sources.ts'
 import { Trial } from '../goals/prize.ts'
@@ -239,6 +239,50 @@ function citiesAfter(ctx: Ctx, e: Empire, times: number): number[] {
   return out
 }
 
+/** Cities that could grow under temples of a religion, the one that brings its area the most income first: temples count by that (11.016). */
+function grownUnder(ctx: Ctx, e: Empire, r: Religion): { area: AreaId; to: number; by: number }[] {
+  return landAreasOf(ctx, e.id).flatMap((area) => {
+    const st = ctx.g.areas[area]
+    if (st.temple?.religion !== r || st.disordered) return []
+    const was = st.city
+    const to = improvedValue(ctx, e, was, false, area)
+    if (to <= was) return []
+    const before = areaIncome(ctx, e, area)
+    st.city = to
+    const by = areaIncome(ctx, e, area) - before
+    st.city = was
+    return by > 0 ? [{ area, to, by }] : []
+  }).sort((a, b) => b.by - a.by)
+}
+
+/**
+ * What its religions are likely to pay an empire `turns` from now if it did nothing more for them while the others who follow them built temples and grew
+ * the cities under them. In 72 of its own games (29 Dec 2026, 4,667 cases) what temples count for grew within three turns by about half of the room for new ones and
+ * 0.7 of what the cities under them could still bring. Close values are told apart by how far apart they are: a small lead is soon gone.
+ */
+function faithLikely(ctx: Ctx, e: Empire, turns: number, room: Room): number {
+  let n = 0
+  for (const x of ambitionExtras(ctx, e)) {
+    const own = x.rows.find((r) => r.empireId === e.id)?.value ?? 0
+    if (!x.what.startsWith('temples of ') || !own) {
+      n += x.glory
+      continue
+    }
+    const blur = Math.max(0.35, 0.1 * own)
+    let ahead = 0
+    for (const rival of x.rows) {
+      if (rival.empireId === e.id) continue
+      const who = ctx.g.empires[rival.empireId]
+      const cities = grownUnder(ctx, who, x.what.slice('temples of '.length) as Religion).slice(0, Math.ceil(turns)).reduce((sum, c) => sum + c.by, 0)
+      const then = rival.value + 0.5 * room.temples(who, turns) + 0.7 * Math.min(1, turns / 3) * cities
+      if (then > 0) ahead += 1 / (1 + Math.exp((own - then) / blur))
+    }
+    const place = Math.floor(ahead)
+    n += templeGlory(x.rows.length, place) + (ahead - place) * (templeGlory(x.rows.length, place + 1) - templeGlory(x.rows.length, place))
+  }
+  return n
+}
+
 /** `hands`: glory at a Harvest that all rivals together gain by it; `sure`: what it would pay if they built no more temples; `income`: what its new temples cost it a turn. */
 interface Faith { hands: number; sure: number; income: number; glory: number; sisters: number; rivals: number; religion?: Religion; adopt: boolean; leave?: boolean }
 
@@ -264,7 +308,8 @@ const DOUBT = 0.3
  * empires" (Lior, 28 Dec 2026).
  */
 function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
-  const now = faithGlory(ctx, e)
+  // Doing nothing more for it, a lead shrinks as the others build: what a Civilise brings is told against that.
+  const now = Math.min(faithGlory(ctx, e), faithLikely(ctx, e, 2, room))
   const share = sharesOf(ctx, e.owner)
   const before = new Map(Object.values(ctx.g.empires).filter((x) => x.id !== e.id).map((x) => [x, faithGlory(ctx, x)]))
   /** What the others who follow the religion get more than now. */
@@ -282,7 +327,7 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     return more
   }
   const earns = (at: Ctx) => landAreasOf(at, e.id).reduce((n, a) => n + (at.g.areas[a].disordered ? 0 : areaIncome(at, at.g.empires[e.id], a)), 0)
-  const still: Faith = { hands: 0, sure: now, income: 0, glory: now, sisters: 0, rivals: 0, adopt: false }
+  const still: Faith = { hands: 0, sure: faithGlory(ctx, e), income: 0, glory: now, sisters: 0, rivals: 0, adopt: false }
   const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
   const sites = landAreasOf(ctx, e.id).filter((a) => !ctx.g.areas[a].temple).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a))
   const paid = (r: Religion, n: number, artefact?: string): Faith => {
@@ -290,12 +335,23 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
     for (const a of areasOf(ctx, e.id)) trial.g.areas[a].disordered = false
-    const full = earns(sorted(trial))
-    if (ctx.opts.deusVult) for (const a of sites.slice(0, n)) trial.g.areas[a].temple = { religion: r, empireId: e.id }
+    const work = sorted(trial)
+    let income = 0
+    for (let k = 0; k < n; k++) {
+      const site = ctx.opts.deusVult ? sites[k] : undefined
+      if (site) {
+        const before = areaIncome(work, me, site)
+        trial.g.areas[site].temple = { religion: r, empireId: e.id }
+        income += before - areaIncome(work, me, site)
+      }
+      // A temple counts by the income of its area, so the same Civilise also grows a city under one.
+      const city = grownUnder(work, me, r)[0]
+      if (city) trial.g.areas[city.area].city = city.to
+    }
     const at = sorted(trial)
     const sure = faithGlory(at, me)
-    const then = faithThen(at, me, n + (artefact ? 1 : 0) + 1, room)
-    return { ...others(at, r), sure, income: full - earns(at), glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
+    const then = faithLikely(at, me, n + (artefact ? 1 : 0) + 1, room)
+    return { ...others(at, r), sure, income, glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
   }
   const ways: { r: Religion; artefact?: string; from: number }[] = religionsOf(e).filter((r) => !e.renouncedReligions.includes(r)).map((r) => ({ r, from: 0 }))
   for (const def of Object.values(ARTEFACT_BY_ID)) {
@@ -616,7 +672,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     }
   })
   const creed = faith[way.sketch.civilised]
-  if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faith[0].glory, coming: faith[0].glory, near: faith[Math.min(way.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
+  if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faithGlory(ctx, e), coming: faith[0].glory, near: faith[Math.min(way.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
   return {
     empireId, now: gloryNow(ctx, e), coming: paidThen(ctx, e, later, room), near, potential, by, acts: way.acts, curve: way.rates.map((x) => x.likely), value: finish(way), idle, first, sisters: costs(top, by) - creed.sisters,
     ...(creed.religion ? { religion: { religion: creed.religion, adopt: creed.adopt, leave: Boolean(creed.leave), glory: creed.glory - faith[0].glory, hands: creed.hands, risk: creed.sure - creed.glory, civilises: faith.indexOf(creed), income: creed.income } } : {}),

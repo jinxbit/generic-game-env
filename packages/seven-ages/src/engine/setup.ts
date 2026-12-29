@@ -98,6 +98,19 @@ function endSubdeckRound(ctx: Ctx, step: Extract<Step, { kind: 'subdeck' }>): vo
   g.step = { kind: 'subdeck', prompt: openPrompt(ctx), round: step.round + 1, waiting: [...ctx.seats] }
 }
 
+/**
+ * The empires Option 1 deals first: "all unconditional age 1 empire cards"
+ * (00.003). The Pirate, Free and Successor States start in any age, but only
+ * where a kingdom or another empire already is, so from rules version 64 they
+ * stay in the deck (RULES.md AMBIG-260): two of them left a player with no
+ * empire to begin the game with.
+ */
+function dealtAsGold(ctx: Ctx, id: number): boolean {
+  const { gold, ages, startRule: rule } = cardById(id).empire
+  if (!gold || !ages.includes(1)) return false
+  return !(ctx.g.unconditionalGold && rule && (rule.neutral || rule.leaderless || rule.pick === 'disorderedOfLeaderlessEmpire'))
+}
+
 /** Deal hands (00.002), with Option 1's gold empires first (00.003). */
 function deal(ctx: Ctx): void {
   const g = ctx.g
@@ -105,7 +118,7 @@ function deal(ctx: Ctx): void {
   if (ctx.opts.totalHistory) {
     for (const p of ctx.seats) {
       for (let i = 0; i < 2; i++) {
-        const gold = deck(ctx).filter((c) => cardById(c).empire.gold && cardById(c).empire.ages.includes(1))
+        const gold = deck(ctx).filter((c) => dealtAsGold(ctx, c))
         if (!gold.length) break
         g.players[p].hand.push(ctx.rng.pick(gold))
       }

@@ -73,7 +73,7 @@ import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { GoalsPanel } from './GoalsPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { Orders, StartPanel } from './Orders.tsx'
+import { CardQuestion, Orders, StartPanel } from './Orders.tsx'
 import { groupShades, isFigureMode, ValueKey, valueMap } from './valueModes.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
@@ -1086,7 +1086,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           </div>
         )}
         {/* What is being decided now would cover the map as it was: back with the present. */}
-        {!recap.on && <CombatBoard t={t} />}
+        {!recap.on && <CombatBoard t={t} question={<CardQuestion t={t} />} />}
         {!recap.on && <TradeTable t={t} />}
         <FloatingPanels api={api} render={render} />
         {!recap.on && <HarvestOverlay t={t} />}

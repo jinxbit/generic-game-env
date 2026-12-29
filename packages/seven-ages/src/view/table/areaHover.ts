@@ -10,7 +10,7 @@ import type { MouseEvent } from 'react'
 import type { AreaId } from '../../types.ts'
 import type { Table } from './context.ts'
 
-export function areaHover(t: Table, area: AreaId | null | undefined) {
+export function areaHover(t: Pick<Table, 'setPeek' | 'centre'>, area: AreaId | null | undefined) {
   if (!area) return {}
   return {
     onMouseMove: (e: MouseEvent) => t.setPeek({ area, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),

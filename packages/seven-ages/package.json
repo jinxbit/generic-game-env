@@ -8,6 +8,7 @@
     "./rules": "./src/rules.ts",
     "./view": "./src/view.ts",
     "./ai": "./src/ai/player.ts",
+    "./battles": "./src/view/battles/BattlesPage.tsx",
     "./testing": "./src/testing.ts",
     "./training": "./src/training.ts",
     "./glory": "./src/glory.ts",

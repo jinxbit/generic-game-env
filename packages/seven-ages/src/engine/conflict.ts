@@ -70,6 +70,7 @@ import {
   unitsIn,
   UNIT_TYPE,
   discardDefender,
+  HIDDEN_UNIT,
 } from './query.ts'
 import { endOfAction } from './upkeep.ts'
 
@@ -1221,6 +1222,99 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
     }
   }
   return { active: view(active, defender, mine.hidden), defender: view(defender, active, theirs.hidden) }
+}
+
+/** The stack standing in an area and what it is worth there (`areaStrength`). */
+export interface AreaStrength {
+  who: Who
+  /** Counters under a top counter the viewer can't see through: with any, the strength is a range. */
+  hidden: number
+  /** What its units (elite markers included) come to in their best line; the two ends are the same when all are known. Null when hidden units leave nothing to go by. */
+  units: { low: number; high: number } | null
+  /** With none hidden: each unit's part in it, the front line first, and the elite markers'. */
+  line: ConflictBreakdown['units']
+  elites: number
+  /** What standing there adds when it is attacked, whoever attacks: terrain, fort, city. */
+  defence: { label: string; value: number }[]
+}
+
+/**
+ * How strong the stack holding an area is there, for the Strength map (Lior,
+ * 29 Dec 2026): the first round it would fight defending the area, by the same
+ * sum as a battle (`breakdown`), without what hangs on the attacker (ages
+ * ahead, a crossing, an invasion, what both commit) or on cards. Known to the
+ * viewer as in `previewConflict`: of another player's stack only the top
+ * counter and the height. `open`: the players whose stacks are shown in full,
+ * the computer players of a room (Lior, 29 Dec 2026). Null where no unit
+ * stands. Changes nothing.
+ */
+export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null, open: readonly PlayerId[] = []): AreaStrength | null {
+  const present = presentIn(ctx, area)
+  const held = ctx.g.areas[area]?.heldBy
+  // A new conflict's area has two sides: the one holding it, else the bigger stack.
+  const who = held && present.includes(held) ? held : present.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0]
+  if (!who) return null
+  const e = who === 'kingdom' ? null : ctx.g.empires[who]
+  const stack = stackOf(ctx.g, area, who)
+  // With what its ships carry: only for a stack the viewer may see in full. Another player's cargo shows nowhere, so not that there is any either.
+  const all = !e || e.owner === viewer || open.includes(e.owner) ? unitsIn(ctx, area, who) : null
+  // A redacted state holds no types to show, whoever's stack it is.
+  const known = all !== null && (!e || e.owner === viewer || all.every((u) => u.type !== HIDDEN_UNIT))
+  const seen = known ? all : stack.slice(0, 1)
+  const hidden = known ? 0 : (all ?? stack).length - seen.length
+  const defender: ConflictSide = { ...newSide(who, e?.owner ?? ''), committed: seen.map((u) => u.id) }
+  // Nobody attacks: a kingdom's side with no units, which is of the defender's age and brings nothing.
+  const active = newSide('kingdom', '')
+  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: false, controllerBefore: held ?? null }
+  // The last Manoeuvre's crossings are over.
+  const at: Ctx = { ...ctx, g: { ...ctx.g, moveMemory: null } }
+  const b = breakdown(at, c, defender, active, true, { halved: false, elephants: false, siege: false })
+  const elites = e?.elites ?? 0
+  const defence = b.modifiers.filter((m) => m.label !== 'elite markers')
+  let units: AreaStrength['units'] = { low: b.unitTotal + elites, high: b.unitTotal + elites }
+  if (e && hidden) {
+    const worth = (u: Unit): Candidate => ({ ...modified(at, c, defender, u, []), line: UNIT_TYPE[u.type].line })
+    // Troops aboard ship fight at sea too, as marines (06.049): the kinds that could be aboard are those that could stand on land.
+    const ashore = isWater(ix(ctx), area) && all?.some((u) => u.aboard) ? ctx.g.map.areas.find((a) => a.kind === 'land') : undefined
+    const marines = ashore ? hiddenKinds(ctx, e, ashore.id).filter((k) => k.cls === 'infantry' || k.cls === 'missile') : []
+    const kinds = [...hiddenKinds(ctx, e, area), ...marines].map((k) => worth({ id: '', empireId: e.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : e.counterSet, area, mp: 0 }))
+    const r = strengthRange(seen.map(worth), kinds, hiddenCounters(ctx, e), hidden)
+    units = r && { low: r.low + elites, high: r.high + elites }
+  }
+  return { who, hidden, units, line: hidden ? [] : b.units, elites, defence }
+}
+
+/** Two rivals' stacks on either side of a border (`borderBalance`). */
+export interface BorderSide extends AreaStrength {
+  area: AreaId
+  /** Ages it is ahead of the other side. */
+  ahead: number
+  /** Its units, what defending its area adds, and the ages ahead; null when its units can't be told. */
+  total: { low: number; high: number } | null
+}
+
+/**
+ * How the stacks on the two sides of a border compare, for the Balance map
+ * (Lior, 29 Dec 2026: "the border is colored based on the (rival) units on
+ * both sides + (modifiers)"): each side's `areaStrength` with what its own
+ * area gives a defender, and the ages it is ahead. A river or a crossing helps
+ * whichever side is attacked, so it changes nothing between them. Null unless
+ * two rivals' units face each other: empires of different players, or an empire
+ * and a kingdom; and not two under a Peace treaty, who may not enter each
+ * other's areas.
+ */
+export function borderBalance(ctx: Ctx, areas: [AreaId, AreaId], viewer: PlayerId | null, open: readonly PlayerId[] = [], strengthOf: (area: AreaId) => AreaStrength | null = (area) => areaStrength(ctx, area, viewer, open)): [BorderSide, BorderSide] | null {
+  const [a, b] = areas.map(strengthOf)
+  if (!a || !b || a.who === b.who) return null
+  const [ea, eb] = [a, b].map((s) => (s.who === 'kingdom' ? null : ctx.g.empires[s.who]))
+  if (ea && eb && ea.owner === eb.owner) return null
+  if (ea && eb && ctx.opts.artefactEffects && ctx.g.peaceTreaties.some((t) => (t.a === ea.id && t.b === eb.id) || (t.a === eb.id && t.b === ea.id))) return null
+  const lead = ea && eb ? ageOfEmpire(ea) - ageOfEmpire(eb) : 0
+  const side = (s: AreaStrength, area: AreaId, ahead: number): BorderSide => {
+    const plus = ahead + s.defence.reduce((sum, m) => sum + m.value, 0)
+    return { ...s, area, ahead, total: s.units && { low: s.units.low + plus, high: s.units.high + plus } }
+  }
+  return [side(a, areas[0], Math.max(0, lead)), side(b, areas[1], Math.max(0, -lead))]
 }
 
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */

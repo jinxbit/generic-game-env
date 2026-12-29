@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
 // Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
-// leaders, limits, realms, progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -61,7 +61,7 @@ function eagerMove(s: GameState, seed: number): GameAction {
   return simplestMove(s, seed)
 }
 
-const genesis = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'] }, seed: 11 })
+const genesis = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'], ...(scene === 'values' ? { artefactEffects: true } : {}) }, seed: 11 })
 
 function playUntil(stop: (s: GameState) => boolean, limit = 4000): GameState {
   let s = genesis
@@ -326,7 +326,7 @@ if (scene === 'arrows' && state.game.step.kind === 'move') {
   savePlan(planKey(state, player, empireId, `move:${pass}`), planStamp(state), { events: [], moves: plan })
 }
 // Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
-if (scene === 'realms' || scene === 'stripes' || scene === 'holy-war') {
+if (scene === 'realms' || scene === 'values' || scene === 'stripes' || scene === 'holy-war') {
   const g = state.game
   const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
   Object.values(g.empires).forEach((e, i) => {
@@ -346,6 +346,23 @@ if (scene === 'realms' || scene === 'stripes' || scene === 'holy-war') {
     if (i % 3 !== 2) e.cardArtefacts.push(faith.id)
   })
   for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
+}
+// Values scene: on the realms, governments, levels apart, blue artefacts on the track, forts, cities, disorder and stacks of several units, for the Income, Development, Governments, Strength and Balance maps.
+if (scene === 'values') {
+  const g = state.game
+  const governments = ['autocracy', 'democracy', null, 'capitalism', 'socialism', 'autocracy']
+  Object.values(g.empires).forEach((e, i) => {
+    const government = governments[i % governments.length]
+    if (government) e.cardArtefacts.push(government)
+    e.level = [31, 24, 9, 40, 36, 17][i % 6]
+    g.areas[g.map.areas.find((a) => g.areas[a.id].heldBy === e.id)!.id].fort = true
+  })
+  Object.assign(g.blueMarkers, { renaissance: 22, industrialRevolution: 34, printing: 28 })
+  Object.values(g.units).filter((u) => u.id.startsWith('hr-')).forEach((u, i) => {
+    for (let n = 0; n < i % 4; n++) g.units[`${u.id}-${n}`] = { ...u, id: `${u.id}-${n}` }
+    if (i % 5 === 1) g.areas[u.area].city = 3
+    if (i % 9 === 4) g.areas[u.area].disordered = true
+  })
 }
 // Stripes scene: the realms again, in the three shades of the same colours, to tell a striped set from its light and dark ones; `from` = the first of the 21 sets used.
 if (scene === 'stripes') {

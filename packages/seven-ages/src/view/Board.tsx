@@ -36,6 +36,7 @@ import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, siteRowWidth, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
+import { FRONT_BED, headPath, sharedLine, type FrontLine, type MapFront } from './fronts.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES, MAP_WIDTH } from './mapShapes.ts'
 import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
@@ -46,6 +47,7 @@ import { pinchZoom } from './pinch.ts'
 import { boxEdge, middle } from './grid/moveLine.ts'
 import { offMiddle, whenStill } from './grid/whenStill.ts'
 import { mixColour } from './mixColour.ts'
+import { Figure, figureWidth, type MapFigure } from './mapFigure.tsx'
 import { Painted, paintOf, StripePaint, stripesOf } from './counterStripes.tsx'
 
 export const TERRAIN_FILL: Record<string, string> = {
@@ -225,6 +227,12 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   muted?: boolean
   /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths). */
   tintNames?: Record<AreaId, string>
+  /** A figure on an area, where its units would stand (the Income, Development and Strength modes, which draw no units). */
+  figures?: Record<AreaId, MapFigure>
+  /** Each empire's land outlined in its colour, over any tint: on the modes that don't colour land by who holds it (Lior, 29 Dec 2026: "In the map modes where empires are not clear, add borders"). */
+  outlined?: boolean
+  /** Borders between rivals, coloured by how uneven the two sides are, with an arrowhead into the weaker one (the Balance mode). */
+  fronts?: MapFront[]
   /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
   shade?: Record<AreaId, 'dark' | 'light'>
   /** Areas greyed out (out of range, nothing to do there). */
@@ -271,6 +279,8 @@ function savedZoom(): number {
 
 /** The height of an area's row of city, fort, temple and disorder markers on the outlined map. */
 const SITE_ROW_H = 4.4
+/** A figure's height (./mapFigure.tsx). */
+const FIGURE_H = 6.4
 
 /** Level of detail for a zoom (1 = the map as wide as the viewport); 'far' shows no area names (Lior, 21 Dec 2026). */
 function detailAt(zoom: number): Detail {
@@ -644,7 +654,30 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, picked, destination, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+/** A border between rivals on the outlined map: along the areas' shared edge, else along their crossing, else from one to the other. */
+function FrontOnMap({ f, shapes, link, at }: { f: MapFront; shapes?: Record<string, string>; link?: string; at: (id: AreaId) => { x: number; y: number } }) {
+  const [from, into] = f.into?.area === f.a ? [f.b, f.a] : [f.a, f.b]
+  const line = useMemo((): FrontLine => {
+    const shared = shapes?.[from] && shapes[into] ? sharedLine(shapes, from, into) : null
+    if (shared) return shared
+    const [p, q] = [at(from), at(into)]
+    const n = (link?.match(/-?[\d.]+/g) ?? [p.x, p.y, q.x, q.y]).map(Number)
+    const [x1, y1, x2, y2] = [n[0], n[1], n[n.length - 2], n[n.length - 1]]
+    // A crossing's line may start on either side: the arrowhead points towards the weaker area.
+    const turned = Math.hypot(x2 - q.x, y2 - q.y) > Math.hypot(x1 - q.x, y1 - q.y) ? -1 : 1
+    const len = (Math.hypot(x2 - x1, y2 - y1) || 1) * turned
+    return { d: `M${x1} ${y1} ${x2} ${y2}`, at: [(x1 + x2) / 2, (y1 + y2) / 2], to: [(x2 - x1) / len, (y2 - y1) / len] }
+  }, [shapes, link, from, into]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <g data-front={`${f.a}|${f.b}`} data-into={f.into?.area}>
+      <path d={line.d} stroke={FRONT_BED} strokeWidth={3.6} />
+      <path d={line.d} stroke={f.colour} strokeWidth={2.2} />
+      {f.into && <path d={headPath(line.at, line.to, 5.5)} fill={stripesOf(f.into.colour)?.under ?? f.into.colour} stroke={FRONT_BED} strokeWidth={0.7} />}
+    </g>
+  )
+}
+
+function MapDrawing({ map, game, selected, picked, destination, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, figures, fronts, outlined, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -702,12 +735,14 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const hasSite = hasSiteRow(game, a, layers)
     const isSel = selected === a.id
     const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
-    const busy = hasSite || stacks.length > 0
+    const figure = figures?.[a.id]
+    const busy = hasSite || stacks.length > 0 || Boolean(figure)
     // Each stack's slot: the token, and its leader counters on the right when it has units too.
     const slot = (sk: StackInfo) => TOKEN + 2.5 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
     const xs: number[] = []
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
-    const width = stacks.reduce((t, sk) => t + slot(sk), 0)
+    const width = figure ? figureWidth(figure, FIGURE_H) : stacks.reduce((t, sk) => t + slot(sk), 0)
+    const unitsH = figure ? FIGURE_H : stacks.length ? TOKEN : 0
     // Stacked down from the top part of the area (./areaBlock.ts): the name, right under it the city,
     // fort, temple and disorder markers in a row (as in Contents: SiteRow), then the units (Lior, 21 Dec
     // 2026). Seas keep their label point: a sea's outline takes in its islands.
@@ -716,7 +751,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const nameH = nameless ? 0 : busy ? 4.2 : 5
     const siteW = hasSite && game ? siteRowWidth(game, a, SITE_ROW_H, layers) : 0
     const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
-    const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
+    const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (unitsH ? 0.8 : 0) : 0) + unitsH
     const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
     // Never past the map's edge, where it would be cut off.
     const bx = Math.max(blockW / 2 + 1, Math.min(widthOf(map) - blockW / 2 - 1, spot?.x ?? a.x))
@@ -725,7 +760,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
     const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
     const stackX = bx - (width - 2.5) / 2
     const stackY = blockTop + (nameH ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
-    return { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY }
+    return { figure, stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY }
   }
   /** The stack token of a planned move's empire in an area (outlined maps). */
   const tokenOf = (a: MapArea, empireId: string | undefined) => {
@@ -831,6 +866,11 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={muted ? 0.8 : 0.55} /> : null))}
         </g>
       )}
+      {outlined && shapes && game && (
+        <g pointerEvents="none">
+          {[...realmsOf(map, game, shapes)].filter(([h]) => h !== 'kingdom').map(([h, areas]) => <RealmOutline key={h} areas={areas.filter((a) => a.kind === 'land')} shapes={shapes} colour={unitColour(game.empires[h].counterSet)} />)}
+        </g>
+      )}
       {tint && tintNames && shapes && game && <TintNames map={map} game={game} shapes={shapes} tint={tint} names={tintNames} />}
       {shade && shapes && (
         <g pointerEvents="none">
@@ -858,6 +898,11 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
         if (link) return <path key={i} d={link} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />
         return <line key={i} x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={b.river || b.canal ? 3 : 1.5} strokeDasharray={b.arrow ? '6 4' : undefined} opacity={0.8} />
       })}
+      {fronts && fronts.length > 0 && (
+        <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {fronts.map((f) => <FrontOnMap key={`${f.a}|${f.b}`} f={f} shapes={shapes} link={links?.[`${f.a}|${f.b}`] ?? links?.[`${f.b}|${f.a}`]} at={(id) => pos.get(id)!} />)}
+        </g>
+      )}
       {shapes && game && layers.homelands && political && (
         <g pointerEvents="none">
           {homelandsOf(game).map((h, i) => (shapes[h.area] ? <path key={`${h.area}-${i}`} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
@@ -887,7 +932,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
         const st = game?.areas[a.id]
         if (shapes) {
           // The outlined map: a quiet site and one token per stack (./MapPieces.tsx); details on hover.
-          const { stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY } = place(a)
+          const { figure, stacks, hasSite, isSel, busy, xs, named, bx, nameY, siteY, stackX, stackY } = place(a)
           stacks.forEach((sk: StackInfo, i) => {
             // Pinned (selected, or kept open) fans stay; a hovered one is a tooltip, shut while Shift is held.
             const open = (sk.mine && (openStacks || isSel)) || (!shiftHeld && hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
@@ -903,6 +948,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
                 </text>
               )}
               {hasSite && game && <SiteRow g={game} area={a} cx={bx} cy={siteY} h={SITE_ROW_H} layers={layers} />}
+              {figure && <Figure f={figure} cx={bx} y={stackY} h={FIGURE_H} />}
               {stacks.map((sk, i) => (
                 <StackToken key={sk.empireId} s={sk} x={stackX + xs[i]} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
               ))}
@@ -934,6 +980,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
               <circle data-ring={a.id} cx={a.x} cy={a.y} r={r} fill={fill} stroke={destination === a.id ? DESTINATION_COLOUR : isSel || picked?.includes(a.id) ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel || destination === a.id || picked?.includes(a.id) ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
             )}
             {st?.disordered && <circle cx={a.x} cy={a.y} r={r + 4 * k} fill="none" stroke="#ef4444" strokeWidth={2 * k} strokeDasharray="3 3" />}
+            {figures?.[a.id] && <Figure f={figures[a.id]} cx={a.x} y={a.y + r + 4 * k} h={14 * k} />}
             {st && st.city > 0 && (
               <text x={a.x} y={a.y + 4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill={st.capitalOf ? '#fde047' : '#fff'}>
                 {st.capitalOf ? `★${st.city}` : st.city}
@@ -1105,7 +1152,7 @@ function HeldSeaLine({ id, shapes, realm, colour, faded }: { id: string; shapes:
  * inner half shows. Strokes, not a filter: a filter made the zoomed-in map
  * scroll in jerks on a phone (Lior, 17 Dec 2026).
  */
-function Frontier({ areas, shapes, colour }: { areas: MapData['areas']; shapes: Record<string, string>; colour: string }) {
+function Frontier({ areas, shapes, colour, width = 1.6, part = '' }: { areas: MapData['areas']; shapes: Record<string, string>; colour: string; width?: number; part?: string }) {
   const realm = new Set(areas.map((a) => a.id))
   return (
     <g>
@@ -1114,13 +1161,25 @@ function Frontier({ areas, shapes, colour }: { areas: MapData['areas']; shapes: 
         if (!d) return null
         return (
           <g key={a.id}>
-            <clipPath id={`frontier-clip-${a.id}`}>
+            <clipPath id={`frontier-clip-${part}${a.id}`}>
               <path d={shapes[a.id]} />
             </clipPath>
-            <path d={d} fill="none" stroke={colour} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#frontier-clip-${a.id})`} />
+            <path d={d} fill="none" stroke={colour} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#frontier-clip-${part}${a.id})`} />
           </g>
         )
       })}
+    </g>
+  )
+}
+
+/** An empire's land outlined in its own colour, on a dark line that parts it from whatever the mode paints there (`outlined`). */
+function RealmOutline({ areas, shapes, colour }: { areas: MapData['areas']; shapes: Record<string, string>; colour: string }) {
+  return (
+    <g data-realm-outline>
+      <Frontier areas={areas} shapes={shapes} colour={FRONT_BED} width={3.2} part="bed-" />
+      <Painted colour={colour} step={3} strong>
+        {(paint) => <Frontier areas={areas} shapes={shapes} colour={paint} width={2.2} />}
+      </Painted>
     </g>
   )
 }

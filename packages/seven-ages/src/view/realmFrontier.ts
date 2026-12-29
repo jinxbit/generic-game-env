@@ -82,6 +82,19 @@ function distance(px: number, py: number, [x1, y1, x2, y2]: Seg): number {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 }
 
+/** The stretches of `area`'s outline that run alongside `other`'s, each as its points in order. */
+export function alongside(shapes: Record<string, string>, area: string, other: string): [number, number][][] {
+  const { segs, near } = outlinesOf(shapes)
+  const runs: [number, number][][] = []
+  segs.get(area)?.forEach(([x1, y1, x2, y2], i) => {
+    if (!near.get(area)![i].has(other)) return
+    const end = runs.at(-1)?.at(-1)
+    if (end && end[0] === x1 && end[1] === y1) runs.at(-1)!.push([x2, y2])
+    else runs.push([[x1, y1], [x2, y2]])
+  })
+  return runs
+}
+
 /** Path data of the part of `area`'s outline on the realm's frontier: not alongside any area in `realm`. Empty when there is none. */
 export function frontierPath(shapes: Record<string, string>, area: string, realm: ReadonlySet<string>): string {
   const { segs, near } = outlinesOf(shapes)

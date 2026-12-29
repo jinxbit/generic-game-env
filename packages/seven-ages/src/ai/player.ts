@@ -42,6 +42,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, EmpireId, GameAction, MarkerFace, PlayerId, Religion, Step, Unit, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
+import { onceFor } from './memo.ts'
 import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
 import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
@@ -600,6 +601,9 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   return placing(best.picks)
 }
 
+/** What a player would do there. The same start is tried with several seeds, and until its first battle nothing in it is up to chance. */
+const chosen = (s: GameState, who: PlayerId): GameAction => onceFor(readingContext(s), ['chosen', who, s.pendingPlayerIds, s.actionHistory.length], () => chooseMove(s, who))
+
 /** An empire started, with its units on the map, its capital chosen and the battles for its land fought, everybody choosing as at the table. */
 export function setUp(starting: GameState, start: GameAction, seed = 1): GameState | null {
   let s = after(starting, start, seed)
@@ -607,7 +611,7 @@ export function setUp(starting: GameState, start: GameAction, seed = 1): GameSta
     const g: GameState['game'] = s.game
     const who = pendingOf(g)[0]
     if (!who || (!g.window && !g.reaction && !g.choices?.length && !['startEmpire', 'setup', 'conflicts'].includes(g.step.kind)) || (g.step.kind === 'startEmpire' && !g.window && i > 0)) break
-    const idle: GameAction = g.reaction ? { type: 'REACT', playerId: who } : g.window ? { type: 'PASS_WINDOW', playerId: who } : chooseMove(s, who)
+    const idle: GameAction = g.reaction ? { type: 'REACT', playerId: who } : g.window ? { type: 'PASS_WINDOW', playerId: who } : chosen(s, who)
     s = after(s, idle, seed)
   }
   return s
@@ -744,7 +748,7 @@ function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
   return 1 - WEIGHTS.beside * Math.max(0, ...weakest(sorted(then), id, turns, IN_DANGER).filter((x) => won.has(x.area)).map((x) => x.chance))
 }
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number): number => (WEIGHTS.beside ? onceFor(ctx, ['left', id, turns], () => leftBeside(ctx, id, turns)) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /** The areas most in danger are looked at one by one: what the empire could earn without each, by the chance that it falls (./analysis/falls.ts). */
@@ -780,8 +784,8 @@ function survives(ctx: Ctx, id: EmpireId, turns: number): number {
 /** How many areas in danger are looked at. */
 const IN_DANGER = 3
 /** What an empire could earn if nothing of it falls. */
-const future = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns)
+const future = (ctx: Ctx, id: EmpireId, turns: number): number => onceFor(ctx, ['future', id, turns], () =>
+  SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns))
 /**
  * Turns in which an empire's units and income count for all they usually lead to, beyond the goals in sight: its first units decide how far it can spread.
  * The same empire in the same deal earned 4 glory more where its second action was a Production, and 6 less without one in its first five (150 games of the
@@ -854,9 +858,21 @@ function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
         const gone = held.filter((a) => x.open.has(a))
         return gone.length && x.worth > -Infinity ? x.worth + WEIGHTS.guard * Math.min(0, x.lost(gone) - x.worth) : x.worth
       }
+      if (!clearly) {
+        // The most hopeful first: once one is worth as much as the next only hopes for, the rest needn't be looked at. Of equals `best`, then the earlier one.
+        const before = (x: Weighed<T>, y: Weighed<T>) => x === best || (y !== best && all.indexOf(x) < all.indexOf(y))
+        let first: { x: Weighed<T>; n: number } | null = null
+        for (const x of [...all].sort((a, b) => (a.worth === b.worth ? 0 : b.worth - a.worth))) {
+          if (first && x.worth < first.n) break
+          const n = worth(x)
+          if (!first || n > first.n || (n === first.n && before(x, first.x))) first = { x, n }
+        }
+        return first!.x
+      }
       let [most, top] = [best, worth(best)]
       for (const x of all) {
-        if (x === best) continue
+        // What it leaves open can only make it worth less, and to work that out takes a whole forecast.
+        if (x === best || x.worth <= top + clearly) continue
         const n = worth(x)
         if (n > top + clearly) [most, top] = [x, n]
       }
@@ -1402,7 +1418,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     const units = Object.values(built.game.units)
     const lands = new Set(units.filter((u) => u.empireId === id).map((u) => u.area))
     const fights = units.some((u) => u.empireId !== id && lands.has(u.area))
-    const ends = Array.from({ length: fights ? BATTLES : 1 }, (_, i) => quietly(() => setUp(state, action, i + 1))).filter((x) => x !== null)
+    const ends = Array.from({ length: fights ? BATTLES : 1 }, (_, i) => quietly(() => onceFor(now, ['setUp', action, i + 1, state.actionHistory.length], () => setUp(state, action, i + 1)))).filter((x) => x !== null)
     if (!ends.length) return []
     // Of places about as good, not the one beside where another empire from the hand is to start: it would find its land taken by the player's own.
     const beside = !WEIGHTS.apart ? 0 : now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
@@ -1414,7 +1430,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
       const lives = end.game.empires[id] ? survives(then, id, turns) : 1
       glory += lives * lasting(turns) * hurt(then) + SETTLES * others.reduce((n, x) => n + (end.game.empires[x.id] ? potentialOf(then, x.id, turns).value : 0) - x.before, 0)
       if (!end.game.empires[id]) continue
-      const promise = potentialOf(then, id, turns).value
+      const promise = onceFor(then, ['promise', id, turns], () => potentialOf(then, id, turns).value)
       value += promise
       glory += lives * forecast(then, id, promise, turns, true) - Math.min(1, SPOILT * spoilt) * promise
     }

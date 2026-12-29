@@ -3,7 +3,7 @@
 // attack (./desire.ts) and what the player's own empires could gain
 // (./opportunities.ts) are both read from it.
 
-import type { Ctx } from '../../engine/context.ts'
+import { areasToTry, type Ctx } from '../../engine/context.ts'
 import { areaIncome, waterIncome } from '../../engine/production.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, AreaState, Empire, EmpireId, Unit, UnitId } from '../../types.ts'
@@ -16,9 +16,8 @@ export class Trial {
   /** `units`: them as whoever is judging sees them. */
   constructor(ctx: Ctx, units: Record<UnitId, Unit> = ctx.g.units) {
     const { g } = ctx
-    const areas = Object.fromEntries(Object.entries(g.areas).map(([id, a]) => [id, { ...a }]))
     const empires = Object.fromEntries(Object.entries(g.empires).map(([id, e]) => [id, { ...e }]))
-    this.ctx = { ...ctx, unitsByArea: undefined, g: { ...g, units: { ...units }, areas, empires } }
+    this.ctx = { ...ctx, unitsByArea: undefined, g: { ...g, units: { ...units }, areas: areasToTry(g.areas), empires } }
     for (const u of Object.values(units)) this.at.set(u.area, [...(this.at.get(u.area) ?? []), u])
   }
 

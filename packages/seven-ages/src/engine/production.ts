@@ -78,11 +78,34 @@ const sumParts = (parts: IncomePart[]): number => parts.reduce((v, p) => ('add' 
  * "undisordered net income, ignoring leaders").
  */
 export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean; production?: boolean } = {}): number {
-  return sumParts(areaIncomeParts(ctx, e, id, opts))
+  const kept = opts.ignoreLeaders || opts.production ? undefined : ctx.unitsByArea && ctx.known?.incomes
+  if (!kept) return addUp(ctx, e, id, opts)
+  const { areas, leaders } = ctx.g
+  let known = kept.get(e)
+  // Good for the same empire on the same map; what stands in the area itself may have been changed meanwhile (ai/analysis/potential.ts), so it is part of the question.
+  if (!known || known.areas !== areas || known.leaders !== leaders || known.level !== e.level || known.artefacts !== e.cardArtefacts) kept.set(e, (known = { areas, leaders, level: e.level, artefacts: e.cardArtefacts, by: new Map() }))
+  let own = known.by.get(id)
+  if (!own) known.by.set(id, (own = []))
+  const at = 2 * areas[id].city + (areas[id].temple ? 1 : 0)
+  return (own[at] ??= addUp(ctx, e, id, opts))
+}
+
+type IncomeOpts = { ignoreLeaders?: boolean; production?: boolean }
+
+function addUp(ctx: Ctx, e: Empire, id: AreaId, opts: IncomeOpts): number {
+  let v = 0
+  eachIncomePart(ctx, e, id, opts, (_label, n) => (v += n), (_label, n) => (v *= n))
+  return v
 }
 
 /** What `areaIncome` adds up, part by part, so the breakdown the views show is the sum Production pays. */
-function areaIncomeParts(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean; production?: boolean } = {}): IncomePart[] {
+function areaIncomeParts(ctx: Ctx, e: Empire, id: AreaId, opts: IncomeOpts = {}): IncomePart[] {
+  const parts: IncomePart[] = []
+  eachIncomePart(ctx, e, id, opts, (label, add) => parts.push({ label, add }), (label, times) => parts.push({ label, times }))
+  return parts
+}
+
+function eachIncomePart(ctx: Ctx, e: Empire, id: AreaId, opts: IncomeOpts, add: (label: string, n: number) => void, times: (label: string, n: number) => void): void {
   const g = ctx.g
   const m = ix(ctx)
   const age = ageOfEmpire(e)
@@ -93,8 +116,7 @@ function areaIncomeParts(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?
   const terrain = effectiveTerrain(def.terrain!, age, collapsed)
   const sp: EmpireSpecials = opts.production ? specialsOf(ctx, e) : {}
   // Specials pay some terrain differently during Production (desert, tundra, mountain).
-  const parts: IncomePart[] = [{ label: terrain, add: sp.terrainIncome?.[terrain] ?? row.income }]
-  const add = (label: string, n: number) => parts.push({ label, add: n })
+  add(terrain, sp.terrainIncome?.[terrain] ?? row.income)
   if (sp.homelandIncome && id === e.homeland) add('homeland', sp.homelandIncome)
   if (sp.cityIncome && st.city > 0) add('city special', sp.cityIncome)
   if (sp.riverCityIncome && st.city > 0 && (m.neighbours.get(id) ?? []).some((n) => borderBetween(m, id, n)?.river)) add('river city', sp.riverCityIncome)
@@ -106,9 +128,8 @@ function areaIncomeParts(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?
   }
   // Irrigation (04.013): +1 next to an irrigated river, at most +1; before rules version 46 only the two areas of one border.
   if (ctx.opts.artefactEffects && g.printedArtefacts ? irrigated(ctx, id) : ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) add('irrigation', 1)
-  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) parts.push({ label: 'Populist', times: 2 })
-  if (templeHalves(ctx, id)) parts.push({ label: 'temple', times: 0.5 })
-  return parts
+  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) times('Populist', 2)
+  if (templeHalves(ctx, id)) times('temple', 0.5)
 }
 
 /** Whether a temple halves this area's income (option 12, Deus Vult!): already in `areaIncome`'s figure, so the views ask this to say so. */

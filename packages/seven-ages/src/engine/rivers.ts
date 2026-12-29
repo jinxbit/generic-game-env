@@ -8,7 +8,7 @@ import { ageOf } from '../data/progress.ts'
 import { CANAL_BANKS, RIVERS } from '../data/rivers.ts'
 import type { AreaId, MapData } from '../types.ts'
 import type { Ctx } from './context.ts'
-import { areaEntries } from './query.ts'
+import { areaEntries, markersOf } from './query.ts'
 
 const KNOWN = new WeakMap<MapData, AreaId[][]>()
 
@@ -43,9 +43,18 @@ export function riversOf(map: MapData): AreaId[][] {
   return out
 }
 
+/** The rivers along each area asked about, by the map's rivers: asked for the income of every area, over and over. */
+const ALONG = new WeakMap<AreaId[][], Map<AreaId, AreaId[][]>>()
+
 /** Whether an Irrigation marker on the map waters this land area: both lie along one river. */
 export function irrigated(ctx: Ctx, area: AreaId): boolean {
-  const rivers = riversOf(ctx.g.map).filter((r) => r.includes(area))
+  const all = riversOf(ctx.g.map)
+  let along = ALONG.get(all)
+  if (!along) ALONG.set(all, (along = new Map()))
+  let rivers = along.get(area)
+  if (!rivers) along.set(area, (rivers = all.filter((r) => r.includes(area))))
+  const markers = rivers.length ? markersOf(ctx, 'irrigation') : undefined
+  if (markers) return markers.some(({ area: a }) => rivers.some((r) => r.includes(a)))
   return rivers.length > 0 && areaEntries(ctx.g).some(([a, st]) => st.artefacts.some((mk) => mk.id === 'irrigation') && rivers.some((r) => r.includes(a)))
 }
 

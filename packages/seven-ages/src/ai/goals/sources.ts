@@ -20,7 +20,7 @@
 
 import type { Ctx } from '../../engine/context.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
-import { ambitionContest, ambitionExtras, ambitionStanding, countsAsArea, extrasGlory, gloryCategoriesOf, harvestWhat, religionGlory, religionIconsOf, resourceCounts, scoreEmpire } from '../../engine/harvest.ts'
+import { ambitionContest, ambitionExtras, ambitionStanding, categoriesGlory, categoryGlory, countsAsArea, extrasGlory, gloryCategoriesOf, harvestWhat, religionGlory, religionIconsOf, resourceCounts } from '../../engine/harvest.ts'
 import { inRegion } from '../../engine/map.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, unitType } from '../../engine/query.ts'
@@ -113,18 +113,18 @@ export function placed(v: number, rivals: readonly number[], places: number): nu
 
 /** All that its religions pay at a Harvest: the icon on the card, temples, holy sites. */
 export function faithGlory(ctx: Ctx, e: Empire): number {
-  return religionIconsOf(ctx, e).reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0) + religionGlory(ctx, e)
+  return religionIconsOf(ctx, e).reduce((n, c) => n + categoryGlory(ctx, e, c).glory, 0) + religionGlory(ctx, e)
 }
 
 /** What an empire would be paid at a Harvest now, by the rules' own count. */
 export function gloryNow(ctx: Ctx, e: Empire): number {
   const { religion, hinduism } = extrasGlory(ctx, e)
-  return scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion + hinduism
+  return categoriesGlory(ctx, e) + religion + hinduism
 }
 
 /** What the money it holds pays an empire at a Harvest now. */
 export function moneyGlory(ctx: Ctx, e: Empire): number {
-  return gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'money').reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0)
+  return gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'money').reduce((n, c) => n + categoryGlory(ctx, e, c).glory, 0)
 }
 
 const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }
@@ -430,7 +430,7 @@ function losses(x: Means, sources: Source[], cats: GloryCategory[], dangers: Dan
   for (const [area, d] of likeliest) {
     const then = trial.without(area, () => {
       const me = trial.ctx.g.empires[e.id]
-      return new Map<string, number>([['religion', faithGlory(trial.ctx, me)], ...cats.map((c): [string, number] => [harvestWhat(e, c), ambitionStanding(trial.ctx, me, c).glory])])
+      return new Map<string, number>([['religion', faithGlory(trial.ctx, me)], ...cats.map((c): [string, number] => [harvestWhat(e, c), categoryGlory(trial.ctx, me, c).glory])])
     })
     for (const s of sources) {
       const loss = s.glory - (then.get(s.id) ?? 0)

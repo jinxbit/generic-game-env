@@ -73,8 +73,9 @@ export function sorted(ctx: Ctx): Ctx {
     if (here) here.push(u)
     else unitsByArea.set(u.area, [u])
   }
-  return { ...ctx, unitsByArea, known: { areas: new Map(), pools: new Map(), models: new Map(), contests: new Map(), units: { of: null, by: new Map() }, categories: new Map(), incomes: new Map(), markers: { of: null, by: new Map() } } }
+  return { ...ctx, unitsByArea, known: nothingKnown() }
 }
+export const nothingKnown = (): Known => ({ areas: new Map(), pools: new Map(), models: new Map(), contests: new Map(), units: { of: null, by: new Map() }, categories: new Map(), incomes: new Map(), markers: { of: null, by: new Map() } })
 
 /**
  * A deep copy, exactly as a JSON round trip would make it (keys in the same
@@ -188,11 +189,11 @@ function cloneAreas(areas: GameData['areas']): GameData['areas'] {
   return out
 }
 
-/** The areas with a new state for each, its temple and artefacts still shared: for a position only tried (ai/goals/prize.ts). A dictionary, copied and read about four times as fast as one from `Object.fromEntries` (29 Dec 2026). */
-export function areasToTry(areas: GameData['areas']): GameData['areas'] {
+/** The areas with a new state for each, its temple and artefacts still shared: for a position only tried (ai/goals/prize.ts). A dictionary, copied and read about four times as fast as one from `Object.fromEntries` (29 Dec 2026). With `of` only that empire's may be changed. */
+export function areasToTry(areas: GameData['areas'], of?: EmpireId): GameData['areas'] {
   const ids = Object.keys(areas)
   const out = (ids.length >= DICTIONARY_KEYS ? emptyDictionary() : {}) as GameData['areas']
-  for (const id of ids) out[id] = { ...areas[id] }
+  for (const id of ids) out[id] = of === undefined || areas[id].heldBy === of ? { ...areas[id] } : areas[id]
   return out
 }
 

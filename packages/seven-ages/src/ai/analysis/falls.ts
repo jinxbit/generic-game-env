@@ -14,6 +14,7 @@ import { sorted, winChance } from '../evaluate.ts'
 import { faithGlory } from '../goals/sources.ts'
 import { bound, wayIn } from '../goals/strike.ts'
 import { WEIGHTS } from '../weights.ts'
+import { newcomers } from './newcomers.ts'
 
 /** The odds of the strongest neighbour, and for each the share of areas taken within three turns: of empires with one area, two or three, or more. */
 const ODDS = [0, 0.05, 0.2, 0.5, 0.75, 0.92, 1]
@@ -172,21 +173,30 @@ const THEIRS = 2
  */
 const heart = (odds: number, prize: boolean): number => 1.2 + (prize ? 0.7 : 0.2) * odds ** 3
 
+/** Who stands there once an empire has started on an area: four units of nobody in particular, so that it isn't taken for free land. */
+const landed = (ctx: Ctx, area: AreaId, id: EmpireId): Unit[] => {
+  const one = Object.values(ctx.g.units).find((u) => u.empireId === id && u.area === area && unitType(u.type).cls !== 'ship')
+  return one ? [0, 1, 2, 3].map((i) => ({ ...one, id: `${one.id}*${i}`, empireId: 'kingdom' as EmpireId })) : []
+}
+
 /** The land areas most likely to fall, the likeliest first, each with the attack to fear most. */
 export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { area: AreaId; chance: number; by: Attack }[] {
   const m = ix(ctx)
   const land = areasOf(ctx, id).filter((a) => m.area.get(a)!.kind === 'land')
+  const starting = WEIGHTS.guard ? newcomers(ctx, id) : () => 0
   return land
     .map((area) => ({ area, by: attackOn(ctx, area, id) }))
     // Nobody stands beside these: what still happens to them happens to all alike.
-    .filter((x) => x.by.odds > 0 || land.length === 1)
+    .filter((x) => x.by.odds > 0 || land.length === 1 || starting(x.area, turns) > 0)
     .map(({ area, by }) => ({ area, by: { ...by, odds: Math.max(by.odds, by.odds + WEIGHTS.hiring * ARMING * (attackOn(ctx, area, id, true).odds - by.odds)) } }))
     .map(({ area, by }) => {
       const { capital, homeland } = ctx.g.empires[id]
       const theirs = by.rival && ctx.g.empires[by.rival].homeland === area
       const own = !theirs && land.length > 1 && (area === capital || area === homeland)
       const more = theirs ? THEIRS : own ? heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY) : 1
-      return { area, by, chance: Math.min(0.9, more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) }
+      const chance = by.odds > 0 || land.length === 1 ? Math.min(0.9, more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) : 0
+      const fresh = starting(area, turns)
+      return { area, by: fresh > chance ? { ...by, rival: undefined, units: landed(ctx, area, id) } : by, chance: 1 - (1 - chance) * (1 - fresh) }
     })
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)

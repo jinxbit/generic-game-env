@@ -36,7 +36,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { type Aim, foothold, footing, forecast, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { type Aim, foothold, footing, forecast, homeless, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
@@ -668,7 +668,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - homeless(ctx, id, turns) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
  * Turns in which an empire's units and income count for all they usually lead to, beyond the goals in sight: its first units decide how far it can spread.
  * The same empire in the same deal earned 4 glory more where its second action was a Production, and 6 less without one in its first five (150 games of the

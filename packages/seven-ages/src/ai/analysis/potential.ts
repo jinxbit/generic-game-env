@@ -706,6 +706,31 @@ export function foothold(ctx: Ctx, id: EmpireId, turns: number): number {
 /** The chance each turn that an empire's only area falls. */
 const WIPED_OUT = 0.04
 
+/**
+ * Glory a thinly held homeland is likely to cost: held it earns 1 at each Harvest, lost it costs 1, and it takes some turns to win back. How often one
+ * fell within a turn, by its guards and the biggest rival stack a step away (108 games of the computer player with itself, 29 Dec 2026): from turn 7 on a
+ * single unit beside five or more in 26%, two or three in 12%, more in 6%; beside three or four 12, 9 and 5%; up to turn 6 only 2 to 7%; with less beside
+ * it about 1%. Rivals came for them whatever they stood to win there, so this doesn't ask who would want it (../goals/security.ts does).
+ */
+export function homeless(ctx: Ctx, id: EmpireId, turns: number): number {
+  const e = ctx.g.empires[id]
+  const home = e?.homeland
+  if (!home || ctx.g.areas[home]?.heldBy !== id) return 0
+  const beside = new Set(ix(ctx).neighbours.get(home) ?? [])
+  const stacks = new Map<string, number>()
+  let guards = 0
+  for (const u of Object.values(ctx.g.units)) {
+    if (u.area === home && u.empireId === id) guards++
+    else if (beside.has(u.area) && ctx.g.empires[u.empireId] && ctx.g.empires[u.empireId].owner !== e.owner) stacks.set(`${u.empireId} ${u.area}`, (stacks.get(`${u.empireId} ${u.area}`) ?? 0) + 1)
+  }
+  const most = Math.max(0, ...stacks.values())
+  const [one, few, many] = ctx.g.turn < 7 ? (most >= 5 ? [0.07, 0.05, 0.03] : [0, 0, 0]) : most >= 5 ? [0.26, 0.12, 0.06] : most >= 3 ? [0.12, 0.09, 0.05] : [0, 0, 0]
+  const risk = guards < 2 ? one : guards < 4 ? few : many
+  return risk * 2 * Math.min(turns, REGAINED)
+}
+/** Turns until a homeland lost is won back, if ever. */
+const REGAINED = 4
+
 /** What a glory more by that way is worth in glory earned, once an empire has settled. */
 export const SETTLES = 0.67
 

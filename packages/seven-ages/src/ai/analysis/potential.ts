@@ -47,6 +47,12 @@ export const MODEL = {
   /** The chance to take and keep a free area with no rival beside it, and with one. */
   alone: 0.85,
   contested: 0.55,
+  /**
+   * The chance each turn that a free area is taken by somebody else, by how many rival empires hold land beside it, and an empire's own homeland: 60 of
+   * its own games, 29 Dec 2026 (50,000 cases). Of the homelands that fell empty with its own units next door half were never seen again.
+   */
+  goes: [0.01, 0.08, 0.17, 0.28],
+  homeGoes: [0.01, 0.2, 0.2, 0.6],
   /** That enough units to beat its defence bring in an area somebody holds. */
   fought: 0.5,
   /** How many areas further off each Manoeuvre reaches. */
@@ -136,7 +142,8 @@ export interface Aim {
 }
 
 /** `steps`: from any area of its own, where new units may come up; `far`: from the nearest with a unit to spare now. */
-interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean }
+/** `goes`: the chance each turn that somebody else takes it first. */
+interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean }
 
 interface Contest {
   category: GloryCategory
@@ -213,16 +220,21 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
         const holder = holderOf(ctx, a)
         const base = { area: a, steps, far: Math.max(steps, away.get(a) ?? Infinity), land: land(a), worth: wants(a), income: land(a) ? areaIncome(ctx, e, a) : 0 }
         if (!holder) {
-          const beside = (m.neighbours.get(a) ?? []).some((b) => { const h = holderOf(ctx, b); return h && h !== 'kingdom' && ctx.g.empires[h]?.owner !== e.owner })
-          out.push({ ...base, units: 1, chance: way * (beside ? MODEL.contested : MODEL.alone) })
+          const near = new Set<EmpireId>()
+          for (const b of m.neighbours.get(a) ?? []) {
+            const h = holderOf(ctx, b)
+            if (h && h !== 'kingdom' && ctx.g.empires[h] && ctx.g.empires[h].owner !== e.owner) near.add(h)
+          }
+          const goes = (a === e.homeland ? MODEL.homeGoes : MODEL.goes)[Math.min(near.size, 3)]
+          out.push({ ...base, units: 1, chance: way * (near.size ? MODEL.contested : MODEL.alone), goes })
           next.push(a)
           continue
         }
         const other = holder === 'kingdom' ? undefined : ctx.g.empires[holder]
-        if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, holder, sister: true })
+        if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
         else {
           const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
-          out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, holder })
+          out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder })
         }
       }
     }
@@ -571,7 +583,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   // ---- one action more
   const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0, age: 0 }
   const reached = (s: Sketch, t: Target, marches: number) => (s.built.land + s.built.ship + s.built.cavalry ? t.steps : t.far) <= MODEL.march * marches - (t.holder ? 1 : 0)
-  const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !s.got.includes(t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+  const took = (s: Sketch, t: Target) => s.got.some((x) => x.area === t.area)
+  const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !took(s, t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
   // Land without glory still feeds more units.
   const poor = targets.filter((t) => !t.sister && t.worth <= 0.02 && t.land && !t.holder && t.income > 1).sort((a, b) => a.steps - b.steps || b.income - a.income)
   const act = (s: Sketch, what: Act): Sketch | null => {
@@ -579,15 +592,16 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     if (what === 'manoeuvre') {
       if (!s.land && !s.ships) return null
       const next = { ...s, marches: s.marches + 1, got: [...s.got] }
-      for (const t of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !s.got.includes(t))]) {
+      for (const t of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
         const left = t.land ? next.land : next.ships
         if (t.units > left) continue
         // One stays; the others go on, those that won.
         const used = 1 + Math.round((1 - t.chance) * (t.units - 1))
         if (t.land) next.land -= used
         else next.ships -= used
-        next.got.push(t)
-        next.surplus += t.chance * t.income
+        const chance = t.chance * (1 - t.goes) ** s.age
+        next.got.push(chance === t.chance ? t : { ...t, chance })
+        next.surplus += chance * t.income
       }
       return next.got.length > s.got.length ? next : null
     }
@@ -607,7 +621,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       }
       if (has('cavalry')) buy('cavalry', horse, 4)
       if (has('ships')) buy('ship', ship, 4)
-      const aims = targets.filter((t) => !t.sister && t.worth > 0.02 && !s.got.includes(t) && t.steps <= MODEL.march * (s.marches + 2)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+      const aims = targets.filter((t) => !t.sister && t.worth > 0.02 && !took(s, t) && t.steps <= MODEL.march * (s.marches + 2)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
       let [forLand, forShips] = [-s.land, -s.ships]
       for (const t of aims) if (t.units < 6) { if (t.land) forLand += t.units; else forShips += t.units }
       buy('land', foot, Math.max(0, forLand))

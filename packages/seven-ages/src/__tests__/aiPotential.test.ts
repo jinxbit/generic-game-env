@@ -178,6 +178,26 @@ describe('cities under temples', () => {
   })
 })
 
+describe('free land', () => {
+  it('is worth less later where a rival stands beside it', () => {
+    /** What is left of the gain from marching home if it goes a turn later. */
+    const kept = (rival: boolean) => {
+      const { state, id } = alone(3, (g, id, _, [first]) => (g.empires[id].homeland = first))
+      const m = ix(contextFor(state, null))
+      const home = state.game.empires[id].homeland!
+      const other = Object.values(state.game.empires).find((e) => e.owner !== state.game.empires[id].owner)!
+      const beside = (m.neighbours.get(home) ?? []).filter((a) => m.area.get(a)!.kind === 'land' && !state.game.areas[a].heldBy)
+      const next = arrange(state, (g) => {
+        if (rival) for (const a of beside) Object.assign(g.areas[a], { heldBy: other.id })
+      })
+      const { first, idle } = potentialOf(contextFor(next, null), id, 8)
+      const of = (act: string) => first.find((x) => x.act === act)!.value - idle
+      return of('wait') / of('manoeuvre')
+    }
+    expect(kept(true)).toBeLessThan(kept(false) - 0.1)
+  })
+})
+
 describe('an empire with its last counters on the map', () => {
   it('counts what the next level lets it build, if it may build that', () => {
     const { state, id, home } = alone(1)

@@ -626,6 +626,17 @@ function weapon(ctx: Ctx, me: PlayerId): (then: Ctx) => number {
   return (then) => now - paid(sorted(then))
 }
 
+/**
+ * What the player's other empires stand to lose where one of its own settles in their homeland: it doesn't attack its own, so they can't have it back.
+ * They'd often have lost it for good anyway, so half of it counts.
+ */
+function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) => number {
+  const homes = empiresOf(ctx, me).flatMap((e) => (e.id !== id && e.homeland ? [e.homeland] : []))
+  const ours = (at: Ctx) => homes.filter((a) => at.g.areas[a]?.heldBy === id).length
+  const now = ours(ctx)
+  return (then) => (homes.length ? -turns * (ours(then) - now) : 0)
+}
+
 /** The goal an empire goes for, and the next best, in a sentence. */
 export function aimsText(name: string, { aims: [first, next], now }: Potential): string {
   const tenth = (x: number) => String(Math.round(10 * x) / 10 || 0)
@@ -656,10 +667,11 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
   let judged = known.get(id)
   if (!judged) {
     const hurt = weapon(ctx, me)
+    const family = kin(ctx, me, id, ev.turns)
     const security = ev.goals.find((x) => x.id === 'security')
     judged = (then, act) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (security?.worth(then, ev.harvest(then)) ?? 0)
-      return safe + (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns) + lasting(ev.turns) * hurt(x.ctx)), 0)
+      return safe + (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns) + lasting(ev.turns) * hurt(x.ctx) + family(x.ctx)), 0)
     }
     known.set(id, judged)
   }

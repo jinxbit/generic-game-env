@@ -301,4 +301,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(Object.values(without(s, id).g.areas).some((a) => a.heldBy === id)).toBe(false)
     expect(Object.values(s.game.areas).some((a) => a.heldBy === id)).toBe(true)
   })
+
+  // The last turn of the full game: $61, $61 and $54 were kept for a Production that never came.
+  it('on the last turn all the money goes into glory', () => {
+    const s = structuredClone(replayed(loop5, 10, 597))
+    s.game.empires.e69.money = 78
+    const move = chooseMove(s, 'p5')
+    expect(move.type === 'BUY_GLORY' && move.purchases.e69).toBe(3)
+  })
 })

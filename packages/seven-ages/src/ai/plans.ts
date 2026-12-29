@@ -27,6 +27,7 @@ import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireI
 import { matchingCounterSet } from './colours.ts'
 import { Evaluator } from './evaluate.ts'
 import { wayIn } from './goals/strike.ts'
+import { goesByRecord } from './analysis/potential.ts'
 import { WEIGHTS } from './weights.ts'
 import { changeOf, compared, listening, options as optionsOf, quietly, said, type Idea } from './thoughts.ts'
 
@@ -833,7 +834,10 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   const card = cardById(cardId)
   const age = gameAge(ctx)
   const glory = card.empire.glory.reduce((n, c) => n + (c.n ?? 1), 0)
-  const chance = empiresOf(ctx, me).length >= maxEmpires(ctx) ? 0.3 : startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
+  const soon = startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
+  // With every place taken a card may wait long, but not where an old empire could make way: in the long game (29 Dec 2026) Turkey and Saudi Arabia were given
+  // up on turn 44, with their modern units, a turn before a place would have been free.
+  const chance = empiresOf(ctx, me).length < maxEmpires(ctx) ? soon : empiresOf(ctx, me).some((e) => goesByRecord(ctx, e.id)) ? Math.max(0.3, 0.7 * soon) : 0.3
   return card.value / 7 + chance * (0.5 + glory / 12)
 }
 

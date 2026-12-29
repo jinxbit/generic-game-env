@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>7 Ages test games</title>
+<meta name="claude:search" content="A page that plays whole games of a board game between two versions of its computer player inside the browser, several at once, and keeps every result. Press Start and leave it open: it shows the games being played, how far each round is and which version is ahead. Dark blue page with one large number and progress bars. Also known as a self-play or tournament runner.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:dark;--sea:#0a2540;--deep:#071b30;--sky:#8fd3ff;--pink:#ff5c8a;--line:#33506d;--soft:#b9cbdc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:#fff;font:400 17px/1.5 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding:28px max(5vw,16px)}.in{max-width:1160px;margin:auto}.deep{background:var(--deep)}
+h1{font-size:24px;font-weight:600;line-height:1.1;margin:0}h2{font-size:22px;font-weight:600;line-height:1.2;margin:0 0 14px}
+p{margin:0;max-width:68ch}.soft,small{color:var(--soft)}small{font-size:15px}
+#big{font-size:clamp(72px,16vw,170px);font-weight:300;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-top:12px}
+#unit{font-size:20px;color:var(--sky)}#now{margin-top:10px;min-height:1.5em}
+#warn{color:#ffb3c8;margin-top:10px;white-space:pre-line}#warn:empty{display:none}
+.set{display:flex;flex-wrap:wrap;gap:22px 34px;align-items:end;margin-top:22px}
+.set span{display:block;font-size:15px;color:var(--soft);margin-bottom:6px}
+button{font:inherit;color:#fff;min-height:48px;border-radius:8px;border:1px solid var(--line);background:none;padding:0 18px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+#go{background:var(--pink);border-color:var(--pink);color:#1c0410;font-weight:600;padding:0 34px;min-height:56px;font-size:19px}
+.step{display:flex}.step output{width:56px;text-align:center;font-size:24px;line-height:48px}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}.row div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.row i{display:block;height:8px;background:var(--line);margin-top:6px}.row i u{display:block;height:100%;background:var(--sky)}
+.row b{font-weight:600}
+video{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+</style>
+</head>
+<body>
+<section class="band"><div class="in">
+  <h1>7 Ages test games</h1>
+  <div id="big">0</div>
+  <div id="unit">games finished</div>
+  <p id="now">Loading…</p>
+  <p id="warn" role="status"></p>
+  <div class="set">
+    <button id="go" disabled>Start</button>
+    <div><span>Games at once</span><div class="step"><button id="less" aria-label="Fewer">−</button><output id="many">6</output><button id="more" aria-label="More">+</button></div></div>
+  </div>
+</div></section>
+<section class="band deep"><div class="in"><h2>Being played</h2><div id="games"><p class="soft">Nothing yet.</p></div></div></section>
+<section class="band"><div class="in"><h2>Rounds</h2><div id="rounds"><p class="soft">None waiting.</p></div>
+<p class="soft" style="margin-top:18px">Leave the page open, in front and plugged in. The screen stays on from your first tap. A game that is broken off goes on where it was when the page is opened again.</p></div></section>
+<video id="awake" playsinline src="data:video/mp4;base64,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BAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAFQAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAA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ARggBwAAAAZBmjgK+EYBGCAHARggBwEYIAcBGCAHAAAAB0GaVAK+EYABGCAHARggBwEYIAcBGCAHAAAABkGaYBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZqAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmqAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGawBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZrgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmwAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbIBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZtAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm2AV8IwBGCAHARggBwEYIAcAAAAGQZuAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm6AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbwBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZvgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmgAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaIBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZpAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmmAV8IwBGCAHARggBwEYIAcBGCAHAAAAGmWIhAX///8PRQABV58nJyddddddddddddeAARggBwEYIAcBGCAHARggBwAAAAZBmjgK+EYBGCAHARggBwEYIAcAAAAHQZpUAr4RgAEYIAcBGCAHARggBwEYIAcAAAAGQZpgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmoAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaoBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZrAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmuAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbABXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZsgFfCMARggBwEYIAcBGCAHARggBwAAAAZBm0AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbYBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZuAFfCMARggBwEYIAcBGCAHAAAABkGboBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZvAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm+AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaABXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZogFfCMARggBwEYIAcBGCAHARggBwAAAAZBmkAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaYBXwjAEYIAcBGCAHARggBwEYIAcAAAAaZYiCAX///8PRQABV58nJyddddddddddddeABGCAHARggBwEYIAcBGCAHAAAABkGaOAr4RgEYIAcBGCAHARggBwEYIAcAAAAHQZpUAr4RgAEYIAcBGCAHARggBwEYIAcAAAAGQZpgFfCMARggBwEYIAfeAgBMYXZjNjAuMzEuMTAyAAIwQA4AAAAGQZqAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmqAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGawBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZrgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmwAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbIBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZtAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm2AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbgBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZugFfCMARggBwEYIAcBGCAHAAAABkGbwBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZvgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmgAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaIBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZpAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmmAV8IwBGCAHARggBwEYIAcBGCAHAAAAGmWIhAX///8PRQABV58nJyddddddddddddeAARggBwEYIAcBGCAHARggBwAAAAZBmjgK+EYBGCAHARggBwEYIAcBGCAHAAAAB0GaVAK+EYABGCAHARggBwEYIAcBGCAHAAAABkGaYBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZqAFfCMARggBwEYIAcBGCAHAAAABkGaoBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZrAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmuAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbABXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZsgFfCMARggBwEYIAcBGCAHARggBwAAAAZBm0AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbYBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZuAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm6AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbwBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZvgFfCMARggBwEYIAcBGCAHAAAABkGaABXwjAEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAZBmiAV8IwAAAAGQZpAFfCMAAAABkGaYBXwjAEYIAcBGCAHARggBwEYIAcAAAAaZYiCAX///8PRQABV58nJyddddddddddddeABGCAHARggBwEYIAcBGCAHAAAABkGaOAr4RgEYIAcBGCAHARggBwEYIAcAAAAHQZpUAr4RgAEYIAcBGCAHARggBwEYIAcAAAAGQZpgFfCMARggBwEYIAcBGCAHARggBwAAAAZBmoAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaoBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZrAFfCMARggBwEYIAcBGCAHAAAABkGa4BXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZsAFfCMARggBwEYIAcBGCAHARggBwAAAAZBmyAV8IwBGCAHARggBwEYIAcBGCAHAAAABkGbQBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZtgFfCMARggBwEYIAcBGCAHARggBwAAAAZBm4AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGboBXwjAEYIAcBGCAHARggBwEYIAcAAAAGQZvAFfCMARggBwEYIAcBGCAHARggBwAAAAZBm+AV8IwBGCAHARggBwEYIAcBGCAHAAAABkGaABTwjAEYIAcBGCAHARggBwEYIAcAAAAGQZogFPCMARggBwEYIAcBGCAHAAAABkGaQBTwjAEYIAcBGCAHARggBwEYIAcAAAAGQZpgEvCMARggBwEYIAcBGCAHARggBw=="></video>
+<script>
+{
+// A round is a document in `rounds`: { order, title, code: 'round-<commit>.js', first, deals, turns, cut, options, a, b, aName, bName }.
+// Each deal is played twice with one seed: `a` sits where (seat + odd) % 2 is 1, `b` in the other seats. Game n of a round
+// is deal n >> 1, odd n & 1. A finished game is `games/<round>-<n>`, its moves `logs/<round>-<n>`, so the page never loads those.
+const $ = (id) => document.getElementById(id)
+const set = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch { /* private window */ } }
+const get = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+const device = get('id') || Math.random().toString(36).slice(2, 10)
+set('id', device)
+const kind = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'computer'
+
+let db = null, rounds = [], done = new Map(), playing = false, listed = false
+let many = Number(get('many')) || (kind === 'iPad' ? 6 : 4)
+const running = new Map() // id -> the game being played
+const taken = new Map() // id -> until when another device has it
+const codes = new Map()
+const notes = new Map()
+const note = (key, text) => { text ? notes.set(key, text) : notes.delete(key); $('warn').textContent = [...notes.values()].join('\n') }
+
+// --- this browser's own store: the moves of unfinished games, and finished games not yet saved
+const memory = new Map()
+let idb = null
+const opened = new Promise((ok) => {
+  try {
+    const r = indexedDB.open('test-games', 1)
+    r.onupgradeneeded = () => r.result.createObjectStore('kept')
+    r.onsuccess = () => { idb = r.result; ok() }
+    r.onerror = r.onblocked = () => ok()
+  } catch { ok() }
+})
+const ask = (mode, f) => new Promise((ok) => { try { const q = f(idb.transaction('kept', mode).objectStore('kept')); q.onsuccess = () => ok(q.result); q.onerror = () => ok(undefined) } catch { ok(undefined) } })
+const kept = {
+  get: async (k) => memory.get(k) ?? (idb ? ask('readonly', (s) => s.get(k)) : undefined),
+  set: async (k, v) => { if (idb) await ask('readwrite', (s) => s.put(v, k)); else memory.set(k, v) },
+  drop: async (k) => { memory.delete(k); if (idb) await ask('readwrite', (s) => s.delete(k)) },
+  keys: async () => [...memory.keys(), ...(idb ? (await ask('readonly', (s) => s.getAllKeys())) ?? [] : [])],
+}
+
+// --- the screen stays on (as in the speed test: a wake lock, and a silent video that has sound and doesn't loop)
+let lock = null
+const video = $('awake')
+async function holdLock() {
+  if (lock || document.hidden) return
+  try { const mine = lock = await navigator.wakeLock.request('screen'); mine.addEventListener('release', () => { if (lock === mine) lock = null; holdLock() }) } catch { lock = null }
+}
+video.ontimeupdate = () => { if (video.currentTime > 40) video.currentTime = 1 }
+const stayAwake = () => { holdLock(); if (playing) video.play().then(() => note('tap'), () => { if (!lock) note('tap', 'Tap the page once, so that the screen stays on.') }) }
+document.addEventListener('click', stayAwake, true)
+document.addEventListener('visibilitychange', () => { for (const g of running.values()) g.last = performance.now(); if (!document.hidden) stayAwake(); else for (const g of running.values()) keepPart(g) })
+
+// --- saving
+let saving = false
+async function flush() {
+  if (saving || !db) return
+  saving = true
+  let left = 0
+  for (const key of (await kept.keys()).filter((k) => k.startsWith('out:'))) {
+    const out = await kept.get(key)
+    if (!out) continue
+    try {
+      if (out.log) await db.doc(`logs/${out.id}`).set({ log: out.log })
+      await db.doc(`games/${out.id}`).set(out.row)
+      await kept.drop(key)
+    } catch { left++ }
+  }
+  saving = false
+  note('save', left ? `${left} finished ${left === 1 ? 'game waits' : 'games wait'} to be saved, kept in this browser until then.` : '')
+}
+setInterval(flush, 30000)
+async function finish(id, row, log) {
+  await kept.set(`out:${id}`, { id, row, log })
+  await kept.drop(`part:${id}`)
+  done.set(id, row)
+  flush()
+}
+const keepPart = (g) => { g.keptAt = performance.now(); return kept.set(`part:${g.id}`, { moves: g.moves, seconds: g.seconds, tries: g.tries }) }
+
+// --- playing
+const gamesOf = (r) => Array.from({ length: r.deals * 2 }, (_, n) => ({ id: `${r.id}-${n}`, n, r }))
+async function claim(id) {
+  try {
+    const c = await db.doc(`claims/${id}`).acquire({ holder: device, ttlMs: 600000 })
+    if (c.acquired) return true
+    taken.set(id, Date.parse(c.expiresAt) || Date.now() + 60000)
+    return false
+  } catch { return true }
+}
+setInterval(() => { if (playing && !document.hidden) for (const id of running.keys()) claim(id) }, 240000)
+
+let filling = false
+async function fill() {
+  if (filling || !playing || !listed) return
+  filling = true
+  try {
+    while (playing && running.size < many) {
+      const next = rounds.flatMap(gamesOf).find((g) => !done.has(g.id) && !running.has(g.id) && !(taken.get(g.id) > Date.now()))
+      if (!next) break
+      running.set(next.id, { ...next, moves: [], seconds: 0, tries: 0, turn: 0 }) // holds the place while it loads
+      if (!(await claim(next.id))) { running.delete(next.id); continue }
+      try { await begin(running.get(next.id)) } catch (e) { running.delete(next.id); note('load', `The game's program did not load (${e.message}).`); break }
+    }
+  } finally { filling = false }
+  if (playing && !running.size && listed) $('now').textContent = 'All rounds are played. New ones start by themselves while this page is open.'
+}
+setInterval(fill, 20000)
+
+async function code(name) {
+  if (!/^round-[0-9a-f]{8}\.js$/.test(name)) throw new Error(`unknown program ${name}`)
+  if (!codes.has(name)) {
+    const r = await fetch(name)
+    if (!r.ok) throw new Error(`${name}: ${r.status}`)
+    codes.set(name, URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' })))
+    note('load')
+  }
+  return codes.get(name)
+}
+
+async function begin(g) {
+  const url = await code(g.r.code)
+  const part = await kept.get(`part:${g.id}`)
+  if (part) Object.assign(g, part)
+  if (!playing) { running.delete(g.id); return }
+  const { r, n } = g, odd = n & 1, seed = r.first + (n >> 1)
+  const isA = Array.from({ length: r.players ?? 5 }, (_, i) => (i + odd) % 2 === 1)
+  const row = { round: r.id, n, seed, odd, new: isA.map((a, i) => (a ? i : -1)).filter((i) => i >= 0), code: r.code, device: `${kind} ${device}` }
+  const w = g.worker = new Worker(url)
+  g.last = performance.now()
+  const spent = () => { const now = performance.now(); if (!document.hidden) g.seconds += (now - g.last) / 1000; g.last = now }
+  const over = () => { w.terminate(); running.delete(g.id); show(); fill() }
+  w.onerror = async (e) => {
+    // Not the game's own error, more likely the browser out of memory: again from where it was, three times.
+    w.terminate()
+    g.tries++
+    if (g.tries >= 3) await finish(g.id, { ...row, error: `The browser stopped it: ${e.message || 'no reason given'}`, at: new Date().toISOString() })
+    else await keepPart(g)
+    over()
+  }
+  w.onmessage = async ({ data: m }) => {
+    if (running.get(g.id) !== g) return
+    if (m.move) {
+      spent()
+      g.moves.push(m.move); g.turn = m.turn
+      if (performance.now() - (g.keptAt ?? 0) > 5000) keepPart(g)
+      return
+    }
+    spent()
+    const at = new Date().toISOString()
+    if (m.error) {
+      note(`bad${g.id}`, `Deal ${(n >> 1) + 1}, game ${odd + 1} was skipped: ${m.error.split('\n')[0]}`)
+      await finish(g.id, { ...row, error: m.error, moves: g.moves.length, at })
+    } else {
+      const { glory, curve, empires, turns, moves, finished, refused = [], rulesVersion, log } = m.game
+      await finish(g.id, { ...row, glory, curve, empires, turns, moves, finished, refused, rulesVersion, seconds: Math.round(g.seconds), at }, log)
+    }
+    over()
+  }
+  const { a, b } = r
+  w.postMessage({ job: { n, seed, turns: r.turns, cut: r.cut, options: r.options, seats: isA.map((x) => (x ? a : b)) }, known: g.moves })
+  show()
+}
+
+async function start() {
+  playing = true
+  set('playing', '1')
+  $('go').textContent = 'Pause'
+  stayAwake()
+  $('now').textContent = 'Starting…'
+  await fill(); show()
+}
+async function pause() {
+  playing = false
+  set('playing', null)
+  $('go').textContent = 'Start'
+  video.pause()
+  for (const g of running.values()) { g.worker?.terminate(); if (g.worker) await keepPart(g) }
+  running.clear()
+  show()
+}
+
+// --- the page
+const line = (tag, text, to, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; to.append(e); return e }
+const minutes = (s) => (s < 90 ? `${Math.round(s)} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${(s / 3600).toFixed(1)} hours`)
+/** What `a` earned more than `b`, seat by seat over the two games of a deal. */
+function lead(r) {
+  const deals = []
+  for (let d = 0; d < r.deals; d++) {
+    const two = [done.get(`${r.id}-${2 * d}`), done.get(`${r.id}-${2 * d + 1}`)]
+    if (!two[0]?.glory || !two[1]?.glory) continue
+    const by = two[0].glory.map((_, i) => ((i % 2 === 1 ? 1 : -1) * (two[0].glory[i] - two[1].glory[i])))
+    deals.push(by.reduce((x, y) => x + y, 0) / by.length)
+  }
+  const n = deals.length, mean = deals.reduce((x, y) => x + y, 0) / (n || 1)
+  return { n, mean, give: n > 2 ? (2 * Math.sqrt(deals.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1))) / Math.sqrt(n) : null }
+}
+function bar(to, left, right, part, under) {
+  const row = line('div', '', to, 'row'), head = line('div', '', row)
+  line('b', left, head); line('span', right, head)
+  line('u', '', line('i', '', row)).style.width = `${Math.min(100, part * 100)}%`
+  if (under) line('small', under, row)
+}
+function show() {
+  const all = rounds.flatMap(gamesOf), ended = all.filter((g) => done.has(g.id))
+  $('big').textContent = ended.length
+  $('unit').textContent = all.length ? `of ${all.length} games finished` : 'games finished'
+  const live = [...running.values()]
+  const took = ended.map((g) => done.get(g.id).seconds).filter(Boolean)
+  if (live.length) {
+    const each = took.length ? took.reduce((a, b) => a + b, 0) / took.length : 0
+    const left = all.length - ended.length
+    $('now').textContent = `${live.length} at once.${each ? ` A game takes ${minutes(each)}, so about ${minutes((left * each) / Math.min(live.length, left))} are left.` : ''}`
+  } else if (!playing && listed) $('now').textContent = all.length > ended.length ? 'Ready. Tap Start and leave the page open.' : 'Everything is played.'
+  const games = $('games')
+  games.textContent = ''
+  for (const g of live.sort((a, b) => a.n - b.n)) bar(games, `Deal ${(g.n >> 1) + 1}, game ${(g.n & 1) + 1}`, g.turn ? `turn ${g.turn} of ${g.r.turns}, ${minutes(g.seconds)}` : 'starting', g.turn / g.r.turns)
+  if (!live.length) line('p', 'Nothing right now.', games, 'soft')
+  const list = $('rounds')
+  list.textContent = ''
+  for (const r of rounds) {
+    const ids = gamesOf(r), n = ids.filter((g) => done.has(g.id)).length, l = lead(r), bad = ids.filter((g) => done.get(g.id)?.error).length
+    const how = l.n ? `${r.aName ?? 'New'} ${l.mean >= 0 ? 'ahead' : 'behind'} by ${Math.abs(l.mean).toFixed(1)} glory a seat${l.give === null ? '' : `, give or take ${l.give.toFixed(1)}`} (${l.n} ${l.n === 1 ? 'deal' : 'deals'})` : 'No deal has both games yet.'
+    bar(list, r.title ?? r.id, `${n} of ${ids.length}`, n / ids.length, how + (bad ? ` ${bad} skipped.` : ''))
+  }
+  if (!rounds.length) line('p', listed ? 'None waiting.' : 'Loading…', list, 'soft')
+}
+setInterval(show, 3000)
+
+$('many').textContent = many
+const change = (by) => { many = Math.min(12, Math.max(1, many + by)); set('many', many); $('many').textContent = many; fill() }
+$('less').onclick = () => change(-1)
+$('more').onclick = () => change(1)
+$('go').onclick = () => (playing ? pause() : start())
+addEventListener('pagehide', () => { set('left', '1'); for (const g of running.values()) keepPart(g) })
+addEventListener('pageshow', () => set('left', null))
+
+const boot = async () => {
+  await opened
+  // Gone without saying goodbye while it played: the browser ran out of memory, most likely.
+  const again = get('playing') === '1'
+  if (again && get('left') !== '1' && many > 2) { change(-1); note('crash', `The page was cut off last time, so it now plays ${many} at once.`) }
+  set('left', null)
+  for (const k of await kept.keys()) if (k.startsWith('out:')) { const o = await kept.get(k); if (o) done.set(o.id, o.row) }
+  const late = setTimeout(() => { $('now').textContent = 'The list of rounds could not be loaded yet. Make sure you are signed in to Claude.' }, 15000)
+  db = await window.claude?.use?.('db')
+  if (!db) { $('now').textContent = 'The list of rounds could not be loaded. Open this page signed in to Claude.'; clearTimeout(late); return }
+  let a = false, b = false
+  const ready = () => { if (!a || !b || listed) return; listed = true; clearTimeout(late); $('go').disabled = false; show(); if (again) start() }
+  const failed = (e) => note('db', `The connection to the results broke off (${e.code}). Reload the page.`)
+  db.collection('rounds').onSnapshot((s) => {
+    rounds = s.docs.map((d) => ({ ...d.data(), id: d.id })).filter((r) => r.deals > 0 && !r.off).sort((x, y) => (x.order ?? 0) - (y.order ?? 0))
+    if (!s.metadata.fromCache) a = true
+    ready(); show(); fill()
+  }, failed)
+  db.collection('games').onSnapshot((s) => {
+    for (const d of s.docs) done.set(d.id, d.data())
+    if (!s.metadata.fromCache) b = true
+    ready(); show()
+  }, failed)
+  flush()
+}
+boot().catch((e) => note('boot', `The page did not start: ${e.message}`))
+}
+</script>
+</body>
+</html>

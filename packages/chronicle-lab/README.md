@@ -687,6 +687,15 @@ run the program above. `node packages/chronicle-lab/browser/build.mjs <folder>` 
 workers play the same three games, and the page says whether they came out as where it was built. To compare with
 an earlier test, build it from the same code: a newer AI takes longer over a game.
 
+### Playing rounds in a browser
+
+`browser/round.html` plays whole games between two sets of weights on a tablet or phone and keeps each result: every deal
+twice, with set `a` in the seats where (seat + odd) % 2 is 1. It is a Claude artifact with `db` declared, where rounds
+wait as documents in `rounds` (the page's script says which fields), finished games go to `games` and their moves to
+`logs`. A game's chosen moves are kept in the browser, so after a reload it goes on where it was. The program a round is
+played with is built from a commit: `git worktree add <folder> <commit>`, `npm ci` there, then
+`node packages/chronicle-lab/browser/build-round.mjs <folder> <out>`, and `round-<commit>.js` goes beside the page.
+
 ### Playing a seat against it
 
 `src/training/seat.ts` lets somebody who isn't the computer player, such as

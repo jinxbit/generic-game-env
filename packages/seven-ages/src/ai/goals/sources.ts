@@ -123,6 +123,11 @@ export function gloryNow(ctx: Ctx, e: Empire): number {
   return scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion + hinduism
 }
 
+/** What the money it holds pays an empire at a Harvest now. */
+export function moneyGlory(ctx: Ctx, e: Empire): number {
+  return gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'money').reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0)
+}
+
 const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }
 
 function labelOf(ctx: Ctx, c: GloryCategory): string {

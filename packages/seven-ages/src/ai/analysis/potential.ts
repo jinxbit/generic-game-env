@@ -847,16 +847,19 @@ export const SETTLES = 0.67
 /**
  * What an empire's army and income lead to beyond the goals in sight. No fixed price: the longer the game still goes on the more they come to, by the
  * square of the turns left, and a unit that finds no land to feed it takes away in upkeep most of what it brings (Lior, 28 Dec 2026: "there is no one
- * number for the value of units"). With both counted, how long there is left made no other difference in those games.
+ * number for the value of units"). With both counted, how long there is left made no other difference in those games. They lasted 14 turns; beyond that the
+ * square runs away (with 28 turns left, as in a game without an end, units outweighed all glory in sight), so further turns only count one by one.
  */
 export function footing(ctx: Ctx, id: EmpireId, turns: number): number {
   const e = ctx.g.empires[id]
   const { income, upkeep } = productionOutlook(ctx, e)
   const units = Object.values(ctx.g.units).filter((u) => u.empireId === id).length
-  return turns * turns * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
+  return turns * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
 }
 const ARMY = 0.0095
+/** Turns left at the start of the games those were measured in. */
+const MEASURED = 13
 const INCOME = 0.006
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */
-const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)
+export const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)

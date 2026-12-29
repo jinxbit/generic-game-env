@@ -39,7 +39,7 @@ import { contextFor, pendingOf, readingContext, type GameState } from '../rules.
 import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, EmpireId, GameAction, MarkerFace, PlayerId, UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
-import { type Aim, foothold, footing, forecast, homeless, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, homeless, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { type Attack, weakest } from './analysis/falls.ts'
 import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
 import { bestEvent, bestReaction } from './events.ts'
@@ -47,7 +47,7 @@ import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
-import { gloryNow } from './goals/sources.ts'
+import { gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { tradeOutlook, tradeUnderWay } from './trades.ts'
@@ -634,10 +634,14 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
 }
 const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id === 'kingdom' ? null : (ctx.g.empires[id]?.owner ?? null))
 
-/** Glory at a Harvest that rivals lose from one position to another, each player's by what it counts for (./analysis/potential.ts `sharesOf`). */
-function weapon(ctx: Ctx, me: PlayerId): (then: Ctx) => number {
+/**
+ * Glory at a Harvest that rivals lose from one position to another, each player's by what it counts for (./analysis/potential.ts `sharesOf`). It is counted
+ * over the `turns` left, but a place in Money taken from them lasts one Harvest: an empire that saves to hold it builds nothing (the Celts of the review).
+ */
+function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
   const shares = sharesOf(ctx, me)
-  const paid = (at: Ctx) => Object.values(at.g.empires).reduce((n, e) => n + (shares.get(e.owner) ?? 0) * gloryNow(at, e), 0)
+  const brief = WEIGHTS.sense * (1 - 1 / Math.max(1, lasting(turns)))
+  const paid = (at: Ctx) => Object.values(at.g.empires).reduce((n, e) => n + (shares.get(e.owner) ?? 0) * (gloryNow(at, e) - brief * moneyGlory(at, e)), 0)
   const now = paid(sorted(ctx))
   return (then) => now - paid(sorted(then))
 }
@@ -682,7 +686,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
   JUDGED.set(ev, known)
   let judged = known.get(id)
   if (!judged) {
-    const hurt = weapon(ctx, me)
+    const hurt = weapon(ctx, me, ev.turns)
     const family = kin(ctx, me, id, ev.turns)
     const security = ev.goals.find((x) => x.id === 'security')
     judged = (then, act) => {
@@ -857,6 +861,10 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
       }
     }
   }
+  if (WEIGHTS.sense && step.kind === 'move' && step.empireId) {
+    const to = spreading(start, step.empireId, moves)
+    for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n)])
+  }
   moves.forEach((x, i) => {
     const area = from(x.unitIds[0])
     if (!area) return
@@ -873,6 +881,32 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
     const state = list.length ? after(start, { type: 'MOVES', playerId: me, moves: list }) : start
     return state ? [{ moves: list, state }] : []
   })
+}
+
+/**
+ * Units that aren't needed to hold their area, each to free land of its own next door, land its card scores first. The usual plan adds one march after
+ * the other by its own worth, and a step that alone wins no first place looks like nothing: the Shang stood three turns beside ten free areas (29 Dec 2026).
+ */
+function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[] {
+  const ctx = sorted(readingContext(start))
+  const m = ix(ctx)
+  const going = new Set(moves.flatMap((x) => x.unitIds))
+  const taken = new Set(moves.map((x) => x.path[x.path.length - 1]))
+  const scored = gloryCategoriesOf(ctx, empire(ctx, id)).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource')
+  const good = (a: AreaId) => scored.filter((c) => countsFor(ctx, empire(ctx, id), c, a)).length
+  const out: PlanMove[] = []
+  for (const area of areasOf(ctx, id)) {
+    const here = (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id && !going.has(u.id))
+    const spare = movableUnits(start.game, area).filter((u) => u.empireId === id && !going.has(u.id) && unitType(u.type).cls !== 'ship').slice(0, here.length - 1)
+    const free = (m.neighbours.get(area) ?? []).filter((a) => m.area.get(a)!.kind === 'land' && !ctx.g.areas[a]?.heldBy && !(ctx.unitsByArea!.get(a) ?? []).length && good(a)).sort((a, b) => good(b) - good(a))
+    for (const u of spare) {
+      const to = free.find((a) => !taken.has(a))
+      if (!to) break
+      taken.add(to)
+      out.push({ unitIds: [u.id], path: [to] })
+    }
+  }
+  return out.sort((a, b) => good(b.path[0]) - good(a.path[0]))
 }
 
 /**
@@ -930,7 +964,7 @@ function sameEmpire(before: Ctx, then: Ctx, id: EmpireId): boolean {
  */
 function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number, quick = false): { action: GameAction; glory: number; weak: boolean } | null {
   const now = readingContext(state)
-  const hurt = weapon(now, me)
+  const hurt = weapon(now, me, turns)
   // Two empires that want the same land "take space from each other" (Lior, 28 Dec 2026): what the player's others could still earn counts as well.
   const others = quick || !WEIGHTS.apart ? [] : empiresOf(now, me).map((e) => ({ id: e.id, before: potentialOf(now, e.id, turns).value }))
   const found = rankStarts(state, me, ev, quick).flatMap(({ action, id, built }) => {

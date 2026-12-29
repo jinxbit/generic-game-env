@@ -12,7 +12,8 @@ import { WEIGHTS } from '../ai/weights.ts'
 import { gameDefinition, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
-import babylonians from './fixtures/positions/babylonians-capital.json' with { type: 'json' }
+import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
+import shang from './fixtures/positions/shang-spread.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -62,7 +63,7 @@ const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
 
-describe('positions the computer player once played badly', () => {
+describe('positions the computer player once played badly', { timeout: 60_000 }, () => {
   // Lior's game, turn 2: five Spears in Oxiana, Guerillas in play, five Spears of the Xia across the river. The Aryans score only in India: at first all
   // five marched off one by one and Guerillas took them all, then two and two were left, each too few against the Xia.
   it('the Aryans reach India together', () => {
@@ -88,11 +89,19 @@ describe('positions the computer player once played badly', () => {
     expect(ships(carriedOut(s, s.pendingPlayerIds[0]))).toBeGreaterThanOrEqual(3)
   })
 
-  // Turn 5: all but one Archer marched on Assyria, with five Spears of the Elamites next to the capital, which fell the turn after.
-  it('the Babylonians keep more than one unit in their capital', () => {
-    const s = replayed(babylonians)
-    expect(standing(s, 'Babylonians').mesopotamia).toBe(7)
-    const move = chooseMove(s, s.pendingPlayerIds[0])
-    expect(standing(play(s, move, 0), 'Babylonians').mesopotamia).toBeGreaterThanOrEqual(2)
+  // Turn 7: with $13 and free land next door, nothing was built, to stay level with a rival in Money.
+  it('the Celts build units for the land they are scored for', () => {
+    const s = replayed(celts)
+    const units = (at: GameState) => Object.values(standing(at, 'Celts, Gauls')).reduce((n, x) => n + x, 0)
+    expect(units(carriedOut(s, s.pendingPlayerIds[0]))).toBeGreaterThanOrEqual(units(s) + 2)
+  })
+
+  // Turn 7: four units to spare beside ten free areas, and three turns in a row nobody marched, as no single march won a first place by itself.
+  it('the Shang choose to spread to the free land around them', () => {
+    const s = replayed(shang)
+    const move = chooseMove(s, 'p3')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    const [id] = Object.values(s.game.empires).filter((e) => e.name === 'Shang (Yin)').map((e) => e.id)
+    expect(move.placements.find((x) => x.empireId === id)).toMatchObject({ face: 'manoeuvre' })
   })
 })

@@ -19,45 +19,52 @@ const TAKEN = {
   few: [0.06, 0.11, 0.14, 0.16, 0.22, 0.26, 0.45],
   many: [0.03, 0.05, 0.08, 0.1, 0.13, 0.19, 0.32],
 }
+/** How many areas are few, and how many many. */
+const FEW = 2.5
+const MANY = 6
 /** The turns those shares are for. */
 const WITHIN = 3
 
-/** The attack a rival next door could make on an area with the best odds, with all it has there but one that stays behind. */
+/** The attack a rival next door could make on an area with the best odds, from all sides together, with all it has there but one that stays behind in each area. */
 export interface Attack { odds: number; rival?: EmpireId; units: Unit[] }
 export function attackOn(ctx: Ctx, area: AreaId, id: EmpireId): Attack {
   const m = ix(ctx)
   const { empires, units } = ctx.g
   const { owner } = empires[id]
   let most: Attack = { odds: 0, units: [] }
-  const stacks = new Map<string, { rival: EmpireId; near: AreaId; units: Unit[] }>()
+  const stacks = new Map<EmpireId, Map<AreaId, Unit[]>>()
   for (const near of m.neighbours.get(area) ?? []) {
     if (m.area.get(near)!.kind !== 'land') continue
     for (const u of ctx.unitsByArea?.get(near) ?? Object.values(units).filter((u) => u.area === near)) {
       if (u.empireId === 'kingdom' || !empires[u.empireId] || empires[u.empireId].owner === owner) continue
-      const key = `${u.empireId} ${near}`
-      const stack = stacks.get(key) ?? { rival: u.empireId, near, units: [] }
-      stacks.set(key, stack)
-      stack.units.push(u)
+      const from = stacks.get(u.empireId) ?? new Map<AreaId, Unit[]>()
+      stacks.set(u.empireId, from.set(near, [...(from.get(near) ?? []), u]))
     }
   }
   const here = ctx.unitsByArea?.get(area) ?? Object.values(units).filter((u) => u.area === area)
-  for (const { rival, near, units: stack } of stacks.values()) {
-    if (stack.length < 2 || bound(ctx, rival, id)) continue
-    const sent = stack.slice(1).map((u) => ({ ...u, area }))
-    // As it will be on the rival's own Manoeuvre, a river or a crossing between them counted.
-    const step = { kind: 'move', invaded: [], crossed: ['river', 'arrow'].includes(wayIn(ctx, near, area)) ? [area] : [] } as unknown as Step
-    const then: Ctx = { ...ctx, g: { ...ctx.g, step }, unitsByArea: new Map([...(ctx.unitsByArea ?? sorted(ctx).unitsByArea!), [area, [...here, ...sent]]]) }
-    const odds = winChance(then, area, rival, id, empires[rival].owner)
-    if (odds > most.odds) most = { odds, rival, units: sent }
+  for (const [rival, from] of stacks) {
+    const spare = [...from].flatMap(([near, stack]) => (stack.length > 1 ? [{ near, sent: stack.slice(1).map((u) => ({ ...u, area })) }] : []))
+    if (!spare.length || bound(ctx, rival, id)) continue
+    // The Mitanni came to Mesopotamia from three areas with a Chariot each (Lior's game, 29 Dec 2026): each stack by itself looked harmless.
+    for (const way of spare.length > 1 ? [spare, ...spare.map((x) => [x])] : [spare]) {
+      const sent = way.flatMap((x) => x.sent)
+      // As it will be on the rival's own Manoeuvre, a river or a crossing between them counted.
+      const step = { kind: 'move', invaded: [], crossed: way.some((x) => ['river', 'arrow'].includes(wayIn(ctx, x.near, area))) ? [area] : [] } as unknown as Step
+      const then: Ctx = { ...ctx, g: { ...ctx.g, step }, unitsByArea: new Map([...(ctx.unitsByArea ?? sorted(ctx).unitsByArea!), [area, [...here, ...sent]]]) }
+      const odds = winChance(then, area, rival, id, empires[rival].owner)
+      if (odds > most.odds) most = { odds, rival, units: sent }
+    }
   }
   return most
 }
 
 /** The chance that an area is taken within the next turns, by those odds and by how many areas the empire has. */
 export function falls(odds: number, areas: number, turns: number): number {
-  const row = areas < 2 ? TAKEN.one : areas < 4 ? TAKEN.few : TAKEN.many
   const i = Math.max(1, ODDS.findIndex((x) => x >= odds))
-  const share = row[i - 1] + ((row[i] - row[i - 1]) * (odds - ODDS[i - 1])) / (ODDS[i] - ODDS[i - 1])
+  const at = (row: number[]) => row[i - 1] + ((row[i] - row[i - 1]) * (odds - ODDS[i - 1])) / (ODDS[i] - ODDS[i - 1])
+  // Bit by bit from one to few to many: else one area more anywhere made the capital look half as much in danger.
+  const between = (from: number, to: number) => Math.max(0, Math.min(1, (areas - from) / (to - from)))
+  const share = areas < FEW ? at(TAKEN.one) + between(1, FEW) * (at(TAKEN.few) - at(TAKEN.one)) : at(TAKEN.few) + between(FEW, MANY) * (at(TAKEN.many) - at(TAKEN.few))
   return share * Math.min(1, turns / WITHIN)
 }
 

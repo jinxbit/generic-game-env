@@ -330,8 +330,11 @@ const AREAS: GloryCategory['kind'][] = ['areas', 'nonEuropean']
 /** What a value is worth among the rivals of `t` turns from now. */
 const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places)
 
-/** `turns`: Harvests left, this turn's included. `hand`: whether its owner's cards may be looked at. */
-export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, hand = true): Potential {
+/**
+ * `turns`: Harvests left, this turn's included. `hand`: whether its owner's cards may be looked at. `only`: try no other first action than this one, which
+ * takes a fraction of the time; then only `first`, `value` and `idle` mean anything.
+ */
+export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, hand = true, only?: Act): Potential {
   const ctx = sorted(position)
   const { empires } = ctx.g
   const e = empires[empireId]
@@ -575,7 +578,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       return
     }
     let any = false
-    for (const what of t === 1 ? [...kinds, 'wait' as const] : kinds) {
+    for (const what of t > 1 ? kinds : only ? [only] : [...kinds, 'wait' as const]) {
       const sketch = act(w.sketch, what)
       if (!sketch) continue
       any = true

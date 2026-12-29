@@ -668,7 +668,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? SETTLES * potentialOf(ctx, id, turns).first.find((x) => x.act === 'wait')!.value + WEIGHTS.army * footing(ctx, id, turns) : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + WEIGHTS.army * footing(ctx, id, turns) : 0
 
 /** A march planned as an attack on the player in front: the usual way seldom thinks of it, though it often wins glory for itself as well. */
 const STRIKE: Partial<Weights> = { pressure: 0, rivals: 2, front: 2, threat: 0.5 }

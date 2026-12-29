@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
 import { explain, tuned, type GameAction, type PlayerId } from '@game-platform/seven-ages/why'
-import { WEIGHTS } from '@game-platform/seven-ages/training'
+import { chooseWithCare, WEIGHTS } from '@game-platform/seven-ages/training'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { genesisOf } from '../../ui/replay.ts'
 import { createApi } from '../api.ts'
@@ -15,7 +15,7 @@ import { playGame } from '../training/play.ts'
 import { addGame, readGames, saveRound } from '../training/store.ts'
 import { reasonsOf } from '../training/reasons.ts'
 import { keepThoughts, readThoughts, saveThoughts, type KeptThought } from '../training/thoughts.ts'
-import { trainingGame } from '../training/view.ts'
+import { trainingGame, type WatchData } from '../training/view.ts'
 
 const folder = () => {
   const dir = mkdtempSync(join(tmpdir(), 'thoughts-'))
@@ -55,6 +55,23 @@ describe('what the AI weighed', () => {
     expect(reasonsOf('r', 2, dir).other).toBe(0)
     for (const [i, x] of Object.entries(readThoughts('r', 2, data.at, dir))) expect(kept[Number(i)], `move ${i}`).toEqual(x)
     expect(reasonsOf('r', 2, dir).asked).toBe(0)
+  })
+
+  it('changes no move: each is the one the AI makes when it takes no notes', { timeout: 90_000 }, () => {
+    const seats = [{}, { unit: 0.5 }, {}]
+    const game = playGame({ n: 0, seed: 11, turns: 3, seats })
+    const log = JSON.parse(gunzipSync(Buffer.from(game.log!, 'base64')).toString()) as LoggedAction[]
+    let state = genesisOf({ ...game, log: game.log!, turns: 3, players: 3 } as unknown as WatchData)
+    let refused = 0
+    for (const entry of log) {
+      const player = entry.action.playerId as PlayerId
+      const wish = tuned({ rehearse: 0, ...seats[Number(player.slice(1)) - 1] }, () => chooseWithCare(state, player, 11))
+      if (JSON.stringify(wish) !== JSON.stringify(entry.action)) refused += 1
+      const next = applyLoggedAction(state, entry)
+      if (!next.ok) throw new Error(next.error)
+      state = next.state as typeof state
+    }
+    expect(refused).toBe(game.refused?.length ?? 0)
   })
 
   it('stays as the AI that played noted it, and goes with a game played anew', () => {

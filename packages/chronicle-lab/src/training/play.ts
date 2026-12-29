@@ -9,7 +9,7 @@
 // after the game.
 import { gzipSync } from 'node:zlib'
 import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
-import { chooseWithCare, explain, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
+import { chooseWithCare, explain, holds, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
 import type { KeptThought } from './thoughts.ts'
@@ -63,7 +63,9 @@ export function playGame(job: Job): GameResult {
       const at = s.actionHistory.length
       // It takes its notes as it chooses, which costs nothing. Only where it plays ahead or rehearses is it asked afterwards.
       const ahead = WEIGHTS.plans || WEIGHTS.rehearse
-      const noted = ahead ? null : explain(s, me, null, job.seed)
+      const first = ahead ? null : explain(s, me, null, job.seed)
+      // Its first idea that the rules take is its move only if it holds with other draws too; else it goes on to its next, as always.
+      const noted = first && holds(s, first.action) ? first : null
       const wish = noted?.action ?? chooseWithCare(s, me, job.seed)
       const thought = noted ?? (wish.type === 'PASS_WINDOW' ? null : explain(s, me, wish, job.seed))
       try {

@@ -4,6 +4,7 @@
 import { WEIGHTS } from './ai/weights.ts'
 
 export { chooseMove, chooseWithCare, explain } from './ai/player.ts'
+export { holds } from './ai/plans.ts'
 export { explainAgain } from './view/table/askAgain.ts'
 export { Evaluator } from './ai/evaluate.ts'
 export { WEIGHT_INFO, WEIGHTS, type WeightId, type WeightInfo } from './ai/weights.ts'

@@ -24,7 +24,7 @@ import { ARTEFACT_BY_ID, templeGlory } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { isDark, LAST_LEVEL } from '../../data/progress.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
-import type { Ctx } from '../../engine/context.ts'
+import { areasToTry, nothingKnown, type Ctx } from '../../engine/context.ts'
 import { ambitionContest, categoryGlory, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, leadersOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
@@ -362,6 +362,14 @@ const NEARLY = 0.15
 /** Glory at a Harvest a new religion has to bring on balance: in doubt an empire rather stays out. What else religions let their followers do isn't counted yet. */
 const DOUBT = 0.3
 
+/** A position in which one empire's land and cards may be changed, for its religions to be tried: nobody moves or takes anything, so who stands and holds what is as it was. */
+function ownWay(ctx: Ctx, id: EmpireId): Ctx {
+  const { g, known } = ctx
+  const areas = areasToTry(g.areas, id)
+  const markers = known!.markers.of === g.areas ? { of: areas, by: known!.markers.by } : { of: null, by: new Map() }
+  return { ...ctx, g: { ...g, areas, empires: { ...g.empires, [id]: { ...g.empires[id] } } }, known: { ...nothingKnown(), areas: known!.areas, units: known!.units, markers } }
+}
+
 /**
  * What its religions pay after so many Civilises, by the one that brings most, its sisters' part of the change counted and what it hands to rivals taken
  * off: "the glory gain from them is dependent on the number of followers. That means that incorrect followers are contributing a lot to other
@@ -396,12 +404,12 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
   const sites = landAreasOf(ctx, e.id).filter((a) => !ctx.g.areas[a].temple).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a))
   /** What a religion pays after one Civilise for it, two, …: each time it is asked, after one more. */
   const paying = (r: Religion, artefact?: string): (() => Faith) => {
-    const { ctx: trial } = new Trial(ctx)
+    const trial = ownWay(ctx, e.id)
     const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
     // Order comes back only where it can be paid for.
     if (!WEIGHTS.whole || !unrest.length || disorderCost(ctx, e, unrest) <= Math.max(e.money, productionOutlook(ctx, e).remaining)) for (const a of unrest) trial.g.areas[a].disordered = false
-    const work = sorted(trial)
+    const work = trial
     let [n, income] = [0, 0]
     /** Its temples to other religions next door, which one here puts in disorder (08.047). In 40 deals of the iPad (29 Dec 2026) such a temple came 77 times, and the area it cost mostly stayed in disorder to the end. */
     const torn = (a: AreaId) => (WEIGHTS.whole ? (ix(ctx).neighbours.get(a) ?? []).filter((b) => ctx.g.areas[b]?.heldBy === e.id && ctx.g.areas[b].temple && ctx.g.areas[b].temple!.religion !== r) : [])
@@ -442,11 +450,11 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
   // Leaving one that mostly pays the others. What the rest pays shrinks as well: counted whole, taking up a religion to leave it again looked like a gain.
   const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room, cities)) : faithGlory(at, me))
   const leaving = religionsOf(e).map((r): Faith => {
-    const { ctx: trial } = new Trial(ctx)
+    const trial = ownWay(ctx, e.id)
     const me = trial.g.empires[e.id]
     me.cardArtefacts = me.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.religion !== r)
     for (const a of areasOf(ctx, e.id)) if (trial.g.areas[a].temple?.religion === r) trial.g.areas[a].temple = null
-    const at = shareTemples(ctx, sorted(trial), e.id)
+    const at = shareTemples(ctx, trial, e.id)
     return { ...others(at, r), sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithStays(at, me), religion: r, adopt: false, leave: true }
   })
   const out = [still]

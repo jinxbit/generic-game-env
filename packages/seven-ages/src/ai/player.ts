@@ -781,7 +781,7 @@ function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
   if (!WEIGHTS.beside) return 1
   const won = new Set(areasOf(then, id).filter((a) => before.g.areas[a]?.heldBy !== id && before.g.areas[a]?.heldBy))
   if (!won.size) return 1
-  return 1 - WEIGHTS.beside * Math.max(0, ...weakest(sorted(then), id, turns, IN_DANGER).filter((x) => won.has(x.area)).map((x) => x.chance))
+  return 1 - WEIGHTS.beside * Math.max(0, ...dangers(sorted(then), id, turns).filter((x) => won.has(x.area)).map((x) => x.chance))
 }
 /** What the positions of a decision looked at so far have told of an empire: the least that each area would cost it if it fell, and what was found for each position. */
 interface Losses {
@@ -806,7 +806,7 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
   if (!known) {
     const ctx = sorted(position)
     const own = Object.values(ctx.g.units).filter((u) => u.empireId === id)
-    known = { ctx, own, all: own.length ? future(ctx, id, turns) : 0, danger: own.length ? onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER)) : [], lost: [] }
+    known = { ctx, own, all: own.length ? future(ctx, id, turns) : 0, danger: own.length ? dangers(ctx, id, turns) : [], lost: [] }
     losses.known.set(position, known)
   }
   const { ctx, own, all, danger, lost } = known
@@ -842,6 +842,8 @@ function survives(ctx: Ctx, id: EmpireId, turns: number): number {
   if (!WEIGHTS.beside || areasOf(ctx, id).length > 1) return 1
   return 1 - WEIGHTS.beside * Math.max(0, weakest(sorted(ctx), id, turns, 1)[0]?.chance ?? 0)
 }
+/** The areas most in danger, for `keeps` and `left` alike. */
+const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER))
 /** How many areas in danger are looked at. */
 const IN_DANGER = 3
 /** What an empire could earn if nothing of it falls. */

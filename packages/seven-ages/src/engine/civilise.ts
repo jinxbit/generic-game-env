@@ -74,6 +74,7 @@ import {
   unitType,
   typesOfNamed,
   namedLeadersOf,
+  markersOf,
 } from './query.ts'
 import { finishGame, finishMarker } from './turn.ts'
 
@@ -126,6 +127,8 @@ export function civiliseEvent(ctx: Ctx, player: PlayerId, cardId: number, target
 export function markersInPlay(ctx: Ctx, id: string): number {
   let n = 0
   for (const e of Object.values(ctx.g.empires)) n += e.cardArtefacts.filter((x) => x === id).length
+  const kept = markersOf(ctx, id)
+  if (kept) return n + kept.length
   for (const a of Object.values(ctx.g.areas)) n += a.artefacts.filter((m) => m.id === id).length
   return n
 }

@@ -761,7 +761,7 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number): number {
     trial.g.areas[area].heldBy = by.rival ?? null
     // With the capital goes the treasury. In 124 games (29 Dec 2026) an empire that lost its capital fell from 2.5 glory a Harvest to 0.4 at once and had 1.1
     // over the three turns after, against 2.9 where it stood.
-    if (trial.g.empires[id].capital === area) Object.assign(trial.g.empires[id], { capital: null, money: 0 })
+    if (WEIGHTS.capitals && trial.g.empires[id].capital === area) Object.assign(trial.g.empires[id], { capital: null, money: 0 })
     // What is left of an empire that would only cost glory is given up.
     return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
   }
@@ -858,7 +858,7 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
  */
 function feedsOthers(now: Ctx, then: Ctx, id: EmpireId, founds: readonly string[]): Religion[] {
   const e = then.g.empires[id]
-  if (!WEIGHTS.sense || !e) return []
+  if (!WEIGHTS.sense || !WEIGHTS.godless || !e) return []
   const temples = (ctx: Ctx, r: Religion) => Object.values(ctx.g.areas).filter((a) => a.heldBy === id && a.temple?.religion === r).length
   const idle = religionsOf(e).filter((r) => !temples(then, r) || temples(then, r) <= temples(now, r))
   if (!idle.length) return []
@@ -997,8 +997,11 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
   if (WEIGHTS.sense && step.kind === 'move' && step.empireId) {
     const to = spreading(sorted(readingContext(start)), step.empireId, moves, (area) => movableUnits(start.game, area))
     for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n).flat()])
-    for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
+    if (WEIGHTS.storms) for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
+  // Free land needs one unit, the rest stay at home: the Etruscans sent three to empty Gaul, and the Romans took the capital from the two left.
+  const empty = (x: PlanMove) => x.unitIds.length > 1 && !Object.values(start.game.units).some((u) => u.area === x.path[x.path.length - 1])
+  if (WEIGHTS.sense && moves.some(empty)) tried.push(moves.map((x) => (empty(x) ? { ...x, unitIds: x.unitIds.slice(0, 1) } : x)))
   moves.forEach((x, i) => {
     const area = from(x.unitIds[0])
     if (!area) return
@@ -1087,7 +1090,7 @@ const HANDED_ON = 3
  * so units and a march after them look like nothing each: the Norte Chico stood five turns that way beside eight free areas.
  */
 function marchTo(then: Ctx, id: EmpireId, judged: Judged): number {
-  if (!WEIGHTS.sense || !then.g.empires[id]) return 0
+  if (!WEIGHTS.sense || !WEIGHTS.marching || !then.g.empires[id]) return 0
   const ctx = sorted(then)
   const steps = spreading(ctx, id, [], (area) => (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id))
   if (!steps.length) return 0
@@ -1162,7 +1165,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const share = WEIGHTS.greedy ? 1 : WEIGHTS.foresee
   const trade = potential.first.find((x) => x.act === 'trade')
   if (trade) worth.set('trade', (WEIGHTS.greedy ? WEIGHTS.means : 1) * (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
-  if (WEIGHTS.greedy && WEIGHTS.sense && worth.has('trade')) worth.set('trade', worth.get('trade')! + outOfTheDark(ctx, ev, empireId))
+  if (WEIGHTS.greedy && WEIGHTS.sense && WEIGHTS.darkness && worth.has('trade')) worth.set('trade', worth.get('trade')! + outOfTheDark(ctx, ev, empireId))
   const judged = gloryAhead(ctx, me, ev, empireId)
   const idle = WEIGHTS.greedy ? judged(ctx, 'destiny') : 0
   for (const act of ['manoeuvre', 'production', 'civilise'] as const) {

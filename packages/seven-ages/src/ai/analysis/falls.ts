@@ -12,6 +12,7 @@ import { areasOf, ix, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, EmpireId, Step, Unit } from '../../types.ts'
 import { sorted, winChance } from '../evaluate.ts'
 import { bound, wayIn } from '../goals/strike.ts'
+import { WEIGHTS } from '../weights.ts'
 
 /** The odds of the strongest neighbour, and for each the share of areas taken within three turns: of empires with one area, two or three, or more. */
 const ODDS = [0, 0.05, 0.2, 0.5, 0.75, 0.92, 1]
@@ -55,12 +56,14 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
     if (!mine) out.set(rival, (mine = new Map()))
     if (x.units.length && !mine.has(x.from)) mine.set(x.from, x)
   }
+  /** Without the one that stays: the weakest. */
+  const free = (stack: Unit[]) => [...stack].sort((a, b) => statsOf(b).front - statsOf(a).front || statsOf(b).support - statsOf(a).support).slice(0, -1)
   const near = m.neighbours.get(area) ?? []
   for (const a of near) {
     if (!land(a)) continue
-    for (const [rival, stack] of from(a)) join(rival, { from: a, over: wayIn(ctx, a, area), far: false, units: stack.slice(1) })
+    for (const [rival, stack] of from(a)) join(rival, { from: a, over: wayIn(ctx, a, area), far: false, units: free(stack) })
   }
-  for (const a of near) {
+  if (WEIGHTS.afar) for (const a of near) {
     if (land(a)) {
       const there = ctx.g.areas[a]?.heldBy ?? here(a)[0]?.empireId
       for (const b of m.neighbours.get(a) ?? []) {
@@ -68,7 +71,7 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
         for (const [rival, stack] of from(b)) {
           if (there && there !== rival) continue
           const cost = landCost(ctx, empires[rival], a, false) + landCost(ctx, empires[rival], area, false)
-          join(rival, { from: b, over: wayIn(ctx, a, area), far: true, units: stack.slice(1).filter((u) => statsOf(u).move >= cost) })
+          join(rival, { from: b, over: wayIn(ctx, a, area), far: true, units: free(stack).filter((u) => statsOf(u).move >= cost) })
         }
       }
       continue
@@ -91,7 +94,7 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
       for (const [rival, stack] of from(b)) {
         const places = ships.get(rival) ?? 0
         if (!places || out.get(rival)?.has(b)) continue
-        const units = stack.slice(1, 1 + places)
+        const units = free(stack).slice(0, places)
         ships.set(rival, places - units.length)
         join(rival, { from: b, over: 'sea', far: true, units })
       }
@@ -176,13 +179,13 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
     .map((area) => ({ area, by: attackOn(ctx, area, id) }))
     // Nobody stands beside these: what still happens to them happens to all alike.
     .filter((x) => x.by.odds > 0 || land.length === 1)
-    .map(({ area, by }) => ({ area, by: { ...by, odds: Math.max(by.odds, by.odds + ARMING * (attackOn(ctx, area, id, true).odds - by.odds)) } }))
+    .map(({ area, by }) => ({ area, by: { ...by, odds: Math.max(by.odds, by.odds + WEIGHTS.hiring * ARMING * (attackOn(ctx, area, id, true).odds - by.odds)) } }))
     .map(({ area, by }) => {
       const { capital, homeland } = ctx.g.empires[id]
       const theirs = by.rival && ctx.g.empires[by.rival].homeland === area
       const own = !theirs && land.length > 1 && (area === capital || area === homeland)
       const more = theirs ? THEIRS : own ? heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY) : 1
-      return { area, by, chance: Math.min(0.9, more * falls(by.odds, own ? Math.min(FEW, land.length) : land.length, turns)) }
+      return { area, by, chance: Math.min(0.9, more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) }
     })
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)

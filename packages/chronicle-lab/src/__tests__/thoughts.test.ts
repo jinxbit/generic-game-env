@@ -1,7 +1,7 @@
 // What the AI weighed, kept with a round's games (../training/thoughts.ts): a
 // game played has it from the AI that played it, the page adds what it had to
 // work out, and neither holds longer than it should.
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -13,7 +13,8 @@ import { genesisOf } from '../../ui/replay.ts'
 import { createApi } from '../api.ts'
 import { playGame } from '../training/play.ts'
 import { addGame, readGames, saveRound } from '../training/store.ts'
-import { keepThought, readThoughts, saveThoughts, type KeptThought } from '../training/thoughts.ts'
+import { reasonsOf } from '../training/reasons.ts'
+import { keepThoughts, readThoughts, saveThoughts, type KeptThought } from '../training/thoughts.ts'
 import { trainingGame } from '../training/view.ts'
 
 const folder = () => {
@@ -49,25 +50,30 @@ describe('what the AI weighed', () => {
       state = next.state as typeof state
     })
     expect(checked).toBeGreaterThan(5)
+    // The same for a game that noted nothing, all at once.
+    rmSync(join(dir, 'r', 'thoughts'), { recursive: true })
+    expect(reasonsOf('r', 2, dir).other).toBe(0)
+    for (const [i, x] of Object.entries(readThoughts('r', 2, data.at, dir))) expect(kept[Number(i)], `move ${i}`).toEqual(x)
+    expect(reasonsOf('r', 2, dir).asked).toBe(0)
   })
 
   it('stays as the AI that played noted it, and goes with a game played anew', () => {
     const dir = folder()
     saveThoughts('r', 1, EARLIER, { 4: thought('as it played') }, dir)
-    keepThought('r', 1, EARLIER, 4, thought('worked out'), dir)
-    keepThought('r', 1, EARLIER, 7, thought('worked out'), dir)
+    keepThoughts('r', 1, EARLIER, { 4: thought('worked out') }, dir)
+    keepThoughts('r', 1, EARLIER, { 7: thought('worked out') }, dir)
     expect(readThoughts('r', 1, EARLIER, dir)).toEqual({ 4: thought('as it played'), 7: thought('worked out') })
     saveThoughts('r', 1, LATER, { 4: thought('anew') }, dir)
     expect(readThoughts('r', 1, EARLIER, dir)).toEqual({})
     // A page still open on the earlier game doesn't take the new one's away.
-    keepThought('r', 1, EARLIER, 5, thought('late'), dir)
+    keepThoughts('r', 1, EARLIER, { 5: thought('late') }, dir)
     expect(readThoughts('r', 1, LATER, dir)).toEqual({ 4: thought('anew') })
   })
 
   it('is asked anew once the AI has changed, where it was another version’s judgement', () => {
     const dir = folder()
-    keepThought('r', 1, EARLIER, 3, thought('the same move'), dir)
-    keepThought('r', 1, EARLIER, 4, thought('it would do otherwise', false), dir)
+    keepThoughts('r', 1, EARLIER, { 3: thought('the same move') }, dir)
+    keepThoughts('r', 1, EARLIER, { 4: thought('it would do otherwise', false) }, dir)
     expect(Object.keys(readThoughts('r', 1, EARLIER, dir))).toEqual(['3', '4'])
     const path = join(dir, 'r', 'thoughts', '1.json.gz')
     const file = JSON.parse(gunzipSync(readFileSync(path)).toString()) as { thoughts: Record<string, { by?: string }> }
@@ -87,7 +93,7 @@ describe('what the AI weighed', () => {
     url.searchParams.set('at', EARLIER)
     expect(await route('GET', url, () => Promise.resolve(null))).toEqual({ 6: thought('from the page') })
     expect(readdirSync(join(dir, 'r', 'thoughts'))).toEqual(['1.json.gz'])
-    expect(() => keepThought('r', 1, EARLIER, -1, thought('x'), dir)).toThrow()
-    expect(() => keepThought('nowhere', 1, EARLIER, 1, thought('x'), dir)).toThrow()
+    expect(() => keepThoughts('r', 1, EARLIER, { [-1]: thought('x') }, dir)).toThrow()
+    expect(() => keepThoughts('nowhere', 1, EARLIER, { 1: thought('x') }, dir)).toThrow()
   })
 })

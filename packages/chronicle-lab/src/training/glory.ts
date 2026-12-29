@@ -16,6 +16,7 @@ import {
   ambitionContest, ambitionExtras, ambitionOf, ambitionStanding, areasOf, cardById, contextFor, countsAsArea, extraAmbitionOf, gloryCategoriesOf, harvestWhat, inRegion, ix, readingContext, religionsOf, resourceCounts,
   siteReligions, sorted, startAge, unitType, type AreaId, type ChronicleEvent, type Empire, type EmpireId, type GameAction, type GameData, type GameState, type GloryCategory, type HarvestLine,
 } from '@game-platform/seven-ages/glory'
+import { ROUTINE } from './routine.ts'
 
 type Ctx = ReturnType<typeof readingContext>
 
@@ -400,8 +401,6 @@ function lineOf(x: ChronicleEvent, actor: EmpireId | null, last: Told | undefine
   return last ? { ...line, target: last.target } : line
 }
 
-/** Moves that decide nothing worth telling. */
-const ROUTINE = new Set(['PASS_WINDOW', 'FLIP', 'PASS_ACTION', 'END_MOVEMENT', 'END_ACTION', 'KEEP_LEADER', 'HERESY_PROPOSE', 'HERESY_VOTE', 'REDRAW'])
 
 /** The levels a move won and lost, which only its own log tells with the reason: "Thracians fall back 3 levels to 2 (atoning for heresy)." */
 function levelsOf(p: GameData, g: GameData): (TurnOf['levels'][number] & { beforeHarvest: boolean })[] {

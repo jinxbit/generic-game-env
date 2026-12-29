@@ -35,7 +35,7 @@ import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
 import { WORDING_FILE, wordingReport } from './wording.ts'
 import { listenable } from './items.ts'
 import { listenBook } from './listen.ts'
-import { keepThought, readThoughts, type KeptThought } from './training/thoughts.ts'
+import { keepThoughts, readThoughts, type KeptThought } from './training/thoughts.ts'
 import { trainingGame, trainingGames, trainingView } from './training/view.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
@@ -275,7 +275,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (head === 'training' && parts[3] === 'thoughts') {
       if (method === 'GET') return readThoughts(id, Number(sub), url.searchParams.get('at') ?? '')
       const { at, index, thought } = ((await body()) ?? {}) as { at: string; index: number; thought: KeptThought }
-      keepThought(id, Number(sub), at, index, thought)
+      keepThoughts(id, Number(sub), at, { [index]: thought })
       return { ok: true }
     }
     if (head === 'training' && method === 'GET') return !id ? trainingView() : sub === undefined ? trainingGames(id) : trainingGame(id, Number(sub))

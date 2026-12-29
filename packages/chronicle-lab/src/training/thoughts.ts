@@ -68,17 +68,18 @@ export function readThoughts(round: string, n: number, at: string, dir = trainin
   return Object.fromEntries(Object.entries(file.thoughts).filter(([, x]) => !x.by || x.by === here).map(([i, { by: _, ...x }]) => [i, x]))
 }
 
-/** One worked out for the page. What the AI that played noted itself stays. */
-export function keepThought(round: string, n: number, at: string, index: number, thought: KeptThought, dir = trainingDir()): void {
-  if (!Number.isInteger(index) || index < 0 || typeof thought?.same !== 'boolean' || !Array.isArray(thought.choices) || !Array.isArray(thought.said)) throw new Error('That is no thought of a move.')
-  if (typeof at !== 'string') throw new Error('That is no game.')
-  if (!existsSync(join(roundDir(round, dir), 'round.json'))) throw new Error('There is no such round.')
+/** Worked out afterwards, by the page or by `reasons` (reasons.ts). What the AI that played noted itself stays. */
+export function keepThoughts(round: string, n: number, at: string, found: Record<number, KeptThought>, dir = trainingDir()): void {
+  if (typeof at !== 'string' || !existsSync(join(roundDir(round, dir), 'round.json'))) throw new Error('There is no such game.')
   const path = fileOf(round, n, dir)
   const file = read(path, at)
   // From a page opened before the game was played anew.
   if (file.at > at) return
-  if (file.thoughts[index] && !file.thoughts[index].by) return
-  const { same, choices, said } = thought
-  file.thoughts[index] = { same, choices, said, ...(same ? {} : { by: aiVersion() }) }
+  const here = aiVersion()
+  for (const [i, thought] of Object.entries(found)) {
+    if (!/^\d+$/.test(i) || typeof thought?.same !== 'boolean' || !Array.isArray(thought.choices) || !Array.isArray(thought.said)) throw new Error('That is no thought of a move.')
+    const { same, choices, said } = thought
+    if (!file.thoughts[Number(i)] || file.thoughts[Number(i)].by) file.thoughts[Number(i)] = { same, choices, said, ...(same ? {} : { by: here }) }
+  }
   write(path, file)
 }

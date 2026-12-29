@@ -668,7 +668,10 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** What an empire could earn from a position it can't act in any more this turn. */
 const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
-  Object.values(ctx.g.units).some((u) => u.empireId === id) ? SETTLES * potentialOf(ctx, id, turns).first.find((x) => x.act === 'wait')!.value + footing(ctx, id, turns) : 0
+  Object.values(ctx.g.units).some((u) => u.empireId === id) ? SETTLES * potentialOf(ctx, id, turns).first.find((x) => x.act === 'wait')!.value + WEIGHTS.army * footing(ctx, id, turns) : 0
+
+/** A march planned as an attack on the player in front: the usual way seldom thinks of it, though it often wins glory for itself as well. */
+const STRIKE: Partial<Weights> = { pressure: 0, rivals: 2, front: 2, threat: 0.5 }
 
 /**
  * Other ways to carry out an action, each with some judgements changed: the usual one weighs units, land and danger by general prices, whatever the empire is
@@ -676,8 +679,7 @@ const left = (ctx: Ctx, id: EmpireId, turns: number): number =>
  */
 const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   // To spread for glory rather than to stand at a strong empire's border; and further ahead.
-  // And to strike the one ahead: the usual way seldom thinks of it, though it often wins glory for itself as well.
-  manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, { pressure: 0, rivals: 2, front: 2, threat: 0.5 }],
+  manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, STRIKE],
   // To build only what has work to do; an army for what is further off; or to save.
   production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
   // To stay out of religion, or leave one that mostly feeds the others.
@@ -696,6 +698,7 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   let best = { x: usual, worth: judged(readingContext(usual.state), act) + CLEARLY }
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
+    if (change === STRIKE && !WEIGHTS.strike) continue
     const x = quietly(() => tuned(change, () => plan(judge(ev.start, me))))
     const key = print(x)
     if (seen.has(key)) continue
@@ -717,17 +720,17 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const wait = potential.first.find((x) => x.act === 'wait')!.value
   const share = WEIGHTS.greedy ? 1 : WEIGHTS.foresee
   const trade = potential.first.find((x) => x.act === 'trade')
-  if (trade) worth.set('trade', (WEIGHTS.greedy ? MEANS : 1) * (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
+  if (trade) worth.set('trade', (WEIGHTS.greedy ? WEIGHTS.means : 1) * (worth.get('trade') ?? 0) + share * SETTLES * (trade.value - wait))
   const judged = gloryAhead(ctx, me, ev, empireId)
   const idle = WEIGHTS.greedy ? judged(ctx, 'destiny') : 0
   for (const act of ['manoeuvre', 'production', 'civilise'] as const) {
     const then = thens.get(act)
     if (!then) continue
-    if (WEIGHTS.greedy) worth.set(act, judged(then, act) - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0) + TOWARDS * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait) + MEANS * (worth.get(act) ?? 0))
+    if (WEIGHTS.greedy) worth.set(act, judged(then, act) - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0) + WEIGHTS.towards * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait) + WEIGHTS.means * (worth.get(act) ?? 0))
     else worth.set(act, (worth.get(act) ?? 0) + share * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait))
   }
   // Cards are a means too, but where they are to find an empire: for one more, or in place of one that is done for.
-  if (WEIGHTS.greedy && !ev.doneFor(empireId) && empiresOf(ctx, me).length >= maxEmpires(ctx)) worth.set('destiny', MEANS * (worth.get('destiny') ?? 0))
+  if (WEIGHTS.greedy && !ev.doneFor(empireId) && empiresOf(ctx, me).length >= maxEmpires(ctx)) worth.set('destiny', WEIGHTS.means * (worth.get('destiny') ?? 0))
   // With nobody to take its place it still earns what it does.
   if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
   if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS || !ctx.g.players[me].hand.some((id) => startable(ctx, id))) return
@@ -739,7 +742,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - SWITCHING))
+  worth.set('discard', best + share * (heir - forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience))
 }
 
 /**
@@ -761,15 +764,6 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
 /** Glory at a Harvest that a start has to promise. */
 const POOR = 0.7
 
-/**
- * How much better an heir has to look, in glory over the turns left: the best of several cards mostly looks better than it is. In 24 games those that
- * were ahead by less made 2 to 6 less than the same empires did where they were kept (29 Dec 2026).
- */
-const SWITCHING = 6
-/** What the way to the goal counts for beside what this turn's own plan already shows: a step towards something two or three turns off mostly changes nothing yet. */
-const TOWARDS = 0.5
-/** What the means of later glory (units, income, cards, by the older judgement) still count for: enough to decide where no action brings glory nearer, so that an empire builds rather than idles. */
-const MEANS = 0.2
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5
 

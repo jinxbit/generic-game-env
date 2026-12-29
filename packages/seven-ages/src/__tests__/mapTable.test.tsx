@@ -754,8 +754,12 @@ describe('map table', () => {
     }
     fireEvent.click(layers.getByRole('button', { name: 'Holy sites' }))
     expect(marks()).toEqual(new Set(['grain', 'oil']))
+    // Nobody has started an empire, so no oil is of use yet; grain is, on fertile land.
+    fireEvent.click(layers.getByRole('button', { name: 'Unused grain & oil' }))
+    expect(marks()).toEqual(new Set(['grain']))
     fireEvent.click(layers.getByRole('button', { name: 'Grain & oil' }))
     expect(marks()).toEqual(new Set())
+    expect(layers.getByRole('button', { name: 'Unused grain & oil' })).toBeDisabled()
     localStorage.clear()
   })
 

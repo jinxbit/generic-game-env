@@ -15,7 +15,7 @@ import { MapSvg, TERRAIN_FILL } from '../view/Board.tsx'
 import { GridMap } from '../view/grid/GridMap.tsx'
 import { DEFAULT_LAYERS } from '../view/MapPieces.tsx'
 import { landMarks } from '../view/landMarks.tsx'
-import { forestViews, resourceAsleep, terrainNow, turnedFrom } from '../view/landNow.ts'
+import { forestViews, resourceAsleep, resourceIdle, terrainNow, turnedFrom } from '../view/landNow.ts'
 
 afterEach(cleanup)
 
@@ -104,6 +104,37 @@ describe('land through the eyes of the empire acting', () => {
         expect(`${area.name} ${age}: ${resourceAsleep(g, area, resource) === null}`).toBe(`${area.name} ${age}: ${extra >= pays}`)
       }
     }
+  })
+
+  it('unused oil can be left off the map: no use to the empire acting nor the holder, or to nobody (Lior, 29 Dec 2026)', () => {
+    const { g, e, find } = world()
+    const oil = find((a) => Boolean(a.resources?.includes('oil')))
+    const rival = { ...e, id: 'rival' }
+    g.empires = { [e.id]: e, [rival.id]: rival }
+    const shown = (idleResources: boolean) => landMarks(g, oil, { ...DEFAULT_LAYERS, idleResources }).includes('oil')
+    for (const [acting, other, heldBy, seen] of [
+      [6, 6, null, false],
+      [7, 6, null, true],
+      [6, 7, null, false],
+      [6, 7, 'rival', true],
+      [7, 6, 'rival', true],
+      [6, 7, 'kingdom', false],
+    ] as const) {
+      e.level = firstLevelOf(acting)
+      rival.level = firstLevelOf(other)
+      g.areas[oil.id].heldBy = heldBy
+      g.step = { kind: 'maintain', marker: 'x', player: e.owner, empireId: e.id }
+      expect([acting, other, heldBy, shown(false), shown(true)]).toEqual([acting, other, heldBy, seen, true])
+    }
+    // Nobody acting, land nobody holds: any empire of age 7 brings it back.
+    g.areas[oil.id].heldBy = null
+    g.step = { kind: 'gameOver' }
+    expect(shown(false)).toBe(true)
+    rival.level = firstLevelOf(6)
+    e.level = firstLevelOf(6)
+    expect(shown(false)).toBe(false)
+    g.empires = {}
+    expect(resourceIdle(g, oil, 'oil')).toBe(true)
   })
 
   it('both maps stripe turned forest and strike out sleeping oil', () => {

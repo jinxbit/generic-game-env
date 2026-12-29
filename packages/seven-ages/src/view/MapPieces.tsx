@@ -45,12 +45,14 @@ export interface Layers {
   artefacts: boolean
   /** Grain and oil, as printed on the map (./landMarks.tsx). */
   resources: boolean
+  /** With `resources`: also the grain and oil no use to anyone concerned yet (./landNow.ts, resourceIdle). */
+  idleResources: boolean
   /** The religions' holy sites. */
   holySites: boolean
   homelands: boolean
 }
 
-export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, resources: true, holySites: true, homelands: true }
+export const DEFAULT_LAYERS: Layers = { units: true, cities: true, sites: true, artefacts: true, resources: true, idleResources: true, holySites: true, homelands: true }
 
 /** Whether the layers shown leave an area anything for its row of sites (SiteRow). */
 export function hasSiteRow(g: GameData | undefined, area: MapArea, layers: Layers): boolean {

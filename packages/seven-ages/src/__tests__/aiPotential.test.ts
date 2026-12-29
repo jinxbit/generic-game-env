@@ -3,7 +3,7 @@
 // picks, religions that mostly pay the others, units moving up.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { footing, potentialOf, sharesOf } from '../ai/analysis/potential.ts'
+import { foothold, footing, potentialOf, sharesOf } from '../ai/analysis/potential.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
@@ -137,6 +137,41 @@ describe('a religion', () => {
     const { state, id } = faithful(3)
     const p = potentialOf(contextFor(state, null), id, 8)
     expect(p.religion?.adopt ?? false).toBe(false)
+  })
+})
+
+describe('an empire on a single area', () => {
+  it('has less glory ahead, as one battle could end it', () => {
+    const one = alone(4)
+    const two = alone(4, (g, id, _, [first]) => {
+      g.units['alone-3' as UnitId].area = first
+      Object.assign(g.areas[first], { heldBy: id, disordered: false, city: 0 })
+    })
+    const kept = (x: { state: GameState; id: EmpireId }, turns: number) => foothold(contextFor(x.state, null), x.id, turns)
+    expect(kept(one, 8)).toBeLessThan(kept(two, 8))
+    // The less of the game is left, the less can happen to it.
+    expect(kept(one, 1)).toBeGreaterThan(kept(one, 8))
+  })
+})
+
+describe('cities under temples', () => {
+  it('are a reason to Civilise again with no place for another temple', () => {
+    const { state, id } = alone(4, (g, id, home) => {
+      const e = g.empires[id]
+      e.level = 3
+      e.cardArtefacts = ['judaism']
+      Object.assign(g.areas[home], { city: 0, temple: { religion: 'judaism', empireId: id } })
+      // Three others follow it, all just ahead.
+      const lands = (x: EmpireId) => Object.entries(g.areas).filter(([a, st]) => st.heldBy === x && ix(contextFor(placing, null)).area.get(a)!.kind === 'land')
+      for (const rival of Object.values(g.empires).filter((x) => x.owner !== e.owner && lands(x.id).length).slice(0, 3)) {
+        rival.cardArtefacts = ['judaism']
+        for (const [i, [, st]] of lands(rival.id).entries()) Object.assign(st, { disordered: i > 0, city: i ? 0 : 1, temple: i ? null : { religion: 'judaism', empireId: rival.id } })
+      }
+    })
+    const p = potentialOf(contextFor(state, null), id, 6)
+    const by = (act: string) => p.first.find((x) => x.act === act)!.value
+    expect(by('civilise')).toBeGreaterThan(by('wait'))
+    expect(p.religion?.religion).toBe('judaism')
   })
 })
 

@@ -694,7 +694,18 @@ const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.re
  * games of its own (29 Dec 2026, 4,536 empires a turn).
  */
 export const forecast = (ctx: Ctx, id: EmpireId, value: number, turns: number, young: boolean): number =>
-  (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
+  foothold(ctx, id, turns) * (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
+/**
+ * What is left of an empire's glory ahead, as it could be wiped out first. One battle does it for an empire with a single area: in 76 of its own games (29
+ * Dec 2026, 7,771 empires a turn) 12 to 16% of those older than a turn were gone within three turns, against 1% of those with two areas or more. Most
+ * have spread some turns later, so only the next few count.
+ */
+export function foothold(ctx: Ctx, id: EmpireId, turns: number): number {
+  return areasOf(ctx, id).length > 1 ? 1 : 1 - WIPED_OUT * Math.min(turns, 4)
+}
+/** The chance each turn that an empire's only area falls. */
+const WIPED_OUT = 0.04
+
 /** What a glory more by that way is worth in glory earned, once an empire has settled. */
 export const SETTLES = 0.67
 

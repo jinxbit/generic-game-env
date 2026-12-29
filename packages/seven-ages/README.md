@@ -135,7 +135,8 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   nobody can count on what it does. `stake.ts` works out from the map what the
   battle is for: what the area, its own units (held or got away) and the enemy's
   are worth to it (`purpose`). Where the area is as good as lost, the enemy's
-  losses count for more (`pain`). `tactics` 0 fights as before: everybody at once.
+  losses count for more (`pain`). Both are off by default: no gain in whole
+  games. `tactics` 0 fights as before: everybody at once.
 - `goals/`: what the player wants beyond the glory it can count, one file per
   goal. A goal asks a question of each of the player's empires and answers with
   a verdict, the glory at stake and the reasons; the same assessment is added to

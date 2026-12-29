@@ -14,7 +14,8 @@
 // is as good as lost the enemy's units count for still more (the weight `pain`),
 // also against leaving in time. In 16,600 battles from positions of its own
 // games the two together changed 6% of them: the best way to fight a round is
-// mostly the same whatever it fights for, and few battles let it leave.
+// mostly the same whatever it fights for, and few battles let it leave. Both are
+// off: 99 whole games showed no gain, and one round of them a loss.
 //
 // Where the best is a mix of ways it draws one, so that it can't be read. The
 // draw hangs on its own card, which nobody else knows, and on the moment in the

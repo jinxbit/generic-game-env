@@ -36,16 +36,17 @@ import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, He
 import { terrainNow } from '../landNow.ts'
 import { FertileSign } from '../landMarks.tsx'
 import { Figure } from '../mapFigure.tsx'
+import { FRONT_BED, headPath, type FrontLine, type MapFront } from '../fronts.ts'
 import { DEFAULT_LAYERS, hasSiteRow, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { borderLinks, dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, touching, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
+import { borderLinks, dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, segments, sharedEdges, topBand, touching, within, type Cell, type GridLayout, type Room, type Seg } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
 import { boxEdge, closest, middle, moveRoute, type Box as Spot, type Point } from './moveLine.ts'
 import { offMiddle, whenStill } from './whenStill.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
-import { Painted, paintOf, StripePaint } from '../counterStripes.tsx'
+import { Painted, paintOf, StripePaint, stripesOf } from '../counterStripes.tsx'
 
 /** A square, in drawing units. */
 const S = 24
@@ -610,7 +611,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'picked', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'badges', 'tint', 'tintNames', 'figures', 'shade', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'picked', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'badges', 'tint', 'tintNames', 'figures', 'fronts', 'shade', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
@@ -679,7 +680,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 /** From one line of a name to the next, as a share of the font size. */
 const NAME_LINE = 1.02
 
-function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, figures, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, picked, destination, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, figures, fronts, outlined, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks, links } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -858,7 +859,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
     <g>
       <defs>
         <TurnedTerrain map={map} game={game} step={3} />
-        {(political || contents) && Object.values(game?.empires ?? {}).map((e) => <StripePaint key={e.id} id={`grid-stripes-${e.id}`} colour={unitColour(e.counterSet)} step={political ? REALM_STRIPE : 5} strong={!political} faint={political} />)}
+        {(political || contents || outlined) && Object.values(game?.empires ?? {}).map((e) => <StripePaint key={e.id} id={`grid-stripes-${e.id}`} colour={unitColour(e.counterSet)} step={political ? REALM_STRIPE : 5} strong={!political} faint={political} />)}
       </defs>
       {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a solid line where two meet. */}
       {political && game && (
@@ -980,6 +981,29 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           {Object.entries(shade).map(([id, tone]) => (outline.has(id) ? <path key={id} d={outline.get(id)} {...SHADE[tone]} /> : null))}
         </g>
       )}
+      {/* Each empire's land outlined in its colour over a mode's tints, on a dark line: a band inside its areas and inside the rivers, like the outlines of Contents. */}
+      {outlined && (
+        <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {[...landIds, ...g.islands.keys()].map((id) => {
+            const r = realm(id)
+            const hc = r && holderColour(id)
+            if (!hc) return null
+            const d = segPath(outerEdges(g, id, landIds.filter((b) => realm(b) === r)))
+            const bank = bankPath(banks.get(id), (b) => realm(b) === r)
+            return (
+              <g key={id} data-realm-outline={id} opacity={faded(id) ? 0.3 : 1} clipPath={`url(#outline-clip-${id})`}>
+                <clipPath id={`outline-clip-${id}`}>
+                  <path d={outline.get(id)} />
+                </clipPath>
+                <path d={d} stroke={FRONT_BED} strokeWidth={RIVER_HALF * 2 + 3} />
+                {bank && <path d={bank} stroke={FRONT_BED} strokeWidth={RIVER_BED + 3} />}
+                <path d={d} stroke={holderPaint(id, hc)} strokeWidth={RIVER_HALF * 2 + 2} />
+                {bank && <path d={bank} stroke={holderPaint(id, hc)} strokeWidth={RIVER_BED + 2} />}
+              </g>
+            )
+          })}
+        </g>
+      )}
       {/* Selected, picked and the destination of a move (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
       <g pointerEvents="none">
         {[...g.shapes.keys()].sort((a, b) => Number(chosen(a)) - Number(chosen(b))).map((id) => {
@@ -1039,6 +1063,20 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
           <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? RIVER_COLOUR : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
         ))}
       </g>
+      {fronts && fronts.length > 0 && (
+        <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {fronts.map((f) => {
+            const line = frontLine(g, f)
+            return line ? (
+              <g key={`${f.a}|${f.b}`} data-front={`${f.a}|${f.b}`} data-into={f.into?.area}>
+                <path d={line.d} stroke={FRONT_BED} strokeWidth={3.4} />
+                <path d={line.d} stroke={f.colour} strokeWidth={2} />
+                {f.into && <path d={headPath(line.at, line.to, 5)} fill={stripesOf(f.into.colour)?.under ?? f.into.colour} stroke={FRONT_BED} strokeWidth={0.7} />}
+              </g>
+            ) : null
+          })}
+        </g>
+      )}
       {rings?.length ? (
         <g pointerEvents="none">
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
@@ -1161,6 +1199,27 @@ const BAND_TOP = 1.6
 const BAND_HEIGHT = 2.1
 /** The largest a sea's name gets on the tiles: the seas have the room. */
 const SEA_NAME = 5.8
+/** A border between rivals: along the edge the two tiles share, else (a crossing, an island) from one to the other. The arrowhead sits in the middle of the longest stretch. */
+function frontLine(g: GridLayout, { a, b, into }: MapFront): FrontLine | null {
+  const island = g.islands.has(a) || g.islands.has(b)
+  const segs = island ? [] : sharedEdges(g, a, b)
+  if (segs.length) {
+    const [x1, y1, x2, y2] = segs.reduce((p, q) => (Math.hypot(q[2] - q[0], q[3] - q[1]) > Math.hypot(p[2] - p[0], p[3] - p[1]) ? q : p))
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    const at: [number, number] = [(x1 + x2) / 2, (y1 + y2) / 2]
+    const n: [number, number] = [-(y2 - y1) / len, (x2 - x1) / len]
+    // The edge is on a's side of the wrap, so a's own shape tells the sides apart.
+    const towardsA = within(segments(g.shapes.get(a)!), at[0] + n[0] * 0.05, at[1] + n[1] * 0.05)
+    const turn = towardsA === (into?.area === a) ? 1 : -1
+    return { d: segPath(segs), at: [at[0] * S, at[1] * S], to: [n[0] * turn, n[1] * turn] }
+  }
+  const l = nearestLine(g, a, b)
+  if (!l) return null
+  const [x1, y1, x2, y2] = lengthened(l, middleOf(g, a), middleOf(g, b), g.w, 0.12)
+  const len = (Math.hypot(x2 - x1, y2 - y1) || 1) * (into?.area === a ? -1 : 1)
+  return { d: segPath([[x1, y1, x2, y2]]), at: [((x1 + x2) / 2) * S, ((y1 + y2) / 2) * S], to: [(x2 - x1) / len, (y2 - y1) / len] }
+}
+
 /** Half the gap the outlines keep from an area's edge where no river runs. */
 const RIVER_HALF = 0.6
 /** A river's line, how far its waves swing to either side, and about how long each is. */

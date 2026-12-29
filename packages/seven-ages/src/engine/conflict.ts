@@ -1279,6 +1279,39 @@ export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null, op
   return { who, hidden, units, line: hidden ? [] : b.units, elites, defence }
 }
 
+/** Two rivals' stacks on either side of a border (`borderBalance`). */
+export interface BorderSide extends AreaStrength {
+  area: AreaId
+  /** Ages it is ahead of the other side. */
+  ahead: number
+  /** Its units, what defending its area adds, and the ages ahead; null when its units can't be told. */
+  total: { low: number; high: number } | null
+}
+
+/**
+ * How the stacks on the two sides of a border compare, for the Balance map
+ * (Lior, 29 Dec 2026: "the border is colored based on the (rival) units on
+ * both sides + (modifiers)"): each side's `areaStrength` with what its own
+ * area gives a defender, and the ages it is ahead. A river or a crossing helps
+ * whichever side is attacked, so it changes nothing between them. Null unless
+ * two rivals' units face each other: empires of different players, or an empire
+ * and a kingdom; and not two under a Peace treaty, who may not enter each
+ * other's areas.
+ */
+export function borderBalance(ctx: Ctx, areas: [AreaId, AreaId], viewer: PlayerId | null, open: readonly PlayerId[] = [], strengthOf: (area: AreaId) => AreaStrength | null = (area) => areaStrength(ctx, area, viewer, open)): [BorderSide, BorderSide] | null {
+  const [a, b] = areas.map(strengthOf)
+  if (!a || !b || a.who === b.who) return null
+  const [ea, eb] = [a, b].map((s) => (s.who === 'kingdom' ? null : ctx.g.empires[s.who]))
+  if (ea && eb && ea.owner === eb.owner) return null
+  if (ea && eb && ctx.opts.artefactEffects && ctx.g.peaceTreaties.some((t) => (t.a === ea.id && t.b === eb.id) || (t.a === eb.id && t.b === ea.id))) return null
+  const lead = ea && eb ? ageOfEmpire(ea) - ageOfEmpire(eb) : 0
+  const side = (s: AreaStrength, area: AreaId, ahead: number): BorderSide => {
+    const plus = ahead + s.defence.reduce((sum, m) => sum + m.value, 0)
+    return { ...s, area, ahead, total: s.units && { low: s.units.low + plus, high: s.units.high + plus } }
+  }
+  return [side(a, areas[0], Math.max(0, lead)), side(b, areas[1], Math.max(0, -lead))]
+}
+
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */
 function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
   return fortifiedFor(ctx, area, side.empireId)

@@ -1,4 +1,4 @@
-// Four map modes that read the board for one question each (Lior, 29 Dec 2026):
+// Five map modes that read the board for one question each (Lior, 29 Dec 2026):
 //
 //  - Income: land shaded by what it pays its holder at Production, the money
 //    written on it (the figure of the area card and "Income and spending");
@@ -7,7 +7,11 @@
 //  - Governments: land in its holder's government's colour, each empire a shade
 //    of its own, the government's name across it, like the religion map;
 //  - Strength: land shaded by what the units there come to, with what standing
-//    there adds in defence (terrain, fort, city) beside it.
+//    there adds in defence (terrain, fort, city) beside it;
+//  - Balance: each border where two rivals' units face each other coloured by
+//    how uneven the two sides are, units and modifiers together, with an
+//    arrowhead in the stronger side's colour into the weaker (../fronts.ts).
+//    The figures are Strength's, on land dimly in its holder's colour.
 //
 // A shade runs from dark to bright between the least and the most on the map
 // now, so differences show at any age of the game; the key says what the ends
@@ -16,7 +20,7 @@
 // Development and Strength write their figure in the units' place
 // (../mapFigure.tsx), so units are not drawn there.
 //
-// Income, Development and Governments read the game as it is; Strength the
+// Income, Development and Governments read the game as it is; Strength and Balance the
 // viewer's plan too, as the units on the map do. Another player's stack is
 // known by its top counter and height only, so its strength is a range
 // (engine/conflict.ts areaStrength), shaded by its middle; a computer player's
@@ -25,13 +29,14 @@
 
 import { useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { areaStrength, type AreaStrength } from '../../engine/conflict.ts'
+import { areaStrength, borderBalance, type AreaStrength, type BorderSide } from '../../engine/conflict.ts'
 import { incomeByArea } from '../../engine/production.ts'
 import { ageOfEmpire, governmentOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, GameData } from '../../types.ts'
 import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
 import { KINGDOM_FILL, unitColour } from '../Board.tsx'
-import { swatch } from '../counterStripes.tsx'
+import { stripesOf, swatch } from '../counterStripes.tsx'
+import type { MapFront } from '../fronts.ts'
 import type { MapFigure } from '../mapFigure.tsx'
 import { mixColour } from '../mixColour.ts'
 import { empireArtefacts } from './ArtefactLine.tsx'
@@ -43,6 +48,7 @@ export interface ValueMap {
   tint: Record<AreaId, string>
   names?: Record<AreaId, string>
   figures?: Record<AreaId, MapFigure>
+  fronts?: MapFront[]
   scale?: { low: number; high: number }
   /** Some figures are ranges: units hidden. */
   ranged?: boolean
@@ -172,7 +178,37 @@ function strengthMap(t: Table): ValueMap {
   return out
 }
 
-/** The four modes' maps; null in any other mode. */
+/** From even to the most uneven on the map. */
+const LEAD_COLOURS = ['#4ade80', '#facc15', '#dc2626']
+const leadColour = (share: number) => (share <= 0.5 ? mixColour(LEAD_COLOURS[0], LEAD_COLOURS[1], share * 2) : mixColour(LEAD_COLOURS[1], LEAD_COLOURS[2], share * 2 - 1))
+
+/** How far the first side is ahead of the second; by the middle of a range. Null when either can't be told. */
+const leadOf = ([a, b]: [BorderSide, BorderSide]) => (a.total && b.total ? middle(a.total) - middle(b.total) : null)
+
+function balanceMap(t: Table): ValueMap {
+  const g = t.view
+  const kind = new Map(g.map.areas.map((a) => [a.id, a.kind]))
+  const strengths = new Map(g.map.areas.map((a) => [a.id, areaStrength(t.viewCtx, a.id, t.me, t.computers)]))
+  // Land against land, ships against ships: units don't fight across a coast without landing.
+  const all = g.map.borders.flatMap((x) => {
+    const sides = (kind.get(x.a) === 'land') === (kind.get(x.b) === 'land') ? borderBalance(t.viewCtx, [x.a, x.b], t.me, t.computers, (id) => strengths.get(id) ?? null) : null
+    const lead = sides && leadOf(sides)
+    return sides && lead !== null ? [{ sides, lead }] : []
+  })
+  const scale = { low: 0, high: Math.max(0, ...all.map((x) => Math.abs(x.lead))) }
+  const out: ValueMap = { ...strengthMap(t), tint: {}, scale }
+  for (const { area, e } of heldLand(g)) out.tint[area] = mixColour(stripesOf(unitColour(e.counterSet))?.under ?? unitColour(e.counterSet), '#1f2937', 0.6)
+  // The most uneven last, over the others where they meet.
+  out.fronts = all
+    .sort((x, y) => Math.abs(x.lead) - Math.abs(y.lead))
+    .map(({ sides: [a, b], lead }) => {
+      const [strong, weak] = lead > 0 ? [a, b] : [b, a]
+      return { a: a.area, b: b.area, colour: leadColour(scale.high ? Math.abs(lead) / scale.high : 0), ...(lead ? { into: { area: weak.area, colour: colourOf(g, strong.who) } } : {}) }
+    })
+  return out
+}
+
+/** The five modes' maps; null in any other mode. */
 export function valueMap(t: Table): ValueMap | null {
   switch (t.mode) {
     case 'income':
@@ -183,13 +219,15 @@ export function valueMap(t: Table): ValueMap | null {
       return governmentMap(t)
     case 'strength':
       return strengthMap(t)
+    case 'balance':
+      return balanceMap(t)
     default:
       return null
   }
 }
 
 /** The modes that write a figure where the units stand. */
-export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength'
+export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength' || mode === 'balance'
 
 /** "Front: Spear 2 ×2 · Support: Archer 1 · Elite markers +1", alike units together. */
 function LineUp({ s }: { s: AreaStrength }) {
@@ -221,15 +259,43 @@ export function StrengthLine({ t, area }: { t: Table; area: AreaId }) {
   )
 }
 
-const TITLE: Partial<Record<MapMode, string>> = { income: 'Area income', development: 'Development', governments: 'Governments', strength: 'Unit strength' }
+/** On the area card while the Balance map is on: each border of the area with a rival's units behind it, the two sums and who is ahead. */
+export function BalanceLines({ t, area }: { t: Table; area: AreaId }) {
+  const g = t.view
+  const land = (id: AreaId) => g.map.areas.find((a) => a.id === id)?.kind === 'land'
+  const others = [...new Set(g.map.borders.flatMap((x) => (x.a === area ? [x.b] : x.b === area ? [x.a] : [])))].filter((id) => land(id) === land(area))
+  const rows = others.flatMap((id) => borderBalance(t.viewCtx, [area, id], t.me, t.computers) ?? []).reduce<[BorderSide, BorderSide][]>((out, s, i, all) => (i % 2 ? [...out, [all[i - 1], s]] : out), [])
+  if (!rows.length) return null
+  const name = (s: BorderSide) => (s.who === 'kingdom' ? 'Neutral' : g.empires[s.who].name)
+  const sum = (s: BorderSide) => (s.total ? rangeText(s.total.low, s.total.high) : '?')
+  const parts = (s: BorderSide) => [`units ${s.units ? rangeText(s.units.low, s.units.high) : '?'}`, ...s.defence.filter((m) => m.value).map((m) => `${m.label} ${m.value}`), ...(s.ahead ? [`${s.ahead} age${s.ahead > 1 ? 's' : ''} ahead`] : [])].join(', ')
+  return (
+    <div data-testid="area-balance">
+      <div className="text-neutral-400">
+        {name(rows[0][0])} here: {parts({ ...rows[0][0], ahead: 0 })}
+      </div>
+      {rows.map((r) => {
+        const lead = leadOf(r)
+        return (
+          <div key={r[1].area}>
+            <strong className="text-orange-300">{sum(r[0])}</strong> against <strong className="text-orange-300">{sum(r[1])}</strong> · {t.areaName(r[1].area)}, {name(r[1])} <span className="text-neutral-400">({parts(r[1])}{r[0].ahead ? `; here ${r[0].ahead} age${r[0].ahead > 1 ? 's' : ''} ahead` : ''})</span>
+            {lead === 0 && ' · even'}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+const TITLE: Partial<Record<MapMode, string>> = { income: 'Area income', development: 'Development', governments: 'Governments', strength: 'Unit strength', balance: 'Balance at the borders' }
 
 /** The mode's key, under the mode bar. Open at first on a desktop, folded on a phone, like the religion map's; folded, the scale stays in sight. */
 export function ValueKey({ t, map, compact = false }: { t: Table; map: ValueMap; compact?: boolean }) {
   const [open, setOpen] = useState(!compact)
   const title = TITLE[t.mode] ?? ''
   const unit = (v: number) => (t.mode === 'income' ? money(v) : t.mode === 'development' ? `level ${v}` : String(v))
-  const ramp = t.mode === 'governments' ? null : RAMP[t.mode as ShadedMode]
-  const some = Object.keys(map.tint).length > 0
+  const ramp = t.mode === 'governments' ? null : t.mode === 'balance' ? LEAD_COLOURS : RAMP[t.mode as ShadedMode]
+  const some = t.mode === 'balance' ? Boolean(map.fronts?.length) : Object.keys(map.tint).length > 0
   return (
     <div className={`pointer-events-auto max-w-xs rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200 ${compact ? 'self-start' : ''}`} role="group" aria-label={title}>
       <button type="button" className="flex w-full items-center justify-between gap-2 text-left text-neutral-300 hover:text-white" aria-expanded={open} onClick={() => setOpen(!open)} title={open ? 'Hide the key' : 'Show the key'}>
@@ -240,11 +306,11 @@ export function ValueKey({ t, map, compact = false }: { t: Table; map: ValueMap;
         <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap tabular-nums">
           {map.scale.high > map.scale.low && (
             <>
-              {unit(map.scale.low)}
-              <span className="h-2.5 w-24 rounded-sm" style={{ background: `linear-gradient(to right, ${ramp[0]}, ${ramp[1]})` }} aria-hidden />
+              {t.mode === 'balance' ? 'even' : unit(map.scale.low)}
+              <span className="h-2.5 w-24 rounded-sm" style={{ background: `linear-gradient(to right, ${ramp.join(', ')})` }} aria-hidden />
             </>
           )}
-          {unit(map.scale.high)}
+          {t.mode === 'balance' ? (map.scale.high ? `${unit(map.scale.high)} ahead` : 'All even') : unit(map.scale.high)}
         </div>
       )}
       {open && (
@@ -254,6 +320,14 @@ export function ValueKey({ t, map, compact = false }: { t: Table; map: ValueMap;
             <Note>
               On the holder’s colour, what its units come to: the front of half of them, the support of the rest. Beside the shield, what defending there adds: terrain, fort, city. {map.ranged && 'A range: units hidden under another player’s top counter, shaded by its middle. '}
               {t.computers.length > 0 && 'Computer players’ stacks are counted in full. '}Not counted: cards and what hangs on the attacker.
+            </Note>
+          )}
+          {t.mode === 'balance' && (
+            <Note>
+              {some
+                ? 'Borders where two rivals’ units face each other. Each side counts its units, its terrain, fort and city, and the ages it is ahead; the arrowhead, in the stronger side’s colour, points into the weaker. '
+                : 'No rivals’ units face each other across a border now. '}
+              {map.ranged && 'Units hidden under another player’s top counter count by the middle of their range. '}A river or crossing helps whichever side is attacked, so it is left out, and so are cards. Empires under a Peace treaty are not rivals.
             </Note>
           )}
           {t.mode === 'development' && <DevelopmentRows t={t} />}

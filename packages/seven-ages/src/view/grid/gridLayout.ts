@@ -381,7 +381,7 @@ const BROAD = 0.25
 const DEEP = 0.43
 
 /** Whether a point lies in a shape. A plain loop: borderLinks asks it many thousand times as the map opens. */
-function within(shape: Seg[], x: number, y: number): boolean {
+export function within(shape: Seg[], x: number, y: number): boolean {
   let odd = false
   for (const [x1, y1, x2, y2] of shape) if (y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)) odd = !odd
   return odd

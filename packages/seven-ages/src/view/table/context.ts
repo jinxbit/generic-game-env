@@ -29,7 +29,7 @@ export interface EventAreaPick {
   pick: (area: AreaId) => void
 }
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'contents' | 'history'
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'contents' | 'history'
 
 /** The mode a map opens on: Contents, what each area holds, wherever the map has a grid to write it on (Lior, 24 Dec 2026). */
 export const defaultMode = (mapId: string): MapMode => (hasGrid(mapId) ? 'contents' : 'terrain')
@@ -56,7 +56,7 @@ export interface Table {
   /** A query context over `view`. */
   viewCtx: Ctx
   me: PlayerId | null
-  /** The seats computer players have: their stacks are open on the Strength map (./valueModes.tsx). */
+  /** The seats computer players have: their stacks are open on the Strength and Balance maps (./valueModes.tsx). */
   computers: readonly PlayerId[]
   /** This table is a past moment of the History map (./WorldHistory.tsx pastTable): nothing in it can be played, so it gives no advice. */
   past?: boolean

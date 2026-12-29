@@ -12,7 +12,7 @@
 // panel can move — to a dock, floating over the map, or popped out into a
 // second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
 // Political, Range, Religion, Zones (continents and regions, ./zones.tsx),
-// Income, Development, Governments and Strength (./valueModes.tsx),
+// Income, Development, Governments, Strength and Balance (./valueModes.tsx),
 // Contents, and History: the map as it was, ./WorldHistory.tsx) and layers colour it for the question at hand, on
 // whichever view of it is picked (outlined, grid, or the globe,
 // ../globe/GlobeMap.tsx);
@@ -528,6 +528,7 @@ const MODES: { id: MapMode; label: string; title?: string }[] = [
   { id: 'development', label: 'Development', title: 'Each empire’s level on the Progress track and its blue artefacts' },
   { id: 'governments', label: 'Governments', title: 'Each empire’s government' },
   { id: 'strength', label: 'Strength', title: 'How strong the units in each area are, and what defending there adds' },
+  { id: 'balance', label: 'Balance', title: 'Borders between rivals: how uneven the units on the two sides are, with their modifiers' },
   // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
   { id: 'contents', label: 'Contents' },
   // The political map at any past moment, with a timeline (./WorldHistory.tsx).
@@ -550,12 +551,12 @@ const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'cities', 'sites', 'artefact
 /** The flat religion maps always show the temples (they draw with sites and artefacts) and the holy sites. */
 const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts', 'holySites']
 
-/** What the Strength map's defence comes from. */
+/** What the Strength and Balance maps' defence comes from. */
 const STRENGTH_LAYERS: (keyof Layers)[] = ['cities', 'sites']
 
 /** The layers a mode draws whatever the toggles say. None on the globe, where the player may clear any of them to see the realms (Lior, 25 Dec 2026). */
 function fixedLayers(mode: MapMode, view: MapView): (keyof Layers)[] {
-  return view === 'globe' ? [] : mode === 'contents' ? CONTENTS_LAYERS : mode === 'religion' ? RELIGION_LAYERS : mode === 'strength' ? STRENGTH_LAYERS : []
+  return view === 'globe' ? [] : mode === 'contents' ? CONTENTS_LAYERS : mode === 'religion' ? RELIGION_LAYERS : mode === 'strength' || mode === 'balance' ? STRENGTH_LAYERS : []
 }
 
 /** The layers the map draws: the player's toggles, with the mode's own always on, and no units where the mode writes its figure in their place. */
@@ -1042,6 +1043,8 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           muted={t.mode === 'religion' || t.mode === 'zones' || values !== null}
           tintNames={values ? values.names : (zones?.names ?? tintNames)}
           figures={values?.figures}
+          fronts={values?.fronts}
+          outlined={t.mode !== 'political' && t.mode !== 'history' && t.mode !== 'contents'}
           shade={shade}
           highlight={highlight}
           mergeHighlight={mergeHighlight}

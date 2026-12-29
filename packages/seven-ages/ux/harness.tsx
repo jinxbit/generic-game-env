@@ -347,7 +347,7 @@ if (scene === 'realms' || scene === 'values' || scene === 'stripes' || scene ===
   })
   for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
 }
-// Values scene: on the realms, governments, levels apart, blue artefacts on the track, forts, cities, disorder and stacks of several units, for the Income, Development, Governments and Strength maps.
+// Values scene: on the realms, governments, levels apart, blue artefacts on the track, forts, cities, disorder and stacks of several units, for the Income, Development, Governments, Strength and Balance maps.
 if (scene === 'values') {
   const g = state.game
   const governments = ['autocracy', 'democracy', null, 'capitalism', 'socialism', 'autocracy']

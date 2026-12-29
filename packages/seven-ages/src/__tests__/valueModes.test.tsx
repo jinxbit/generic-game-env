@@ -1,4 +1,4 @@
-// The Income, Development, Governments and Strength map modes
+// The Income, Development, Governments, Strength and Balance map modes
 // (view/table/valueModes.tsx; Lior, 29 Dec 2026): what each writes on the map
 // is what the engine reckons, and of another player's stack only what its top
 // counter and height tell.
@@ -6,12 +6,13 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { areaStrength } from '../engine/conflict.ts'
+import { areaStrength, borderBalance } from '../engine/conflict.ts'
 import { areaPays } from '../engine/production.ts'
 import { stackKey } from '../engine/query.ts'
 import { contextFor, redact, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { AreaId } from '../types.ts'
+import { headPath, sharedLine } from '../view/fronts.ts'
 import { GameView } from '../view/GameView.tsx'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -150,5 +151,80 @@ describe('the map modes', () => {
     expect(figures().some(([text]) => text?.includes('–'))).toBe(false)
     fireEvent.mouseEnter(document.querySelector(`[data-area="${mine.area}"]`)!)
     expect(screen.getByTestId('area-strength')).toHaveTextContent(/Front: Spear\S* \d ×2 · Support: Spear\S* \d/)
+  })
+})
+
+/** Two rivals side by side: `mine`'s stack of three spears, and one spear of another player's empire on a land area next to it. */
+function rivals(owner = s.players[1].id): { x: GameState; there: AreaId } {
+  const land = (id: AreaId) => s.game.map.areas.find((a) => a.id === id)?.kind === 'land'
+  const there = s.game.map.borders.flatMap((b) => (b.a === mine.area ? [b.b] : b.b === mine.area ? [b.a] : [])).find(land)!
+  const x = arrange(s, (g) => {
+    for (const u of Object.values(g.units)) if (u.area === there) delete g.units[u.id]
+    g.empires.rival = { ...structuredClone(g.empires[mine.id]), id: 'rival', name: 'Rivals', owner, level: 4, cardArtefacts: [], capital: null }
+    g.units.theirs = { ...g.units.second, id: 'theirs', empireId: 'rival', area: there }
+    Object.assign(g.areas[there], { heldBy: 'rival', city: 0, fort: false, disordered: false })
+  })
+  return { x, there }
+}
+
+describe('borderBalance', () => {
+  it('sets each side’s units, area and ages ahead against the other’s', () => {
+    const { x, there } = rivals()
+    const ctx = contextFor(x, null)
+    const [a, b] = borderBalance(ctx, [mine.area, there], me(), [s.players[1].id])!
+    const plus = a.defence.reduce((n, m) => n + m.value, 0)
+    expect(a.ahead).toBeGreaterThan(0)
+    expect(b.ahead).toBe(0)
+    expect(a.total).toEqual({ low: a.units!.low + plus + a.ahead, high: a.units!.high + plus + a.ahead })
+    expect(borderBalance(ctx, [there, mine.area], me(), [s.players[1].id])).toEqual([b, a])
+  })
+
+  it('is null between one player’s empires, under a Peace treaty, and where only one side has units', () => {
+    const { x, there } = rivals()
+    const between = (y: GameState) => borderBalance(contextFor(y, null), [mine.area, there], me())
+    expect(between(x)).not.toBeNull()
+    expect(between(rivals(me()).x)).toBeNull()
+    expect(between(arrange(x, (g) => void g.peaceTreaties.push({ a: 'rival', b: mine.id, areaA: there, areaB: mine.area })))).toBeNull()
+    expect(between(arrange(x, (g) => void delete g.units.theirs))).toBeNull()
+  })
+})
+
+describe('the Balance mode', () => {
+  it('marks the border with an arrowhead into the weaker side, and gives both sums on the area card', () => {
+    const { x, there } = rivals()
+    open('Balance', x, [s.players[1].id])
+    const front = [...document.querySelectorAll('[data-front]')].find((el) => el.getAttribute('data-front')!.split('|').sort().join() === [mine.area, there].sort().join())!
+    expect(front).toHaveAttribute('data-into', there)
+    expect(layer('Units')).toBeDisabled()
+    const [a, b] = borderBalance(contextFor(x, null), [mine.area, there], me(), [s.players[1].id])!
+    fireEvent.mouseEnter(document.querySelector(`[data-area="${mine.area}"]`)!)
+    expect(screen.getByTestId('area-balance')).toHaveTextContent(`${a.total!.low} against ${b.total!.low}`)
+  })
+})
+
+describe('a border on the outlined map', () => {
+  it('runs where the two shapes do, its arrowhead pointing into the second', () => {
+    const shapes = { one: 'M0 0 20 0 20 20 0 20Z', two: 'M21 0 40 0 40 20 21 20Z', far: 'M50 0 60 0 60 20 50 20Z' }
+    const line = sharedLine(shapes, 'one', 'two')!
+    expect(line.at[0]).toBeCloseTo(20)
+    expect(line.to[0]).toBeCloseTo(1)
+    expect(headPath([0, 0], [1, 0], 10)).toContain('L6.5 0')
+    expect(sharedLine(shapes, 'one', 'far')).toBeNull()
+  })
+})
+
+describe('empires’ borders', () => {
+  const outlines = () => document.querySelectorAll('[data-realm-outline]').length
+  it('show in every mode that doesn’t colour land by its holder', () => {
+    for (const mode of ['Terrain', 'Range', 'Religion', 'Zones', 'Income', 'Development', 'Governments', 'Strength', 'Balance']) {
+      open(mode)
+      expect(outlines(), mode).toBeGreaterThan(0)
+      cleanup()
+    }
+    for (const mode of ['Political', 'Contents']) {
+      open(mode)
+      expect(outlines(), mode).toBe(0)
+      cleanup()
+    }
   })
 })

@@ -419,10 +419,13 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
         {!interrupted && !committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
       </div>
       {c.log.length > 0 && (
-        <details className="border-t border-neutral-800 px-3 py-2 text-xs">
-          <summary className="cursor-pointer text-neutral-400">Earlier rounds ({c.log.length})</summary>
-          <CombatRounds rounds={c.log} names={{ active: name(c.active), defender: name(c.defender) }} />
-        </details>
+        // Scrolls by itself: the board cuts off what doesn't fit, and opened these are often taller than a phone.
+        <div className="max-h-[50dvh] overflow-auto overscroll-contain border-t border-neutral-800 text-xs">
+          <details className="px-3 pb-2">
+            <summary className="sticky top-0 z-10 -mx-3 cursor-pointer bg-neutral-950 px-3 py-2 text-neutral-400">Earlier rounds ({c.log.length})</summary>
+            <CombatRounds rounds={c.log} names={{ active: name(c.active), defender: name(c.defender) }} />
+          </details>
+        </div>
       )}
     </div>
   )

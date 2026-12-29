@@ -11,6 +11,7 @@ import { productionOutlook, unitCost } from '../../engine/production.ts'
 import { areasOf, ix, statsOf, unitType } from '../../engine/query.ts'
 import type { AreaId, EmpireId, Step, Unit } from '../../types.ts'
 import { sorted, winChance } from '../evaluate.ts'
+import { faithGlory } from '../goals/sources.ts'
 import { bound, wayIn } from '../goals/strike.ts'
 import { WEIGHTS } from '../weights.ts'
 
@@ -189,4 +190,23 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
     })
     .sort((a, b) => b.chance - a.chance)
     .slice(0, most)
+}
+
+/** The odds the best attack on a guarded area may have: Lior left it at that on 29 Dec 2026 (15% would be careful, 50% bold). */
+const RISK = 0.3
+
+/** What an empire guards before anything else: its capital, its homeland, and the areas of its temples while they pay. */
+export function dearTo(ctx: Ctx, id: EmpireId): AreaId[] {
+  const e = ctx.g.empires[id]
+  const pays = faithGlory(ctx, e) > 0
+  return areasOf(ctx, id).filter((a) => ix(ctx).area.get(a)!.kind === 'land' && (a === e.capital || a === e.homeland || (pays && ctx.g.areas[a].temple)))
+}
+
+/**
+ * The attack on an area if its guard is too small for it, with all who could come as they stand; null if the guard will do. What they could still buy stays a price
+ * (`weakest`): it takes them a turn, in which more guards can come too, and with it no guard at all was enough for most areas beside a rival with money.
+ */
+export function openTo(ctx: Ctx, area: AreaId, id: EmpireId): Attack | null {
+  const by = attackOn(ctx, area, id)
+  return Math.round(100 * by.odds) > 100 * RISK ? by : null
 }

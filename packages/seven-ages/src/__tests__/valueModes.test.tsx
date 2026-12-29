@@ -105,6 +105,23 @@ describe('areaStrength', () => {
     expect(areaStrength(contextFor({ ...s, game: redact(s, other) }, null), mine.area, other, [me()])!.hidden).toBe(2)
   })
 
+  it('gives a range for a ship at sea whose cargo a redacted viewer can’t see', () => {
+    const other = s.players[1].id
+    const sea = s.game.map.areas.find((a) => a.kind !== 'land')!.id
+    const carrying = arrange(s, (g) => {
+      const spear = g.units.second
+      g.units.ship = { ...spear, id: 'ship', type: 'galley', area: sea }
+      g.units.marine = { ...spear, id: 'marine', area: sea, aboard: 'ship' }
+    })
+    const own = areaStrength(contextFor(carrying, null), sea, me())!
+    const seen = areaStrength(contextFor({ ...carrying, game: redact(carrying, other) }, null), sea, other, [me()])!
+    expect(seen.hidden).toBe(1)
+    expect(seen.line).toEqual([])
+    expect(seen.units!.low).toBeLessThanOrEqual(own.units!.low)
+    expect(seen.units!.high).toBeGreaterThanOrEqual(own.units!.high)
+    expect(seen.units!.high).toBeGreaterThan(seen.units!.low)
+  })
+
   it('is null where no unit stands', () => {
     const empty = s.game.map.areas.find((a) => !Object.values(s.game.units).some((u) => u.area === a.id))!
     expect(areaStrength(contextFor(s, null), empty.id, me())).toBeNull()

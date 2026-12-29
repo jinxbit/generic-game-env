@@ -27,10 +27,11 @@ import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from 
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionContest, categoryGlory, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
-import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
+import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, leadersOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
 import { paidThen } from '../ahead.ts'
+import { joining } from './newcomers.ts'
 import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft, winOdds } from '../evaluate.ts'
 import { faithGlory, gloryNow } from '../goals/sources.ts'
 import { Trial } from '../goals/prize.ts'
@@ -157,6 +158,8 @@ interface Contest {
   value: number
   places: number
   rivals: { empire: Empire; value: number; then: number[] }[]
+  /** Rivals yet to come, by turns from now (./newcomers.ts). */
+  joining: [number, number][][]
   /** Whose category it is: the empire's own, or a sister's it stands in the way of. */
   of: Empire
 }
@@ -421,6 +424,14 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
     // An empire with an area in disorder may not adopt (08.031): order first.
     if (Object.values(ctx.g.empires).some((o) => o.id !== e.id && religionsOf(o).includes(def.religion!) && inRangeOfEmpire(ctx, e, o.id))) ways.push({ r: def.religion, artefact: def.id, from: unrest.length ? 1 : 0 })
   }
+  // A Religious leader starts one that nobody has to follow yet (08.011). Without this the forecast missed most of what the Israelites (Moses) and the
+  // Sumerians earn: 1.6 and 2.7 glory a Harvest said over their first six, 4.5 and 4.4 came (73 games of 29 Dec 2026, 35 and 31 starts).
+  if (WEIGHTS.whole && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) {
+    for (const def of Object.values(ARTEFACT_BY_ID)) {
+      if (def.kind !== 'religion' || !def.religion || ways.some((w) => w.r === def.religion) || artefactProblem(ctx, def, e)) continue
+      ways.push({ r: def.religion, artefact: def.id, from: 0 })
+    }
+  }
   // Leaving one that mostly pays the others. What the rest pays shrinks as well: counted whole, taking up a religion to leave it again looked like a gain.
   const faithStays = (at: Ctx, me: Empire) => (WEIGHTS.sense ? Math.min(faithGlory(at, me), faithLikely(at, me, 2, room, cities)) : faithGlory(at, me))
   const leaving = religionsOf(e).map((r): Faith => {
@@ -448,7 +459,7 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
 const AREAS: GloryCategory['kind'][] = ['areas', 'nonEuropean']
 
 /** What a value is worth among the rivals of `t` turns from now. */
-const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places)
+const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places, x.joining[t])
 
 /**
  * `turns`: Harvests left, this turn's included. `hand`: whether its owner's cards may be looked at. `only`: try no other first action than this one, which
@@ -472,6 +483,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       category, alone, of, now, most, out: !alone && !line, places: category.n ?? 1,
       value: alone ? now : (rows.find((r) => r.empireId === of.id)?.value ?? 0),
       rivals: rows.filter((r) => r.empireId !== of.id).map((r) => ({ empire: empires[r.empireId], value: r.value, then: grown(empires[r.empireId], r.value) })),
+      joining: WEIGHTS.whole && !alone && line ? joining(ctx, category, Object.keys(empires).length - 1 - rows.filter((r) => r.empireId !== of.id && r.value > 0).length, far) : [],
     }
   }
   const cats = gloryCategoriesOf(ctx, e).filter((c) => c.kind !== 'religion')
@@ -618,12 +630,12 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       const others = x.rivals.map((r) => r.then[t])
       const mine = x.rivals.findIndex((r) => r.empire.id === e.id)
       const own = mine >= 0 ? others[mine] : 0
-      const without = expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places)
+      const without = expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places, x.joining[t])
       const value = (categoryValue(ctx, e, x.category) ?? 0) + more
       if (value <= own) return
       if (mine >= 0) others[mine] = value
       else others.push(value)
-      n += without - expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places)
+      n += without - expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places, x.joining[t])
     })
     return n
   }

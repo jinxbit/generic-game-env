@@ -847,11 +847,12 @@ function extrasOf(ctx: Ctx, e: Empire): number {
  * the most, the next, …: the place each rival leaves it, by how far apart they
  * are. Nothing for a value of 0 (11.005).
  */
-export function expectedPlaces(v: number, rivals: number[], places: number): number {
+export function expectedPlaces(v: number, rivals: number[], places: number, more: [number, number][] = []): number {
   if (v <= 0 || places <= 0) return 0
   const blur = Math.max(0.35, 0.1 * v)
   let ahead = 0
   for (const r of rivals) if (r > 0) ahead += sigmoid((r - v) / blur)
+  for (const [r, n] of more) ahead += n * sigmoid((r - v) / blur)
   const x = places - ahead
   // max(0, x), rounded off at the corner.
   const soft = 0.3

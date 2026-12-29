@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { WARM_AFTER_WRITE_MS, warmFunction } from './functionWarmup'
 import { decompressGameStateFromStorage, type StoredGameState } from './gameStateCompression'
 import type { GameStateSummary } from './gameCardView'
+import { nextComputerName } from './computerPlayers'
 import { buildGenesisState } from './gameGenesis'
 import { selectByIds } from './idBatches'
 import { canStartGame } from './roomReadiness'
@@ -181,6 +182,8 @@ export async function createGame(params: {
   visibility?: GameRow['visibility']
   /** The assets the room starts from (GameRow.assets) — payloads already copied in, or random choices Start resolves. None when omitted. */
   assets?: RoomAssets
+  /** Hotseat only: this many computer players take the seats after the creator's (GameSettings.computerPlayers), for a room that starts without its lobby. None when omitted. */
+  computerPlayers?: number
 }): Promise<{ game: GameRow; player: PlayerRow }> {
   const roomCode = generateRoomCode()
   const name = params.name.trim()
@@ -188,7 +191,16 @@ export async function createGame(params: {
     throw new Error('Room name must be between 1 and 60 characters')
   }
 
+  if (params.computerPlayers && params.playMode !== 'hotseat') {
+    throw new Error('Computer players can only be added to a hotseat game.')
+  }
+
   const definition = getGameDefinition(params.gameType)
+  // Ids made here, so that the room's settings can name these seats from the start.
+  const computers: { id: string; display_name: string }[] = []
+  for (let i = 0; i < (params.computerPlayers ?? 0); i++) {
+    computers.push({ id: randomUuid(), display_name: nextComputerName([params.displayName, ...computers.map((c) => c.display_name)]) })
+  }
   const settings: GameSettings = {
     skipHotseatPassGate: params.skipHotseatPassGate ?? false,
     ruleEnforcementEnabled: params.ruleEnforcementEnabled ?? false,
@@ -196,6 +208,7 @@ export async function createGame(params: {
     ...(params.lockRevealedInformationEnabled ? { lockRevealedInformationEnabled: true } : {}),
     rulesVersion: definition.rulesVersion,
     ...(params.gameOptions !== undefined ? { gameOptions: params.gameOptions } : {}),
+    ...(computers.length ? { computerPlayers: computers.map((c) => c.id) } : {}),
   }
 
   const { data: game, error: gameError } = await supabase
@@ -231,6 +244,13 @@ export async function createGame(params: {
     .single()
 
   if (playerError) throw playerError
+
+  if (computers.length) {
+    const { error: computersError } = await supabase.from('players').insert(
+      computers.map((c, i) => ({ ...c, game_id: game.id, user_id: params.userId, avatar_url: null, seat_index: i + 1, color: PLAYER_COLORS[i + 1] })),
+    )
+    if (computersError) throw computersError
+  }
 
   return { game: game as GameRow, player: player as PlayerRow }
 }

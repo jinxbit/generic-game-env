@@ -568,8 +568,9 @@ export function planCivilise(start: GameState, me: PlayerId, ev: Evaluator, quic
     for (let i = 0; i < 6; i++) {
       const ctx = readingContext(state)
       const plain = ev.value(ctx, new Set(empireId ? [empireId] : []))
-      // A religion isn't given up right after it was adopted for the temple to come.
-      const now = stage === 'discard' && (WEIGHTS.foresee || WEIGHTS.greedy) ? Math.max(plain, ...withTemple(state, me, ev, new Set(empireId ? [empireId] : []))) : plain
+      // The temple to come counts on both sides: a religion isn't given up right after it was adopted for one, nor adopted for a temple of the faith it
+      // already follows (the Celts took up Judaism for a Pantheism temple in Hungary, 29 Dec 2026).
+      const now = (stage === 'adopt' || stage === 'discard') && (WEIGHTS.foresee || WEIGHTS.greedy) ? Math.max(plain, ...withTemple(state, me, ev, new Set(empireId ? [empireId] : []))) : plain
       let best: { part: CivilisePart; next: GameState; gain: number } | null = null
       for (const part of civiliseIdeas(state, me, empireId, stage, quick)) {
         const next = after(state, { ...part, playerId: me } as GameAction)

@@ -2,7 +2,8 @@
 // religion its card scores, disorder in the way of one, its own leaders.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { chooseMove } from '../ai/player.ts'
+import { chooseMove, explain } from '../ai/player.ts'
+import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { CARD_SETS } from '../data/cards/index.ts'
 import { ageOfEmpire, ix, landAreasOf, religionsOf } from '../engine/query.ts'
@@ -64,6 +65,20 @@ describe('a Civilise of the computer player', () => {
       })
       expect(parts.filter((p) => p.type === 'ADOPT').map((p) => p.artefact)).toEqual([wanted])
     }
+  })
+
+  it('gives another religion no credit for a temple of the one it follows', () => {
+    tuned({ greedy: 1, relay: 1, won: 1, settle: 1, fed: 1 }, () => {
+      const { parts, s } = civilise((g, { empireId, rival }) => {
+        noDraw(g)
+        Object.assign(g.empires[empireId], { cardId: scoring('pantheism'), level: levelOf(g, empireId, 2), cardArtefacts: ['pantheism'] })
+        g.empires[rival].cardArtefacts = ['judaism']
+      })
+      expect(parts).toContainEqual(expect.objectContaining({ type: 'BUILD_TEMPLE', religion: 'pantheism' }))
+      const { options } = explain(s, s.pendingPlayerIds[0]).choices.find((c) => c.about.startsWith('What to do'))!
+      const worth = (what: string) => options.find((o) => o.text.startsWith(what))!.worth
+      expect(worth('Adopt Judaism')).toBeLessThan(worth('A temple in') / 3)
+    })
   })
 
   it('pays off all its disorder at once where that lets it adopt that religion next', () => {

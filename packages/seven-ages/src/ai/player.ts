@@ -756,7 +756,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const hurt = weapon(ctx, me, ev.turns)
     const family = kin(ctx, me, id, ev.turns)
     const security = ev.goals.find((x) => x.id === 'security')
-    const losses: Losses = new Map()
+    const losses = noLosses()
     /** What there is to a position beside `left`, which is asked for again and again. */
     const told = new Map<ActionKind, WeakMap<Ctx, { safe: number; ends: { ctx: Ctx; chance: number; held: number; family: number }[] }>>()
     const tell = (then: Ctx, act: ActionKind) => {
@@ -783,10 +783,15 @@ function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
   if (!won.size) return 1
   return 1 - WEIGHTS.beside * Math.max(0, ...weakest(sorted(then), id, turns, IN_DANGER).filter((x) => won.has(x.area)).map((x) => x.chance))
 }
-/** What each area would cost an empire if it fell: the least that was found in the positions of a decision looked at so far. */
-type Losses = Map<AreaId, number>
+/** What the positions of a decision looked at so far have told of an empire: the least that each area would cost it if it fell, and what was found for each position. */
+interface Losses {
+  least: Map<AreaId, number>
+  /** A position is asked about up to four times, and to tell that it is the same one by its content takes about as long as a small forecast. */
+  known: WeakMap<Ctx, { ctx: Ctx; own: Unit[]; all: number; danger: ReturnType<typeof weakest>; lost: number[] }>
+}
+const noLosses = (): Losses => ({ least: new Map(), known: new WeakMap() })
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = new Map(), looked = IN_DANGER): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = IN_DANGER): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
@@ -794,13 +799,18 @@ const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
  *
  * That takes a whole forecast each, half the time of a late turn (29 Dec 2026). With `looked` only so many are looked at, and what comes out is about the
  * most the position can be worth, for a plan to be passed over that is worth less than the best even so: what an area costs hardly differs between the plans
- * of a decision, so for the others it goes by the least it was in `losses`. One not looked at yet may even be a burden, as when it upsets the empire's religion.
+ * of a decision, so for the others it goes by the least it was so far (`losses`). One not looked at yet may even be a burden, as when it upsets the empire's religion.
  */
 function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number): number {
-  const ctx = sorted(position)
-  const own = Object.values(ctx.g.units).filter((u) => u.empireId === id)
+  let known = losses.known.get(position)
+  if (!known) {
+    const ctx = sorted(position)
+    const own = Object.values(ctx.g.units).filter((u) => u.empireId === id)
+    known = { ctx, own, all: own.length ? future(ctx, id, turns) : 0, danger: own.length ? onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER)) : [], lost: [] }
+    losses.known.set(position, known)
+  }
+  const { ctx, own, all, danger, lost } = known
   if (!own.length) return 0
-  const all = future(ctx, id, turns)
   /** The area taken, with those who took it standing there: it isn't free land to walk back into. */
   const taken = (area: AreaId, by: Attack): number => {
     if (!own.some((u) => u.area !== area)) return 0
@@ -814,11 +824,10 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
     // What is left of an empire that would only cost glory is given up.
     return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
   }
-  const danger = onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER))
   return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
-    if (i >= looked) return n + chance * ((losses.get(area) ?? 0) - SLACK)
-    const loss = onceFor(ctx, ['loss', id, turns, area], () => all - taken(area, by))
-    losses.set(area, Math.min(loss, losses.get(area) ?? Infinity))
+    if (i >= looked) return n + chance * ((losses.least.get(area) ?? 0) - SLACK)
+    const loss = (lost[i] ??= all - taken(area, by))
+    losses.least.set(area, Math.min(loss, losses.least.get(area) ?? Infinity))
     return n + chance * loss
   }, 0)
 }

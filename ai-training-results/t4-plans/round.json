@@ -1,0 +1,480 @@
+{
+  "id": "t4-plans",
+  "kind": "learn",
+  "title": "Plans played three turns ahead",
+  "note": "Whole games. By chance, a seat plays plans 3 turns ahead for each empire that earns too little, and goes by the best.",
+  "created": "2026-12-28T20:23:47.697Z",
+  "turns": 14,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "players": 5,
+  "games": 200,
+  "seed": 4800000,
+  "code": "d36f608c",
+  "base": {
+    "horizon": 2.4,
+    "temples": 6,
+    "rivals": 0.81,
+    "leading": 0.25,
+    "front": 0,
+    "approach": 2,
+    "reach": 0.73,
+    "land": 0.05,
+    "city": 0.1,
+    "income": 0.035,
+    "unit": 0.96,
+    "level": 0.18,
+    "leader": 0.9,
+    "artefact": 0.35,
+    "elite": 0.2,
+    "capital": 0.6,
+    "disorder": 0.15,
+    "money": 0.015,
+    "newEmpire": 3.1,
+    "foothold": 0.22,
+    "bold": 0.41,
+    "freeSlot": 0.78,
+    "lasting": 0.85,
+    "progress": 0.03,
+    "slipping": 3,
+    "comeback": 0.3,
+    "comebackTurns": 5,
+    "soon": 3,
+    "threat": 1.4,
+    "likely": 0.25,
+    "nextTarget": 0.5,
+    "tempting": 2.5,
+    "desireIncome": 0.25,
+    "ordinary": 4,
+    "fullHand": 5,
+    "surprise": 1,
+    "counter": 1.1,
+    "runawayFrom": 1.75,
+    "foremost": 0.7,
+    "later": 0.8,
+    "pressure": 4,
+    "fray": 1,
+    "nearing": 0.5,
+    "hurry": 0,
+    "opportunity": 0.05,
+    "worthwhile": 0.5,
+    "nextChance": 0.5,
+    "card": 0.4,
+    "wild": 0.25,
+    "playAtLeast": 0.05,
+    "keepCard": 0.2,
+    "averageCard": 3,
+    "tradeDoubt": 1.5,
+    "wholeHand": 1,
+    "sinking": 1,
+    "redraw": 2,
+    "exposed": 0,
+    "tempted": 1,
+    "doneFor": 0.6,
+    "alike": 0,
+    "nearly": 0,
+    "spareShip": 2,
+    "shelter": 1,
+    "calm": 1,
+    "together": 1,
+    "ferry": 0,
+    "reinforce": 1,
+    "fed": 0,
+    "plans": 0,
+    "planned": 0.5,
+    "rehearse": 0,
+    "ahead": 1,
+    "battleTie": 0.5,
+    "battleDoubt": 1.8,
+    "retreat": 0.2
+  },
+  "info": {
+    "horizon": {
+      "label": "Harvests ahead",
+      "group": "Glory",
+      "means": "How many Harvests ahead an empire’s present standing is trusted."
+    },
+    "temples": {
+      "label": "Harvests ahead for temples",
+      "group": "Glory",
+      "means": "The same for what its temples and holy sites bring: they stay when places in the other categories change hands."
+    },
+    "rivals": {
+      "label": "Rivals’ glory",
+      "group": "Glory",
+      "means": "What all the other players’ glory together counts against its own: 0 is indifferent to them, more holds them back."
+    },
+    "leading": {
+      "label": "Holding rivals back when ahead",
+      "group": "Glory",
+      "means": "How much more that counts for a player well ahead, and less for one well behind: 1 is twice as much, or nothing."
+    },
+    "front": {
+      "label": "The leader’s glory",
+      "group": "Glory",
+      "means": "How much more the glory of the player in front counts among the rivals’, and that of one behind less: 0 counts them all alike."
+    },
+    "approach": {
+      "label": "Getting nearer to a place",
+      "group": "Glory",
+      "means": "What each step towards a scoring place still out of reach counts for, in the categories on the cards of its empires; and, against it, the same for its rivals."
+    },
+    "reach": {
+      "label": "Free areas within reach",
+      "group": "Glory",
+      "means": "What a free area counts for that its card scores and a spare unit could step into, such as a sea zone beside a ship: against one Harvest with the area taken. 0 builds no units for it."
+    },
+    "land": {
+      "label": "An area held",
+      "group": "Means of later glory",
+      "means": "Each land area an empire holds. Like all means of later glory, it fades to nothing towards the end of the game."
+    },
+    "city": {
+      "label": "A city’s size",
+      "group": "Means of later glory",
+      "means": "Each point of its cities, beside what they bring in."
+    },
+    "income": {
+      "label": "Income",
+      "group": "Means of later glory",
+      "means": "Each $1 of income a turn."
+    },
+    "unit": {
+      "label": "A unit",
+      "group": "Means of later glory",
+      "means": "Each unit on the map, by its strength and movement."
+    },
+    "level": {
+      "label": "A Progress level",
+      "group": "Means of later glory",
+      "means": "Each level on the Progress track."
+    },
+    "leader": {
+      "label": "A leader",
+      "group": "Means of later glory",
+      "means": "Each leader an empire has."
+    },
+    "artefact": {
+      "label": "An artefact",
+      "group": "Means of later glory",
+      "means": "Each artefact an empire has."
+    },
+    "elite": {
+      "label": "An elite marker",
+      "group": "Means of later glory",
+      "means": "Each elite marker: +1 in every battle to come."
+    },
+    "capital": {
+      "label": "A capital",
+      "group": "Means of later glory",
+      "means": "Having a capital."
+    },
+    "disorder": {
+      "label": "Disorder",
+      "group": "Means of later glory",
+      "means": "What each disordered area takes away."
+    },
+    "money": {
+      "label": "Money",
+      "group": "Means of later glory",
+      "means": "Each $1 an empire can put to use in its next Production. The rest counts for the glory it buys."
+    },
+    "newEmpire": {
+      "label": "Finding an empire",
+      "group": "Means of later glory",
+      "means": "Finding an empire card that could be started next turn, where the hand has none."
+    },
+    "foothold": {
+      "label": "An empire’s first areas",
+      "group": "Means of later glory",
+      "means": "Each of the first four land areas an empire holds, on top of the rest: an empire that stays in one area has nothing to grow from."
+    },
+    "bold": {
+      "label": "Marching and attacking",
+      "group": "Means of later glory",
+      "means": "How much more a Manoeuvre counts against the other actions than what it brings at once: 1 doubles it."
+    },
+    "freeSlot": {
+      "label": "Room for an empire",
+      "group": "Means of later glory",
+      "means": "Room for one more empire."
+    },
+    "lasting": {
+      "label": "How long an advantage lasts",
+      "group": "Empires’ lives",
+      "means": "What each Harvest to come counts against the one before it: 1 never fades."
+    },
+    "progress": {
+      "label": "Glory a level leads to",
+      "group": "Empires’ lives",
+      "means": "Glory each level brings at every Harvest to come."
+    },
+    "slipping": {
+      "label": "Harvests left when slipping",
+      "group": "Empires’ lives",
+      "means": "How many Harvests an empire about to rank low has left."
+    },
+    "comeback": {
+      "label": "Coming back, each turn",
+      "group": "Empires’ lives",
+      "means": "Glory at a Harvest that a low empire is taken to make up in a turn. Less finishes empires sooner."
+    },
+    "comebackTurns": {
+      "label": "Turns to come back in",
+      "group": "Empires’ lives",
+      "means": "For how many turns coming back is counted."
+    },
+    "soon": {
+      "label": "Chances and threats counted",
+      "group": "Empires’ lives",
+      "means": "How many of its best opportunities, and of its worst threats, decide where an empire is heading."
+    },
+    "threat": {
+      "label": "Weight of threats",
+      "group": "Security",
+      "means": "What the glory a threat could cost counts for in its moves: 0 ignores threats."
+    },
+    "likely": {
+      "label": "Desire that makes a threat",
+      "group": "Security",
+      "means": "How much a rival has to want an area before it is called a threat."
+    },
+    "nextTarget": {
+      "label": "A rival’s next target",
+      "group": "Security",
+      "means": "What a rival’s second-best target counts for, its third for that share again, …"
+    },
+    "tempting": {
+      "label": "A tempting prize",
+      "group": "Security",
+      "means": "Glory (with income) a rival would gain at which it wants an area badly. Less sees more desire."
+    },
+    "desireIncome": {
+      "label": "Income in a rival’s desire",
+      "group": "Security",
+      "means": "What each $1 of an area’s income adds to a rival’s desire for it."
+    },
+    "ordinary": {
+      "label": "An ordinary defence",
+      "group": "Security",
+      "means": "The defence at which an area is neither inviting nor forbidding (battle strength)."
+    },
+    "fullHand": {
+      "label": "Cards that make a full hand",
+      "group": "Security",
+      "means": "From how many cards on a rival is taken to be stronger than it looks."
+    },
+    "surprise": {
+      "label": "Strength of a full hand",
+      "group": "Security",
+      "means": "How much stronger (battle strength)."
+    },
+    "counter": {
+      "label": "Weight of holding one back",
+      "group": "Runaway empires",
+      "means": "What the glory a runaway empire would go on earning counts for in its moves, against the same glory of any rival: 0 leaves it alone."
+    },
+    "runawayFrom": {
+      "label": "What makes a runaway",
+      "group": "Runaway empires",
+      "means": "How many times the usual glory at a Harvest an empire has to earn to be one; with once more the usual on top it is fully one."
+    },
+    "foremost": {
+      "label": "The leader’s best empire",
+      "group": "Runaway empires",
+      "means": "How much the best empire of the player heading for the most glory counts as a runaway, however little it is ahead of the others. 0: only empires far ahead."
+    },
+    "later": {
+      "label": "An attack later on",
+      "group": "Runaway empires",
+      "means": "What each Manoeuvre an attack on it needs, the last included, leaves of what it promises."
+    },
+    "pressure": {
+      "label": "Troops at its borders",
+      "group": "Runaway empires",
+      "means": "How much of an area’s glory counts as held back once all the troops beside it, of every player but its own, are together as strong as its defence. 0: only attacks of its own count."
+    },
+    "fray": {
+      "label": "Attacks as pressure",
+      "group": "Runaway empires",
+      "means": "1: troops who marched into a runaway’s area press on it less the more hopeless their attack. 0: as before, as if they still stood at its border."
+    },
+    "nearing": {
+      "label": "Troops on their way",
+      "group": "Runaway empires",
+      "means": "What each area further from its border leaves of the pressure troops put on it."
+    },
+    "hurry": {
+      "label": "Starting empires sooner",
+      "group": "Runaway empires",
+      "means": "How much more a new empire counts for while there is a full runaway: 0.5 is half as much again."
+    },
+    "opportunity": {
+      "label": "Weight of open chances",
+      "group": "Opportunities",
+      "means": "What the glory an open chance to take land promises counts for until it is taken: 0 doesn’t gather units for it."
+    },
+    "worthwhile": {
+      "label": "What makes an opportunity",
+      "group": "Opportunities",
+      "means": "Glory over the empire’s life, by its chance, from which it is called an opportunity."
+    },
+    "nextChance": {
+      "label": "An empire’s next chance",
+      "group": "Opportunities",
+      "means": "What an empire’s second-best chance counts for, its third for that share again, …"
+    },
+    "card": {
+      "label": "A card in hand",
+      "group": "Cards",
+      "means": "Each card in hand, up to eight."
+    },
+    "wild": {
+      "label": "Spending a Wild marker",
+      "group": "Cards",
+      "means": "What using a Wild marker costs."
+    },
+    "playAtLeast": {
+      "label": "Least gain from an event",
+      "group": "Cards",
+      "means": "What an event has to gain before it is played, whatever the card."
+    },
+    "keepCard": {
+      "label": "Keeping a good card",
+      "group": "Cards",
+      "means": "What an event has to gain on top, for each point its card is worth."
+    },
+    "averageCard": {
+      "label": "An unknown card",
+      "group": "Cards",
+      "means": "The value a card it can’t see is taken to have in a trade."
+    },
+    "tradeDoubt": {
+      "label": "Doubt about a trade",
+      "group": "Cards",
+      "means": "How far apart two trade values have to be before the outcome is fairly sure."
+    },
+    "wholeHand": {
+      "label": "Trades against a whole hand",
+      "group": "Fixes",
+      "means": "1: the other side of a trade is taken to play the best of its cards, and it plays its own to match. 0: as before, an average card."
+    },
+    "sinking": {
+      "label": "Galleys that will sink",
+      "group": "Fixes",
+      "means": "1: a Galley with no coast of its empire’s beside it counts for nothing, since it sinks when the action ends. 0: as before, it counts."
+    },
+    "redraw": {
+      "label": "New cards when it needs an empire",
+      "group": "Fixes",
+      "means": "2: with room for an empire and none in hand worth starting, a Destiny changes the whole hand. 1: only with no empire on the map. 0: only the poor cards."
+    },
+    "exposed": {
+      "label": "What marching away lets in",
+      "group": "Fixes",
+      "means": "Before units leave an area, it asks who could take it from the one that stays, and counts that much of the loss. 0: only dangers there already. In 15 deals 1 saved no leaders and cost two battles a game."
+    },
+    "tempted": {
+      "label": "What stays behind tempts",
+      "group": "Fixes",
+      "means": "1: when units leave an area, or come to it, it asks anew how much a rival would like to attack it. 0: as before, as if they were still there, so an army left its capital beside a strong neighbour."
+    },
+    "doneFor": {
+      "label": "An empire done for",
+      "group": "Fixes",
+      "means": "An empire that earns less than this at a Harvest, what is near and within its reach counted in, and whose income hardly feeds its units, is done for: its units and progress count for nothing, it gets only the actions no other has a use for, and it makes way for a new one once a card can start it. 0: as before, all counted in full."
+    },
+    "alike": {
+      "label": "Risks measured like gains",
+      "group": "Fixes",
+      "means": "1: what a march could lose is judged a few Harvests ahead, as what it wins is. 0: as before, over the empire’s whole life, so young empires stayed at home beside free land."
+    },
+    "nearly": {
+      "label": "Rivals just too weak",
+      "group": "Fixes",
+      "means": "The chance that a rival just short of the strength to take an area takes it all the same, by how much it is short: at 0.12 about 5% from an equal force. 0: as before, only stronger ones count, so an army left its capital to four such neighbours."
+    },
+    "spareShip": {
+      "label": "Ships of an island empire",
+      "group": "Fixes",
+      "means": "What each of its first two ships is worth to an empire that can only leave over the sea, in glory: with one alone it is stuck once that is lost. 0: as before."
+    },
+    "shelter": {
+      "label": "New leaders to safety",
+      "group": "Fixes",
+      "means": "1: a new leader goes where the danger is least. 0: as before, to the largest city."
+    },
+    "calm": {
+      "label": "Fear by what happens",
+      "group": "Fixes",
+      "means": "1: a danger counts as often as such dangers came true in its own games. 0: as before, four to seven times as much."
+    },
+    "together": {
+      "label": "Striking together",
+      "group": "Fixes",
+      "means": "1: units of several types, or from several areas, are judged together when they could attack the same enemy. 0: as before, one type of unit from one area at a time."
+    },
+    "ferry": {
+      "label": "Crossing the sea",
+      "group": "Fixes",
+      "means": "1: it also looks for units to carry over the sea, a ship for each. 2: and a ship in port counts for the free land it could take a unit to. 0: only for what a unit can reach by itself, so it never crosses. 2 cost about 5 glory a seat (227 games, ± 4)."
+    },
+    "reinforce": {
+      "label": "Marching to a threatened area",
+      "group": "Fixes",
+      "means": "1: units may march within their own empire to where a threat is. 0: as before, only out of it."
+    },
+    "fed": {
+      "label": "What a religion gives the others",
+      "group": "Fixes",
+      "means": "1: when it adopts, starts or gives up a religion, or builds temples, it counts what that brings or costs the others who follow it too, and it may give a religion up. 0: as before, only what its own empire earns by it. In 60 of its games 27% of the religions adopted earned their empire nothing at a Harvest and its rivals 0.8."
+    },
+    "plans": {
+      "label": "Turns it plays plans ahead",
+      "group": "Fixes",
+      "means": "For each empire that earns too little it plays orders of actions this many turns ahead, on its own, and goes by what they earn. 0: as before, it looks one action ahead."
+    },
+    "planned": {
+      "label": "Weight of those plans",
+      "group": "Fixes",
+      "means": "What the glory a plan would earn less than the best counts for against starting with it, beside the first judgement of its action."
+    },
+    "rehearse": {
+      "label": "Deals it plays the turn out for",
+      "group": "Fixes",
+      "means": "Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it."
+    },
+    "ahead": {
+      "label": "Turns it plays out",
+      "group": "Fixes",
+      "means": "How many turns it plays out in its head before it judges them. Each takes as long as the first."
+    },
+    "battleTie": {
+      "label": "Lead needed in battle",
+      "group": "Battles",
+      "means": "How much stronger an attack has to be for an even chance: the defender wins ties."
+    },
+    "battleDoubt": {
+      "label": "Doubt about a battle",
+      "group": "Battles",
+      "means": "How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope."
+    },
+    "retreat": {
+      "label": "When to retreat",
+      "group": "Battles",
+      "means": "It retreats from a battle where its chance to win is lower than this."
+    }
+  },
+  "levels": {
+    "plans": [
+      0,
+      3
+    ]
+  },
+  "shaken": [
+    "plans"
+  ],
+  "spread": 2
+}

@@ -112,6 +112,7 @@ export const WEIGHT_INFO = {
   rehearse: s('Fixes', 'Deals it plays the turn out for', 2, [0, 4, 1], 'Before placing markers it plays the turn out in its head for its best plans, the hidden cards dealt anew this many times. 0: it goes by its first judgement. Training plays with 0 unless a round names it.'),
   ahead: s('Fixes', 'Turns it plays out', 1, [1, 3, 1], 'How many turns it plays out in its head before it judges them. Each takes as long as the first.'),
 
+  tactics: s('Battles', 'Fighting round by round', 1, [0, 1, 1], '1: it thinks each round of a battle through as both sides could play it, with its card, and goes by what it learned of the rounds after: it holds units back, leaves in time, and mixes its choices so that nobody can read it. 0: as before, everybody at once in every round.'),
   battleTie: s('Battles', 'Lead needed in battle', 0.5, [-2, 4, 0.25], 'How much stronger an attack has to be for an even chance: the defender wins ties.'),
   battleDoubt: s('Battles', 'Doubt about a battle', 1.8, [0.3, 5, 0.1], 'How far apart two strengths have to be before the outcome is fairly sure. More sees more risk and more hope.'),
   retreat: s('Battles', 'When to retreat', 0.2, [0, 0.6, 0.05], 'It retreats from a battle where its chance to win is lower than this.'),

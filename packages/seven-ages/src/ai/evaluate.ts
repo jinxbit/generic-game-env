@@ -279,12 +279,13 @@ export class Evaluator {
     return this.base
   }
 
+  private readonly open: boolean
   private readonly potentials = new Map<EmpireId, Potential>()
 
   /** What an empire could still earn from the position the decision starts from, and by which actions (./analysis/potential.ts). */
   potentialOf(id: EmpireId): Potential {
     let known = this.potentials.get(id)
-    if (!known) this.potentials.set(id, (known = potentialOf(this.base, id, this.turns)))
+    if (!known) this.potentials.set(id, (known = potentialOf(this.base, id, this.turns, !this.open)))
     return known
   }
 
@@ -360,7 +361,9 @@ export class Evaluator {
   }
 
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
-  constructor(position: Ctx, me: PlayerId) {
+  /** `open`: judged as anyone at the table could, without the cards in the player's hand: for what others are taken to want, and for what is shown. */
+  constructor(position: Ctx, me: PlayerId, open = false) {
+    this.open = open
     const base = sorted(position)
     this.base = base
     this.me = me

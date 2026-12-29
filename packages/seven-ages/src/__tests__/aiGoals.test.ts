@@ -317,6 +317,16 @@ describe('opportunities', () => {
     const other = arrange(s, (g) => (g.players[me].hand = g.players[me].hand.map(() => 0)))
     expect(rankedGoals(other, me)).toEqual(shown)
   })
+
+  it('neither does so with the glory ahead judged, for the player or for its rivals', () => {
+    const { s, me } = border(4)
+    const greedy = (state: GameState) => tuned({ greedy: 1, relay: 1, won: 1, settle: 1, fed: 1 }, () => JSON.stringify([rankedGoals(state, me), livesOf(state, me)]))
+    // As a player online sees it: nobody's cards known.
+    const hidden = arrange(s, (g) => {
+      for (const p of Object.values(g.players)) p.hand = p.hand.map(() => 0)
+    })
+    expect(greedy(hidden)).toBe(greedy(s))
+  })
 })
 
 describe('an empire’s life', () => {

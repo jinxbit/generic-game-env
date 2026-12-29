@@ -555,7 +555,12 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     const instead = plans.find((x) => x.actions[0] === 'discard')
     if (instead) worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([, n]) => n)) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
   })
-  if (WEIGHTS.foresee || WEIGHTS.greedy) seats.forEach((empireId, i) => empireId && byPotential(state, me, ev, empireId, worth[i], thens[i]))
+  if (WEIGHTS.foresee || WEIGHTS.greedy) {
+    // The poorest first: who could follow it tells enough of who could follow the others.
+    const own = seats.flatMap((empireId, i) => (empireId ? [{ empireId, i, value: ev.potentialOf(empireId).value }] : [])).sort((a, b) => a.value - b.value)
+    let heir: number | null = null
+    for (const { empireId, i } of own) heir = byPotential(state, me, ev, empireId, worth[i], thens[i], heir) ?? heir
+  }
   // One card can only take one place: of several empires worth giving up for it, the one that gains most.
   if (WEIGHTS.greedy) {
     const gain = worth.map((of, i) => (seats[i] ? (of.get('discard') ?? 0) - Math.max(...[...of].filter(([act]) => act !== 'discard').map(([, n]) => n)) : -Infinity))
@@ -1391,8 +1396,10 @@ const INSTEAD = 0.33
  * What an empire's actions are worth by the glory they lead to. With WEIGHTS.greedy that is all, but for Destiny and Trade, which bring means of later
  * glory only; with WEIGHTS.foresee it is added to what the action looks worth by the older judgement. Giving the empire up is judged by the best one its player could start next
  * turn, which by then has one Harvest less: a poor empire makes way while there is time.
+ *
+ * `follower`: what the one after another of the player's empires could earn, if that is known; it answers with the same where it worked it out.
  */
-function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, worth: Map<ActionKind, number>, thens: ReadonlyMap<ActionKind, Ctx>): void {
+function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: EmpireId, worth: Map<ActionKind, number>, thens: ReadonlyMap<ActionKind, Ctx>, follower: number | null = null): number | null {
   const ctx = readingContext(state)
   const potential = ev.potentialOf(empireId)
   const wait = potential.first.find((x) => x.act === 'wait')!.value
@@ -1434,7 +1441,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   }
   // With nobody to take its place it still earns what it does.
   if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
-  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return
+  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return null
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
@@ -1452,18 +1459,30 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
       const found = 1 - (1 - startChance(state, me)) ** ctx.g.players[me].hand.length
       worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * ((long ? NEWCOMERS : NEWCOMERS_SHORT) * Math.min(TRIED, ev.turns - 2) - goesOn() * Math.min(1, TRIED / ev.turns) - patience)))
     }
-    return
+    return null
+  }
+  /** Giving the empire up for one that would bring this much. */
+  const instead = (glory: number) => share * (sober(glory, ev.turns - 1) - goesOn() - patience * doubt(ctx, ev, empireId))
+  const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
+  // A good empire stays whoever could follow it, and to work that out took up to five seconds for each (29 Dec 2026): who could follow another of the
+  // player's is mostly the same one, for about as much.
+  if (follower !== null && instead(MUCH_BETTER * Math.max(0, follower) + SETTLED_BY) < -SETTLED_BY) {
+    worth.set('discard', best + instead(follower))
+    return null
   }
   const { g } = without(state, empireId)
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
   const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker, { ...marker, id: 'ai-later', face: 'discard' }], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
   const first = quietly(() => bestStart(starting, me, ev, ev.turns - 1, true))
   // Weak is weak beside others: the Andronovo waited in the hand for four turns, refused as poor, while the Early Finns they could have followed earned nothing.
-  if (!first || (first.weak && !WEIGHTS.whole)) return
-  const heir = sober(first.glory, ev.turns - 1)
-  const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
-  worth.set('discard', best + share * (heir - goesOn() - patience * doubt(ctx, ev, empireId)))
+  if (!first || (first.weak && !WEIGHTS.whole)) return null
+  worth.set('discard', best + instead(first.glory))
+  return first.glory
 }
+
+/** How much more than another's an empire's follower might bring, and the glory by which staying has to be better even so: of 17 cases it was 1.6 times as much at most. */
+const MUCH_BETTER = 1.5
+const SETTLED_BY = 10
 
 /** Glory a Harvest that empires started from turn 15 on earned over their first ten (one game of 55 turns, 29 Dec 2026). */
 const NEWCOMERS = 2.8

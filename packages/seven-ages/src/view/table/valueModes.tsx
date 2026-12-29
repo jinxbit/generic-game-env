@@ -19,13 +19,15 @@
 // Income, Development and Governments read the game as it is; Strength the
 // viewer's plan too, as the units on the map do. Another player's stack is
 // known by its top counter and height only, so its strength is a range
-// (engine/conflict.ts areaStrength), shaded by its middle.
+// (engine/conflict.ts areaStrength), shaded by its middle; a computer player's
+// is shown in full (Lior, 29 Dec 2026: "allow to see full details in computer
+// games"), and the area card says what each unit brings.
 
 import { useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { areaStrength, type AreaStrength } from '../../engine/conflict.ts'
 import { incomeByArea } from '../../engine/production.ts'
-import { ageOfEmpire, governmentOf } from '../../engine/query.ts'
+import { ageOfEmpire, governmentOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, Empire, EmpireId, GameData } from '../../types.ts'
 import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
 import { KINGDOM_FILL, unitColour } from '../Board.tsx'
@@ -42,6 +44,8 @@ export interface ValueMap {
   names?: Record<AreaId, string>
   figures?: Record<AreaId, MapFigure>
   scale?: { low: number; high: number }
+  /** Some figures are ranges: units hidden. */
+  ranged?: boolean
 }
 
 type ShadedMode = 'income' | 'development' | 'strength'
@@ -155,11 +159,11 @@ const defenceOf = (s: AreaStrength) => s.defence.reduce((sum, m) => sum + m.valu
 function strengthMap(t: Table): ValueMap {
   const g = t.view
   const all = g.map.areas.flatMap((a) => {
-    const s = areaStrength(t.viewCtx, a.id, t.me)
+    const s = areaStrength(t.viewCtx, a.id, t.me, t.computers)
     return s ? [{ area: a, s }] : []
   })
   const scale = { low: 0, high: Math.max(0, ...all.map(({ s }) => (s.units ? middle(s.units) : 0))) }
-  const out: ValueMap = { tint: {}, figures: {}, scale }
+  const out: ValueMap = { tint: {}, figures: {}, scale, ranged: all.some(({ s }) => s.hidden > 0) }
   for (const { area, s } of all) {
     if (area.kind === 'land' && s.units) out.tint[area.id] = shadeOf('strength', middle(s.units), scale)
     const plus = defenceOf(s)
@@ -187,9 +191,20 @@ export function valueMap(t: Table): ValueMap | null {
 /** The modes that write a figure where the units stand. */
 export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength'
 
-/** "Strength 8, +5 defending: terrain (mountain) 2, city 3", on the area card while the Strength map is on. */
+/** "Front: Spear 2 ×2 · Support: Archer 1 · Elite markers +1", alike units together. */
+function LineUp({ s }: { s: AreaStrength }) {
+  if (!s.line.length) return null
+  const part = (role: 'front' | 'support') => {
+    const groups = new Map<string, number>()
+    for (const u of s.line) if (u.role === role) groups.set(`${UNIT_TYPE[u.type]?.name ?? u.type} ${u.value}`, (groups.get(`${UNIT_TYPE[u.type]?.name ?? u.type} ${u.value}`) ?? 0) + 1)
+    return groups.size ? `${role === 'front' ? 'Front' : 'Support'}: ${[...groups].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ')}` : null
+  }
+  return <div className="text-neutral-400">{[part('front'), part('support'), s.elites ? `Elite markers +${s.elites}` : null].filter(Boolean).join(' · ')}</div>
+}
+
+/** "Strength 8, +5 defending: terrain (mountain) 2, city 3", on the area card while the Strength map is on, and under it what each unit brings where all are known. */
 export function StrengthLine({ t, area }: { t: Table; area: AreaId }) {
-  const s = areaStrength(t.viewCtx, area, t.me)
+  const s = areaStrength(t.viewCtx, area, t.me, t.computers)
   if (!s?.units) return null
   const plus = defenceOf(s)
   return (
@@ -201,6 +216,7 @@ export function StrengthLine({ t, area }: { t: Table; area: AreaId }) {
           <span className="text-neutral-400"> ({s.defence.filter((m) => m.value).map((m) => `${m.label} ${m.value > 0 ? '+' : ''}${m.value}`).join(', ')})</span>
         </>
       )}
+      <LineUp s={s} />
     </div>
   )
 }
@@ -236,7 +252,8 @@ export function ValueKey({ t, map, compact = false }: { t: Table; map: ValueMap;
           {t.mode === 'income' && <Note>What each area pays at Production, on its holder’s colour, before anything halves the empire’s whole income.</Note>}
           {t.mode === 'strength' && (
             <Note>
-              On the holder’s colour, what its units come to: the front of half of them, the support of the rest. Beside the shield, what defending there adds: terrain, fort, city. A range: units hidden under another player’s top counter, shaded by its middle. Not counted: cards and what hangs on the attacker.
+              On the holder’s colour, what its units come to: the front of half of them, the support of the rest. Beside the shield, what defending there adds: terrain, fort, city. {map.ranged && 'A range: units hidden under another player’s top counter, shaded by its middle. '}
+              {t.computers.length > 0 && 'Computer players’ stacks are counted in full. '}Not counted: cards and what hangs on the attacker.
             </Note>
           )}
           {t.mode === 'development' && <DevelopmentRows t={t} />}

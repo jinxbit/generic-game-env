@@ -9,7 +9,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { areaStrength } from '../engine/conflict.ts'
 import { areaPays } from '../engine/production.ts'
 import { stackKey } from '../engine/query.ts'
-import { contextFor, type GameState } from '../rules.ts'
+import { contextFor, redact, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { AreaId } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
@@ -57,8 +57,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function open(mode: string) {
-  render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me()} submitting={false} onAction={() => {}} platform={platform} />)
+function open(mode: string, x = s, computers: string[] = []) {
+  render(<GameView state={x} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me()} submitting={false} onAction={() => {}} platform={{ ...platform, computerPlayers: computers }} />)
   fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: mode }))
 }
 
@@ -92,6 +92,16 @@ describe('areaStrength', () => {
       g.units.third.type = 'elephant'
     })
     expect(areaStrength(contextFor(swapped, null), mine.area, other)).toEqual(theirs)
+  })
+
+  it('counts a computer player’s stack in full', () => {
+    const other = s.players[1].id
+    const ctx = contextFor(s, null)
+    const shown = areaStrength(ctx, mine.area, other, [me()])!
+    expect(shown).toEqual(areaStrength(ctx, mine.area, me()))
+    expect(shown.line.map((u) => u.type)).toEqual(['spear', 'spear', 'spear'])
+    // Not from a redacted state, which doesn't hold the units.
+    expect(areaStrength(contextFor({ ...s, game: redact(s, other) }, null), mine.area, other, [me()])!.hidden).toBe(2)
   })
 
   it('is null where no unit stands', () => {
@@ -128,5 +138,17 @@ describe('the map modes', () => {
     const x = areaStrength(contextFor(s, null), mine.area, me())!
     expect(figures()).toContainEqual([String(x.units!.low), `+${x.defence.reduce((n, m) => n + m.value, 0)}`])
     expect(layer('Sites')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('Strength shows a computer player’s stack in full, and what its units bring on the area card', () => {
+    const computer = s.players[1].id
+    const theirs = arrange(s, (g) => void (g.empires[mine.id].owner = computer))
+    open('Strength', theirs)
+    expect(figures().some(([text]) => text?.includes('–'))).toBe(true)
+    cleanup()
+    open('Strength', theirs, [computer])
+    expect(figures().some(([text]) => text?.includes('–'))).toBe(false)
+    fireEvent.mouseEnter(document.querySelector(`[data-area="${mine.area}"]`)!)
+    expect(screen.getByTestId('area-strength')).toHaveTextContent(/Front: Spear\S* \d ×2 · Support: Spear\S* \d/)
   })
 })

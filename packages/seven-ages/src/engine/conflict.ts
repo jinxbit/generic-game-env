@@ -70,6 +70,7 @@ import {
   unitsIn,
   UNIT_TYPE,
   discardDefender,
+  HIDDEN_UNIT,
 } from './query.ts'
 import { endOfAction } from './upkeep.ts'
 
@@ -1230,6 +1231,9 @@ export interface AreaStrength {
   hidden: number
   /** What its units (elite markers included) come to in their best line; the two ends are the same when all are known. Null when hidden units leave nothing to go by. */
   units: { low: number; high: number } | null
+  /** With none hidden: each unit's part in it, the front line first, and the elite markers'. */
+  line: ConflictBreakdown['units']
+  elites: number
   /** What standing there adds when it is attacked, whoever attacks: terrain, fort, city. */
   defence: { label: string; value: number }[]
 }
@@ -1240,9 +1244,11 @@ export interface AreaStrength {
  * sum as a battle (`breakdown`), without what hangs on the attacker (ages
  * ahead, a crossing, an invasion, what both commit) or on cards. Known to the
  * viewer as in `previewConflict`: of another player's stack only the top
- * counter and the height. Null where no unit stands. Changes nothing.
+ * counter and the height. `open`: the players whose stacks are shown in full,
+ * the computer players of a room (Lior, 29 Dec 2026). Null where no unit
+ * stands. Changes nothing.
  */
-export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null): AreaStrength | null {
+export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null, open: readonly PlayerId[] = []): AreaStrength | null {
   const present = presentIn(ctx, area)
   const held = ctx.g.areas[area]?.heldBy
   // A new conflict's area has two sides: the one holding it, else the bigger stack.
@@ -1250,8 +1256,10 @@ export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null): A
   if (!who) return null
   const e = who === 'kingdom' ? null : ctx.g.empires[who]
   const stack = stackOf(ctx.g, area, who)
-  const seen = !e || e.owner === viewer ? unitsIn(ctx, area, who) : stack.slice(0, 1)
-  const hidden = !e || e.owner === viewer ? 0 : Math.max(0, stack.length - 1)
+  // A redacted state holds no types to show, whoever's stack it is.
+  const known = !e || e.owner === viewer || (open.includes(e.owner) && stack.every((u) => u.type !== HIDDEN_UNIT))
+  const seen = known ? unitsIn(ctx, area, who) : stack.slice(0, 1)
+  const hidden = known ? 0 : Math.max(0, stack.length - 1)
   const defender: ConflictSide = { ...newSide(who, e?.owner ?? ''), committed: seen.map((u) => u.id) }
   // Nobody attacks: a kingdom's side with no units, which is of the defender's age and brings nothing.
   const active = newSide('kingdom', '')
@@ -1268,7 +1276,7 @@ export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null): A
     const r = strengthRange(seen.map(worth), kinds, hiddenCounters(ctx, e), hidden)
     units = r && { low: r.low + elites, high: r.high + elites }
   }
-  return { who, hidden, units, defence }
+  return { who, hidden, units, line: hidden ? [] : b.units, elites, defence }
 }
 
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */

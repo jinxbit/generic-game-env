@@ -210,6 +210,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     ctx: q.ctx,
     view,
     viewCtx,
+    computers: platform?.computerPlayers ?? NO_COMPUTERS,
     me,
     myTurn,
     submitting,
@@ -932,7 +933,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
   const tint = useMemo(() => modeTint(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const tintNames = useMemo(() => modeTintNames(drawn), [t.mode, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
-  const values = useMemo(() => valueMap(drawn), [t.mode, t.state, drawn.g, drawn.view, t.me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const values = useMemo(() => valueMap(drawn), [t.mode, t.state, drawn.g, drawn.view, t.me, t.computers]) // eslint-disable-line react-hooks/exhaustive-deps
   const mapView = mapViewOf(t, api)
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode, mapView), [api.layout.layers, t.mode, mapView])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.

@@ -8,8 +8,10 @@ import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chooseMove } from '../ai/player.ts'
+import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
-import { gameDefinition, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
+import { tradePartners } from '../engine/trade.ts'
+import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
@@ -165,6 +167,15 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('an empire in a Dark age trades to get out of it', () => {
     expect(plan(at(359), 'p5', 'Babylonians')).toBe('trade')
     expect(plan(at(555), 'p4', 'Aryans')).toBe('trade')
+  })
+
+  // Turns 14 to 25: the Zhou on level 7 with nobody in Range, which leaves the deck to trade with, and a 6 in the hand.
+  it('an empire with nobody in Range sees what a trade with the deck would bring', () => {
+    const s = at(747)
+    const ctx = readingContext(s)
+    const zhou = Object.values(s.game.empires).find((e) => e.name.startsWith('Zhou'))!
+    expect(tradePartners(ctx, zhou)).toEqual([])
+    expect(progressAhead(ctx, 20, zhou.id, 'deck', deckOdds(ctx, zhou.id, 6))).toBeGreaterThan(3)
   })
 
   // Turn 2: the one card that could start was played for a small event with the Start marker already down.

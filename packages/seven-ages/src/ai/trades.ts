@@ -80,14 +80,22 @@ function climb(level: number, turns: number, scientist: boolean): number {
  * three turns and to 6 after five, the empires that did something else made 0.6 and 1.4. Judged by its levels alone, a full game
  * spent 161 of its first 300 empire turns in Dark ages.
  */
-export function progressAhead(ctx: Ctx, turns: number, empireId: EmpireId, partnerId: EmpireId, { win, levels }: TradeOdds): number {
-  const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
+export function progressAhead(ctx: Ctx, turns: number, empireId: EmpireId, partnerId: EmpireId | 'deck', { win, levels }: TradeOdds): number {
+  const e = ctx.g.empires[empireId]
   const more = (y: Empire, up: number) => {
     const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
     return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + up), turns, scientist) - climb(y.level, turns, scientist))
   }
+  if (partnerId === 'deck') return win * more(e, levels)
+  const x = ctx.g.empires[partnerId]
   const theirs = more(x, 1 + (e.level > x.level ? 1 : 0))
   return win * more(e, levels) - (1 - win) * (x.owner === e.owner ? -theirs : A_RIVAL * theirs)
+}
+
+/** The same against the deck, which is all an empire with nobody in Range can trade with (05.001): one card is drawn, whatever it is worth. */
+export function deckOdds(ctx: Ctx, empireId: EmpireId, card: number): TradeOdds {
+  const mine = tradeValue(ctx, ctx.g.empires[empireId]).total + card
+  return { win: (shareUpTo(mine, true) + shareUpTo(mine, false)) / 2, mine, theirs: WEIGHTS.averageCard, levels: 2 }
 }
 
 /** The same with the glory it promises. `ctx` is changed while it is asked, and put back. */

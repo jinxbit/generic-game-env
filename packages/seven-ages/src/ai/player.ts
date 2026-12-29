@@ -51,7 +51,7 @@ import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
-import { progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
+import { deckOdds, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
@@ -943,7 +943,9 @@ function spreading(start: GameState, id: EmpireId, moves: PlanMove[]): PlanMove[
 /** Glory the progress of its best trade is worth over the turns ahead, played with its best card. */
 function outOfTheDark(ctx: Ctx, ev: Evaluator, empireId: EmpireId): number {
   const card = Math.max(0, ...ctx.g.players[empire(ctx, empireId).owner!].hand.map((c) => cardById(c).value))
-  const gains = rankedTradePartners(ctx, empire(ctx, empireId)).map((id) => progressAhead(ctx, ev.turns, empireId, id, tradeOdds(ctx, empireId, id, card)))
+  const partners = rankedTradePartners(ctx, empire(ctx, empireId))
+  // The Zhou stood 18 turns on level 7 with nobody in Range and a hand of good cards: a trade with the deck brings the same two levels.
+  const gains = !partners.length ? [progressAhead(ctx, ev.turns, empireId, 'deck', deckOdds(ctx, empireId, card))] : partners.map((id) => progressAhead(ctx, ev.turns, empireId, id, tradeOdds(ctx, empireId, id, card)))
   // A part is in the older judgement of the trade already, which counts for `means`.
   return (1 - WEIGHTS.means) * Math.max(0, ...gains) - INSTEAD * Math.min(ev.turns, 5)
 }

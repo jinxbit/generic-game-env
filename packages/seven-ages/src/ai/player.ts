@@ -596,7 +596,7 @@ export function setUp(starting: GameState, start: GameAction, seed = 1): GameSta
   return s
 }
 
-/** A position with the battles of a march fought: won or lost all together, by their odds, since each more would double the positions to look at. */
+/** A position with the battles of a march fought: won or lost all together, by their odds, since each more would double the positions to look at; with WEIGHTS.sense all but the least certain. */
 function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: number }[] {
   const at = sorted(then)
   const mine = [...at.unitsByArea!].filter(([, here]) => here.some((u) => u.empireId === id))
@@ -606,22 +606,31 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
   })
   // An event in play takes its units whether it won them their area or not.
   const toll = at.g.empires[id] ? marchToll(at, at.g.empires[id]) : []
-  const world = (won: boolean): Ctx => {
+  const world = (won: (area: AreaId) => boolean): Ctx => {
     const { ctx } = new Trial(at)
     const { units, areas } = ctx.g
     for (const [a] of mine) {
       const battle = battles.find((x) => x.area === a)
-      if (battle) for (const u of at.unitsByArea!.get(a)!) if ((u.empireId === id) !== won) delete units[u.id]
-      if (areas[a] && (!battle || won)) areas[a].heldBy = id
+      if (battle) for (const u of at.unitsByArea!.get(a)!) if ((u.empireId === id) !== won(a)) delete units[u.id]
+      if (areas[a] && (!battle || won(a))) areas[a].heldBy = id
     }
     for (const u of toll) delete units[u.id]
     // Where nobody of the empire's is left, it holds nothing.
     for (const a of Object.keys(areas)) if (areas[a].heldBy === id && !Object.values(units).some((u) => u.area === a && u.empireId === id)) areas[a].heldBy = null
     return ctx
   }
-  if (!battles.length) return [{ ctx: world(true), chance: 1 }]
-  const chance = battles.reduce((n, x) => n + x.win, 0) / battles.length
-  return [{ ctx: world(true), chance }, { ctx: world(false), chance: 1 - chance }]
+  if (!battles.length) return [{ ctx: world(() => true), chance: 1 }]
+  const mean = (list: typeof battles) => list.reduce((n, x) => n + x.win, 0) / list.length
+  if (WEIGHTS.sense && battles.length > 1) {
+    // The least certain by itself: taken together, a stack split over two battles looked as good as one that wins the first for sure.
+    const [first, ...rest] = [...battles].sort((a, b) => Math.abs(a.win - 0.5) - Math.abs(b.win - 0.5))
+    return [true, false].flatMap((one) => [true, false].map((others) => ({
+      ctx: world((a) => (a === first.area ? one : others)),
+      chance: (one ? first.win : 1 - first.win) * (others ? mean(rest) : 1 - mean(rest)),
+    })))
+  }
+  const chance = mean(battles)
+  return [{ ctx: world(() => true), chance }, { ctx: world(() => false), chance: 1 - chance }]
 }
 const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id === 'kingdom' ? null : (ctx.g.empires[id]?.owner ?? null))
 

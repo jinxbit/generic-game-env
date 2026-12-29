@@ -30,6 +30,7 @@ import loop4c from './fixtures/positions/loop-7300004-01011.json' with { type: '
 import loop4b from './fixtures/positions/loop-7300004-10100.json' with { type: 'json' }
 import loop5 from './fixtures/positions/loop-7300005.json' with { type: 'json' }
 import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
+import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -352,6 +353,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const then = standing(carriedOut(start, zhou.owner), zhou.name)
     expect(then.sikhote).toBe(1)
     expect(then.buryat).toBeGreaterThanOrEqual(8)
+  })
+
+  // Turn 1: scored for India, they started in West Siberia in 28 of 35 games, three turns further off, for 6 glory less a game.
+  it('the Aryans start where India is in reach', () => {
+    const move = chooseMove(replayed(ipad17), 'p1')
+    expect(move.type === 'START_EMPIRE' && move.cardId === 1007 ? move.starts : null).toEqual(['oxiana'])
   })
 
   // Turn 36: 32 turns old, they had earned 1, 0 and 1 and stayed another ten turns, as 48 glory were expected of them; the Vietnamese waited in the hand.

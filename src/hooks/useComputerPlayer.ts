@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, GameState } from '@game-platform/sdk'
 import { accepts, redoesOwnMove, startThought, stillWanted, type Thought } from '../lib/computerPlayers'
 
 /** The least time between a computer player's moves, so that they can be followed on the board. */
 const PAUSE_MS = 400
+
+/** How long after each failure at one position it tries again; after the last it waits for the game to change or the page to be reloaded. */
+export const RETRY_MS = [1000, 3000, 10_000, 30_000]
 
 /**
  * Plays for the computer player whose turn it is (`playerId`, null when it is
@@ -19,16 +22,22 @@ const PAUSE_MS = 400
  *
  * A move of its own that a Redo would bring back is redone (`redo`) instead.
  *
- * One attempt per position: a move that can't be found or sent says so through
- * `fail` and isn't tried again until the game changes or the page reloads.
+ * One attempt per position at a time: a move that can't be found (told through
+ * `fail`), or that `submit` or `redo` answers false for, is thought of again
+ * after a while, a few times (RETRY_MS), once `refresh` has read the game from
+ * the server: what the page showed may have been wrong or old, and a game with
+ * only computers to move would otherwise stand still until a reload.
  * A tab in the background waits, so that a game left open on two devices
  * isn't played by both.
  */
-export function useComputerPlayer(params: { state: GameState | null; playerId: string | null; alongside?: string[]; playing: boolean; submit: (action: Action) => Promise<void>; redo: () => Promise<void>; fail: (message: string) => void }): void {
+export function useComputerPlayer(params: { state: GameState | null; playerId: string | null; alongside?: string[]; playing: boolean; submit: (action: Action) => Promise<boolean>; redo: () => Promise<boolean>; refresh: () => Promise<void>; fail: (message: string) => void }): void {
   const { state, playerId, playing } = params
   const latest = useRef(params)
   latest.current = params
   const tried = useRef(new Set<string>())
+  const failures = useRef(new Map<string, number>())
+  const retries = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const [retried, setRetried] = useState(0)
   const thoughts = useRef(new Map<string, Thought>())
   // The log only ever grows, undo and redo included, so its length names a position. All of them are kept: moves are shown before
   // the server confirms them, so a refused one can put back a position several moves ago.
@@ -42,8 +51,36 @@ export function useComputerPlayer(params: { state: GameState | null; playerId: s
   }, [])
 
   useEffect(() => {
+    const waiting = retries.current
+    return () => {
+      for (const timer of waiting) clearTimeout(timer)
+      waiting.clear()
+    }
+  }, [])
+
+  const failedAt = useCallback((where: string, id: string) => {
+    const before = failures.current.get(where) ?? 0
+    failures.current.set(where, before + 1)
+    if (before >= RETRY_MS.length) return
+    const timer = setTimeout(() => {
+      retries.current.delete(timer)
+      const again = () => {
+        tried.current.delete(where)
+        setRetried((n) => n + 1)
+      }
+      const now = latest.current.state
+      // The game has gone on by itself: only for if it comes back here.
+      if (!now || `${now.gameId}:${now.actionHistory.length}` !== where) return again()
+      thoughts.current.delete(id)
+      void latest.current.refresh().catch(() => {}).then(again)
+    }, RETRY_MS[before])
+    retries.current.add(timer)
+  }, [])
+
+  useEffect(() => {
     if (!state || !playerId || !playing || !visible || (position && tried.current.has(position))) return
     let dropped = false
+    const here = `${state.gameId}:${state.actionHistory.length}`
     const think = async () => {
       // Its next move was undone and can come back: a null move here is a Redo.
       if (redoesOwnMove(state.actionHistory, playerId)) return null
@@ -72,17 +109,21 @@ export function useComputerPlayer(params: { state: GameState | null; playerId: s
     void Promise.all([think(), new Promise((resolve) => setTimeout(resolve, PAUSE_MS))]).then(
       ([action]) => {
         if (dropped) return
-        tried.current.add(`${state.gameId}:${state.actionHistory.length}`)
-        void (action ? latest.current.submit(action) : latest.current.redo())
+        tried.current.add(here)
+        const made = action ? latest.current.submit(action) : latest.current.redo()
+        void made.catch(() => false).then((ok) => {
+          if (!ok) failedAt(here, playerId)
+        })
       },
       (error: unknown) => {
         if (dropped) return
-        tried.current.add(`${state.gameId}:${state.actionHistory.length}`)
+        tried.current.add(here)
+        failedAt(here, playerId)
         latest.current.fail(error instanceof Error ? error.message : String(error))
       },
     )
     return () => {
       dropped = true
     }
-  }, [state, position, playerId, playing, visible])
+  }, [state, position, playerId, playing, visible, retried, failedAt])
 }

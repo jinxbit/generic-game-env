@@ -205,6 +205,12 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
       return
     }
     case 'startEmpire': {
+      if (WEIGHTS.greedy) {
+        const first = bestStart(state, me, ev, ev.turns)
+        if (first && !first.weak) yield first.action
+        yield { type: 'END_ACTION', playerId: me }
+        return
+      }
       const [best] = rankStarts(state, me, ev)
       if (best && best.value > ev.value(ctx)) yield best.action
       yield { type: 'END_ACTION', playerId: me }
@@ -565,6 +571,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       const because = (mine.worth > 0 && changes[i].get(action)) || []
       compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, action, secret: true }))
     })
+    if (WEIGHTS.greedy) said(() => raceText(ctx, me, ev))
     if (WEIGHTS.greedy) for (const id of seats) if (id) said(() => aimsText(empire(ctx, id).name, ev.potentialOf(id)))
     for (const id of seats) if (id && ev.doneFor(id)) said(() => doneForText(empire(ctx, id)))
     if (seats.length > 1) said(() => 'There is one marker of each action and a Wild one, so it shares them out for the most glory in all, not the best for each empire.')
@@ -625,6 +632,14 @@ export function aimsText(name: string, { aims: [first, next], now }: Potential):
   const told = (x: Aim) => `${x.label} (+${tenth(x.gain)} glory at a Harvest within ${x.by === 1 ? 'a turn' : `${x.by} turns`})`
   if (!first) return `${name}: nothing in sight would raise the ${tenth(now)} glory it earns at a Harvest.`
   return `${name}: it goes for ${told(first)}${next ? `; next best ${told(next)}` : ''}.`
+}
+
+/** Where the player and the one in front are heading: a rate of 4 is poor beside a leader's 8 (Lior, 28 Dec 2026). */
+function raceText(ctx: Ctx, me: PlayerId, ev: Evaluator): string {
+  const ends = ctx.seats.map((p) => [p, ctx.g.players[p].glory + empiresOf(ctx, p).reduce((n, e) => n + forecast(ev.potentialOf(e.id).value, ev.turns, ctx.g.turn - e.startedTurn < 3), 0)] as const)
+  const mine = Math.round(ends.find(([p]) => p === me)![1])
+  const [, most] = ends.filter(([p]) => p !== me).sort((a, b) => b[1] - a[1])[0]
+  return `With the empires on the map it is heading for about ${mine} glory at the end, the best of its rivals for about ${Math.round(most)}.`
 }
 
 /** What a position is worth to one of the player's empires, by the glory alone: see `gloryAhead`. */
@@ -718,14 +733,33 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const { g } = without(state, empireId)
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
   const starting: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, markers: [marker, { ...marker, id: 'ai-later', face: 'discard' }], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
-  const [first] = quietly(() => rankStarts(starting, me, ev, true))
-  const begun = first && quietly(() => setUp(starting, first.action))
-  if (!begun || !first.id || !begun.game.empires[first.id]) return
-  const heir = forecast(potentialOf(readingContext(begun), first.id, ev.turns - 1).value, ev.turns - 1, true)
+  const first = quietly(() => bestStart(starting, me, ev, ev.turns - 1, true))
+  if (!first || first.weak) return
+  const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
   worth.set('discard', best + share * (heir - forecast(potential.first[0].value, ev.turns, young) - (young ? SWITCHING : SWITCHING / 4)))
 }
+
+/**
+ * The empire to start: the one from the hand that could earn the most over the turns left, with its units on the map and its battles fought. `weak`: even
+ * that one would earn next to nothing, so that drawing other cards is better while there is time.
+ */
+function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number, quick = false): { action: GameAction; glory: number; weak: boolean } | null {
+  const now = readingContext(state)
+  const hurt = weapon(now, me)
+  const found = rankStarts(state, me, ev, quick).flatMap(({ action, id }) => {
+    const begun = id && quietly(() => setUp(state, action))
+    if (!begun || !begun.game.empires[id]) return []
+    const then = readingContext(begun)
+    const { value } = potentialOf(then, id, turns)
+    return [{ action, glory: forecast(value, turns, true) + lasting(turns) * hurt(then), weak: turns >= NEWCOMER_NEEDS && value < POOR * turns }]
+  })
+  return found.sort((a, b) => b.glory - a.glory)[0] ?? null
+}
+/** Glory at a Harvest that a start has to promise. */
+const POOR = 0.7
+
 /** How much better an heir has to look, in glory over the turns left: the best of several cards mostly looks better than it is, and giving empires up one after the other earns nothing. A quarter of it for an empire that has had its time to spread. */
 const SWITCHING = 4
 /** What the way to the goal counts for beside what this turn's own plan already shows: a step towards something two or three turns off mostly changes nothing yet. */
@@ -863,6 +897,10 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
   const card = s.kind === 'startEmpire' || s.kind === 'tradePartner' ? 0 : (eventNow(begun, me, ev, true)?.gain ?? 0)
   switch (s.kind) {
     case 'startEmpire': {
+      if (WEIGHTS.greedy) {
+        const first = bestStart(begun, me, ev, ev.turns, true)
+        return first && !first.weak ? Math.max(0, first.glory) : 0
+      }
       const [idea] = rankStarts(begun, me, ev, true)
       return idea ? Math.max(0, idea.value - now) * (1 + ev.urgency) : 0
     }

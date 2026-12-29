@@ -258,29 +258,38 @@ const DOUBT = 0.3
  * empires" (Lior, 28 Dec 2026).
  */
 function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
-  const sisters = Object.values(ctx.g.empires).filter((x) => x.owner === e.owner && x.id !== e.id)
   const now = faithGlory(ctx, e)
-  const theirs = sisters.reduce((n, x) => n + faithGlory(ctx, x), 0)
   const share = sharesOf(ctx, e.owner)
-  const rivals = Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner)
-  const others = (at: Ctx) => rivals.reduce((n, x) => n + share.get(x.owner)! * faithGlory(at, at.g.empires[x.id]), 0)
-  const fed = others(ctx)
-  const all = (at: Ctx) => rivals.reduce((n, x) => n + faithGlory(at, at.g.empires[x.id]), 0)
-  const before = all(ctx)
+  const before = new Map(Object.values(ctx.g.empires).filter((x) => x.id !== e.id).map((x) => [x, faithGlory(ctx, x)]))
+  /** What the others who follow the religion get more than now. */
+  const others = (at: Ctx, r: Religion): Pick<Faith, 'hands' | 'sisters' | 'rivals'> => {
+    const more = { hands: 0, sisters: 0, rivals: 0 }
+    for (const [x, was] of before) {
+      if (!religionsOf(x).includes(r)) continue
+      const by = faithGlory(at, at.g.empires[x.id]) - was
+      if (x.owner === e.owner) more.sisters += by
+      else {
+        more.hands += by
+        more.rivals += share.get(x.owner)! * by
+      }
+    }
+    return more
+  }
   const earns = (at: Ctx) => landAreasOf(at, e.id).reduce((n, a) => n + (at.g.areas[a].disordered ? 0 : areaIncome(at, at.g.empires[e.id], a)), 0)
   const still: Faith = { hands: 0, sure: now, income: 0, glory: now, sisters: 0, rivals: 0, adopt: false }
   const unrest = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
   const sites = landAreasOf(ctx, e.id).filter((a) => !ctx.g.areas[a].temple).sort((a, b) => areaIncome(ctx, e, b) - areaIncome(ctx, e, a))
   const paid = (r: Religion, n: number, artefact?: string): Faith => {
-    const { ctx: at } = new Trial(ctx)
-    const me = at.g.empires[e.id]
+    const { ctx: trial } = new Trial(ctx)
+    const me = trial.g.empires[e.id]
     if (artefact) me.cardArtefacts = [...me.cardArtefacts, artefact]
-    for (const a of areasOf(at, e.id)) at.g.areas[a].disordered = false
-    const full = earns(at)
-    if (ctx.opts.deusVult) for (const a of sites.slice(0, n)) at.g.areas[a].temple = { religion: r, empireId: e.id }
+    for (const a of areasOf(ctx, e.id)) trial.g.areas[a].disordered = false
+    const full = earns(sorted(trial))
+    if (ctx.opts.deusVult) for (const a of sites.slice(0, n)) trial.g.areas[a].temple = { religion: r, empireId: e.id }
+    const at = sorted(trial)
     const sure = faithGlory(at, me)
     const then = faithThen(at, me, n + (artefact ? 1 : 0) + 1, room)
-    return { hands: all(at) - before, sure, income: full - earns(at), glory: then > now ? now + MODEL.outbuilt * (then - now) : then, sisters: sisters.reduce((k, x) => k + faithGlory(at, at.g.empires[x.id]), 0) - theirs, rivals: others(at) - fed, religion: r, adopt: Boolean(artefact) }
+    return { ...others(at, r), sure, income: full - earns(at), glory: then > now ? now + MODEL.outbuilt * (then - now) : then, religion: r, adopt: Boolean(artefact) }
   }
   const ways: { r: Religion; artefact?: string; from: number }[] = religionsOf(e).filter((r) => !e.renouncedReligions.includes(r)).map((r) => ({ r, from: 0 }))
   for (const def of Object.values(ARTEFACT_BY_ID)) {
@@ -290,11 +299,12 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
   }
   // Leaving one that mostly pays the others.
   const leaving = religionsOf(e).map((r): Faith => {
-    const { ctx: at } = new Trial(ctx)
-    const me = at.g.empires[e.id]
+    const { ctx: trial } = new Trial(ctx)
+    const me = trial.g.empires[e.id]
     me.cardArtefacts = me.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.religion !== r)
-    for (const a of areasOf(at, e.id)) if (at.g.areas[a].temple?.religion === r) at.g.areas[a].temple = null
-    return { hands: all(at) - before, sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithGlory(at, me), sisters: sisters.reduce((k, x) => k + faithGlory(at, at.g.empires[x.id]), 0) - theirs, rivals: others(at) - fed, religion: r, adopt: false, leave: true }
+    for (const a of areasOf(ctx, e.id)) if (trial.g.areas[a].temple?.religion === r) trial.g.areas[a].temple = null
+    const at = sorted(trial)
+    return { ...others(at, r), sure: faithGlory(at, me), income: earns(ctx) - earns(at), glory: faithGlory(at, me), religion: r, adopt: false, leave: true }
   })
   const out = [still]
   for (let k = 1; k <= times; k++) {

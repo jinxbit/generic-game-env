@@ -1223,6 +1223,54 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   return { active: view(active, defender, mine.hidden), defender: view(defender, active, theirs.hidden) }
 }
 
+/** The stack standing in an area and what it is worth there (`areaStrength`). */
+export interface AreaStrength {
+  who: Who
+  /** Counters under a top counter the viewer can't see through: with any, the strength is a range. */
+  hidden: number
+  /** What its units (elite markers included) come to in their best line; the two ends are the same when all are known. Null when hidden units leave nothing to go by. */
+  units: { low: number; high: number } | null
+  /** What standing there adds when it is attacked, whoever attacks: terrain, fort, city. */
+  defence: { label: string; value: number }[]
+}
+
+/**
+ * How strong the stack holding an area is there, for the Strength map (Lior,
+ * 29 Dec 2026): the first round it would fight defending the area, by the same
+ * sum as a battle (`breakdown`), without what hangs on the attacker (ages
+ * ahead, a crossing, an invasion, what both commit) or on cards. Known to the
+ * viewer as in `previewConflict`: of another player's stack only the top
+ * counter and the height. Null where no unit stands. Changes nothing.
+ */
+export function areaStrength(ctx: Ctx, area: AreaId, viewer: PlayerId | null): AreaStrength | null {
+  const present = presentIn(ctx, area)
+  const held = ctx.g.areas[area]?.heldBy
+  // A new conflict's area has two sides: the one holding it, else the bigger stack.
+  const who = held && present.includes(held) ? held : present.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0]
+  if (!who) return null
+  const e = who === 'kingdom' ? null : ctx.g.empires[who]
+  const stack = stackOf(ctx.g, area, who)
+  const seen = !e || e.owner === viewer ? unitsIn(ctx, area, who) : stack.slice(0, 1)
+  const hidden = !e || e.owner === viewer ? 0 : Math.max(0, stack.length - 1)
+  const defender: ConflictSide = { ...newSide(who, e?.owner ?? ''), committed: seen.map((u) => u.id) }
+  // Nobody attacks: a kingdom's side with no units, which is of the defender's age and brings nothing.
+  const active = newSide('kingdom', '')
+  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: false, controllerBefore: held ?? null }
+  // The last Manoeuvre's crossings are over.
+  const at: Ctx = { ...ctx, g: { ...ctx.g, moveMemory: null } }
+  const b = breakdown(at, c, defender, active, true, { halved: false, elephants: false, siege: false })
+  const elites = e?.elites ?? 0
+  const defence = b.modifiers.filter((m) => m.label !== 'elite markers')
+  let units: AreaStrength['units'] = { low: b.unitTotal + elites, high: b.unitTotal + elites }
+  if (e && hidden) {
+    const worth = (u: Unit): Candidate => ({ ...modified(at, c, defender, u, []), line: UNIT_TYPE[u.type].line })
+    const kinds = hiddenKinds(ctx, e, area).map((k) => worth({ id: '', empireId: e.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : e.counterSet, area, mp: 0 }))
+    const r = strengthRange(seen.map(worth), kinds, hiddenCounters(ctx, e), hidden)
+    units = r && { low: r.low + elites, high: r.high + elites }
+  }
+  return { who, hidden, units, defence }
+}
+
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */
 function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
   return fortifiedFor(ctx, area, side.empireId)

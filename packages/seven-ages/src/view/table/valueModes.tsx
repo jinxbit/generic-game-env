@@ -1,0 +1,303 @@
+// Four map modes that read the board for one question each (Lior, 29 Dec 2026):
+//
+//  - Income: land shaded by what it pays its holder at Production, the money
+//    written on it (the figure of the area card and "Income and spending");
+//  - Development: each empire's land shaded by its place on the Progress track,
+//    its level at its capital with how many blue artefacts it has;
+//  - Governments: land in its holder's government's colour, each empire a shade
+//    of its own, the government's name across it, like the religion map;
+//  - Strength: land shaded by what the units there come to, with what standing
+//    there adds in defence (terrain, fort, city) beside it.
+//
+// A shade runs from dark to bright between the least and the most on the map
+// now, so differences show at any age of the game; the key says what the ends
+// are. Land the question doesn't concern stays muted. Only land is shaded (a
+// sea's outline takes in its islands); a sea keeps its figure. Income,
+// Development and Strength write their figure in the units' place
+// (../mapFigure.tsx), so units are not drawn there.
+//
+// Income, Development and Governments read the game as it is; Strength the
+// viewer's plan too, as the units on the map do. Another player's stack is
+// known by its top counter and height only, so its strength is a range
+// (engine/conflict.ts areaStrength), shaded by its middle.
+
+import { useState, type ReactNode } from 'react'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { areaStrength, type AreaStrength } from '../../engine/conflict.ts'
+import { incomeByArea } from '../../engine/production.ts'
+import { ageOfEmpire, governmentOf } from '../../engine/query.ts'
+import type { AreaId, Empire, EmpireId, GameData } from '../../types.ts'
+import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
+import { KINGDOM_FILL, unitColour } from '../Board.tsx'
+import { swatch } from '../counterStripes.tsx'
+import type { MapFigure } from '../mapFigure.tsx'
+import { mixColour } from '../mixColour.ts'
+import { empireArtefacts } from './ArtefactLine.tsx'
+import type { MapMode, Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
+
+/** What a mode shows on the map (../Board.tsx MapProps), and the ends of its scale. */
+export interface ValueMap {
+  tint: Record<AreaId, string>
+  names?: Record<AreaId, string>
+  figures?: Record<AreaId, MapFigure>
+  scale?: { low: number; high: number }
+}
+
+type ShadedMode = 'income' | 'development' | 'strength'
+
+/** Each scale's dark and bright end. None is red, which reads as disorder, or the blue of the sea, or the green of muted forest and fertile land. */
+const RAMP: Record<ShadedMode, [string, string]> = {
+  income: ['#57430a', '#fef08a'],
+  development: ['#3b1f6b', '#ddd6fe'],
+  strength: ['#5a2408', '#fdba74'],
+}
+
+const shadeOf = (mode: ShadedMode, value: number, { low, high }: { low: number; high: number }) => mixColour(...RAMP[mode], high > low ? (value - low) / (high - low) : 1)
+
+const GOVERNMENTS = ['autocracy', 'democracy', 'capitalism', 'socialism']
+const GOVERNMENT_COLOUR: Record<string, string> = { autocracy: '#a855f7', democracy: '#3b82f6', capitalism: '#eab308', socialism: '#f97316' }
+
+/** Steps from a colour for the empires sharing it, towards white (+) or black (−): slight, so it is still read as one colour. The religion map's too. */
+const SHADE_STEPS = [0, -0.22, 0.28, -0.4, 0.45, -0.55]
+/** A pale colour (Christianity's) only darkens: lightening it would change nothing. */
+const SHADE_STEPS_PALE = [0, -0.15, -0.3, -0.42, -0.52, -0.6]
+
+/** Each empire's shade of its group's colour (its religion, its government), a different one for each empire sharing it (Lior, 21 Dec 2026: "differentiate different empires by slight variation of colors"); none for an empire without a group. */
+export function groupShades(g: GameData, groupOf: (e: Empire) => string | null | undefined, colours: Record<string, string>): Map<EmpireId, string> {
+  const seen = new Map<string, number>()
+  const out = new Map<EmpireId, string>()
+  for (const e of Object.values(g.empires)) {
+    const group = groupOf(e)
+    if (!group) continue
+    const i = seen.get(group) ?? 0
+    seen.set(group, i + 1)
+    const base = colours[group]
+    const steps = isPale(base) ? SHADE_STEPS_PALE : SHADE_STEPS
+    const step = steps[i % steps.length]
+    out.set(e.id, step === 0 ? base : mixColour(base, step < 0 ? '#0b1220' : '#ffffff', Math.abs(step)))
+  }
+  return out
+}
+
+function isPale(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 200
+}
+
+/** Each land area an empire holds, with the empire. */
+function heldLand(g: GameData): { area: AreaId; e: Empire }[] {
+  return g.map.areas.flatMap((a) => {
+    const h = g.areas[a.id]?.heldBy
+    const e = a.kind === 'land' && h && h !== 'kingdom' ? g.empires[h] : undefined
+    return e ? [{ area: a.id, e }] : []
+  })
+}
+
+const colourOf = (g: GameData, who: EmpireId | 'kingdom') => (who === 'kingdom' ? KINGDOM_FILL : unitColour(g.empires[who].counterSet))
+
+/** Money with a half as ½: an area's share before its empire's one rounding (04.008). */
+const money = (v: number) => `$${Math.floor(v) || v % 1 === 0 ? Math.floor(v) : ''}${v % 1 ? '½' : ''}`
+
+function incomeMap(t: Table): ValueMap {
+  const { g } = t
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  const lines = Object.values(g.empires).flatMap((e) => incomeByArea(t.ctx, e).map((x) => ({ ...x, e })))
+  const scale = { low: 0, high: Math.max(0, ...lines.filter((x) => land.has(x.area)).map((x) => x.value)) }
+  const out: ValueMap = { tint: {}, figures: {}, scale }
+  for (const { area, value, e } of lines) {
+    if (land.has(area)) out.tint[area] = shadeOf('income', value, scale)
+    // Water that pays nothing would only fill the seas with zeros.
+    if (land.has(area) || value) out.figures![area] = { text: money(value), colour: colourOf(g, e.id) }
+  }
+  return out
+}
+
+/** The blue artefacts an empire has, from its own markers or the Progress track. */
+const blueOf = (t: Table, e: Empire): string[] => [...new Set(empireArtefacts(t.ctx, e).map((x) => x.id))].filter((id) => ARTEFACT_BY_ID[id]?.colour === 'blue')
+
+function developmentMap(t: Table): ValueMap {
+  const { g } = t
+  const held = heldLand(g)
+  const levels = held.map((x) => x.e.level)
+  const scale = { low: Math.min(...levels), high: Math.max(...levels) }
+  const out: ValueMap = { tint: {}, names: {}, figures: {}, scale }
+  for (const { area, e } of held) {
+    out.tint[area] = shadeOf('development', e.level, scale)
+    out.names![area] = e.name
+  }
+  for (const e of new Set(held.map((x) => x.e))) {
+    const own = held.filter((x) => x.e === e).map((x) => x.area)
+    const blue = blueOf(t, e).length
+    out.figures![own.find((a) => a === e.capital) ?? own[0]] = { text: String(e.level), colour: colourOf(g, e.id), ...(blue ? { extra: { sign: 'blue' as const, text: String(blue) } } : {}) }
+  }
+  return out
+}
+
+const governmentShades = (g: GameData) => groupShades(g, governmentOf, GOVERNMENT_COLOUR)
+
+function governmentMap(t: Table): ValueMap {
+  const shades = governmentShades(t.g)
+  const out: ValueMap = { tint: {}, names: {} }
+  for (const { area, e } of heldLand(t.g)) {
+    const shade = shades.get(e.id)
+    if (!shade) continue
+    out.tint[area] = shade
+    out.names![area] = ARTEFACT_BY_ID[governmentOf(e)!].name
+  }
+  return out
+}
+
+const middle = (u: { low: number; high: number }) => (u.low + u.high) / 2
+const rangeText = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`)
+const defenceOf = (s: AreaStrength) => s.defence.reduce((sum, m) => sum + m.value, 0)
+
+function strengthMap(t: Table): ValueMap {
+  const g = t.view
+  const all = g.map.areas.flatMap((a) => {
+    const s = areaStrength(t.viewCtx, a.id, t.me)
+    return s ? [{ area: a, s }] : []
+  })
+  const scale = { low: 0, high: Math.max(0, ...all.map(({ s }) => (s.units ? middle(s.units) : 0))) }
+  const out: ValueMap = { tint: {}, figures: {}, scale }
+  for (const { area, s } of all) {
+    if (area.kind === 'land' && s.units) out.tint[area.id] = shadeOf('strength', middle(s.units), scale)
+    const plus = defenceOf(s)
+    out.figures![area.id] = { text: s.units ? rangeText(s.units.low, s.units.high) : '?', colour: colourOf(g, s.who), ...(plus ? { extra: { sign: 'shield' as const, text: `${plus > 0 ? '+' : ''}${plus}` } } : {}) }
+  }
+  return out
+}
+
+/** The four modes' maps; null in any other mode. */
+export function valueMap(t: Table): ValueMap | null {
+  switch (t.mode) {
+    case 'income':
+      return incomeMap(t)
+    case 'development':
+      return developmentMap(t)
+    case 'governments':
+      return governmentMap(t)
+    case 'strength':
+      return strengthMap(t)
+    default:
+      return null
+  }
+}
+
+/** The modes that write a figure where the units stand. */
+export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength'
+
+/** "Strength 8, +5 defending: terrain (mountain) 2, city 3", on the area card while the Strength map is on. */
+export function StrengthLine({ t, area }: { t: Table; area: AreaId }) {
+  const s = areaStrength(t.viewCtx, area, t.me)
+  if (!s?.units) return null
+  const plus = defenceOf(s)
+  return (
+    <div data-testid="area-strength">
+      Strength <strong className="text-orange-300">{rangeText(s.units.low, s.units.high)}</strong>
+      {plus !== 0 && (
+        <>
+          , defending <strong className="text-orange-300">{rangeText(s.units.low + plus, s.units.high + plus)}</strong>
+          <span className="text-neutral-400"> ({s.defence.filter((m) => m.value).map((m) => `${m.label} ${m.value > 0 ? '+' : ''}${m.value}`).join(', ')})</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+const TITLE: Partial<Record<MapMode, string>> = { income: 'Area income', development: 'Development', governments: 'Governments', strength: 'Unit strength' }
+
+/** The mode's key, under the mode bar. Open at first on a desktop, folded on a phone, like the religion map's; folded, the scale stays in sight. */
+export function ValueKey({ t, map, compact = false }: { t: Table; map: ValueMap; compact?: boolean }) {
+  const [open, setOpen] = useState(!compact)
+  const title = TITLE[t.mode] ?? ''
+  const unit = (v: number) => (t.mode === 'income' ? money(v) : t.mode === 'development' ? `level ${v}` : String(v))
+  const ramp = t.mode === 'governments' ? null : RAMP[t.mode as ShadedMode]
+  const some = Object.keys(map.tint).length > 0
+  return (
+    <div className={`pointer-events-auto max-w-xs rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200 ${compact ? 'self-start' : ''}`} role="group" aria-label={title}>
+      <button type="button" className="flex w-full items-center justify-between gap-2 text-left text-neutral-300 hover:text-white" aria-expanded={open} onClick={() => setOpen(!open)} title={open ? 'Hide the key' : 'Show the key'}>
+        <span className="font-semibold">{title}</span>
+        <span aria-hidden>{open ? '▴' : '▾'}</span>
+      </button>
+      {ramp && some && map.scale && (
+        <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+          {map.scale.high > map.scale.low && (
+            <>
+              {unit(map.scale.low)}
+              <span className="h-2.5 w-24 rounded-sm" style={{ background: `linear-gradient(to right, ${ramp[0]}, ${ramp[1]})` }} aria-hidden />
+            </>
+          )}
+          {unit(map.scale.high)}
+        </div>
+      )}
+      {open && (
+        <div className="mt-1 max-h-[40vh] overflow-y-auto">
+          {t.mode === 'income' && <Note>What each area pays at Production, on its holder’s colour, before anything halves the empire’s whole income.</Note>}
+          {t.mode === 'strength' && (
+            <Note>
+              On the holder’s colour, what its units come to: the front of half of them, the support of the rest. Beside the shield, what defending there adds: terrain, fort, city. A range: units hidden under another player’s top counter, shaded by its middle. Not counted: cards and what hangs on the attacker.
+            </Note>
+          )}
+          {t.mode === 'development' && <DevelopmentRows t={t} />}
+          {t.mode === 'governments' && <GovernmentRows t={t} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const Note = ({ children }: { children: ReactNode }) => <div className="text-[11px] leading-snug text-neutral-400">{children}</div>
+
+/** Every empire on the board, the most advanced first: its level and age, and its blue artefacts by name. */
+function DevelopmentRows({ t }: { t: Table }) {
+  const empires = [...new Set(heldLand(t.g).map((x) => x.e))].sort((a, b) => b.level - a.level)
+  if (!empires.length) return <Note>No empire on the board yet.</Note>
+  return (
+    <>
+      {empires.map((e) => (
+        <div key={e.id} className="py-0.5">
+          <span {...empireHover(t, e.id)}>
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: swatch(unitColour(e.counterSet)) }} aria-hidden />
+            <span className="font-semibold">{e.name}</span>
+          </span>{' '}
+          <span className="text-neutral-400">
+            level {e.level}, age {ageOfEmpire(e)}
+          </span>
+          {blueOf(t, e).map((id) => (
+            <span key={id} className="ml-1.5 inline-block whitespace-nowrap text-sky-200" title={artefactTitle(id)}>
+              <ArtefactIcon id={id} /> {ARTEFACT_BY_ID[id].name}
+            </span>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
+
+/** Each government with the empires under it in their own shades, then the empires with none. */
+function GovernmentRows({ t }: { t: Table }) {
+  const shades = governmentShades(t.g)
+  const empires = Object.values(t.g.empires)
+  const names = (of: Empire[]) =>
+    of.map((e, i) => (
+      <span key={e.id} className="whitespace-nowrap" {...empireHover(t, e.id)}>
+        {i > 0 && ', '}
+        {shades.has(e.id) && <span className="mr-0.5 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: shades.get(e.id) }} aria-hidden />}
+        {e.name}
+      </span>
+    ))
+  const none = empires.filter((e) => !governmentOf(e))
+  return (
+    <>
+      {GOVERNMENTS.map((id) => ({ id, of: empires.filter((e) => governmentOf(e) === id) }))
+        .filter((x) => x.of.length)
+        .map(({ id, of }) => (
+          <div key={id} className="py-0.5">
+            <span className="font-semibold" title={artefactTitle(id)}>{ARTEFACT_BY_ID[id].name}</span> <span className="text-neutral-400">· {names(of)}</span>
+          </div>
+        ))}
+      <div className="py-0.5 text-neutral-400">{none.length ? <>No government · {names(none)}</> : empires.length ? null : 'No empire on the board yet.'}</div>
+    </>
+  )
+}

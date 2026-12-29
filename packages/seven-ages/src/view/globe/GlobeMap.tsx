@@ -24,6 +24,7 @@ import { stackChips } from '../grid/GridMap.tsx'
 import { REST } from '../grid/whenStill.ts'
 import { keyBlocked } from '../keyHints.tsx'
 import { FertileIcon } from '../landMarks.tsx'
+import { Figure, figureWidth } from '../mapFigure.tsx'
 import { DEFAULT_LAYERS, hasSiteRow, SiteRow, siteRowWidth, stacksIn, StackToken, TOKEN, type Layers } from '../MapPieces.tsx'
 import { NEUTRAL_NAME, realmGroups } from '../realmLabels.ts'
 import { touchPlacementNow } from '../tooltip.tsx'
@@ -75,6 +76,9 @@ interface Pin {
 /** Pixels per map unit the pieces are drawn at: their largest size, so scaling only ever shrinks them. */
 const UNIT = 3.4
 
+/** A figure's height (../mapFigure.tsx), in map units. */
+const FIGURE_H = 7.5
+
 /** The size of an area's name on screen. */
 const NAME = 12
 
@@ -87,18 +91,19 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const stacks = game && layers.units ? stacksIn(game, area.id, me) : []
   const hasSite = hasSiteRow(game, area, layers)
   const badge = p.badges?.[area.id]
-  if (nameless && !stacks.length && !hasSite && !badge) return null
+  const figure = p.figures?.[area.id]
+  if (nameless && !stacks.length && !hasSite && !badge && !figure) return null
   // The Contents list's chips: each kind of unit with its count; else one counter per stack.
   const chips = p.contents && game ? stacks.flatMap((s) => stackChips(game, area.id, s)) : []
   const cell = p.contents ? 8 : TOKEN + 3
   const count = p.contents ? chips.length : stacks.length
   const perRow = Math.max(2, Math.ceil(Math.sqrt(count * 1.6)))
   const rows = Math.ceil(count / perRow)
-  const w = Math.max(24, hasSite && game ? siteRowWidth(game, area, 5, layers) + 2 : 0, Math.min(count, perRow) * cell + 8)
+  const w = Math.max(24, figure ? figureWidth(figure, FIGURE_H) + 2 : 0, hasSite && game ? siteRowWidth(game, area, 5, layers) + 2 : 0, Math.min(count, perRow) * cell + 8)
   const siteH = hasSite ? 6 : 0
-  const h = siteH + rows * cell + 2
+  const h = siteH + (figure ? FIGURE_H : rows * cell) + 2
   const land = area.kind === 'land'
-  const pieces = hasSite || count > 0
+  const pieces = hasSite || count > 0 || Boolean(figure)
   const at = (i: number) => {
     const inRow = Math.min(perRow, count - Math.floor(i / perRow) * perRow)
     return { x: w / 2 - (inRow * cell) / 2 + (i % perRow) * cell + 0.5, y: siteH + 1 + Math.floor(i / perRow) * cell }
@@ -133,6 +138,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
         {pieces && game && (
           <svg width={w * UNIT} height={h * UNIT} viewBox={`0 0 ${w} ${h}`} className="block overflow-visible">
             {hasSite && <SiteRow g={game} area={area} cx={w / 2} cy={siteH / 2} h={5} layers={layers} />}
+            {figure && <Figure f={figure} cx={w / 2} y={siteH + 1} h={FIGURE_H} />}
             {p.contents
               ? chips.map((c, i) => {
                   const { x, y } = at(i)
@@ -301,7 +307,7 @@ function GlobeDrawing(props: MapProps) {
     const byArea = new Map(areas.map((x) => [x.key, x]))
     const realms = game ? realmPins(props, mesh, game, (id, r) => byArea.get(id)?.box?.(r) ?? { w: 0, h: 0 }, layers.units) : []
     return [...areas, ...realms, ...counts]
-  }, [mesh, map, game, props.me, layers, props.political, props.contents, props.tint, props.tintNames, props.badges, props.fade, props.arrows, moves]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mesh, map, game, props.me, layers, props.political, props.contents, props.tint, props.tintNames, props.figures, props.badges, props.fade, props.arrows, moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Draw the globe as the camera has it, and move the pins with it. */
   const draw = useRef(() => {})

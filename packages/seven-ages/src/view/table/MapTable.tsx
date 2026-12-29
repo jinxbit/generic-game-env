@@ -12,6 +12,7 @@
 // panel can move — to a dock, floating over the map, or popped out into a
 // second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
 // Political, Range, Religion, Zones (continents and regions, ./zones.tsx),
+// Income, Development, Governments and Strength (./valueModes.tsx),
 // Contents, and History: the map as it was, ./WorldHistory.tsx) and layers colour it for the question at hand, on
 // whichever view of it is picked (outlined, grid, or the globe,
 // ../globe/GlobeMap.tsx);
@@ -73,6 +74,7 @@ import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { GoalsPanel } from './GoalsPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders, StartPanel } from './Orders.tsx'
+import { groupShades, isFigureMode, ValueKey, valueMap } from './valueModes.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { actingOwnEmpire, AheadNoteInput, EmpireNotes, hasEmpireNote, useAheadNotes } from './AheadNote.tsx'
@@ -443,32 +445,8 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return out
 }
 
-/** Steps an empire's shade takes from its religion's colour, towards white (+) or black (−), one per empire of that faith in turn: slight, so the faith still reads at a glance (Lior, 21 Dec 2026: "differentiate different empires by slight variation of colors"). */
-const SHADE_STEPS = [0, -0.22, 0.28, -0.4, 0.45, -0.55]
-/** A pale colour (Christianity's) only darkens: lightening it would change nothing. */
-const SHADE_STEPS_PALE = [0, -0.15, -0.3, -0.42, -0.52, -0.6]
-
-/** Each empire with a religion: the shade of its first religion's colour its land is washed in, a different one for each empire sharing the faith. */
-function faithShades(g: GameData): Map<EmpireId, string> {
-  const seen = new Map<Religion, number>()
-  const out = new Map<EmpireId, string>()
-  for (const e of Object.values(g.empires)) {
-    const r = religionsOf(e)[0]
-    if (!r) continue
-    const i = seen.get(r) ?? 0
-    seen.set(r, i + 1)
-    const base = RELIGION_COLOUR[r]
-    const steps = isPale(base) ? SHADE_STEPS_PALE : SHADE_STEPS
-    const step = steps[i % steps.length]
-    out.set(e.id, step === 0 ? base : mixColour(base, step < 0 ? '#0b1220' : '#ffffff', Math.abs(step)))
-  }
-  return out
-}
-
-function isPale(hex: string): boolean {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 200
-}
+/** Each empire with a religion: the shade of its first religion's colour its land is washed in. */
+const faithShades = (g: GameData): Map<EmpireId, string> => groupShades(g, (e) => religionsOf(e)[0], RELIGION_COLOUR)
 
 /** The religion map's names: each faith written across the land its holders colour (not the faint temple-only land), like the political map's empire names (Lior, 20 Dec 2026). */
 function modeTintNames(t: Table): Record<AreaId, string> | undefined {
@@ -539,12 +517,16 @@ function ReligionKey({ t, compact = false }: { t: Table; compact?: boolean }) {
   )
 }
 
-const MODES: { id: MapMode; label: string }[] = [
+const MODES: { id: MapMode; label: string; title?: string }[] = [
   { id: 'terrain', label: 'Terrain' },
   { id: 'political', label: 'Political' },
   { id: 'range', label: 'Range' },
   { id: 'religion', label: 'Religion' },
   { id: 'zones', label: 'Zones' },
+  { id: 'income', label: 'Income', title: 'What each area pays at Production' },
+  { id: 'development', label: 'Development', title: 'Each empire’s level on the Progress track and its blue artefacts' },
+  { id: 'governments', label: 'Governments', title: 'Each empire’s government' },
+  { id: 'strength', label: 'Strength', title: 'How strong the units in each area are, and what defending there adds' },
   // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
   { id: 'contents', label: 'Contents' },
   // The political map at any past moment, with a timeline (./WorldHistory.tsx).
@@ -567,14 +549,17 @@ const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'cities', 'sites', 'artefact
 /** The flat religion maps always show the temples (they draw with sites and artefacts) and the holy sites. */
 const RELIGION_LAYERS: (keyof Layers)[] = ['cities', 'sites', 'artefacts', 'holySites']
 
+/** What the Strength map's defence comes from. */
+const STRENGTH_LAYERS: (keyof Layers)[] = ['cities', 'sites']
+
 /** The layers a mode draws whatever the toggles say. None on the globe, where the player may clear any of them to see the realms (Lior, 25 Dec 2026). */
 function fixedLayers(mode: MapMode, view: MapView): (keyof Layers)[] {
-  return view === 'globe' ? [] : mode === 'contents' ? CONTENTS_LAYERS : mode === 'religion' ? RELIGION_LAYERS : []
+  return view === 'globe' ? [] : mode === 'contents' ? CONTENTS_LAYERS : mode === 'religion' ? RELIGION_LAYERS : mode === 'strength' ? STRENGTH_LAYERS : []
 }
 
-/** The layers the map draws: the player's toggles, with the mode's own always on. */
+/** The layers the map draws: the player's toggles, with the mode's own always on, and no units where the mode writes its figure in their place. */
 function shownLayers(layers: Layers, mode: MapMode, view: MapView): Layers {
-  return { ...layers, ...Object.fromEntries(fixedLayers(mode, view).map((k) => [k, true])) }
+  return { ...layers, ...Object.fromEntries(fixedLayers(mode, view).map((k) => [k, true])), ...(isFigureMode(mode) ? { units: false } : {}) }
 }
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
@@ -622,7 +607,7 @@ function MapModeBar({ t, api, history, compact = false }: { t: Table; api: Table
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
       {fold}
       {hasGrid(t.g.map.id) && (
-        <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map or grid">
+        <div className="flex flex-wrap overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map or grid">
           {VIEWS.map((v) => (
             <button key={v.id} type="button" className={seg(mapViewOf(t, api) === v.id)} aria-pressed={mapViewOf(t, api) === v.id} onClick={() => pickView(v.id)} title={v.title}>
               {v.label}
@@ -630,20 +615,21 @@ function MapModeBar({ t, api, history, compact = false }: { t: Table; api: Table
           ))}
         </div>
       )}
-      <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
+      <div className="flex flex-wrap overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
         {MODES.filter((m) => (m.id !== 'contents' || hasGrid(t.g.map.id)) && (m.id !== 'history' || history)).map((m) => (
-          <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} onClick={() => t.setMode(m.id)}>
+          <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} title={m.title} onClick={() => t.setMode(m.id)}>
             {m.label}
           </button>
         ))}
       </div>
-      <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
+      <div className="flex flex-wrap overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
-          const off = l.key === 'homelands' && t.mode !== 'political' && t.mode !== 'history'
+          const figures = l.key === 'units' && isFigureMode(t.mode)
+          const off = figures || (l.key === 'homelands' && t.mode !== 'political' && t.mode !== 'history')
           const always = fixedLayers(t.mode, mapViewOf(t, api)).includes(l.key)
           const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${t.mode === 'religion' ? 'Religion' : 'Contents'}` : l.title} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={figures ? 'This mode writes its numbers in the units’ place' : off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${MODES.find((m) => m.id === t.mode)?.label}` : l.title} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -946,6 +932,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
   const tint = useMemo(() => modeTint(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const tintNames = useMemo(() => modeTintNames(drawn), [t.mode, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
+  const values = useMemo(() => valueMap(drawn), [t.mode, t.state, drawn.g, drawn.view, t.me]) // eslint-disable-line react-hooks/exhaustive-deps
   const mapView = mapViewOf(t, api)
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode, mapView), [api.layout.layers, t.mode, mapView])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
@@ -1050,9 +1037,10 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           layers={layers}
           openStacks={api.layout.openStacks}
           political={t.mode === 'political' || t.mode === 'history'}
-          tint={zones?.tint ?? tint}
-          muted={t.mode === 'religion' || t.mode === 'zones'}
-          tintNames={zones?.names ?? tintNames}
+          tint={values?.tint ?? zones?.tint ?? tint}
+          muted={t.mode === 'religion' || t.mode === 'zones' || values !== null}
+          tintNames={values ? values.names : (zones?.names ?? tintNames)}
+          figures={values?.figures}
           shade={shade}
           highlight={highlight}
           mergeHighlight={mergeHighlight}
@@ -1075,6 +1063,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
           {t.mode === 'religion' && <ReligionKey t={drawn} compact={compact} />}
           {t.mode === 'zones' && <ZoneKey t={t} compact={compact} />}
+          {values && <ValueKey key={t.mode} t={drawn} map={values} compact={compact} />}
           {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
         </div>

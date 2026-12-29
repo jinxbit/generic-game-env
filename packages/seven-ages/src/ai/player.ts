@@ -735,7 +735,8 @@ function raceText(ctx: Ctx, me: PlayerId, ev: Evaluator): string {
 }
 
 /** What a position is worth to one of the player's empires, by the glory alone: see `gloryAhead`. */
-type Judged = (then: Ctx, act: ActionKind) => number
+/** With `looked` only about the most it can be, with so many of the areas in danger looked at (`leftBeside`). */
+type Judged = (then: Ctx, act: ActionKind, looked?: number) => number
 
 /**
  * The glory a position leads to (Lior, 28 Dec 2026, on the basic goal: "greedily increase glory", and "Maybe the greed should choose a goal"): what the
@@ -750,9 +751,20 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const hurt = weapon(ctx, me, ev.turns)
     const family = kin(ctx, me, id, ev.turns)
     const security = ev.goals.find((x) => x.id === 'security')
-    judged = (then, act) => {
+    const losses: Losses = new Map()
+    /** What there is to a position beside `left`, which is asked for again and again. */
+    const told = new Map<ActionKind, WeakMap<Ctx, { safe: number; ends: { ctx: Ctx; chance: number; held: number; family: number }[] }>>()
+    const tell = (then: Ctx, act: ActionKind) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (WEIGHTS.beside ? 0 : (security?.worth(then, ev.harvest(then)) ?? 0))
-      return safe + (act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]).reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns) + lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns) + family(x.ctx)), 0)
+      const ends = act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]
+      return { safe, ends: ends.map((x) => ({ ...x, held: lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns), family: family(x.ctx) })) }
+    }
+    judged = (then, act, looked) => {
+      const of = told.get(act) ?? new WeakMap()
+      told.set(act, of)
+      let known = of.get(then)
+      if (!known) of.set(then, (known = tell(then, act)))
+      return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked) + x.held + x.family), 0)
     }
     known.set(id, judged)
   }
@@ -766,12 +778,20 @@ function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
   if (!won.size) return 1
   return 1 - WEIGHTS.beside * Math.max(0, ...weakest(sorted(then), id, turns, IN_DANGER).filter((x) => won.has(x.area)).map((x) => x.chance))
 }
+/** What each area would cost an empire if it fell: the least that was found in the positions of a decision looked at so far. */
+type Losses = Map<AreaId, number>
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number): number => (WEIGHTS.beside ? onceFor(ctx, ['left', id, turns], () => leftBeside(ctx, id, turns)) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = new Map(), looked = IN_DANGER): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
-/** The areas most in danger are looked at one by one: what the empire could earn without each, by the chance that it falls (./analysis/falls.ts). */
-function leftBeside(position: Ctx, id: EmpireId, turns: number): number {
+/**
+ * The areas most in danger are looked at one by one: what the empire could earn without each, by the chance that it falls (./analysis/falls.ts).
+ *
+ * That takes a whole forecast each, half the time of a late turn (29 Dec 2026). With `looked` only so many are looked at, and what comes out is about the
+ * most the position can be worth, for a plan to be passed over that is worth less than the best even so: what an area costs hardly differs between the plans
+ * of a decision, so for the others it goes by the least it was in `losses`. One not looked at yet may even be a burden, as when it upsets the empire's religion.
+ */
+function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number): number {
   const ctx = sorted(position)
   const own = Object.values(ctx.g.units).filter((u) => u.empireId === id)
   if (!own.length) return 0
@@ -789,8 +809,16 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number): number {
     // What is left of an empire that would only cost glory is given up.
     return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
   }
-  return all - WEIGHTS.beside * weakest(ctx, id, turns, IN_DANGER).reduce((n, { area, chance, by }) => n + chance * (all - taken(area, by)), 0)
+  const danger = onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER))
+  return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
+    if (i >= looked) return n + chance * ((losses.get(area) ?? 0) - SLACK)
+    const loss = onceFor(ctx, ['loss', id, turns, area], () => all - taken(area, by))
+    losses.set(area, Math.min(loss, losses.get(area) ?? Infinity))
+    return n + chance * loss
+  }, 0)
 }
+/** By how much less an area may cost in one plan than in all looked at before: in two late turns this changed no move, only what was told of one it didn't make. */
+const SLACK = 1
 /**
  * The chance that an empire with a single area lives through the next turns. One battle ends it, so it is what stands next door that counts, not what befell
  * such empires on average (`foothold`): the Crusaders came to Palestine beside eight Assyrian units, 96% against them, the turn after the Phoenicians had
@@ -837,7 +865,14 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
 const CLEARLY = 0.15
 
 /** A plan with what it leads to: its worth, what it leaves without enough of a guard, and what it is worth once that is lost. */
-interface Weighed<T> { x: T; worth: number; open: Map<AreaId, Attack>; lost: (areas: AreaId[]) => number }
+interface Weighed<T> {
+  x: T
+  /** What it is worth, worked out once somebody asks, or about the most it can be (`Judged`). */
+  worth: (looked?: number) => number
+  open: Map<AreaId, Attack>
+  /** What it is worth with some areas lost, or about the most it can be. */
+  lost: (areas: AreaId[]) => (looked?: number) => number
+}
 
 /**
  * The guard comes first: whoever leaves the capital, the homeland or a paying temple open, though another plan would hold it, is judged as if it were lost
@@ -866,38 +901,53 @@ function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
     }
     return out
   }
-  const lost = (then: Ctx, act: ActionKind, areas: AreaId[], by: Map<AreaId, Attack>): number => judged(fallen(then, id, areas.map((area) => ({ area, by: by.get(area)! }))), act)
+  const lost = (then: Ctx, act: ActionKind, areas: AreaId[], by: Map<AreaId, Attack>): ((looked?: number) => number) => {
+    const after = fallen(then, id, areas.map((area) => ({ area, by: by.get(area)! })))
+    return (looked) => judged(after, act, looked)
+  }
   return {
     open,
-    lost: (then: Ctx, act: ActionKind, areas: AreaId[]) => lost(then, act, areas, open(then, act)),
+    lost,
     /** The best of the plans, `best` unless another is better by `clearly`. */
     pick<T>(all: Weighed<T>[], best: Weighed<T>, clearly: number): Weighed<T> {
+      if (all.length === 1) return best
       const held = dear.filter((a) => all.some((x) => !x.open.has(a)))
-      const worth = (x: Weighed<T>) => {
+      /** What it is worth; null if that can't be `least` or more. What it leaves open can only make it worth less. */
+      const worth = (x: Weighed<T>, least: number): number | null => {
+        if (!canBe(x.worth, least)) return null
         const gone = held.filter((a) => x.open.has(a))
-        return gone.length && x.worth > -Infinity ? x.worth + WEIGHTS.guard * Math.min(0, x.lost(gone) - x.worth) : x.worth
+        if (!gone.length || x.worth() === -Infinity) return x.worth()
+        const by = (then: number) => x.worth() + WEIGHTS.guard * Math.min(0, then - x.worth())
+        const lost = x.lost(gone)
+        return canBe((looked) => by(lost(looked)), least) ? by(lost()) : null
       }
       if (!clearly) {
         // The most hopeful first: once one is worth as much as the next only hopes for, the rest needn't be looked at. Of equals `best`, then the earlier one.
         const before = (x: Weighed<T>, y: Weighed<T>) => x === best || (y !== best && all.indexOf(x) < all.indexOf(y))
         let first: { x: Weighed<T>; n: number } | null = null
-        for (const x of [...all].sort((a, b) => (a.worth === b.worth ? 0 : b.worth - a.worth))) {
-          if (first && x.worth < first.n) break
-          const n = worth(x)
+        const hopes = new Map(all.map((x) => [x, x.worth(0)]))
+        for (const x of [...all].sort((a, b) => (hopes.get(a) === hopes.get(b) ? 0 : hopes.get(b)! - hopes.get(a)!))) {
+          const n = worth(x, first?.n ?? -Infinity)
+          if (n === null) continue
           if (!first || n > first.n || (n === first.n && before(x, first.x))) first = { x, n }
         }
         return first!.x
       }
-      let [most, top] = [best, worth(best)]
+      let [most, top] = [best, worth(best, -Infinity)!]
       for (const x of all) {
-        // What it leaves open can only make it worth less, and to work that out takes a whole forecast.
-        if (x === best || x.worth <= top + clearly) continue
-        const n = worth(x)
-        if (n > top + clearly) [most, top] = [x, n]
+        const n = x === best ? null : worth(x, top + clearly)
+        if (n !== null && n > top + clearly) [most, top] = [x, n]
       }
       return most
     },
   }
+}
+
+/** Whether something can be worth `least`, with one more of the areas in danger looked at as long as it seems so. */
+function canBe(worth: (looked?: number) => number, least: number): boolean {
+  if (least === -Infinity) return true
+  for (let looked = 0; looked < IN_DANGER; looked++) if (worth(looked) < least) return false
+  return worth() >= least
 }
 
 /** The position with some of an empire's areas taken, by those who came for them; with its capital goes the treasury. */
@@ -919,21 +969,19 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   const judged = gloryAhead(now, me, ev, id)
   const seen = new Set<string>()
   const print = (x: T) => JSON.stringify([x.state.game.units, x.state.game.areas, x.state.game.empires[id]])
-  const worthOf = (x: T) => {
-    const then = readingContext(x.state)
-    if (act === 'civilise' && feedsOthers(now, then, id, founded(x)).length) return -Infinity
-    return judged(then, act) + (act === 'production' ? marchTo(then, id, judged) : 0)
-  }
+  const worthOf = (then: Ctx, looked?: number) => judged(then, act, looked) + (act === 'production' ? marchTo(then, id, judged, looked) : 0)
   const guard = guards(now, me, id, judged)
   const tried: Weighed<T>[] = []
-  const weigh = (x: T): Weighed<T> => {
+  const weigh = (x: T, more = 0): Weighed<T> => {
     const then = readingContext(x.state)
-    const one = { x, worth: worthOf(x), open: guard.open(then, act), lost: (areas: AreaId[]) => guard.lost(then, act, areas) }
+    const never = act === 'civilise' && feedsOthers(now, then, id, founded(x)).length > 0
+    let known: number | null = never ? -Infinity : null
+    const open = guard.open(then, act)
+    const one = { x, worth: (looked?: number) => known ?? (looked === undefined ? (known = worthOf(then) + more) : worthOf(then, looked) + more), open, lost: (areas: AreaId[]) => guard.lost(then, act, areas, open) }
     tried.push(one)
     return one
   }
-  const first = weigh(usual)
-  first.worth += CLEARLY
+  const first = weigh(usual, CLEARLY)
   let best = first
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
@@ -1228,17 +1276,25 @@ const HANDED_ON = 3
  * What the next Manoeuvre could add to a position by taking the free land in reach, a turn away. An empire with one unit in every area can't march at all,
  * so units and a march after them look like nothing each: the Norte Chico stood five turns that way beside eight free areas.
  */
-function marchTo(then: Ctx, id: EmpireId, judged: Judged): number {
-  if (!WEIGHTS.sense || !WEIGHTS.marching || !then.g.empires[id]) return 0
+function marchTo(then: Ctx, id: EmpireId, judged: Judged, looked?: number): number {
+  const known = MARCHED.get(judged) ?? new WeakMap<Ctx, Ctx | null>()
+  MARCHED.set(judged, known)
+  let on = known.get(then)
+  if (on === undefined) known.set(then, (on = marchedOn(then, id)))
+  return on ? MODEL.each * Math.max(0, judged(on, 'production', looked) - judged(then, 'production', looked)) : 0
+}
+const MARCHED = new WeakMap<Judged, WeakMap<Ctx, Ctx | null>>()
+function marchedOn(then: Ctx, id: EmpireId): Ctx | null {
+  if (!WEIGHTS.sense || !WEIGHTS.marching || !then.g.empires[id]) return null
   const ctx = sorted(then)
   const steps = spreading(ctx, id, [], (area) => (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id))
-  if (!steps.length) return 0
+  if (!steps.length) return null
   const { ctx: trial } = new Trial(ctx)
   for (const { unitIds, path } of steps.flat()) {
     for (const u of unitIds) trial.g.units[u] = { ...trial.g.units[u], area: path[0] }
     if (!trial.g.areas[path[0]].heldBy) trial.g.areas[path[0]].heldBy = id
   }
-  return MODEL.each * Math.max(0, judged(sorted(trial), 'production') - judged(then, 'production'))
+  return sorted(trial)
 }
 
 /**
@@ -1365,7 +1421,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     })
     for (const { act, then, by, open } of acts) {
       const gone = [...open.keys()].filter((a) => acts.some((x) => !x.open.has(a)))
-      const cost = gone.length ? WEIGHTS.guard * Math.min(0, guard.lost(then, by, gone) - judged(then, by)) : 0
+      const cost = gone.length ? WEIGHTS.guard * Math.min(0, guard.lost(then, by, gone, open)() - judged(then, by)) : 0
       worth.set(act, worth.get(act)! + cost)
       // A marker that does nothing leaves it as open as a Destiny does: the Chams sat a turn out with their capital open, as every action but that one was judged with it lost.
       if (act === 'destiny') worth.set('start', USELESS + cost)

@@ -162,6 +162,8 @@ interface Contest {
   joining: [number, number][][]
   /** Whose category it is: the empire's own, or a sister's it stands in the way of. */
   of: Empire
+  /** What values were found to be worth, by turns from now: `placesAt`. */
+  known: Map<number, number>[]
 }
 
 /** Its state a few turns on, in the abstract. */
@@ -464,7 +466,13 @@ function faithAfter(ctx: Ctx, e: Empire, times: number, room: Room): Faith[] {
 const AREAS: GloryCategory['kind'][] = ['areas', 'nonEuropean']
 
 /** What a value is worth among the rivals of `t` turns from now. */
-const placesAt = (x: Contest, v: number, t: number) => expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places, x.joining[t])
+function placesAt(x: Contest, v: number, t: number): number {
+  // A forecast asks for the same few values again and again.
+  const known = (x.known[t] ??= new Map())
+  let n = known.get(v)
+  if (n === undefined) known.set(v, (n = expectedPlaces(v, x.rivals.map((r) => r.then[t]), x.places, x.joining[t])))
+  return n
+}
 
 /**
  * `turns`: Harvests left, this turn's included. `hand`: whether its owner's cards may be looked at. `only`: try no other first action than this one, which
@@ -488,6 +496,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       category, alone, of, now, most, out: !alone && !line, places: category.n ?? 1,
       value: alone ? now : (rows.find((r) => r.empireId === of.id)?.value ?? 0),
       rivals: rows.filter((r) => r.empireId !== of.id).map((r) => ({ empire: empires[r.empireId], value: r.value, then: grown(empires[r.empireId], r.value) })),
+      known: [],
       joining: WEIGHTS.whole && !alone && line ? joining(ctx, category, Object.keys(empires).length - 1 - rows.filter((r) => r.empireId !== of.id && r.value > 0).length, far) : [],
     }
   }
@@ -632,17 +641,25 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     besides.forEach((x, i) => {
       const more = valueOf(x, i, s)
       if (more <= 0) return
-      const others = x.rivals.map((r) => r.then[t])
-      const mine = x.rivals.findIndex((r) => r.empire.id === e.id)
-      const own = mine >= 0 ? others[mine] : 0
-      const without = expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places, x.joining[t])
-      const value = (categoryValue(ctx, e, x.category) ?? 0) + more
-      if (value <= own) return
-      if (mine >= 0) others[mine] = value
-      else others.push(value)
-      n += without - expectedPlaces(x.value + room.growth(x.of, x.category, t), others, x.places, x.joining[t])
+      const known = (taken[i][t] ??= new Map())
+      let by = known.get(more)
+      if (by === undefined) known.set(more, (by = cost(x, more, t)))
+      n += by
     })
     return n
+  }
+  const taken: Map<number, number>[][] = besides.map(() => [])
+  const cost = (x: Contest, more: number, t: number): number => {
+    const others = x.rivals.map((r) => r.then[t])
+    const mine = x.rivals.findIndex((r) => r.empire.id === e.id)
+    const own = mine >= 0 ? others[mine] : 0
+    const grown = x.value + room.growth(x.of, x.category, t)
+    const without = expectedPlaces(grown, others, x.places, x.joining[t])
+    const value = (categoryValue(ctx, e, x.category) ?? 0) + more
+    if (value <= own) return 0
+    if (mine >= 0) others[mine] = value
+    else others.push(value)
+    return without - expectedPlaces(grown, others, x.places, x.joining[t])
   }
 
   // ---- one action more
@@ -661,7 +678,15 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   /** Units still to build before an attack is likely to win. */
   const missing = (t: Target) => (t.force ? Math.max(0, Math.ceil((WEIGHTS.battleTie - t.force[MARCHES - 1].lead) / front)) : t.units)
   const took = (s: Sketch, t: Target) => s.got.some((x) => x.area === t.area)
-  const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !took(s, t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+  // What brings the most for the units it takes comes first, sorted once for all sketches.
+  const wanted = targets.filter((t) => !t.sister && t.worth > 0.02).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+  const open = (s: Sketch, marches: number) => wanted.filter((t) => reached(s, t, marches) && !took(s, t))
+  const fights = targets.filter((t) => t.force).sort((a, b) => b.worth - a.worth)
+  /** The place most worth fighting for that it hasn't got, and by how many marches it could be there. */
+  const goalOf = (s: Sketch, marches: number): { t: Target; at: number } | null => {
+    for (const t of fights) if (!took(s, t)) for (let at = marches; at <= MARCHES; at++) if (reached(s, t, at)) return { t, at }
+    return null
+  }
   // Land without glory still feeds more units.
   const poor = targets.filter((t) => !t.sister && t.worth <= 0.02 && t.land && !t.holder && t.income > 1).sort((a, b) => a.steps - b.steps || b.income - a.income)
   const act = (s: Sketch, what: Act): Sketch | null => {
@@ -670,8 +695,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       if (!s.land && !s.ships) return null
       const next = { ...s, marches: s.marches + 1, got: [...s.got] }
       // Whoever is on the way to a place worth more doesn't settle by the road.
-      const goal = targets.filter((t) => t.force && !took(s, t)).map((t) => ({ t, at: Array.from({ length: MARCHES }, (_, i) => i + 1).find((k) => k >= next.marches && reached(next, t, k)) })).filter((x) => x.at).sort((a, b) => b.t.worth - a.t.worth)[0]
-      const kept = goal && goal.at! > next.marches ? { worth: goal.t.worth, units: armed(s, goal.t, goal.at!).units } : null
+      const goal = goalOf(s, next.marches)
+      const kept = goal && goal.at > next.marches ? { worth: goal.t.worth, units: armed(s, goal.t, goal.at).units } : null
       for (const plain of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
         const t = armed(s, plain, next.marches)
         const left = t.land ? next.land : next.ships
@@ -703,7 +728,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       }
       if (has('cavalry')) buy('cavalry', horse, 4)
       if (has('ships')) buy('ship', ship, 4)
-      const aims = targets.filter((t) => !t.sister && t.worth > 0.02 && !took(s, t) && t.steps <= MODEL.march * (s.marches + 2)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+      const aims = wanted.filter((t) => !took(s, t) && t.steps <= MODEL.march * (s.marches + 2))
       let [forLand, forShips] = [-s.land, -s.ships]
       for (const t of aims) if (missing(t) < 6) { if (t.land) forLand += missing(t); else forShips += missing(t) }
       buy('land', foot, Math.max(0, forLand))
@@ -730,15 +755,26 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   if (has('progress') || (scarce && levels > 0.5 && goodsAt({ ...start, trades: 1 }).foot.length > goodsNow.foot.length)) kinds.push('trade')
   /** At a Harvest: what the sketch says beside religion, and what of it is likely with religion, for the empire alone and on balance. */
   interface Rate { worldly: number; worldlyNet: number; likely: number; likelyNet: number; creed: number; creedNet: number }
-  const rated = (s: Sketch, steps: number, parts: number[], was?: Rate, t = steps): Rate => {
-    const f = faith[s.civilised]
-    const all = sumOf(parts)
-    const [creed, creedNet] = [f.glory, f.glory + f.sisters - f.rivals]
-    const [worldly, worldlyNet] = [all - creed, net(s, t, all) - creedNet]
-    if (!was) return { worldly, worldlyNet, creed, creedNet, likely: all, likelyNet: worldlyNet + creedNet }
-    return { worldly, worldlyNet, creed, creedNet, likely: hoped(was.likely, worldly - was.worldly, steps) + creed - was.creed, likelyNet: hoped(was.likelyNet, worldlyNet - was.worldlyNet, steps) + creedNet - was.creedNet }
+  const rated = ({ all, worldly, worldlyNet, creed, creedNet }: Point, steps: number, was?: Rate): Rate =>
+    !was ? { worldly, worldlyNet, creed, creedNet, likely: all, likelyNet: worldlyNet + creedNet }
+      : { worldly, worldlyNet, creed, creedNet, likely: hoped(was.likely, worldly - was.worldly, steps) + creed - was.creed, likelyNet: hoped(was.likelyNet, worldlyNet - was.worldlyNet, steps) + creedNet - was.creedNet }
+  /** A sketch at a Harvest. Actions in another order often come to the same one, so each is worked out once: three in five of them came up again in a late turn. */
+  interface Point { sketch: Sketch; parts: number[]; all: number; worldly: number; worldlyNet: number; creed: number; creedNet: number; next?: { what: Act; point: Point }[] }
+  const points = new Map<string, Point>()
+  const pointOf = (s: Sketch, t: number): Point => {
+    let key = `${t} ${s.age} ${s.marches} ${s.land} ${s.ships} ${s.budget} ${s.surplus} ${s.built.land} ${s.built.cavalry} ${s.built.ship} ${s.civilised} ${s.trades}`
+    for (const x of s.got) key += ` ${x.area} ${x.chance}`
+    let point = points.get(key)
+    if (!point) {
+      const f = faith[s.civilised]
+      const parts = partsOf(s, t)
+      const all = sumOf(parts)
+      const [creed, creedNet] = [f.glory, f.glory + f.sisters - f.rivals]
+      points.set(key, (point = { sketch: s, parts, all, creed, creedNet, worldly: all - creed, worldlyNet: net(s, t, all) - creedNet }))
+    }
+    return point
   }
-  interface Way { acts: Act[]; sketch: Sketch; rates: Rate[]; sum: number; parts: number[][] }
+  interface Way { acts: Act[]; point: Point; rates: Rate[]; sum: number; parts: number[][] }
   const still = Array.from({ length: far }, (_, t) => partsOf(start, t + 1))
   /** By the source of glory that each way raises most. */
   const aims = new Map<number, { way: Way; rise: number }>()
@@ -765,32 +801,49 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       if (main >= 0 && (!known || finish(w) > finish(known.way) + 1e-6)) aims.set(main, { way: w, rise })
       return
     }
-    let any = false
-    for (const what of t > 1 ? kinds : only ? [only] : [...kinds, 'wait' as const]) {
-      const done = act(w.sketch, what)
-      const sketch = done && { ...done, age: w.acts.length + 1 }
-      if (!sketch) continue
-      any = true
-      go(w, what, sketch, t)
+    for (const { what, point } of nextOf(w.point, t)) {
+      const rate = rated(point, stepsTo(what, w.acts[t - 2], t), w.rates[t - 2] ?? outset)
+      note(rate.likely, t, point.sketch)
+      walk({ acts: [...w.acts, what], point, rates: [...w.rates, rate], parts: [...w.parts, point.parts], sum: w.sum + rate.likelyNet })
     }
-    if (!any) go(w, 'production', w.sketch, t)
   }
-  const outset = rated(start, 1, partsOf(start, 1))
-  const go = (w: Way, what: Act, sketch: Sketch, t: number) => {
-    const parts = partsOf(sketch, t)
-    // Building and then marching is one step: a Production brings no glory by itself.
-    const rate = rated(sketch, t - (what === 'manoeuvre' && w.acts[t - 2] === 'production' ? 1 : 0), parts, w.rates[t - 2] ?? outset, t)
-    note(rate.likely, t, sketch)
-    walk({ acts: [...w.acts, what], sketch, rates: [...w.rates, rate], parts: [...w.parts, parts], sum: w.sum + rate.likelyNet })
+  /** The same where only what the best way comes to is asked for. */
+  let most: number | null = null
+  const run = (from: Point, t: number, was: Rate, before: Act | undefined, sum: number) => {
+    if (t > far) {
+      const n = sum + after * was.likelyNet
+      if (most === null || n > most + 1e-6) most = n
+      return
+    }
+    for (const { what, point } of nextOf(from, t)) {
+      const rate = rated(point, stepsTo(what, before, t), was)
+      run(point, t + 1, rate, what, sum + rate.likelyNet)
+    }
   }
-  walk({ acts: [], sketch: start, rates: [], parts: [], sum: 0 })
-  const first = [...best].map(([what, w]) => ({ act: what, value: finish(w) })).sort((a, b) => b.value - a.value)
-  const way = best.get(first[0].act)!
+  /** What each action leads to. */
+  const nextOf = (from: Point, t: number): { what: Act; point: Point }[] => {
+    if (from.next) return from.next
+    const next = (t > 1 ? kinds : only ? [only] : [...kinds, 'wait' as const]).flatMap((what) => {
+      const done = act(from.sketch, what)
+      return done ? [{ what, point: pointOf({ ...done, age: t }, t) }] : []
+    })
+    return (from.next = next.length ? next : [{ what: 'production', point: pointOf(from.sketch, t) }])
+  }
+  // Building and then marching is one step: a Production brings no glory by itself.
+  const stepsTo = (what: Act, before: Act | undefined, t: number) => t - (what === 'manoeuvre' && before === 'production' ? 1 : 0)
+  const origin = pointOf(start, 1)
+  const outset = rated(origin, 1)
   let idle = 0
   for (let t = 1; t <= far; t++) idle += net(start, t)
   idle += after * net(start, far)
   // Whoever asks about one action alone reads no more than what it comes to.
-  if (only) return { empireId, now: 0, coming: 0, near, potential, by, acts: way.acts, curve: [], value: finish(way), idle, first, sisters: 0, categories: [], aims: [] }
+  if (only) {
+    run(origin, 1, outset, undefined, 0)
+    return { empireId, now: 0, coming: 0, near, potential, by, acts: [only], curve: [], value: most!, idle, first: [{ act: only, value: most! }], sisters: 0, categories: [], aims: [] }
+  }
+  walk({ acts: [], point: origin, rates: [], parts: [], sum: 0 })
+  const first = [...best].map(([what, w]) => ({ act: what, value: finish(w) })).sort((a, b) => b.value - a.value)
+  const way = best.get(first[0].act)!
 
   // ---- told by category
   const later = Math.min(NEAR, far)
@@ -801,13 +854,13 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     const grown = x.alone ? x.now : placesAt(x, x.value + (x.value > 0 ? room.growth(e, x.category, later) : 0), later)
     return {
       id: idOf(x.category),
-      label: labelOf(ctx, x.category), now: x.now, coming: x.out ? 0 : grown, near: gloryOf(x, i, way.sketch, later), potential: gloryOf(x, i, top, by), most: x.most, value: x.value, reach,
+      label: labelOf(ctx, x.category), now: x.now, coming: x.out ? 0 : grown, near: gloryOf(x, i, way.point.sketch, later), potential: gloryOf(x, i, top, by), most: x.most, value: x.value, reach,
       ahead: x.rivals.filter((r) => r.then[by] >= reach && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 4).map((r) => ({ name: r.empire.name, empireId: r.empire.id, value: r.value, sister: r.empire.owner === e.owner })),
       ...(area ? { areas: { free: near.filter((t) => !t.holder).length, beatable: near.filter((t) => t.holder && !t.sister && t.units <= units.length + 3).length, strong: near.filter((t) => t.holder && !t.sister && t.units > units.length + 3).length, sisters: near.filter((t) => t.sister).length } } : {}),
     }
   })
-  const creed = faith[way.sketch.civilised]
-  if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faithGlory(ctx, e), coming: faith[0].glory, near: faith[Math.min(way.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
+  const creed = faith[way.point.sketch.civilised]
+  if (faith[0].glory || creed.glory) categories.push({ id: 'religion', label: 'Religion', now: faithGlory(ctx, e), coming: faith[0].glory, near: faith[Math.min(way.point.sketch.civilised, later)].glory, potential: creed.glory, most: Math.max(creed.glory, faith[far].glory), value: 0, reach: top.civilised, ahead: [] })
   return {
     empireId, now: gloryNow(ctx, e), coming: paidThen(ctx, e, later, room), near, potential, by, acts: way.acts, curve: way.rates.map((x) => x.likely), value: finish(way), idle, first, sisters: costs(top, by) - creed.sisters,
     ...(creed.religion ? { religion: { religion: creed.religion, adopt: creed.adopt, leave: Boolean(creed.leave), glory: creed.glory - faith[0].glory, hands: creed.hands, risk: creed.sure - creed.glory, civilises: faith.indexOf(creed), income: creed.income } } : {}),

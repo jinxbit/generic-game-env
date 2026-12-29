@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { joining } from '../ai/analysis/newcomers.ts'
 import { potentialOf } from '../ai/analysis/potential.ts'
 import { expectedPlaces } from '../ai/evaluate.ts'
+import { stacksOf } from '../ai/goals/strike.ts'
 import { tuned, WEIGHTS } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
@@ -22,6 +23,18 @@ beforeAll(() => {
 }, 60_000)
 
 const seen = (s: GameState, id: string) => tuned({ ...WEIGHTS, greedy: 1, sense: 1, whole: 1 }, () => potentialOf(readingContext(s), id, 6))
+
+describe('units aboard a ship', () => {
+  it('are no stack that could march', () => {
+    const [id, unit] = Object.entries(early.game.units).find(([, u]) => u.empireId !== 'kingdom')!
+    const s = arrange(early, (g) => {
+      for (const u of Object.values(g.units)) if (u.empireId === unit.empireId) u.aboard = id
+    })
+    const stacks = stacksOf(readingContext(s))
+    expect([...stacks.values()].flatMap((x) => [...x.values()]).every((x) => x.length > 0)).toBe(true)
+    expect(stacks.has(unit.empireId)).toBe(false)
+  })
+})
 
 describe('what an empire may expect', () => {
   it('counts the religion a Religious leader can start', () => {

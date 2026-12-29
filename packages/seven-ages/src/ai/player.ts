@@ -758,6 +758,8 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
 function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number, quick = false): { action: GameAction; glory: number; weak: boolean } | null {
   const now = readingContext(state)
   const hurt = weapon(now, me)
+  // Two empires that want the same land "take space from each other" (Lior, 28 Dec 2026): what the player's others could still earn counts as well.
+  const others = quick ? [] : empiresOf(now, me).map((e) => ({ id: e.id, before: potentialOf(now, e.id, turns).value }))
   const found = rankStarts(state, me, ev, quick).flatMap(({ action, id, built }) => {
     if (!id) return []
     // A start that has to fight for its land is as good as the average of a few battles, not as one of them happened to go.
@@ -766,10 +768,12 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     const fights = units.some((u) => u.empireId !== id && lands.has(u.area))
     const ends = Array.from({ length: fights ? BATTLES : 1 }, (_, i) => quietly(() => setUp(state, action, i + 1))).filter((x) => x !== null)
     if (!ends.length) return []
-    let [glory, value] = [0, 0]
+    // Of places about as good, not the one beside where another empire from the hand is to start: it would find its land taken by the player's own.
+    const beside = now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
+    let [glory, value] = [-beside * ends.length, 0]
     for (const end of ends) {
       const then = readingContext(end)
-      glory += lasting(turns) * hurt(then)
+      glory += lasting(turns) * hurt(then) + SETTLES * others.reduce((n, x) => n + (end.game.empires[x.id] ? potentialOf(then, x.id, turns).value : 0) - x.before, 0)
       if (!end.game.empires[id]) continue
       const promise = potentialOf(then, id, turns).value
       value += promise

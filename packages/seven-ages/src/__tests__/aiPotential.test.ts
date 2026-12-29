@@ -5,6 +5,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { foothold, footing, potentialOf, sharesOf } from '../ai/analysis/potential.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
+import { judge } from '../ai/goals/index.ts'
+import { rankStarts } from '../ai/plans.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
@@ -172,6 +174,36 @@ describe('cities under temples', () => {
     const by = (act: string) => p.first.find((x) => x.act === act)!.value
     expect(by('civilise')).toBeGreaterThan(by('wait'))
     expect(p.religion?.religion).toBe('judaism')
+  })
+})
+
+describe('where to start an empire', () => {
+  it('looks at more places of a card that offers many than the two with the most units, and keeps off land another card in the hand will want', () => {
+    const me = Object.keys(placing.game.players)[0] as PlayerId
+    const raiders = ALL_CARDS.find((c) => c.empire.name === 'Sea People')!
+    const starting = (hand: number[]): GameState => {
+      const s = arrange(placing, (g) => {
+        g.players[me].hand = hand
+        const mine = new Set(Object.values(g.empires).filter((e) => e.owner === me).map((e) => e.id))
+        for (const u of Object.values(g.units)) if (u.empireId && mine.has(u.empireId)) delete g.units[u.id]
+        for (const l of Object.values(g.leaders)) if (l.empireId && mine.has(l.empireId)) delete g.leaders[l.id]
+        for (const a of Object.values(g.areas)) if (a.heldBy && mine.has(a.heldBy as EmpireId)) Object.assign(a, { heldBy: null, city: 0, temple: null, capitalOf: null })
+        for (const id of mine) delete g.empires[id]
+        g.markers = [{ id: 'now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }, { id: 'later', owner: me, face: 'discard', empireId: null, flipped: false, usedAs: null }]
+        g.step = { kind: 'startEmpire', marker: 'now', player: me }
+      })
+      return { ...s, pendingPlayerIds: [me] }
+    }
+    const state = starting([raiders.id])
+    const places = tuned({ greedy: 1 }, () => rankStarts(state, me, judge(contextFor(state, null), me)).map((x) => x.action.starts?.join()))
+    expect(new Set(places).size).toBeGreaterThan(2)
+    const alone = tuned({ greedy: 1 }, () => chooseMove(state, me))
+    if (alone.type !== 'START_EMPIRE') throw new Error(alone.type)
+    const [place] = alone.starts!
+    const rival = ALL_CARDS.find((c) => c.id !== raiders.id && c.empire.starts.includes(place))
+    if (!rival) throw new Error(`no card starts in ${place}`)
+    const both = tuned({ greedy: 1 }, () => chooseMove(starting([raiders.id, rival.id]), me))
+    expect(both.type === 'START_EMPIRE' && both.cardId === raiders.id && both.starts?.includes(place)).toBe(false)
   })
 })
 

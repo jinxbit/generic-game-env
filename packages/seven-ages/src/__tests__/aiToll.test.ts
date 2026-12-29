@@ -3,7 +3,7 @@
 // how far its forecast lets units march is what the rules allow.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { paces } from '../ai/analysis/potential.ts'
+import { paces } from '../ai/analysis/paces.ts'
 import { chooseMove } from '../ai/player.ts'
 import { tuned, type Weights } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'

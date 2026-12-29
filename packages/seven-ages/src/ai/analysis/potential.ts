@@ -27,14 +27,15 @@ import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from 
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionContest, ambitionStanding, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
-import { landCost } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
 import { paidThen } from '../ahead.ts'
-import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft } from '../evaluate.ts'
+import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft, winOdds } from '../evaluate.ts'
 import { faithGlory, gloryNow } from '../goals/sources.ts'
 import { Trial } from '../goals/prize.ts'
+import { hostsOf, MARCHES, strengthBy } from './campaign.ts'
+import { paces } from './paces.ts'
 import { Room } from '../room.ts'
 import { tradeOdds } from '../trades.ts'
 import { counts } from '../units.ts'
@@ -143,8 +144,9 @@ export interface Aim {
 }
 
 /** `steps`: from any area of its own, where new units may come up; `far`: from the nearest with a unit to spare now. */
+/** `force`: with WEIGHTS.campaign, what it could bring against who holds it by its first, second, … march (./campaign.ts); `way`: what a crossing leaves of the chance. */
 /** `goes`: the chance each turn that somebody else takes it first. */
-interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean }
+interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean; force?: { lead: number; units: number }[]; way?: number }
 
 interface Contest {
   category: GloryCategory
@@ -193,40 +195,6 @@ export function labelOf(ctx: Ctx, c: GloryCategory): string {
 
 const holderOf = (ctx: Ctx, a: AreaId): EmpireId | 'kingdom' | null => ctx.g.areas[a]?.heldBy ?? ctx.unitsByArea?.get(a)?.[0]?.empireId ?? null
 
-/**
- * How many steps off each area is, two to a Manoeuvre, by the movement points of the empire's best land unit and ship and what the rules ask to enter each
- * area (engine/manoeuvre.ts `landCost`): the first area of a march is an odd step, any after it even. In 32 games only 36% of the free areas two away
- * could be marched to in one go, so land counted on was often a march further (29 Dec 2026).
- */
-export function paces(ctx: Ctx, e: Empire, from: AreaId[], through: (a: AreaId) => boolean, may: (a: AreaId) => boolean): Map<AreaId, { steps: number; via: AreaId }> {
-  const m = ix(ctx)
-  const land = (a: AreaId) => m.area.get(a)!.kind === 'land'
-  const best = (ships: boolean) => Math.max(...Object.values(ctx.g.units).filter((u) => u.empireId === e.id && (unitType(u.type).cls === 'ship') === ships).map((u) => statsOf(u).move), 1)
-  const [foot, sail] = [best(false), best(true)]
-  /** The share of a march it takes to enter an area; its units are carried ashore. */
-  const cost = (to: AreaId, prev: AreaId) => (!land(to) || !land(prev) ? 1 / sail : landCost(ctx, e, to, false) / foot)
-  interface Stop { area: AreaId; marches: number; used: number; steps: number; via: AreaId }
-  const out = new Map<AreaId, Stop>()
-  const open: Stop[] = from.map((area) => ({ area, marches: 0, used: 1, steps: 0, via: area }))
-  while (open.length) {
-    let i = 0
-    for (let k = 1; k < open.length; k++) if (open[k].marches < open[i].marches || (open[k].marches === open[i].marches && open[k].used < open[i].used)) i = k
-    const [at] = open.splice(i, 1)
-    if (out.has(at.area)) continue
-    out.set(at.area, at)
-    if (at.steps && !through(at.area)) continue
-    for (const area of m.neighbours.get(at.area) ?? []) {
-      if (out.has(area) || !may(area)) continue
-      const c = cost(area, at.area)
-      if (c > 1) continue
-      const on = at.used + c <= 1 + 1e-9
-      const marches = on ? at.marches : at.marches + 1
-      if (marches <= 4) open.push({ area, marches, used: on ? at.used + c : c, steps: 2 * marches - (on ? 0 : 1), via: at.area })
-    }
-  }
-  return out
-}
-
 /** The areas an empire could go for, further and further off, over those nobody holds. */
 function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: number, afloat: boolean, spare: AreaId[]): Target[] {
   const m = ix(ctx)
@@ -253,6 +221,7 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
   // By how it is come to: a way over water is less sure.
   const seen = new Map<AreaId, number>(own.map((a) => [a, land(a) ? 1 : MODEL.crossing]))
   const out: Target[] = []
+  let hosts: ReturnType<typeof hostsOf> | undefined
   /** Takes an area for a target, come to from another; true where one could go on from it. */
   const add = (a: AreaId, from: AreaId, steps: number): boolean => {
     const way = land(a) ? seen.get(from)! : MODEL.crossing
@@ -275,7 +244,7 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
     if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
     else {
       const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
-      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder })
+      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder, ...(WEIGHTS.campaign && land(a) && base.worth > 0.02 ? { force: strengthBy(ctx, e, (hosts ??= hostsOf(ctx, e)), a, holder), way } : {}) })
     }
     return false
   }
@@ -659,7 +628,19 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
 
   // ---- one action more
   const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0, age: 0 }
-  const reached = (s: Sketch, t: Target, marches: number) => (s.built.land + s.built.ship + s.built.cavalry ? t.steps : t.far) <= MODEL.march * marches - (t.holder ? 1 : 0)
+  /** An area somebody holds, with the units it takes and the chance by who can be there with this march. What is built since comes from the nearest area of its own. */
+  const armed = (s: Sketch, t: Target, marches: number): Target => {
+    if (!t.force) return t
+    const there = t.force[Math.min(marches, MARCHES) - 1]
+    const more = Math.ceil(t.steps / 2) <= marches ? s.built.land + s.built.cavalry : 0
+    const lead = there.lead + more * front
+    const chance = there.units + more ? winOdds(lead) : 0
+    // Of many who could come only as many go as should do.
+    return { ...t, units: Math.max(1, there.units + more - Math.floor(Math.max(0, lead - AMPLE) / front)), chance: chance >= LIKELY ? chance * (t.way ?? 1) : 0 }
+  }
+  const reached = (s: Sketch, t: Target, marches: number) => (t.force ? armed(s, t, marches).chance > 0 : (s.built.land + s.built.ship + s.built.cavalry ? t.steps : t.far) <= MODEL.march * marches - (t.holder ? 1 : 0))
+  /** Units still to build before an attack is likely to win. */
+  const missing = (t: Target) => (t.force ? Math.max(0, Math.ceil((WEIGHTS.battleTie - t.force[MARCHES - 1].lead) / front)) : t.units)
   const took = (s: Sketch, t: Target) => s.got.some((x) => x.area === t.area)
   const open = (s: Sketch, marches: number) => targets.filter((t) => !t.sister && t.worth > 0.02 && reached(s, t, marches) && !took(s, t)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
   // Land without glory still feeds more units.
@@ -669,9 +650,13 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     if (what === 'manoeuvre') {
       if (!s.land && !s.ships) return null
       const next = { ...s, marches: s.marches + 1, got: [...s.got] }
-      for (const t of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
+      // Whoever is on the way to a place worth more doesn't settle by the road.
+      const goal = targets.filter((t) => t.force && !took(s, t)).map((t) => ({ t, at: Array.from({ length: MARCHES }, (_, i) => i + 1).find((k) => k >= next.marches && reached(next, t, k)) })).filter((x) => x.at).sort((a, b) => b.t.worth - a.t.worth)[0]
+      const kept = goal && goal.at! > next.marches ? { worth: goal.t.worth, units: armed(s, goal.t, goal.at!).units } : null
+      for (const plain of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
+        const t = armed(s, plain, next.marches)
         const left = t.land ? next.land : next.ships
-        if (t.units > left) continue
+        if (t.units > left - (kept && t.land && t.worth < kept.worth && next.land >= kept.units ? kept.units : 0)) continue
         // One stays; the others go on, those that won.
         const used = 1 + Math.round((1 - t.chance) * (t.units - 1))
         if (t.land) next.land -= used
@@ -680,7 +665,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
         next.got.push(chance === t.chance ? t : { ...t, chance })
         next.surplus += chance * t.income
       }
-      return next.got.length > s.got.length ? next : null
+      // A march that only brings an army nearer counts as one if it has somewhere to come to.
+      return next.got.length > s.got.length || (kept && next.land >= kept.units) ? next : null
     }
     if (what === 'production') {
       const next = { ...s, built: { ...s.built } }
@@ -700,7 +686,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       if (has('ships')) buy('ship', ship, 4)
       const aims = targets.filter((t) => !t.sister && t.worth > 0.02 && !took(s, t) && t.steps <= MODEL.march * (s.marches + 2)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
       let [forLand, forShips] = [-s.land, -s.ships]
-      for (const t of aims) if (t.units < 6) { if (t.land) forLand += t.units; else forShips += t.units }
+      for (const t of aims) if (missing(t) < 6) { if (t.land) forLand += missing(t); else forShips += missing(t) }
       buy('land', foot, Math.max(0, forLand))
       buy('ship', ship, Math.max(0, forShips))
       if (has('landUnits')) buy('land', foot, 8)
@@ -813,6 +799,10 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
     }).filter((x) => x.gain >= A_GOAL).sort((a, b) => b.value - a.value),
   }
 }
+/** Odds below which an attack isn't part of a plan. */
+const LIKELY = 0.5
+/** By how much stronger an army is sent that is sure to win. */
+const AMPLE = 4
 /** A gain too small to be a goal: there is nothing to go for, and the empire may as well build, strike or make way. */
 const A_GOAL = 0.25
 const idOf = (c: GloryCategory): string => `${c.kind}|${c.areaKind ?? ''}|${c.region ?? ''}|${c.resource ?? ''}`

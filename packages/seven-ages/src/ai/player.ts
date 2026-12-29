@@ -43,8 +43,9 @@ import type { ActionKind, ActionMarker, AreaId, BuildPlanPart, CivilisePart, Emp
 import { matchingColour } from './colours.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { countsFor, type Aim, foothold, footing, forecast, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
 import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
-import { turnsLeft, winChance, type Evaluator } from './evaluate.ts'
+import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
@@ -1071,6 +1072,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
     for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n).flat()])
     if (WEIGHTS.storms) for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
+  if (WEIGHTS.campaign && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
   // Free land needs one unit, the rest stay at home: the Etruscans sent three to empty Gaul, and the Romans took the capital from the two left.
   const empty = (x: PlanMove) => x.unitIds.length > 1 && !Object.values(start.game.units).some((u) => u.area === x.path[x.path.length - 1])
   if (WEIGHTS.sense && moves.some(empty)) tried.push(moves.map((x) => (empty(x) ? { ...x, unitIds: x.unitIds.slice(0, 1) } : x)))
@@ -1180,6 +1182,45 @@ function marchTo(then: Ctx, id: EmpireId, judged: Judged): number {
   }
   return MODEL.each * Math.max(0, judged(sorted(trial), 'production') - judged(then, 'production'))
 }
+
+/**
+ * The first march of every stack that could come to an area worth fighting for: to its lost homeland, to land its card scores, or to the capital of the
+ * player in front. Those who are there already wait for the others unless they can win alone. No single unit's move told of such a way, so none was thought of.
+ */
+function campaigns(start: GameState, id: EmpireId): PlanMove[][] {
+  const ctx = sorted(readingContext(start))
+  const e = empire(ctx, id)
+  const hosts = hostsOf(ctx, e)
+  if (!hosts.length) return []
+  const scored = gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource')
+  const shares = sharesOf(ctx, e.owner)
+  const hearts = new Map(Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner && x.capital).map((x) => [x.capital!, shares.get(x.owner) ?? 0]))
+  const goals: { area: AreaId; by: number; worth: number }[] = []
+  for (const area of new Set(hosts.flatMap((h) => [...h.way.keys()]))) {
+    const holder = ctx.g.areas[area]?.heldBy ?? ctx.unitsByArea!.get(area)?.[0]?.empireId
+    if (!holder || holder === id || (holder !== 'kingdom' && (ctx.g.empires[holder].owner === e.owner || bound(ctx, id, holder)))) continue
+    const worth = (area === e.homeland ? 2 : 0) + 0.3 * scored.filter((c) => countsFor(ctx, e, c, area)).length + (hearts.get(area) ?? 0)
+    if (!worth) continue
+    const by = strengthBy(ctx, e, hosts, area, holder).findIndex((x) => x.units && winOdds(x.lead) >= LIKELY) + 1
+    if (by) goals.push({ area, by, worth: worth * MODEL.each ** by })
+  }
+  return goals.sort((a, b) => b.worth - a.worth).slice(0, CAMPAIGNS).flatMap(({ area, by }) => {
+    const march = (h: Host): PlanMove[] => {
+      const steps = h.way.get(area)?.steps ?? Infinity
+      if (Math.ceil(steps / 2) > by) return []
+      // Whoever could be there before the others stops next to it.
+      const path = firstMarch(h, area)
+      const way = by > 1 && path[path.length - 1] === area ? path.slice(0, -1) : path
+      const able = new Set(movableUnits(start.game, h.from).map((u) => u.id))
+      const unitIds = h.units.filter((u) => able.has(u.id)).map((u) => u.id)
+      return way.length && unitIds.length ? [{ unitIds, path: way }] : []
+    }
+    const all = hosts.flatMap(march)
+    return all.length ? [all, ...(all.length > 1 ? [hosts.flatMap(march).sort((a, b) => b.unitIds.length - a.unitIds.length).slice(0, 1)] : [])] : []
+  })
+}
+/** How many such goals are thought through. */
+const CAMPAIGNS = 4
 
 /**
  * Marches from one area into one next door that others hold: with everybody but a guard, and with as few as should win. The usual plan weighs units by

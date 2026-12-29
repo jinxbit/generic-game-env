@@ -35,6 +35,7 @@ import { movableUnits } from '../view/movePlanner.ts'
 import { actionEffect, areasOf, empiresOf, empire, gameAge, ix, leadersOf, landAreasOf, religionsOf, unitsIn, unitType } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { areaIncome } from '../engine/production.ts'
+import { ageOf, LAST_LEVEL } from '../data/progress.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -79,6 +80,13 @@ export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): 
   let x = thoughts.next([])
   while (!x.done) x = thoughts.next(x.value.map((piece) => thinkPiece(state, playerId, piece, seed)))
   return x.value
+}
+
+/** Whether the game is sure to end with this turn (12.001). */
+function lastTurn({ g, opts }: Ctx): boolean {
+  const empires = Object.values(g.empires)
+  return Boolean(g.ended) || (opts.endAfterTurn > 0 && g.turn >= opts.endAfterTurn) || (opts.endAtGlory > 0 && Object.values(g.players).some((p) => p.glory >= opts.endAtGlory))
+    || empires.some((e) => (e.level > LAST_LEVEL && e.passed49At !== null) || (opts.endAtAge > 0 && ageOf(e.level) >= opts.endAtAge))
 }
 
 /** A part of its thinking that needs nothing of the other parts. */
@@ -307,6 +315,11 @@ function* wishes(state: GameState, me: PlayerId, made: GameAction | null): Gener
       for (const e of empiresOf(ctx, me)) {
         const price = gloryPrice(ctx, e)
         const most = Math.floor(e.money / price)
+        // Money is worth nothing after the last Harvest.
+        if (most && WEIGHTS.sense && lastTurn(ctx)) {
+          purchases[e.id] = most
+          continue
+        }
         let value = ev.value(ctx)
         for (let n = 1; n <= most; n++) {
           e.money -= price
@@ -1174,7 +1187,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const heir = first.glory
   const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   const young = ctx.g.turn - empire(ctx, empireId).startedTurn < 3
-  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * (WEIGHTS.sense ? Math.max(1, ev.turns / USUAL) : 1)))
+  worth.set('discard', best + share * (heir - survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, young) - WEIGHTS.patience * (WEIGHTS.sense ? Math.max(1, ev.turns / USUAL) * (ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLED && gloryNow(sorted(ctx), empire(ctx, empireId)) <= 0 ? HAD_ITS_TIME : 1) : 1)))
 }
 
 /** Whether an action left an empire as it was, but for its money. */
@@ -1248,6 +1261,12 @@ const POOR = 0.7
 
 /** Turns left in the middle of the games that `patience` was found in. With more, both forecasts and their errors grow alike: the Vietnamese of a full game were given up the turn after their start, six units unmoved, for 9 glory in 40. */
 const USUAL = 7
+/**
+ * An empire that has been in play this long and earns nothing has had its time. Over their next six Harvests such empires earned 6 glory, those just started
+ * 10 to 13 (124 games, 29 Dec 2026, 9,900 cases): the forecast errs by about as much for both, so what is left to be patient for is the turn it takes.
+ */
+const SETTLED = 4
+const HAD_ITS_TIME = 0.3
 
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5

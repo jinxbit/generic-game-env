@@ -619,6 +619,14 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
   return out
 }
 
+/** What `ambitionExtras` comes to, without the places and rivals told: the computer player asks for it many thousand times a move. */
+export function extrasGlory(ctx: Ctx, e: Empire): { religion: number; hinduism: number } {
+  const religions = religionsOf(e)
+  if (!religions.length) return { religion: 0, hinduism: 0 }
+  const religion = religionLines(ctx, undefined, e).reduce((n, l) => n + (e.renouncedReligions.some((r) => l.what.endsWith(` of ${r}`)) ? 0 : l.glory), 0)
+  return { religion, hinduism: religions[0] === 'hinduism' ? hinduGlory(ctx, e, scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion) : 0 }
+}
+
 /** "cities 1st +2", "homeland lost −1", "grain +3". */
 function reason(l: HarvestLine): string {
   const sign = l.glory > 0 ? `+${l.glory}` : `−${-l.glory}`

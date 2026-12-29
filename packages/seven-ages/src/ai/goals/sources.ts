@@ -20,7 +20,7 @@
 
 import type { Ctx } from '../../engine/context.ts'
 import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from '../../engine/civilise.ts'
-import { ambitionContest, ambitionExtras, ambitionStanding, countsAsArea, gloryCategoriesOf, harvestWhat, resourceCounts } from '../../engine/harvest.ts'
+import { ambitionContest, ambitionExtras, ambitionStanding, countsAsArea, extrasGlory, gloryCategoriesOf, harvestWhat, resourceCounts, scoreEmpire } from '../../engine/harvest.ts'
 import { inRegion } from '../../engine/map.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
 import { areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, religionsOf, unitType } from '../../engine/query.ts'
@@ -114,12 +114,13 @@ export function placed(v: number, rivals: readonly number[], places: number): nu
 /** All that its religions pay at a Harvest: the icon on the card, temples, holy sites. */
 export function faithGlory(ctx: Ctx, e: Empire): number {
   const icons = gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'religion')
-  return icons.reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0) + ambitionExtras(ctx, e).filter((x) => x.what !== 'Hinduism').reduce((n, x) => n + x.glory, 0)
+  return icons.reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0) + extrasGlory(ctx, e).religion
 }
 
 /** What an empire would be paid at a Harvest now, by the rules' own count. */
 export function gloryNow(ctx: Ctx, e: Empire): number {
-  return gloryCategoriesOf(ctx, e).reduce((n, c) => n + ambitionStanding(ctx, e, c).glory, 0) + ambitionExtras(ctx, e).reduce((n, x) => n + x.glory, 0)
+  const { religion, hinduism } = extrasGlory(ctx, e)
+  return scoreEmpire(ctx, e).reduce((n, l) => n + l.glory, 0) + religion + hinduism
 }
 
 const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }

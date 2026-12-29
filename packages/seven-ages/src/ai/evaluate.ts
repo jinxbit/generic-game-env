@@ -24,7 +24,7 @@
 // the empire is named in `fresh`. ai.test.ts checks it against the rules.
 
 import { sorted, type Ctx } from '../engine/context.ts'
-import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, religiousValue, resourceCounts } from '../engine/harvest.ts'
+import { categoryValue, countsAsArea, extrasGlory, gloryCategoriesOf, religiousValue, resourceCounts } from '../engine/harvest.ts'
 import { crossingDefence } from '../engine/manoeuvre.ts'
 import { inRegion } from '../engine/map.ts'
 import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
@@ -833,7 +833,8 @@ const devotionOf = (ctx: Ctx, e: Empire): string => religionsOf(e).map((r) => (e
 
 /** Glory beyond the card's categories: temples, holy sites, Hinduism (engine/harvest.ts). */
 function extrasOf(ctx: Ctx, e: Empire): number {
-  return ambitionExtras(ctx, e).reduce((n, x) => n + x.glory, 0)
+  const { religion, hinduism } = extrasGlory(ctx, e)
+  return religion + hinduism
 }
 
 /**

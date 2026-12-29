@@ -1,0 +1,559 @@
+[
+ {
+  "id": 1,
+  "kind": "guard",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Erin",
+  "empire": "Babylonians",
+  "note": "",
+  "known": true,
+  "index": 65,
+  "check": "A.n('mesopotamia')>=3"
+ },
+ {
+  "id": 2,
+  "kind": "guard",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Dave",
+  "empire": "Oxus",
+  "note": "",
+  "known": true,
+  "index": 116,
+  "check": "A.n('oxiana')>=3"
+ },
+ {
+  "id": 3,
+  "kind": "guard",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Erin",
+  "empire": "Hellenes",
+  "note": "",
+  "known": true,
+  "index": 119,
+  "check": "A.n('greece')>=3"
+ },
+ {
+  "id": 4,
+  "kind": "guard",
+  "game": "logs/duel-7300003-10110.json.gz",
+  "seat": "Alice",
+  "empire": "Sumerians",
+  "note": "",
+  "known": true,
+  "index": 367,
+  "check": "A.n('mesopotamia')>=4"
+ },
+ {
+  "id": 5,
+  "kind": "guard",
+  "game": "logs/duel-7300005-10101.json.gz",
+  "seat": "Alice",
+  "empire": "Pharaonic",
+  "note": "",
+  "known": true,
+  "index": 775,
+  "check": "A.n('egypt')>=2"
+ },
+ {
+  "id": 6,
+  "kind": "guard",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Mitanni",
+  "note": "",
+  "known": true,
+  "index": 54,
+  "check": "A.n('alamut')>=3"
+ },
+ {
+  "id": 7,
+  "kind": "guard",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Erin",
+  "empire": "Assyrians",
+  "note": "",
+  "known": true,
+  "index": 62,
+  "check": "A.n('assyria')>=3"
+ },
+ {
+  "id": 8,
+  "kind": "guard",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Dave",
+  "empire": "Oxus",
+  "note": "",
+  "known": true,
+  "index": 151,
+  "check": "A.n('oxiana')>=3"
+ },
+ {
+  "id": 9,
+  "kind": "guard",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Erin",
+  "empire": "Phoenicians",
+  "note": "",
+  "known": true,
+  "index": 225,
+  "check": "A.n('syria')>=2"
+ },
+ {
+  "id": 10,
+  "kind": "guard",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Dave",
+  "empire": "Mitanni",
+  "note": "",
+  "known": true,
+  "index": 103,
+  "check": "A.n('alamut')>=3"
+ },
+ {
+  "id": 11,
+  "kind": "guard",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Erin",
+  "empire": "Babylonians",
+  "note": "",
+  "known": true,
+  "index": 59,
+  "check": "A.n('mesopotamia')>=3"
+ },
+ {
+  "id": 12,
+  "kind": "guard",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Alice",
+  "empire": "Pharaonic",
+  "note": "",
+  "known": true,
+  "index": 355,
+  "check": "A.n('egypt')>=2"
+ },
+ {
+  "id": 13,
+  "kind": "guard",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Alice",
+  "empire": "Amazons",
+  "note": "",
+  "known": true,
+  "turn": 10,
+  "plan": [
+   "production"
+  ]
+ },
+ {
+  "id": 14,
+  "kind": "guard",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Erin",
+  "empire": "Babylonians",
+  "note": "",
+  "known": true,
+  "turn": 7,
+  "plan": [
+   "production",
+   "manoeuvre"
+  ]
+ },
+ {
+  "id": 15,
+  "kind": "religion",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Dave",
+  "empire": "Pharaonic",
+  "note": "",
+  "known": true,
+  "index": 387,
+  "check": "!A.faith('pantheism')||A.temples('pantheism')>B.temples('pantheism')"
+ },
+ {
+  "id": 16,
+  "kind": "religion",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Alice",
+  "empire": "Amazons",
+  "note": "",
+  "known": true,
+  "index": 453,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 17,
+  "kind": "religion",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Dave",
+  "empire": "Qin",
+  "note": "",
+  "known": true,
+  "index": 602,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 18,
+  "kind": "religion",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Alice",
+  "empire": "Minoans",
+  "note": "",
+  "known": true,
+  "index": 867,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 19,
+  "kind": "religion",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Akkadians",
+  "note": "",
+  "known": true,
+  "index": 522,
+  "check": "!A.faith('pantheism')||A.temples('pantheism')>B.temples('pantheism')"
+ },
+ {
+  "id": 20,
+  "kind": "religion",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Picts",
+  "note": "",
+  "known": true,
+  "index": 709,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 21,
+  "kind": "religion",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Bantu",
+  "note": "",
+  "known": true,
+  "index": 773,
+  "check": "!A.faith('pantheism')||A.temples('pantheism')>B.temples('pantheism')"
+ },
+ {
+  "id": 22,
+  "kind": "religion",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Dave",
+  "empire": "Romans",
+  "note": "",
+  "known": true,
+  "index": 641,
+  "check": "!A.faith('pantheism')||A.temples('pantheism')>B.temples('pantheism')"
+ },
+ {
+  "id": 23,
+  "kind": "religion",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Bob",
+  "empire": "Andronovo",
+  "note": "",
+  "known": true,
+  "index": 696,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 24,
+  "kind": "religion",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Erin",
+  "empire": "Tamils",
+  "note": "",
+  "known": true,
+  "index": 759,
+  "check": "!A.faith('pantheism')||A.temples('pantheism')>B.temples('pantheism')"
+ },
+ {
+  "id": 25,
+  "kind": "religion",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Dave",
+  "empire": "Romans",
+  "note": "",
+  "known": true,
+  "index": 814,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 26,
+  "kind": "religion",
+  "game": "logs/g7300002-late.json.gz",
+  "seat": "Dave",
+  "empire": "Celts",
+  "note": "",
+  "known": true,
+  "index": 1409,
+  "check": "!A.faith('christianity')&&(!A.faith('buddhism')||A.temples('buddhism')>B.temples('buddhism'))"
+ },
+ {
+  "id": 27,
+  "kind": "religion",
+  "game": "logs/g7300006-14.json.gz",
+  "seat": "Carol",
+  "empire": "Amazons",
+  "note": "",
+  "known": true,
+  "index": 587,
+  "check": "!A.faith('judaism')||A.temples('judaism')>B.temples('judaism')"
+ },
+ {
+  "id": 28,
+  "kind": "several turns or empires",
+  "game": "logs/full-final.json.gz",
+  "seat": "Bob",
+  "empire": "Sea People",
+  "note": "",
+  "known": true,
+  "turn": 40,
+  "plan": [
+   "manoeuvre"
+  ]
+ },
+ {
+  "id": 29,
+  "kind": "several turns or empires",
+  "game": "logs/full-final.json.gz",
+  "seat": "Carol",
+  "empire": "Zhou",
+  "note": "",
+  "known": true,
+  "turn": 36,
+  "plan": [
+   "manoeuvre",
+   "production"
+  ]
+ },
+ {
+  "id": 30,
+  "kind": "several turns or empires",
+  "game": "logs/full-final.json.gz",
+  "seat": "Carol",
+  "empire": "Zhou",
+  "note": "",
+  "known": true,
+  "turn": 43,
+  "plan": [
+   "manoeuvre",
+   "production"
+  ]
+ },
+ {
+  "id": 31,
+  "kind": "several turns or empires",
+  "game": "logs/full-final.json.gz",
+  "seat": "Bob",
+  "empire": "Assyrians",
+  "note": "",
+  "known": true,
+  "turn": 46,
+  "plan": [
+   "discard"
+  ]
+ },
+ {
+  "id": 32,
+  "kind": "several turns or empires",
+  "game": "logs/duel-7300004-01011.json.gz",
+  "seat": "Bob",
+  "empire": "Xia",
+  "note": "",
+  "known": true,
+  "turn": 12,
+  "plan": [
+   "discard"
+  ]
+ },
+ {
+  "id": 33,
+  "kind": "several turns or empires",
+  "game": "logs/g7300002-14.json.gz",
+  "seat": "Carol",
+  "empire": "Elamites",
+  "note": "",
+  "known": true,
+  "turn": 6,
+  "plan": [
+   "manoeuvre",
+   "production"
+  ]
+ },
+ {
+  "id": 34,
+  "kind": "several turns or empires",
+  "game": "logs/g7300003-14.json.gz",
+  "seat": "Erin",
+  "empire": "Elamites",
+  "note": "",
+  "known": true,
+  "turn": 9,
+  "plan": [
+   "manoeuvre",
+   "production"
+  ]
+ },
+ {
+  "id": 35,
+  "kind": "several turns or empires",
+  "game": "logs/g7300005-14.json.gz",
+  "seat": "Dave",
+  "empire": "Norte Chico",
+  "note": "",
+  "known": true,
+  "turn": 9,
+  "plan": [
+   "production"
+  ]
+ },
+ {
+  "id": 36,
+  "kind": "several turns or empires",
+  "game": "logs/g7300006-14.json.gz",
+  "seat": "Carol",
+  "empire": "Norte Chico",
+  "note": "",
+  "known": true,
+  "turn": 12,
+  "plan": [
+   "manoeuvre"
+  ]
+ },
+ {
+  "id": 37,
+  "kind": "several turns or empires",
+  "game": "logs/g7300002-late.json.gz",
+  "seat": "Bob",
+  "empire": "Teotihuac",
+  "note": "",
+  "known": true,
+  "turn": 19,
+  "plan": [
+   "discard"
+  ]
+ },
+ {
+  "id": 38,
+  "kind": "odds",
+  "game": "logs/duel-7300004-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Kingdom of Israel",
+  "note": "",
+  "known": true,
+  "index": 730,
+  "check": "A.n('medina')>=1"
+ },
+ {
+  "id": 39,
+  "kind": "odds",
+  "game": "logs/g7300004-late.json.gz",
+  "seat": "Erin",
+  "empire": "Carthag",
+  "note": "",
+  "known": true,
+  "index": 1123,
+  "check": "A.n('greece')>0||A.all>=B.all"
+ },
+ {
+  "id": 40,
+  "kind": "odds",
+  "game": "logs/g7300006-14.json.gz",
+  "seat": "Dave",
+  "empire": "Hittites",
+  "note": "",
+  "known": true,
+  "index": 735,
+  "check": "A.n('ukraine')>=4||A.all>=B.all"
+ },
+ {
+  "id": 41,
+  "kind": "right as played",
+  "game": "logs/duel-7300005-10101.json.gz",
+  "seat": "Alice",
+  "empire": "Pharaonic",
+  "note": "",
+  "known": false,
+  "index": 407,
+  "check": "A.n('syria')>0"
+ },
+ {
+  "id": 42,
+  "kind": "right as played",
+  "game": "logs/duel-7300005-10101.json.gz",
+  "seat": "Dave",
+  "empire": "Akkadians",
+  "note": "",
+  "known": false,
+  "index": 845,
+  "check": "A.n('egypt')>0"
+ },
+ {
+  "id": 43,
+  "kind": "right as played",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Erin",
+  "empire": "Assyrians",
+  "note": "",
+  "known": false,
+  "index": 154,
+  "check": "A.n('mesopotamia')>0"
+ },
+ {
+  "id": 44,
+  "kind": "right as played",
+  "game": "logs/duel-7300010-01011.json.gz",
+  "seat": "Carol",
+  "empire": "Akkadians",
+  "note": "",
+  "known": false,
+  "index": 200,
+  "check": "A.n('assyria')>0"
+ },
+ {
+  "id": 45,
+  "kind": "right as played",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Dave",
+  "empire": "Sumerians",
+  "note": "",
+  "known": false,
+  "index": 409,
+  "check": "A.n('persia')>0"
+ },
+ {
+  "id": 46,
+  "kind": "right as played",
+  "game": "logs/duel-7300011-01100.json.gz",
+  "seat": "Alice",
+  "empire": "Lydians",
+  "note": "",
+  "known": false,
+  "index": 657,
+  "check": "A.n('asiaMinor')>0"
+ },
+ {
+  "id": 47,
+  "kind": "right as played",
+  "game": "logs/duel-7300003-01001.json.gz",
+  "seat": "Bob",
+  "empire": "Celts",
+  "note": "",
+  "known": false,
+  "index": 639,
+  "check": "A.n('caucasus')>0"
+ },
+ {
+  "id": 48,
+  "kind": "right as played",
+  "game": "logs/duel-7300003-10110.json.gz",
+  "seat": "Erin",
+  "empire": "Elamites",
+  "note": "",
+  "known": false,
+  "index": 494,
+  "check": "A.n('mesopotamia')>0"
+ }
+]

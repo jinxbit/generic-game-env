@@ -38,7 +38,7 @@
 // corner (data-key-corner) so it doesn't shift the shield. Enter commits (or
 // closes the result); Minimise keeps Esc and gets no key of its own.
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
@@ -50,7 +50,7 @@ import { UnitShield } from '../UnitShield.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
-import { cardAsked, CardQuestion } from './Orders.tsx'
+import { cardAsked } from './Orders.tsx'
 import { choiceMark } from '../alongside.ts'
 import { undone } from '../undone.ts'
 import { useKeyHints } from '../keyHints.tsx'
@@ -69,7 +69,29 @@ function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: n
   return out
 }
 
-export function CombatBoard({ t }: { t: Table }) {
+/** What the board asks of the table: little enough that a battle can be fought without one (../battles/BattlesPage.tsx). */
+export type BattleTable = Pick<Table, 'state' | 'g' | 'ctx' | 'me' | 'myTurn' | 'submitting' | 'act' | 'setPeek' | 'centre' | 'combatOpen' | 'setCombatOpen' | 'battleResult' | 'setBattleResult' | 'name' | 'areaName' | 'empireName'>
+
+const FRAME = 'flex flex-col overflow-hidden rounded-xl border border-rose-800'
+/** Over the map, clear of the phone's corner button. */
+const OVER_MAP = `pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto max-h-[calc(100%-5rem)] max-w-4xl bg-neutral-950/95 shadow-2xl min-[900px]:max-h-[calc(100%-2rem)] ${FRAME}`
+/** With no map under it: as high as its page leaves it. */
+const ALONE = `max-h-full min-h-0 w-full bg-neutral-950 ${FRAME}`
+
+/**
+ * A battle fought for practice, where the board is the whole page: `facts` stand under each side's name (there are no map and
+ * empire cards to look at), and a finished battle's result ends with `next`, the buttons for what to fight then.
+ */
+export interface Practice {
+  facts: { active: ReactNode; defender: ReactNode }
+  next: ReactNode
+}
+
+/**
+ * `question`: what a card asks before the battle goes on (./Orders.tsx CardQuestion).
+ * With `practice` there is nothing to minimise the board to, or to close its result for.
+ */
+export function CombatBoard({ t, question, practice }: { t: BattleTable; question?: ReactNode; practice?: Practice }) {
   const s = t.g.step
   const c = s.kind === 'conflicts' ? s.conflict : null
   const at = choiceMark(t.state, t.me)
@@ -95,7 +117,7 @@ export function CombatBoard({ t }: { t: Table }) {
   const interrupted = cardAsked(t)
   const ref = useRef<HTMLDivElement>(null)
   useKeyHints(ref, Boolean(c && t.combatOpen && !result), 1)
-  if (result) return <BattleResult t={t} event={result} />
+  if (result) return <BattleResult t={t} event={result} practice={practice} />
   if (!c) return null
   const committing = c.sub === 'commit' && mine !== null && !interrupted
   // Your units' values as they count in this conflict (terrain, specials, cards), not as printed.
@@ -171,7 +193,7 @@ export function CombatBoard({ t }: { t: Table }) {
     const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard)
     const leaders = Object.values(t.g.leaders).filter((l) => l.area === c.area && l.empireId === side.empireId)
     return (
-      <div className={`flex flex-col gap-2 rounded-lg border p-2 ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
+      <div className={`flex flex-col gap-2 rounded-lg border p-2 ${practice && me ? 'max-md:order-first' : ''} ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
         <div className="flex items-center gap-2">
           <div className={`relative flex h-14 w-10 shrink-0 items-center justify-center rounded text-xl font-bold ${card ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`} title={card ? `#${card.id} ${card.empire.name}` : 'Face-down'}>
             {card ? card.value : '?'}
@@ -181,9 +203,10 @@ export function CombatBoard({ t }: { t: Table }) {
             <div className="text-[10px] text-neutral-500 uppercase">{role}</div>
             <strong className="block truncate">{name(side)}</strong>
             <div className="text-xs text-neutral-400">
-              {t.name(side.player)}
-              {me ? ' (you)' : ''} · {side.ready ? 'committed ✓' : c.sub === 'commit' ? 'choosing…' : ''}
+              {practice && me ? 'You' : t.name(side.player)}
+              {me && !practice ? ' (you)' : ''} · {side.ready ? 'committed ✓' : c.sub === 'commit' ? 'choosing…' : ''}
             </div>
+            {practice && <div className="text-xs text-neutral-400">{side === c.active ? practice.facts.active : practice.facts.defender}</div>}
             {side.conflictDisorder > 0 && <div className="text-xs text-rose-300">{side.conflictDisorder} conflict disorder</div>}
             {leaders.length > 0 && (
               <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-neutral-300">
@@ -199,8 +222,11 @@ export function CombatBoard({ t }: { t: Table }) {
         </div>
         {me && committing ? (
           <>
-            {zone('front', 'Front line')}
-            {zone('support', 'Support')}
+            {/* Side by side, so that a phone shows both armies at once. */}
+            <div className={practice ? 'grid grid-cols-2 gap-2' : 'contents'}>
+              {zone('front', 'Front line')}
+              {zone('support', 'Support')}
+            </div>
             {zone('held', 'Held back')}
             {here?.notes.map((n) => (
               <div key={n} className="text-xs text-amber-200/80">
@@ -241,7 +267,7 @@ export function CombatBoard({ t }: { t: Table }) {
   }
   if (!t.combatOpen) return null
   return (
-    <div ref={ref} className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
+    <div ref={ref} className={practice ? ALONE : OVER_MAP} role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
         <strong className="text-base">Battle in {t.areaName(c.area)}</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs">Round {c.round}</span>
@@ -250,9 +276,11 @@ export function CombatBoard({ t }: { t: Table }) {
             Last round: {last.active.total} – {last.defender.total} · {last.loser === 'none' ? 'no losses' : last.loser === 'both' ? 'both lost' : `${last.loser === 'active' ? name(c.active) : name(c.defender)} lost`}
           </span>
         )}
-        <button type="button" data-key-role="none" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
-          ▁ Minimise
-        </button>
+        {!practice && (
+          <button type="button" data-key-role="none" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
+            ▁ Minimise
+          </button>
+        )}
       </div>
       <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 md:grid-cols-2">
         {column(c.active, 'Attacker')}
@@ -318,12 +346,13 @@ export function CombatBoard({ t }: { t: Table }) {
                 Destroy the nuke
               </button>
             )}
-            <span className="flex w-full flex-col items-start min-[900px]:ml-auto min-[900px]:w-auto min-[900px]:items-end">
+            {/* In practice beside the other buttons, which leaves a phone the room to show the other army. */}
+            <span className={`flex flex-col items-start min-[900px]:ml-auto min-[900px]:w-auto min-[900px]:items-end ${practice ? '' : 'w-full'}`}>
               <button type="button" data-key-submit className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
                 Commit {draft.committed.length || ''}
               </button>
               {commitWhy && draft.committed.length > 0 && <span className="text-xs text-rose-300">{commitWhy}</span>}
-              {!draft.committed.length && <span className="text-xs text-neutral-500">Click your shields to commit units.</span>}
+              {!draft.committed.length && !practice && <span className="text-xs text-neutral-500">Click your shields to commit units.</span>}
             </span>
           </div>
         )}
@@ -383,7 +412,7 @@ export function CombatBoard({ t }: { t: Table }) {
         )}
         {interrupted &&
           (t.me && t.myTurn ? (
-            <CardQuestion t={t} />
+            question
           ) : (
             <p className="text-sm text-amber-200">Cards first: waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.</p>
           ))}
@@ -400,28 +429,31 @@ export function CombatBoard({ t }: { t: Table }) {
 }
 
 /** A finished battle, from its 'battle' chronicle event: who holds the field, the losses, and every round. */
-function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
+function BattleResult({ t, event, practice }: { t: BattleTable; event: ChronicleEvent; practice?: Practice }) {
   const ref = useRef<HTMLDivElement>(null)
   useKeyHints(ref, true, 1)
   const d = (event.data ?? {}) as { rounds?: ConflictRound[]; sides?: { active: string; defender: string }; losses?: { active: number; defender: number }; winner?: 'active' | 'defender' | null }
   const names = d.sides ?? { active: 'Attacker', defender: 'Defender' }
   const area = event.areas?.[0]
   return (
-    <div ref={ref} className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
+    <div ref={ref} className={practice ? ALONE : OVER_MAP} role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-3 py-2">
         <strong className="text-base">Battle of {area ? t.areaName(area) : '?'} — over</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-200">
           {d.winner === null ? 'Both armies destroyed' : d.winner ? `${d.winner === 'active' ? names.active : names.defender} hold the field` : event.text}
           {d.losses ? ` · losses ${names.active} ${d.losses.active}, ${names.defender} ${d.losses.defender}` : ''}
         </span>
-        <button type="button" data-key-submit className="rounded bg-rose-700 min-[900px]:ml-auto px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Enter or Esc)">
-          Close
-        </button>
+        {!practice && (
+          <button type="button" data-key-submit className="rounded bg-rose-700 min-[900px]:ml-auto px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Enter or Esc)">
+            Close
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
         <BattleCards event={event} chronicle={t.g.chronicle} playerName={t.name} />
         {d.rounds?.length ? <CombatRounds rounds={d.rounds} names={names} /> : <p className="text-neutral-400">{event.text}</p>}
       </div>
+      {practice && <div className="border-t border-neutral-800 px-3 py-2">{practice.next}</div>}
     </div>
   )
 }

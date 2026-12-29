@@ -10,6 +10,7 @@ import { GuestSignIn } from '../components/GuestSignIn'
 import { Pagination } from '../components/Pagination'
 import { QuickGameButtons } from '../components/QuickGameButtons'
 import { TestAccountSignIn } from '../components/TestAccountSignIn'
+import { PRACTICES } from '../games/practice'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
 import { useIsAdmin } from '../hooks/useIsAdmin'
@@ -257,6 +258,12 @@ export function HomePage() {
               Create a game
             </Link>
             <QuickGameButtons userId={user.id} displayName={displayName} avatarUrl={avatarUrl} disabled={displayNameLoading} onError={setError} />
+            {PRACTICES.map((p) => (
+              <Link key={p.path} to={p.path} className="flex flex-col items-center rounded-md border border-indigo-500 px-4 py-2 text-center hover:bg-indigo-950">
+                <span className="font-medium text-neutral-100">{p.label}</span>
+                <span className="text-xs text-neutral-400">{p.description}</span>
+              </Link>
+            ))}
             <div className="flex gap-2">
               <input
                 value={roomCodeInput}

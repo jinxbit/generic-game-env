@@ -25,6 +25,7 @@ src/chronicleGuide.ts the chronicler's standing instructions + the empty noteboo
 src/expansions.ts   the hook registry for fan expansions
 src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
 src/ai/             the computer player (see below)
+src/battles/        random battles to fight against the computer player (see below)
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
 ```
 
@@ -223,6 +224,13 @@ doesn't yet make deals, attempt assassinations, play cards about other
 players' markers, or settle leaders where they would earn most. A hotseat
 room's lobby seats one with "Add computer player"; the home page's "Play 7 Ages
 against computers" starts a game with four at once (`src/games/quickGames.ts`).
+
+Single battles against it are at `/battles`, linked from the home page: one
+random battle after another on the game's own battle board, in the browser
+alone. `battles/make.ts` makes them up from a seed (real empires, places and
+army lists of one age, armies near enough in strength that either may win) and
+`view/battles/` is the page. Its computer is `chooseMove`, so it fights there
+as it does in a whole game.
 
 ## Where the data came from
 

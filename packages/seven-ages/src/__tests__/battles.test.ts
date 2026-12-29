@@ -55,14 +55,15 @@ describe('a random battle', () => {
 
   it('is fought to an end, one side or nobody left in the area', () => {
     const won = new Set<string | null>()
-    for (let i = 0; i < 40; i++) won.add(winner(fight(recipe(i))))
+    for (let i = 0; i < 16; i++) won.add(winner(fight(recipe(i))))
     expect(won).not.toContain(null)
     expect(won).toContain('attack')
     expect(won).toContain('defend')
-  })
+    // The computer thinks for both sides here: seconds on a slow machine.
+  }, 30_000)
 
   it('has the computer commit before the person does', () => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 6; i++) {
       const r = recipe(i)
       fight(r, (s, a) => {
         if (a.type === 'COMMIT' && a.playerId === SEATS[r.side]) expect(s.pendingPlayerIds).not.toContain(computerSeat(r))

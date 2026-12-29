@@ -116,7 +116,8 @@ export const WEIGHT_INFO = {
   army: s('Fixes', 'Glory alone: army and income', 0, [0, 1, 0.5], 'With `greedy`: how much of what units and income led to in finished games counts for in choosing an action, beyond the goals in sight.'),
   patience: s('Fixes', 'Glory alone: keeping an empire', 6, [0, 12, 2], 'With `greedy`: how much more glory over the turns left another empire has to promise before one is given up for it.'),
   strike: s('Fixes', 'Glory alone: striking the leader', 1, [0, 1, 1], '1: with `greedy`, a Manoeuvre is also planned as an attack on the player in front.'),
-  // The five below made it play worse together, 5 to 9 glory a seat on the same 32 games (29 Dec 2026), so they are off until each is known to help.
+  // The five below answer faults seen in its games, but none is shown to help yet: with them it was 5 to 9 glory a seat behind on 32 games that had gone
+  // unusually well without them, and level with its usual play (29 Dec 2026). Off until deals it hasn't seen tell.
   apart: s('Fixes', 'Glory alone: own empires keep apart', 0, [0, 1, 1], '1: with `greedy`, a start counts what the player’s other empires lose or gain by it and keeps off land another card in the hand starts in, and no empire settles in another’s homeland.'),
   guarded: s('Fixes', 'Glory alone: homelands with few guards', 0, [0, 1, 0.5], 'With `greedy`: how much the chance counts that a homeland with few guards beside a big stack falls.'),
   unlocks: s('Fixes', 'Glory alone: units progress unlocks', 0, [0, 1, 1], '1: with `greedy`, an empire with nearly all its counters on the map counts on what it can build at the next levels.'),

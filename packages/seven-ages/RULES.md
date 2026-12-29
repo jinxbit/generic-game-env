@@ -318,10 +318,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Intervention) is offered only then, not in the lists of events to play
     now; nor are Proactive Panic and Decisive? Not sure, which have no
     effect (Lior 2026-12-24).
-  - A player may switch off asks per card and per part ("Don't ask me about
-    this", kept until switched back on). The cancel part is the only part
-    asked so far; a card's other reaction gets its own switch when it is
-    asked.
+  - A player chooses per card and per part when to be asked, kept until
+    changed: always, only on their own turn, or never. The cancel part and a
+    card's other reaction each have their own choice.
+  - "Only on my turn" (Lior 2026-12-29) = only while one of the player's own
+    markers acts, whoever plays the event answered. The start of a turn, the
+    markers' placement, Free progress and Harvest are nobody's turn, so a card
+    played only then has no such choice. It needs no rules version: a game
+    without the choice plays as before.
   - A plan (Civilise or build) sends itself up to an event another player
     could cancel, as it does for a random event.
   - Plague (c102), every room: "the player to your left chooses any adjacent

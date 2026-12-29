@@ -2,8 +2,9 @@
 // the cards that are nothing but answers (Bad Augury, Strange Omen, Blowback,
 // Intervention). The cards that cancel one event by name are in cancels.cases.ts.
 
-import { by, cardId, check, disordered, endAction, flip, gainsGlory, gainsMoney, hasNot, look, play, playArtefact, refuse, unitsIn, waitsFor, world, type Check, type EffectCase, type ScriptStep, type WorldSpec } from '../kit.ts'
+import { by, cardId, check, disordered, endAction, endMovement, flip, gainsGlory, gainsMoney, hasNot, look, play, playArtefact, refuse, unitsIn, waitsFor, world, type Check, type EffectCase, type ScriptStep, type Seat, type WorldSpec } from '../kit.ts'
 import { discarded, event, inHand, mayAnswer, mayPlay, passWindow, react } from './parts.ts'
+import type { ReactionPart } from '../../src/types.ts'
 
 interface Spec {
   id: string
@@ -23,6 +24,7 @@ const table = (o: Spec): EffectCase => ({
   script: [play({ civilise: 'Red civilises.', production: 'Red produces.', manoeuvre: 'Red manoeuvres.' }[o.action ?? 'civilise'], flip('red', o.action ?? 'civilise')), ...o.script],
 })
 const fire = (...checks: Check[]) => play('Red plays Fire on Germany, Blue’s forest.', event('red', 'Fire', 'germany'), ...checks)
+const onMyTurn = (seat: Seat, card: string | number, part: ReactionPart) => by(seat, { type: 'ASK_REACTION', cardId: cardId(card), part, ask: 'myTurn' })
 const burnt = disordered('germany')
 const nothing = disordered()
 
@@ -269,4 +271,34 @@ export const cases: EffectCase[] = [
     hands: { blue: ['Forced March'] },
     script: [look('Blue holds Forced March, which would only help Red: it isn’t asked, and Red moves at once.', mayPlay(), waitsFor('red'), inHand('blue', 'Forced March'))],
   }),
+  // ------------------------------------------------------ only on my turn
+  {
+    id: 'EQ-15a',
+    title: 'Ask me only on my turn: an answer',
+    covers: ['EQ-15'],
+    start: () => world({ red: { areas: ['rome', 'england'] }, blue: { areas: ['greece', 'germany'] }, markers: [['red', 'civilise'], ['blue', 'manoeuvre']], hands: { red: ['Fire', 'Lost!'], blue: [15] } }),
+    script: [
+      play('Blue’s player wants to be asked about Bad Augury only on their own turn.', onMyTurn('blue', 15, 'cancel')),
+      play('It is Blue’s turn: it manoeuvres, and Red may play a card.', flip('blue', 'manoeuvre'), mayPlay('red')),
+      play('Red plays Lost! on Blue, and Blue is asked.', event('red', 'Lost!', 'blue'), mayAnswer('blue')),
+      play('Blue lets it happen,', react('blue')),
+      play('Red plays nothing more,', passWindow('red')),
+      play('and Blue moves nothing.', endMovement('blue')),
+      play('Red civilises.', flip('red', 'civilise')),
+      fire(mayAnswer(), burnt, inHand('blue', 15)),
+    ],
+  },
+  {
+    id: 'EW-6a',
+    title: 'Ask me only on my turn: a card to play',
+    covers: ['EW-6'],
+    start: () => world({ red: { areas: ['rome', 'england'] }, blue: { areas: ['greece', 'germany'] }, markers: [['red', 'civilise'], ['blue', 'civilise']], hands: { blue: ['Vitesse!'] } }),
+    script: [
+      play('Blue’s player wants to be asked about Vitesse! only on their own turn.', onMyTurn('blue', 'Vitesse!', 'effect')),
+      play('Red civilises.', flip('red', 'civilise')),
+      play('Red’s action ends, and Blue isn’t asked.', endAction('red'), mayPlay(), inHand('blue', 'Vitesse!')),
+      play('Blue civilises.', flip('blue', 'civilise')),
+      play('Blue’s own action ends: now it is asked.', endAction('blue'), mayPlay('blue')),
+    ],
+  },
 ]

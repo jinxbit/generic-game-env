@@ -1,0 +1,24 @@
+{
+  "id": "governments-30",
+  "title": "Governments from neighbours, games of 30 turns",
+  "code": "01709d41",
+  "first": 9480001,
+  "deals": 40,
+  "players": 5,
+  "turns": 30,
+  "cut": 31,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "govern": 1,
+    "rehearse": 0,
+    "drops": 3
+  },
+  "b": {
+    "govern": 0,
+    "rehearse": 0,
+    "drops": 3
+  }
+}

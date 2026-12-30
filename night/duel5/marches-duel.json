@@ -1,0 +1,22 @@
+{
+  "id": "marches-duel",
+  "title": "Marches played out first, two players with up to five empires",
+  "code": "aa43dc60",
+  "first": 9560001,
+  "deals": 100,
+  "players": 2,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 5
+  },
+  "a": {
+    "marches": 3,
+    "govern": 0
+  },
+  "b": {
+    "marches": 0,
+    "govern": 0
+  }
+}

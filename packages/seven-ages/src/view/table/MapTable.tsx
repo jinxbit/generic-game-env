@@ -91,6 +91,7 @@ import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
 import { eventNumbers } from './recap.ts'
+import { BestMoveButton } from './BestMove.tsx'
 import { RecapButton, RecapPanel, useRecap, type Recap } from './Recap.tsx'
 import { addressOf, askedIn, HistoryButton, type HistoryAsk } from './historyLink.tsx'
 import { HistoryTimeline, useWorldHistory, type History } from './WorldHistory.tsx'
@@ -1083,8 +1084,9 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
         {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
         {/* A phone's button is beside the panel's, while that is shut (MobileTable). */}
         {!compact && (
-          <div className="pointer-events-none absolute bottom-3 left-3 z-20">
+          <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex gap-2">
             <RecapButton recap={recap} />
+            {!recap.on && !history.on && <BestMoveButton t={t} platform={platform} />}
           </div>
         )}
         {/* What is being decided now would cover the map as it was: back with the present. */}
@@ -1334,7 +1336,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  */
 function MobileTable({ t, history, recap, api, platform, render }: { history: History; recap: Recap; t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
   // What the panel shows: an area, the tabs, or nothing.
-  const [open, setOpen] = useState<'tabs' | 'area' | null>(null)
+  // A turn being played again on the side (./BestMove.tsx) begins with its Orders.
+  const [open, setOpen] = useState<'tabs' | 'area' | null>(platform?.replay ? 'tabs' : null)
   const [area, setArea] = useState<AreaId | null>(null)
   const [current, setCurrent] = useState('orders')
   // Your empires' notes over the tabs (./AheadNote.tsx EmpireNotes), opened by the pencil; any turn to a tab puts them away.
@@ -1577,6 +1580,7 @@ function MobileTable({ t, history, recap, api, platform, render }: { history: Hi
                 {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
               </button>
               {!open && <RecapButton recap={recap} />}
+              {!open && !recap.on && !history.on && <BestMoveButton t={t} platform={platform} compact />}
             </div>
           )}
         </div>

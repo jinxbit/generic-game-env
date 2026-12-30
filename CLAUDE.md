@@ -306,8 +306,8 @@ than that user may see.
   and rewrite a long game's chronicle text: `src/lib/historyStubs.ts`. The
   Edge Functions hydrate stubs before any entry reaches a browser and for
   every replay; games that keep a view log are not stubbed) and
-  `move_reports` (0010 — a computer player's move a person called bad, with
-  its position and comment: `src/lib/moveReports.ts`. Seated players insert,
+  `move_reports` (0010 — a computer player's move a person called bad, or the
+  best move there was, with its position and comment: `src/lib/moveReports.ts`. Seated players insert,
   only the service role reads, since a position holds every hand; it outlives
   its room).
   A room's chosen assets are **copied** into `games.assets` (a column, not a

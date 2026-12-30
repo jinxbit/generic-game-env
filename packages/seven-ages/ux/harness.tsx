@@ -12,6 +12,7 @@
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
 import '../../../src/index.css'
+import { useReplay } from '../../../src/hooks/useReplay.ts'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
 import { buildGameLogFrom, createGameLogBuilder, createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -656,11 +657,27 @@ const platform: PlatformSlots = {
 
 function Harness() {
   const [s, setS] = useState(viewed)
+  // "Best move": a turn played again on the side, as GamePage.tsx has it; going on from it only leaves it here.
+  const { run, begin, play: playAside, undo, end } = useReplay()
+  const seats = state.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: COLOURS[i % 4] }))
+  if (run) {
+    const { playerId } = run.start
+    const replay = { playerId, moves: run.moves, done: run.done, answering: run.answering, error: run.error, undo: run.moves.length ? undo : null, takesBack: state.actionHistory.length - run.start.from, playOn: end, leave: end, save: async (comment: string) => (console.info('best move', comment, JSON.stringify(run.moves)), { ok: true as const }) }
+    return (
+      <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+        <GameView key="replay" state={run.states[run.states.length - 1] as GameState} players={seats} myPlayerId={playerId} submitting={false} onAction={playAside} platform={{ ...platform, menu: null, history: null, chat: null, logEvents: undefined, reportMove: null, undo: replay.undo, replay }} />
+      </div>
+    )
+  }
+  const startReplay: PlatformSlots['startReplay'] = async (from) => {
+    begin(from, (await stateAfter(from.from - 1))!)
+    return { ok: true }
+  }
   return (
     <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100">
       <GameView
         state={s}
-        players={state.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: COLOURS[i % 4] }))}
+        players={seats}
         myPlayerId={seat}
         submitting={false}
         onAction={(a) => {
@@ -671,7 +688,7 @@ function Harness() {
             console.warn((e as Error).message)
           }
         }}
-        platform={platform}
+        platform={{ ...platform, startReplay }}
       />
     </div>
   )

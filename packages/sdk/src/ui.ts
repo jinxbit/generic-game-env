@@ -84,12 +84,22 @@ export interface PlatformSlots {
    */
   computerPlayers?: string[]
   /**
-   * Keep a computer player's move that a person calls bad, with the position
-   * it was made in and their comment, for whoever improves the computer
-   * player. It changes nothing in the game. Null when the viewer isn't
+   * Keep a move a person has something to say about (a computer player's bad
+   * one, or the best there was), with the position it was made in and their
+   * comment, for whoever improves the computer player. It changes nothing in the game. Null when the viewer isn't
    * seated; absent from older platforms.
    */
   reportMove?: ((report: MoveReport) => Promise<{ ok: true } | { ok: false; error: string }>) | null
+  /**
+   * Play a seat's turn again on the side, from an earlier (or the present)
+   * position: the view is then drawn on that copy with `replay` set, for that
+   * seat, and nothing reaches the game until `replay.playOn`. Null where this
+   * page doesn't hold the whole game or no computer player can answer for the
+   * others; absent from older platforms.
+   */
+  startReplay?: ((start: ReplayStart) => Promise<{ ok: true } | { ok: false; error: string }>) | null
+  /** The turn being played again on the side, while one is. */
+  replay?: Replay | null
   /** Unread chat messages while the chat is closed. */
   chatUnread: number
   /**
@@ -171,7 +181,46 @@ export interface PlatformSlots {
   pastStates?: (() => Promise<PastStates | null>) | null
 }
 
-/** Moves a person calls bad (PlatformSlots.reportMove). */
+/** Where a turn is played again from (PlatformSlots.startReplay). */
+export interface ReplayStart {
+  /** The log entry it starts just before; the length of the log for the game as it stands. */
+  from: number
+  /** The seat to play; the computer player answers for the others. */
+  playerId: string
+  /** Whether the seat's part is over, given the position it began from, the one now and the moves between. */
+  done: (before: GameState, now: GameState, moves: LoggedAction[]) => boolean
+  /** What the game wants kept with the moves once saved, as MoveReport.notes. */
+  notes?: unknown
+}
+
+/** A turn being played again on the side (PlatformSlots.replay). */
+export interface Replay {
+  playerId: string
+  /** The moves made so far, everybody's. */
+  moves: LoggedAction[]
+  done: boolean
+  /** The player the computer player is thinking for right now. */
+  answering: string | null
+  /** Why the last move was refused, or the game couldn't go on from here. */
+  error: string | null
+  /** Take back the seat's last move here; null when it has made none. */
+  undo: (() => void) | null
+  /** Keep the moves made here with the position they started from, as reportMove does. */
+  save: (comment: string) => Promise<{ ok: true } | { ok: false; error: string }>
+  /** How many moves of the game itself `playOn` takes back first. */
+  takesBack: number
+  /**
+   * Go on with the game from here: it goes back to where this began and the
+   * seat's moves are made in it, up to the first that draws a card or rolls
+   * (the game draws its own) or that another player answers; from there on it is played as ever.
+   * Null while that is being done.
+   */
+  playOn: (() => void) | null
+  /** Back to the game as it was. */
+  leave: () => void
+}
+
+/** Moves a person says something about (PlatformSlots.reportMove). */
 export interface MoveReport {
   /** The first and the last of their log entries; the position kept is the one before the first. */
   from: number

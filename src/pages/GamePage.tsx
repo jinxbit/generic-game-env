@@ -6,13 +6,14 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
 import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type GameState as EngineGameState } from '@game-platform/sdk'
-import type { MoveReport, PlatformSlots } from '@game-platform/sdk/ui'
+import type { MoveReport, PlatformSlots, Replay, ReplayStart } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useGameLog } from '../hooks/useGameLog'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useComputerPlayer } from '../hooks/useComputerPlayer'
 import { useIsAdmin } from '../hooks/useIsAdmin'
+import { useReplay } from '../hooks/useReplay'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { useWarmGameFunctions } from '../hooks/useWarmGameFunctions'
 import { isLateMove, LATE_MOVE_ERROR, type MovePosition } from '../lib/movePosition'
@@ -552,12 +553,15 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   // started for it while this browser may act (functionWarmup.ts).
   const mayActNow = Boolean(game?.settings.ruleEnforcementEnabled) && gameState?.status === 'active' && (isHotseat ? gameState.pendingPlayerIds.length > 0 : !!ownSeat && gameState.pendingPlayerIds.includes(ownSeat.id))
   useWarmGameFunctions(mayActNow, version)
+  /** A turn played again on the side (PlatformSlots.startReplay), while the game itself waits. */
+  const replaying = useReplay()
+  const [playingOn, setPlayingOn] = useState(false)
   // The owner's page plays for the computer players (src/lib/computerPlayers.ts).
   useComputerPlayer({
     state: gameState,
     playerId: isCreator ? (toMove?.computer ?? null) : null,
     alongside: gameState?.pendingPlayerIds.filter((id) => computerPlayers.includes(id)),
-    playing: reviewIndex === null && !submitting && !undoing && !redoing && game?.status !== 'canceled',
+    playing: reviewIndex === null && !replaying.run && !submitting && !undoing && !redoing && game?.status !== 'canceled',
     submit: submitAction,
     redo: handleRedo,
     refresh: refreshState,
@@ -733,6 +737,49 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     const before = await stateAfterEntry(report.from - 1)
     if (!before) return { ok: false, error: 'The position before this move could not be read.' }
     return saveMoveReport(game.id, ownSeat.user_id, report, before, gameState)
+  }
+  const startReplay = async (start: ReplayStart): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const before = await stateAfterEntry(start.from - 1)
+    if (!before) return { ok: false, error: 'The position could not be read.' }
+    replaying.begin(start, before)
+    return { ok: true }
+  }
+  /** Goes on with the game from a turn played again on the side (Replay.playOn). */
+  const playOnFromReplay = async () => {
+    const run = replaying.run
+    if (!run) return
+    setPlayingOn(true)
+    try {
+      await movesLanded()
+      const history = () => (shownStateRef.current ?? gameState)?.actionHistory ?? []
+      if (undoStepsTo(history(), run.start.from) > 0) {
+        await handleUndo({ from: run.start.from, historyLength: history().length })
+        // Refused: handleUndo has said why, and the turn stays to be saved or tried again.
+        if (undoStepsTo(history(), run.start.from) > 0) return
+      }
+      for (const { action, random } of run.moves) {
+        if (action.playerId !== run.start.playerId || !(await submitAction(action)) || random?.length) break
+      }
+      replaying.end()
+    } finally {
+      setPlayingOn(false)
+    }
+  }
+  const replay: Replay | null = replaying.run && {
+    playerId: replaying.run.start.playerId,
+    moves: replaying.run.moves,
+    done: replaying.run.done,
+    answering: replaying.run.answering,
+    error: replaying.run.error ?? actionError?.message ?? null,
+    undo: replaying.run.moves.some((x) => x.action.playerId === replaying.run?.start.playerId) ? replaying.undo : null,
+    save: async (comment) => {
+      const run = replaying.run
+      if (!run || !game || !gameState || !ownSeat?.user_id) return { ok: false, error: 'Only a player in this game can save a move.' }
+      return saveMoveReport(game.id, ownSeat.user_id, { from: run.start.from, to: run.start.from - 1, comment, notes: run.start.notes }, run.before, gameState, run.moves)
+    },
+    takesBack: gameState ? undoStepsTo(gameState.actionHistory, replaying.run.start.from) : 0,
+    playOn: playingOn ? null : () => void playOnFromReplay(),
+    leave: replaying.end,
   }
   const visibleGameLog = gameLog?.events ?? NO_EVENTS
 
@@ -1787,6 +1834,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
       computerPlayers,
       reportMove: ownSeat && computerPlayers.length ? reportMove : null,
+      // The computer player answers for the others, and only a page holding the whole game can run its rules.
+      startReplay: isCreator && ownSeat && computerPlayers.length && !viewLog && game.status !== 'canceled' ? startReplay : null,
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
       // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.
@@ -1804,6 +1853,28 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       pastStates: loadPastStates,
       stateAfter: stateAfterEntry,
     }
+    // On the side there is no past to look at, nothing to ask Claude and no menu that would act on the game itself.
+    const besides: PlatformSlots | null = replay && {
+      title: game.name,
+      menu: null,
+      nextGame: null,
+      history: null,
+      reviewBanner: null,
+      notices: null,
+      chat: null,
+      chatUnread: 0,
+      log: null,
+      computerPlayers,
+      undo: replay.undo,
+      actionError: replay.error,
+      replay,
+    }
+    if (besides && replay && replaying.run)
+      return (
+        <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+          <gameUi.View key="replay" state={replaying.run.states[replaying.run.states.length - 1]} players={players} myPlayerId={replay.playerId} submitting={playingOn} onAction={replaying.play} platform={besides} />
+        </div>
+      )
     return (
       <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100" onClick={exitReviewOnOutsideClick}>
         {gameNode(slots)}

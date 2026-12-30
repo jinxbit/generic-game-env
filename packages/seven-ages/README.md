@@ -216,6 +216,13 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   position it was made in and a person's comment (the platform's
   `move_reports`). `npm run lab -- reports` writes them to files, each a
   ready test case for `explain`.
+- "Best move" (`src/view/table/BestMove.tsx`), a star in "What happened" on
+  anybody's action and on the map during one's own turn, keeps the best action
+  there was in the same place: what was played, or the turn played again on the
+  side. The platform runs that (`src/hooks/useReplay.ts`): the table on a copy of
+  the game, a computer player's cards open when its turn is replayed, the
+  computer player answering for everybody else. Then the game goes on from that
+  move, or as it was.
 
 Nearly all of a computer game's time is its looking ahead. What only asks about
 a position uses `readingContext` (`rules.ts`), which doesn't copy the game; what

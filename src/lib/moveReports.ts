@@ -5,18 +5,22 @@
 // (PlatformSlots.reportMove) and knows only which log entries it means; the
 // position and the moves are added here. Written by the browser itself on both
 // write paths: a report is no move and leaves the game alone.
+//
+// "Best move" is kept the same way: the moves as played, or those of a turn
+// played again on the side (`replayed`), which stand nowhere in the game's log.
+// What a report says of its moves is in `notes`, the game's own.
 
-import { resolveHistory, type GameState } from '@game-platform/sdk'
+import { resolveHistory, type GameState, type LoggedAction } from '@game-platform/sdk'
 import type { MoveReport } from '@game-platform/sdk/ui'
 import { compressGameStateForStorage } from './gameStateCompression'
 import { supabase } from './supabase'
 
 export const MOVE_REPORT_COMMENT_MAX = 4000
 
-/** `before`: the state just before `report.from`; `now`: a state whose log holds the moves. */
-export async function saveMoveReport(gameId: string, reporterId: string, report: MoveReport, before: GameState, now: GameState): Promise<{ ok: true } | { ok: false; error: string }> {
+/** `before`: the state just before `report.from`; `now`: a state whose log holds the moves. `replayed`: other moves made from `before`; `report.to` is then `from - 1`, as none of the log's are meant. */
+export async function saveMoveReport(gameId: string, reporterId: string, report: MoveReport, before: GameState, now: GameState, replayed?: LoggedAction[]): Promise<{ ok: true } | { ok: false; error: string }> {
   const effective = new Set(resolveHistory(now.actionHistory).effective)
-  const moves = now.actionHistory.slice(report.from, report.to + 1).filter((entry) => effective.has(entry))
+  const moves = replayed ?? now.actionHistory.slice(report.from, report.to + 1).filter((entry) => effective.has(entry))
   if (!moves.length) return { ok: false, error: 'This move has been taken back.' }
   const { error } = await supabase.from('move_reports').insert({
     game_id: gameId,

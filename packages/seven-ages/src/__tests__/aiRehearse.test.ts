@@ -101,14 +101,17 @@ describe('playing the turn out before placing markers', () => {
 
   it('places its markers alike when each action is tried by another worker', { timeout: 180_000 }, () => {
     const s = atMarkers(4, 'p1', 0)
-    const thoughts = thinking(s, 'p1')
-    const asked = thoughts.next([])
-    if (asked.done) throw new Error('It asked for nothing.')
-    expect(asked.value.length).toBeGreaterThan(3)
-    expect(asked.value.every((x) => x.kind === 'look')).toBe(true)
-    // Each in a copy of its own; one that couldn't be thought about is tried again where the markers are shared out.
-    const results = asked.value.map((piece, i) => (i === 1 ? null : structuredClone(thinkPiece(structuredClone(s), 'p1', structuredClone(piece)))))
-    expect(thoughts.next(results)).toEqual({ done: true, value: chooseMove(s, 'p1') })
+    // Without the turn played out afterwards, which has a test of its own below.
+    tuned({ rehearse: 0 }, () => {
+      const thoughts = thinking(s, 'p1')
+      const asked = thoughts.next([])
+      if (asked.done) throw new Error('It asked for nothing.')
+      expect(asked.value.length).toBeGreaterThan(3)
+      expect(asked.value.every((x) => x.kind === 'look')).toBe(true)
+      // Each in a copy of its own; one that couldn't be thought about is tried again where the markers are shared out.
+      const results = asked.value.map((piece, i) => (i === 1 ? null : structuredClone(thinkPiece(structuredClone(s), 'p1', structuredClone(piece)))))
+      expect(thoughts.next(results)).toEqual({ done: true, value: chooseMove(s, 'p1') })
+    })
   })
 
   it('comes to the same move when its thinking is spread out, in whatever order', { timeout: 180_000 }, () => {

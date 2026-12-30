@@ -184,7 +184,8 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   }
   const first = firstHeld(state, playerId, seed, looks)
   if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
-  if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
+  const playsOut = WEIGHTS.rehearse > 0 && state.game.turn <= WEIGHTS.until
+  if (first.type !== 'PLACE_MARKERS' || (!playsOut && !WEIGHTS.plans)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
   if (WEIGHTS.plans) {
     const instead = WEIGHTS.replace && couldReplace(state, playerId)
@@ -193,7 +194,7 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
     pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
   }
   const plans = markerPlans(state, playerId, ahead)
-  if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
+  if (playsOut) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
   return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
 

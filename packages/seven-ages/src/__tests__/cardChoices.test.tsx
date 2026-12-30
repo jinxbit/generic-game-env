@@ -17,7 +17,7 @@ import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { CivilisePart, GameAction } from '../types.ts'
 import { groupAreasByContinent } from '../view/areaGroups.ts'
 import { EVENT_CHOICE_SIDE, EVENT_TARGET_SIDE } from '../view/eventSides.ts'
-import { eventTargets } from '../view/eventTargets.ts'
+import { eventTargets, infiltrated } from '../view/eventTargets.ts'
 import { GameView } from '../view/GameView.tsx'
 import { problem } from '../view/probe.ts'
 import { useCivilisePlan } from '../view/table/useCivilisePlan.ts'
@@ -254,6 +254,53 @@ describe('cards from the Orders panel', () => {
     fireEvent.click(off)
     expect(sent).toEqual([])
     expect(screen.getByRole('tooltip').textContent).toContain('has no counter left')
+  }, 30000)
+
+  it('Infiltration: lists the events it can play first, then where the one picked goes (Lior, 30 Dec 2026)', () => {
+    let s = buildCase(CASES.find((c) => c.id === 'Q1')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('not a flip')
+    const me = st.player
+    s = play(s, { type: 'FLIP', playerId: me, markerId: s.game.markers.find((m) => m.owner === me && !m.flipped && (m.face === 'civilise' || m.face === 'wild'))!.id })
+    for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
+    const infiltration = CE_ID_BASE + 104
+    const [flood, crisis, drought] = Object.keys(s.game.empires)
+    s = withHand(arrange(s, (g) => {
+      g.empires[flood].cardId = CE_ID_BASE + 63
+      g.empires[crisis].cardId = CE_ID_BASE + 74
+      g.empires[drought].cardId = CE_ID_BASE + 100 // a Production event: not now
+      for (const e of Object.values(g.empires)) e.money = 9
+    }), me, [infiltration])
+    const can = infiltrated(s, me, infiltration)
+    expect(can).toEqual(expect.arrayContaining([flood, crisis]))
+    expect(can).not.toContain(drought)
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    const open = () => fireEvent.click(within(events).getByRole('button', { name: /^Infiltration \(/ }))
+    open()
+    const list = within(events).getByRole('group', { name: 'Events Infiltration can play' })
+    expect(within(list).getAllByRole('button')).toHaveLength(can.length)
+    expect(within(list).queryByText(/^On an/)).toBeNull()
+    fireEvent.click(within(list).getByRole('button', { name: `Flood (on the ${s.game.empires[flood].name}’ card)` }))
+    const details = within(list).getByRole('group', { name: 'Flood: details' })
+    fireEvent.click(within(details).getByRole('button', { name: /^Play Flood on Egypt/ }))
+    expect(sent.at(-1) ?? null).not.toBeNull()
+    const action = JSON.stringify(sent.at(-1))
+    expect(action).toContain(`"cardId":${infiltration}`)
+    expect(action).toContain('"target":"egypt"')
+    expect(action).toContain(`"choice":"${flood}"`)
+    expect(problem(s, sent.at(-1)!)).toBeNull()
+    // One with its own second choice: Currency Crisis asks whom to take from and how much.
+    open()
+    const again = within(events).getByRole('group', { name: 'Events Infiltration can play' })
+    fireEvent.click(within(again).getByRole('button', { name: /^Currency Crisis/ }))
+    fireEvent.click(within(again).getAllByRole('button', { name: /^Play Currency Crisis on / })[0])
+    fireEvent.click(within(again).getAllByRole('button', { name: /^Currency Crisis: / })[0])
+    fireEvent.click(within(again).getByRole('button', { name: 'Take $4, they keep $4' }))
+    fireEvent.click(within(again).getByRole('button', { name: /^(Play Currency Crisis|Add Currency Crisis to the plan)$/ }))
+    // Nothing about it is random, so it joins the plan.
+    expect(document.body.textContent).toContain('take $4 from the')
   }, 30000)
 
   it('an event good for its empire folds the other players’ empires, a harmful one the player’s own (Lior, 24 Dec 2026)', () => {

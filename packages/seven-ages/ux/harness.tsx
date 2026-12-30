@@ -133,6 +133,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'discard-autocracy': civilisingNear,
   'blocked-artefact': civilisingNear,
   'hidden-treasure': civilisingNear,
+  infiltration: civilisingNear,
   urbanise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
   place: (s) => busy(s) && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
@@ -441,6 +442,17 @@ if (scene === 'hidden-treasure' && state.game.step.kind === 'civilise') {
   const def = cards.find((a) => a?.colour === 'blue')
   const area = Object.keys(g.areas).find((a) => g.areas[a].heldBy)!
   if (def) for (let i = 0; i < 6; i++) g.areas[area].artefacts.push({ id: def.id, empireId: g.areas[area].heldBy! })
+}
+// Infiltration scene: the event in hand, and events for now, for another step and with a second choice on the empires' cards.
+if (scene === 'infiltration' && state.game.step.kind === 'civilise') {
+  const g = state.game
+  Object.assign(g, { cardEvents: true, moreCardEvents: true, reactions: true, moreReactions: true, deepReactions: true, exactCards: true })
+  g.players[state.game.step.player].hand = [ALL_CARDS.find((c) => c.event.name === 'Infiltration')!.id]
+  const events = ['Flood', 'Currency Crisis', 'Gold Mine', 'Barracks Revolt']
+  Object.values(g.empires).forEach((e, i) => {
+    e.cardId = ALL_CARDS.find((c) => c.id > CE_ID_BASE && c.event.name === (events[i] ?? 'Drought'))!.id
+    e.money = 7
+  })
 }
 // Spent artefact scene: the only Forum counter on the map, so its card shows no counter left beside two that can still be played.
 if (scene === 'spent-artefact') {

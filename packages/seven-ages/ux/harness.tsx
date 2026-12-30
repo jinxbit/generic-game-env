@@ -6,7 +6,7 @@
 //   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
-// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
+// Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, combat-start (that before any unit is picked, over a city and a fort, with disorder and elites; &many gives both sides seven kinds of unit), trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), heresy (Heresy in hand, empires of three faiths and of none), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
 // leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -124,6 +124,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   attack: (s) => attackable(s) !== null,
   'first-conflict': (s) => attackable(s) !== null,
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
+  'combat-start': (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
@@ -133,6 +134,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'discard-autocracy': civilisingNear,
   'blocked-artefact': civilisingNear,
   'hidden-treasure': civilisingNear,
+  heresy: civilisingNear,
   infiltration: civilisingNear,
   urbanise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
   place: (s) => busy(s) && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && landAreasOf(contextFor(s, null), s.game.step.empireId!).length >= 4,
@@ -425,6 +427,12 @@ if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {
     .sort((a, b) => Number(b.id === empireId) - Number(a.id === empireId))
     .forEach((e, i) => (e.level = i % 2 === 0 ? 13 : 10))
 }
+// Heresy scene: Heresy in hand, the empires of three faiths and one of none, for the choice grouped by religion.
+if (scene === 'heresy' && state.game.step.kind === 'civilise') {
+  state.options = { ...state.options, artefactEffects: true, takeThat: 'off' }
+  state.game.players[state.game.step.player].hand = [ALL_CARDS.find((c) => c.artefact === 'heresy')!.id]
+  Object.values(state.game.empires).forEach((e, i) => (e.cardArtefacts = [['pantheism'], ['buddhism'], [], ['pantheism'], ['judaism']][i % 5]))
+}
 // Place scene: an artefact for the map in hand (the Forum), the civilising empire on several areas with cities, for its area buttons.
 if (scene === 'place' && state.game.step.kind === 'civilise' && state.game.step.empireId) {
   const { player, empireId } = state.game.step
@@ -519,6 +527,20 @@ if (attackOn && state.game.step.kind === 'move') {
     if (home) g.units.hk0 = { ...mine[0], id: 'hk0', empireId: 'kingdom', set: 'kingdom', type: 'sword', area: home }
     g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [attackOn], startControl: [] }
     g.step = { kind: 'conflicts', marker: st.marker, player: st.player, empireId: mover, areas: home ? [attackOn, home] : [attackOn], conflict: null, after: 'move' }
+  }
+}
+// Combat start scene: what counts anyway for both sides (src/view/table/CombatBoard.tsx).
+if (scene === 'combat-start' && state.game.step.kind === 'conflicts' && state.game.step.conflict) {
+  const g = state.game
+  const c = state.game.step.conflict
+  Object.assign(g.areas[c.area], { city: 2, fort: true })
+  c.active.conflictDisorder = 1
+  for (const side of [c.active, c.defender]) if (side.empireId !== 'kingdom') g.empires[side.empireId].elites = 1
+  if (params.has('many')) {
+    for (const side of [c.active, c.defender]) {
+      const like = Object.values(g.units).find((u) => u.area === c.area && u.empireId === side.empireId)!
+      for (const [i, type] of ['sword', 'archer', 'ltHorse', 'chariot', 'catapult', 'elephant', 'rifle'].entries()) g.units[`hm${side.empireId}${i}`] = { ...like, id: `hm${side.empireId}${i}`, type }
+    }
   }
 }
 // Undone set-up scene: a stack of three stands in the first start area; units planned there and in the next, sent and undone.

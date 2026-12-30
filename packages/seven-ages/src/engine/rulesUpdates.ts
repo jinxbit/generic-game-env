@@ -151,6 +151,8 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 62, note: 'Gazumped!, Grifter, Multilateralism, Joint Venture and Rare Commodity are played once the trade partner is chosen, before the cards are revealed: the two sides find them on the screen where they choose their trade card. Each counts for that one trade.', takeOn: ({ g }) => void (g.tradeCardsOnTrade = true) },
   { version: 63, note: 'Guerillas costs its target a unit in every area it gains, also in empty land and land won from a neutral kingdom, not only in areas taken from another empire.', takeOn: ({ g }) => void (g.guerillasEverywhere = true) },
   { version: 64, note: 'With Total history, the two age 1 empires dealt to each player can always begin a game: the Pirate State, Free State and Successor State, which need others on the map, are no longer among them. Only the deal of a new game changes.', takeOn: ({ g }) => void (g.unconditionalGold = true) },
+  { version: 65, note: 'Infiltration can play a Vizier on an empire’s card: it takes the card on top of the discard pile.', takeOn: ({ g }) => void (g.infiltratedVizier = true) },
+  { version: 66, note: 'A player whose own three sets of counters are all in use commits to the next colour they take: their next empires get its other two shades before any other colour. The others leave that colour alone while another is free.', takeOn: ({ g }) => void (g.secondColour = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

@@ -11,9 +11,11 @@
 // number, leaders (named ones with their types),
 // whether it is Barbarian and what it can't build (../Limits.tsx), its
 // ambitions (glory categories, ../Ambitions.tsx), the special with what the engine runs), its artefact and its event (when it
-// may be played, its text, and whether this version runs it).
+// may be played, its text, and whether this version runs it). A card in your
+// hand that can react ends with when you are asked about it (./ReactionAsk.tsx),
+// kept in sight at the foot of a pop-up taller than the screen.
 
-import type { MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { StartConditions } from '../StartConditions.tsx'
@@ -23,6 +25,8 @@ import { LimitsLine, cardLimits } from '../Limits.tsx'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
 import { NamedLeader } from '../LeaderTags.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
+import { touchPlacementNow } from '../tooltip.tsx'
+import { ReactionAsk } from './ReactionAsk.tsx'
 import { eventSummary } from '../eventSummaries.ts'
 import { eventRulesNote } from '../eventTargets.ts'
 
@@ -48,6 +52,8 @@ export function cardHover(t: Table, card: number | null | undefined) {
 
 export function CardTipCard({ t, id }: { t: Table; id: number }) {
   const c = cardById(id)
+  // Opened by a long press: it can be tapped.
+  const [held] = useState(() => touchPlacementNow() !== null)
   const e = c.empire
   return (
     <div className="flex w-80 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} card`}>
@@ -91,6 +97,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
         <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
         <div className="text-[11px] text-neutral-500">{eventRulesNote(t.g, c.id)}</div>
       </div>
+      <ReactionAsk t={t} card={c.id} readOnly={!held} className="sticky bottom-0 -mx-2 -mb-2 rounded-b-lg border-t border-neutral-800 bg-neutral-950 p-2" />
     </div>
   )
 }

@@ -14,9 +14,9 @@ vi.mock('../../lib/computerPlayers', () => ({
 }))
 const { RETRY_MS, useComputerPlayer } = await import('../useComputerPlayer')
 
-const here = { gameId: 'g', actionHistory: [] } as unknown as GameState
+const here = { gameId: 'g', actionHistory: [], pendingPlayerIds: ['c'], players: [] } as unknown as GameState
 const refresh = vi.fn(async () => {})
-const at = (moves: number) => ({ gameId: 'g', actionHistory: Array(moves).fill({}) }) as unknown as GameState
+const at = (moves: number) => ({ gameId: 'g', actionHistory: Array(moves).fill({ action: { type: 'MOVE', playerId: 'other' } }), pendingPlayerIds: ['c'], players: [] }) as unknown as GameState
 
 describe('useComputerPlayer', () => {
   it('does not repeat a refused move at once, even when it had moved on before the refusal came', async () => {
@@ -69,7 +69,7 @@ describe('useComputerPlayer', () => {
       rerender({ ...at(5), alongside: true } as GameState)
       await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
       expect(rules.thoughts).toEqual(accepted ? [4] : [4, 5])
-      expect(submit).toHaveBeenCalledWith({ type: 'MOVE', playerId: 'c', at: accepted ? 4 : 5 })
+      expect(submit).toHaveBeenCalledWith({ type: 'MOVE', playerId: 'c', at: accepted ? 4 : 5 }, expect.objectContaining({ playerId: 'c', historyLength: 5 }))
       unmount()
     }
   })
@@ -82,6 +82,6 @@ describe('useComputerPlayer', () => {
     expect(rules.thoughts).toEqual([4, 4])
     rules.thoughts = []
     rerender({ state: { ...at(5), alongside: true } as GameState, playerId: 'd' })
-    await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ type: 'MOVE', playerId: 'd', at: 4 }))
+    await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ type: 'MOVE', playerId: 'd', at: 4 }, expect.objectContaining({ playerId: 'd', historyLength: 5 })))
   })
 })

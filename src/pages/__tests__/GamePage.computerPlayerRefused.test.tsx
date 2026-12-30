@@ -11,9 +11,10 @@ import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes'
+import { isLateMove, LATE_MOVE_ERROR, type MovePosition } from '../../lib/movePosition'
 
 type Sent = { type: string; playerId: string; ok: boolean }
-const server = vi.hoisted(() => ({ state: null as unknown, version: 1, sent: [] as unknown[], delay: (_type: string): number => 100, refuse: (_type: string): string | null => null, lose: (_type: string): boolean => false }))
+const server = vi.hoisted(() => ({ state: null as unknown, version: 1, sent: [] as unknown[], delay: (_type: string): number => 100, refuse: (_type: string): string | null => null, lose: (_type: string): boolean => false, before: (_type: string): void => {} }))
 
 vi.mock('../../hooks/useAuth', () => {
   const auth = { session: { user: { id: 'host' } }, loading: false }
@@ -50,10 +51,12 @@ vi.mock('../../lib/gameApi', () => ({
   listPlayers: async () => seats,
   getGameState: async () => ({ state: server.state, version: server.version }),
   getGameStateRedacted: async () => ({ state: server.state, version: server.version }),
-  applyActionEnforced: async (_id: string, action: Action) => {
+  applyActionEnforced: async (_id: string, action: Action, _previous: unknown, _replay: unknown, position?: MovePosition) => {
+    server.before(action.type)
     // Read, checked and written in one go, then answered after a while.
-    const said = server.refuse(action.type)
-    const result = said ? { ok: false as const, error: said } : applyAction(server.state as GameState, action, { random: () => 7 })
+    const late = isLateMove((server.state as GameState).actionHistory, position)
+    const said = late ? LATE_MOVE_ERROR : server.refuse(action.type)
+    const result = said ? { ok: false as const, error: said, conflict: late } : applyAction(server.state as GameState, action, { random: () => 7 })
     server.sent.push({ type: action.type, playerId: action.playerId, ok: result.ok })
     if (result.ok) Object.assign(server, { state: result.state, version: server.version + 1 })
     const version = server.version
@@ -99,7 +102,7 @@ const { GamePage } = await import('../GamePage')
 afterEach(cleanup)
 beforeEach(() => {
   localStorage.clear()
-  Object.assign(server, { version: 1, sent: [], delay: () => 100, refuse: () => null, lose: () => false })
+  Object.assign(server, { version: 1, sent: [], delay: () => 100, refuse: () => null, lose: () => false, before: () => {} })
   server.state = createNewGame({ gameId: 'game', gameType: GAME.id, playMode: 'hotseat', options: {}, players: seats.map((p) => ({ id: p.id, authUserId: p.user_id, displayName: p.display_name, color: p.color })) })
 })
 
@@ -141,6 +144,22 @@ describe('a computer player whose move is on its way, or refused', () => {
     await rested()
     expect(sent().filter((s) => !s.ok).map((s) => s.type)).toContain(type)
     await waitFor(() => expect(screen.queryByText('Not now.')).not.toBeInTheDocument())
+  })
+
+  it.each(['OPEN', 'COMMIT'])('says nothing and goes on when another device had already made its %s', { timeout: 30_000 }, async (type) => {
+    let others = 1
+    server.before = (sending) => {
+      if (sending !== type || others-- <= 0) return
+      const made = applyAction(server.state as GameState, { type, playerId: 'p1' } as unknown as Action, { random: () => 7 })
+      if (made.ok) Object.assign(server, { state: made.state, version: server.version + 1 })
+    }
+    show()
+    await waitFor(() => expect(sent().some((s) => !s.ok)).toBe(true), { timeout: 5000 })
+    await pass(200)
+    expect(screen.queryByText(LATE_MOVE_ERROR)).not.toBeInTheDocument()
+    await rested()
+    expect(sent().filter((s) => !s.ok)).toHaveLength(1)
+    expect((server.state as GameState).actionHistory).toHaveLength(3)
   })
 
   it('goes on after an answer that got lost though the move was saved', { timeout: 30_000 }, async () => {

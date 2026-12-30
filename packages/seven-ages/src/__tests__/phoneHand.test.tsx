@@ -2,9 +2,9 @@
 // the event's one-line summary, a card opening right under its own row
 // (../view/table/HandTray.tsx HandRows).
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardById } from '../data/cards/index.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
@@ -79,6 +79,50 @@ describe('phone hand', () => {
     rerender(view())
     expect(choice('Only on my turn').getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByLabelText('Your hand').textContent).toContain('↯ reaction · my turn')
+  }, 30000)
+
+  it('the pop-up of a held card offers the same choice, and stays open for it (Lior, 30 Dec 2026)', () => {
+    vi.useFakeTimers()
+    try {
+      let s = newGame({ players: 2, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } })
+      const me = s.players[0].id
+      s.game.players[me].hand = [1015]
+      s.game.step = { kind: 'markers', waiting: [me] } as typeof s.game.step
+      const view = () => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => void (s = play(s, a, 1))} platform={platform} />
+      const { rerender } = render(view())
+      if (!screen.queryByRole('tab', { name: 'Hand' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
+      const press = (el: Element, ms: number) => {
+        fireEvent.pointerDown(el, { pointerType: 'touch' })
+        fireEvent.touchStart(el, { touches: [{ clientX: 100, clientY: 300 }] })
+        act(() => void vi.advanceTimersByTime(ms))
+        // The browser sends a click unless the end of the touch is refused.
+        if (fireEvent.touchEnd(el, { touches: [] })) fireEvent.click(el, { detail: 1 })
+      }
+      const card = () => within(screen.getByLabelText('Your hand')).getByRole('button', { name: /Bad Augury/ })
+      const popup = () => screen.queryByRole('tooltip', { name: /card$/ })
+      press(card(), 500)
+      const choice = (name: string) => within(popup()!).getByRole('button', { name })
+      expect(choice('Always').getAttribute('aria-pressed')).toBe('true')
+      press(choice('Never'), 50)
+      expect(s.game.players[me].noAsk).toEqual(['1015:cancel'])
+      rerender(view())
+      expect(choice('Never').getAttribute('aria-pressed')).toBe('true')
+      press(choice('Only on my turn'), 50)
+      rerender(view())
+      expect(s.game.players[me]).toMatchObject({ myTurnAsk: ['1015:cancel'] })
+      // A tap beside the buttons still closes it.
+      press(within(popup()!).getByText(/^Event: /), 50)
+      expect(popup()).toBeNull()
+
+      // A mouse can't reach its pop-up: that one only says what is chosen.
+      fireEvent.pointerMove(card(), { pointerType: 'mouse' })
+      fireEvent.mouseMove(card(), { clientX: 100, clientY: 300 })
+      expect(within(popup()!).queryByRole('button')).toBeNull()
+      expect(popup()!.textContent).toContain('Ask me: Only on my turn')
+    } finally {
+      vi.useRealTimers()
+    }
   }, 30000)
 
   it('Start empire: the colours and the Start button open under the picked card (Lior, 25 Dec 2026)', () => {

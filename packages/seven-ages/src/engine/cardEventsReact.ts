@@ -1053,7 +1053,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       const inner = ceEventEffect(ctx.g, e.cardId)!
       const name = cardById(e.cardId).event.name
       announce(ctx, `Infiltration: ${playerName(ctx, play.player)} play ${name} from the ${e.name}’ card.`, e)
-      inner.run(ctx, { ...play, cardId: e.cardId, ...(choice ? { choice } : { choice: undefined }) })
+      inner.run(ctx, { ...play, cardId: e.cardId, played: play.cardId, ...(choice ? { choice } : { choice: undefined }) })
     },
   },
   // c28 Blowback, c138 Intervention: played only in answer to another event being played (engine/reactions.ts).

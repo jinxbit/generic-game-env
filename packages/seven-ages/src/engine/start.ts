@@ -123,14 +123,42 @@ function allColours(ctx: Ctx): string[] {
   return COLOURS.slice(0, ctx.opts.colours)
 }
 
-/** Sets a player may choose: their dedicated colour if any is free (03.007), else any free set not dedicated to someone else. */
+/**
+ * Sets a player may choose: their dedicated colour if any is free (03.007),
+ * else any free set not dedicated to someone else. From rules version 66
+ * (RULES.md AMBIG-300) the first such set commits them to its colour: while an
+ * empire of theirs wears it, they take its other shades before another colour,
+ * so nobody collects the strong shade of one colour after another.
+ */
 export function allowedCounterSets(ctx: Ctx, player: PlayerId): string[] {
   const free = freeCounterSets(ctx)
   const mine = ctx.g.players[player].colour
   const dedicated = free.filter((s) => parseCounterSet(s).colour === mine)
   if (dedicated.length) return dedicated
   const others = new Set(Object.values(ctx.g.players).map((p) => p.colour).filter(Boolean))
-  return free.filter((s) => !others.has(parseCounterSet(s).colour))
+  const spare = free.filter((s) => !others.has(parseCounterSet(s).colour))
+  if (!ctx.g.secondColour || !mine) return spare
+  const of = (sets: string[], colours: string[]) => sets.filter((s) => colours.includes(parseCounterSet(s).colour))
+  const committed = of(spare, coloursWorn(ctx, (owner) => owner === player))
+  if (committed.length) return committed
+  const claimed = of(spare, coloursWorn(ctx, (owner) => owner !== player))
+  // A colour another player is committed to is left to them, unless there is no other.
+  return claimed.length < spare.length ? spare.filter((s) => !claimed.includes(s)) : spare
+}
+
+/** The colours of the empires of some of the players. */
+function coloursWorn(ctx: Ctx, whose: (owner: PlayerId) => boolean): string[] {
+  return Object.values(ctx.g.empires).filter((e) => whose(e.owner)).map((e) => parseCounterSet(e.counterSet).colour)
+}
+
+/** Why a player's choice of counters is what it is, once their own colour has run out (rules version 66); null while it hasn't. */
+export function secondColourNote(ctx: Ctx, player: PlayerId): string | null {
+  const own = ctx.g.players[player].colour
+  const sets = allowedCounterSets(ctx, player).map(parseCounterSet)
+  if (!ctx.g.secondColour || !own || !sets.length || sets[0].colour === own) return null
+  const second = sets[0].colour
+  if (coloursWorn(ctx, (owner) => owner === player).includes(second)) return `Your ${own} counters are all in use, and ${second} is your next colour until its three shades are used too.`
+  return `Your ${own} counters are all in use. The colour you take now is yours to finish: your next empires get its other shades.`
 }
 
 /**

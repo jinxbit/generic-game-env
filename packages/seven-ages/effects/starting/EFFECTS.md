@@ -43,9 +43,13 @@ What a card's “Special” box adds to its start (units that come over, elite m
 | CLR-1 | A player starts with counters of their own colour while a set of it is free. | CLR-1a |
 | CLR-2 | Any of its free sets, their choice. | CLR-2a, CLR-2b, CLR-2c |
 | CLR-3 | Not a set another empire is using. | CLR-3a |
-| CLR-4 | When none of their own is free, any free set of a colour that is nobody's. | CLR-4a |
+| CLR-4 | When none of their own is free, any free set of a colour that is nobody's, unless CLR-7 or CLR-9 says otherwise. | CLR-4a |
 | CLR-5 | Never a set of another player's colour. | CLR-4a |
 | CLR-6 | A fallen empire's set is free again. | CLR-6a |
+| CLR-7 | A player who has taken a second colour takes its other shades before a third colour (rules version 66, AMBIG-300). | CLR-7a |
+| CLR-8 | Once its three sets are in use, they choose a new colour. | CLR-8a |
+| CLR-9 | A second colour of another player's is left to them while another colour is free. | CLR-9a |
+| CLR-10 | A set of their own colour that comes free still goes first. | CLR-10a |
 
 ## Where its progress marker and money go
 

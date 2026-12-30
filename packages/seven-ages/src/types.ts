@@ -1755,6 +1755,17 @@ export interface GameData {
    */
   unconditionalGold?: boolean
   /**
+   * Rules version 65 (RULES.md AMBIG-280): Infiltration can play a Vizier on
+   * an empire's card, which takes the card under the Infiltration on the
+   * discard pile.
+   */
+  infiltratedVizier?: boolean
+  /**
+   * Rules version 66 (RULES.md AMBIG-300): a player whose own three counter
+   * sets are in use keeps to one second colour until its sets are used too.
+   */
+  secondColour?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

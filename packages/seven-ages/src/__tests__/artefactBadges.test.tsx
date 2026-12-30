@@ -27,12 +27,12 @@ if (!('ResizeObserver' in globalThis)) {
   }
 }
 
-/** A bot game played until a player is at the card stage of Civilise on an empire. */
-function civiliseMoment(): GameState {
+/** A bot game played until a player is at the card stage of Civilise on an empire, the others with at least `others` empires. */
+function civiliseMoment(others = 0): GameState {
   let s = newGame({ players: 3, seed: 3, options: { endAfterTurn: 5 } })
   for (let i = 0; i < 3000 && s.status === 'active'; i++) {
     const st = s.game.step
-    if (st.kind === 'civilise' && st.stage === 0 && st.empireId && !st.drawnLeader) return s
+    if (st.kind === 'civilise' && st.stage === 0 && st.empireId && !st.drawnLeader && Object.values(s.game.empires).filter((e) => e.owner !== st.player).length >= others) return s
     s = play(s, simplestMove(s, 3), 3000 + i)
   }
   throw new Error('no Civilise came up')
@@ -142,6 +142,34 @@ describe('artefacts on cards', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Artefacts you can play' })).getByRole('button'))
     expect(screen.getByText(/^Your empires · /).closest('details')!.open).toBe(false)
     expect(screen.getByRole('group', { name: 'Other players’ empires' }).closest('details')).toBeNull()
+  }, 60000)
+
+  // Lior, 30 Dec 2026: a Heresy costs every empire of the faith, so the choice is by religion.
+  it('Heresy lists the empires by religion, naming the player’s own of the same faith', () => {
+    let s = civiliseMoment(3)
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('not civilising')
+    const me = st.player
+    const mine = s.game.empires[st.empireId]
+    const others = Object.values(s.game.empires).filter((e) => e.owner !== me)
+    const faith = (i: number) => ['pantheism', 'buddhism', null][Math.min(i, 2)]
+    s = arrange(s, (g) => {
+      g.players[me].hand = [ALL_CARDS.find((c) => c.artefact === 'heresy')!.id]
+      for (const e of Object.values(g.empires)) e.cardArtefacts = []
+      g.empires[mine.id].cardArtefacts = ['pantheism']
+      others.forEach((e, i) => (g.empires[e.id].cardArtefacts = faith(i) ? [faith(i)!] : []))
+    })
+    s = { ...s, options: { ...s.options, artefactEffects: true, takeThat: 'off' } }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Artefacts you can play' })).getByRole('button'))
+    const theirs = within(screen.getByRole('group', { name: 'Other players’ empires' }))
+    expect(theirs.getAllByRole('group').map((x) => x.getAttribute('aria-label'))).toEqual(['Buddhism', 'Pantheism', 'No religion'])
+    const row = (name: string) => theirs.getByRole('group', { name })
+    expect(within(row('Pantheism')).getAllByRole('button').map((b) => b.textContent)).toEqual([others[0].name])
+    expect(within(row('Buddhism')).getAllByRole('button').map((b) => b.textContent)).toEqual([others[1].name])
+    expect(within(row('No religion')).getAllByRole('button').every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true)
+    expect(row('Pantheism').textContent).toContain(`also your ${mine.name}`)
+    expect(row('Buddhism').textContent).not.toContain('also')
   }, 60000)
 
   it('reasons that differ by area name the areas', () => {

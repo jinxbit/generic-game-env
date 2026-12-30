@@ -348,7 +348,8 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
     run(ctx, play) {
       const pile = ctx.g.discard
       // The Vizier itself was just discarded on top: the card it draws is the one beneath.
-      const i = pile.lastIndexOf(play.cardId)
+      // One on an empire's card stays there, and the Infiltration that plays it lies on top instead (from rules version 65, RULES.md AMBIG-280; before, it found the pile empty).
+      const i = pile.lastIndexOf(ctx.g.infiltratedVizier ? (play.played ?? play.cardId) : play.cardId)
       const top = i > 0 ? pile[i - 1] : undefined
       if (top === undefined) fail('Vizier: the discard pile is empty.')
       pile.splice(i - 1, 1)

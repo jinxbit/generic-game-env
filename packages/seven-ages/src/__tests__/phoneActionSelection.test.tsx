@@ -55,6 +55,19 @@ afterEach(() => {
 })
 
 describe('phone action selection', () => {
+  it('places an action already on another empire with the Wild card, and W moves it to the other one', () => {
+    render(view(afterHarvest(2)))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const [a, b] = screen.getAllByRole('region', { name: /^Marker for / })
+    fireEvent.click(within(a).getByLabelText(/^Destiny \(/))
+    fireEvent.click(within(b).getByLabelText('Wild as Destiny'))
+    expect(within(b).getByText('Wild as Destiny')).toBeTruthy()
+    fireEvent.click(within(b).getByLabelText(/^Wild \(/))
+    expect(within(a).getByText('Wild as Destiny')).toBeTruthy()
+    expect(within(b).queryByText('Wild as Destiny')).toBeNull()
+    expect(within(b).getByLabelText(/^Destiny \(/).getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('has no Plan tab, and the Empires sit right left of the Orders', () => {
     render(view(afterHarvest()))
     fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))

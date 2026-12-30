@@ -101,11 +101,24 @@ const colours = (used: [string, string] = ['blue-dark', 'green-dark'], own?: str
     if (own) g.empires.orange.counterSet = own
   },
 })
+const REDS = ['red-dark', 'red-light', 'red-striped']
+/** As `colours`, with more empires on the map: the sets the empires of Red's and Blue's players wear, each on an island of its own. */
+const worn = (sets: { red: string[]; blue?: string[] }) => {
+  const from = colours()
+  return { ...from, edit: (g: GameData) => {
+    from.edit!(g)
+    for (const [owner, list] of [['p1', sets.red], ['p2', sets.blue ?? []]] as const) for (const set of list) g.empires[set] = { ...structuredClone(g.empires.blue), id: set, owner, counterSet: set, name: set, capital: null }
+  } }
+}
 const counters: EffectCase[] = [
   rule({ id: 'CLR-1a', title: 'One’s own colour first', from: colours(), script: [refuse('Red is dedicated to red, and has red sets free. It asks for a grey one.', start(KHMERS, { colour: 'grey-dark' }), /counter set is not available/), play('With a red set it may start.', start(KHMERS), setIs('red-dark', 'dark red'))] }),
   ...(['light', 'striped', 'dark'] as const).map((shade, i) => rule({ id: `CLR-2${'abc'[i]}`, title: `Any free set: ${shade}`, from: colours(), script: [play(`Red takes its ${shade} set.`, start(KHMERS, { colour: `red-${shade}` }), setIs(`red-${shade}`, `${shade} red`))] })),
   rule({ id: 'CLR-3a', title: 'A set in use', from: colours(['red-dark', 'green-dark']), script: [refuse('The dark red counters are on the map.', start(KHMERS), /counter set is not available/), play('The light ones are free.', start(KHMERS, { colour: 'red-light' }), setIs('red-light', 'light red'))] }),
   rule({ id: 'CLR-4a', title: 'None of one’s own left', also: ['CLR-5'], from: colours(['red-dark', 'red-light'], 'red-striped'), script: [refuse('All red sets are on the map. Blue’s are Blue’s.', start(KHMERS, { colour: 'blue-light' }), /counter set is not available/), play('Grey is nobody’s colour.', start(KHMERS, { colour: 'grey-light' }), setIs('grey-light', 'light grey'))] }),
+  rule({ id: 'CLR-7a', title: 'Committed to a second colour', from: worn({ red: [...REDS, 'grey-dark'] }), script: [refuse('Red’s sets are all in use, and it has taken the dark grey one. It asks for dark brown.', start(KHMERS, { colour: 'brown-dark' }), /counter set is not available/), play('Striped grey is one of the two grey sets left.', start(KHMERS, { colour: 'grey-striped' }), setIs('grey-striped', 'striped grey'))] }),
+  rule({ id: 'CLR-8a', title: 'The second colour used up', from: worn({ red: [...REDS, 'grey-dark', 'grey-striped', 'grey-light'] }), script: [play('Red has all of red and all of grey on the map. It chooses a third colour.', start(KHMERS, { colour: 'brown-dark' }), setIs('brown-dark', 'dark brown'))] }),
+  rule({ id: 'CLR-9a', title: 'Another player’s second colour', from: worn({ red: REDS, blue: ['grey-dark'] }), script: [refuse('Grey is Blue’s second colour.', start(KHMERS, { colour: 'grey-light' }), /counter set is not available/), play('Brown is nobody’s.', start(KHMERS, { colour: 'brown-dark' }), setIs('brown-dark', 'dark brown'))] }),
+  rule({ id: 'CLR-10a', title: 'One’s own colour free again', from: worn({ red: ['red-light', 'red-striped', 'grey-dark'] }), script: [refuse('Red’s dark red empire has fallen, so a red set is free.', start(KHMERS, { colour: 'grey-light' }), /counter set is not available/), play('It takes that one.', start(KHMERS), setIs('red-dark', 'dark red'))] }),
   {
     id: 'CLR-6a', title: 'A fallen empire’s set is free again', covers: ['CLR-6'],
     start: () => world({ red: { areas: ['newZealand'], level: TOP[3] }, blue: { areas: ['greece'], level: TOP[3] }, markers: [['red', 'discard']], hands: { red: [KHMERS] } }),

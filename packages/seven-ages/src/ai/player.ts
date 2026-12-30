@@ -1016,7 +1016,7 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   }
   best = guard.pick(tried, best, 0)
   // And the best of them changed a little, as long as that makes it better.
-  for (let tries = 0; others && WEIGHTS.beside && tries < REGROUPED; tries++) {
+  for (let tries = 0; others && WEIGHTS.beside && tries < WEIGHTS.reworks; tries++) {
     const had = best
     for (const x of others(had.x)) {
       const key = print(x)
@@ -1116,8 +1116,6 @@ function secular(start: GameState, me: PlayerId, id: EmpireId | null, x: CivilPl
 const WATCHED = 3
 /** How many units a march leaves behind, one by one, for the guard of a place. */
 const KEPT = 6
-/** How often a march is changed at most. */
-const REGROUPED = 3
 
 /**
  * A Production with some units more: ships, up to three at once, and guards for the areas most in danger; also in place of what else it would build. The

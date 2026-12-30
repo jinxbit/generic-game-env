@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { chooseMove, chooseWithCare, explain, markerPlans, thinking, thinkPiece, tuned } from '../ai/player.ts'
-import { alsoPlacing, contenders, guess, imagined, rehearsals, rehearse, type Rehearsal } from '../ai/rehearse.ts'
+import { armyInWait, alsoPlacing, contenders, guess, imagined, rehearsals, rehearse, type Rehearsal } from '../ai/rehearse.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { arrange, newGame, play, testRandom } from '../testing.ts'
 
@@ -131,11 +131,10 @@ describe('playing the turn out before placing markers', () => {
   })
 
   it('plays the turn out before a march as well, knowing no marker and no hand of the others', { timeout: 180_000 }, () => {
-    /** The first march of a turn with units of others about and markers still face down. */
+    /** The first march with an army of somebody else's near that may still march in the same turn: only then is it played out. */
     const random = testRandom(5)
     let s = newGame({ players: 3, seed: 5, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3 } })
-    const down = (x: GameState, me: string) => x.game.markers.filter((m) => m.owner !== me && !m.flipped)
-    for (let i = 0; i < 3000 && !(s.game.turn >= 2 && s.game.step.kind === 'move' && down(s, s.game.step.player).length); i++) {
+    for (let i = 0; i < 3000 && !(s.game.turn >= 2 && s.game.step.kind === 'move' && armyInWait(s, s.game.step.player)); i++) {
       const who = pendingOf(s.game)[0]
       s = play(s, chooseMove(s, who), random)
     }

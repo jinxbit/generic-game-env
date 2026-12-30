@@ -291,9 +291,26 @@ describe('cards from the Orders panel', () => {
     expect(action).toContain('"target":"egypt"')
     expect(action).toContain(`"choice":"${flood}"`)
     expect(problem(s, sent.at(-1)!)).toBeNull()
+    // A Vizier on an empire's card, from rules version 65: listed with the card it would take.
+    const vizier = arrange(s, (g) => {
+      g.empires[drought].cardId = CE_ID_BASE + 92
+      g.discard.push(CE_ID_BASE + 133)
+    })
+    expect(infiltrated(vizier, me, infiltration)).toContain(drought)
+    expect(infiltrated(arrange(vizier, (g) => void delete g.infiltratedVizier), me, infiltration)).not.toContain(drought)
+    cleanup()
+    render(view(vizier, me, sent))
+    fireEvent.click(screen.getByRole('button', { name: /^Infiltration \(/ }))
+    const its = screen.getByRole('button', { name: `Vizier (on the ${s.game.empires[drought].name}’ card)` })
+    expect(its.textContent).toContain(`Take ${cardById(CE_ID_BASE + 133).empire.name}`)
+    fireEvent.click(its)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Vizier: details' })).getByRole('button', { name: /Vizier/ }))
+    cleanup()
+    render(view(s, me, sent))
     // One with its own second choice: Currency Crisis asks whom to take from and how much.
-    open()
-    const again = within(events).getByRole('group', { name: 'Events Infiltration can play' })
+    const back = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(back).getByRole('button', { name: /^Infiltration \(/ }))
+    const again = within(back).getByRole('group', { name: 'Events Infiltration can play' })
     fireEvent.click(within(again).getByRole('button', { name: /^Currency Crisis/ }))
     fireEvent.click(within(again).getAllByRole('button', { name: /^Play Currency Crisis on / })[0])
     fireEvent.click(within(again).getAllByRole('button', { name: /^Currency Crisis: / })[0])

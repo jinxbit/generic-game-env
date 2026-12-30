@@ -400,6 +400,18 @@ const anytime: EffectCase[] = [
       play('Blue’s card has Flood. Red floods Egypt.', event('red', 'Infiltration', 'egypt', 'blue'), check('Blue still has its card', (s) => s.game.empires.blue.cardId, 1063), check('It isn’t on the discard pile', (s) => s.game.discard.includes(1063), false), discarded('Infiltration')),
     ],
   }),
+  action({
+    id: 'C104-4a',
+    title: 'Infiltration: Blue’s Vizier',
+    covers: ['C104-4', 'C104-5', 'C104-2'],
+    hand: ['Infiltration', 'Land Reforms'],
+    world: { blue: { areas: ['greece'], card: 92 }, edit: (g) => { g.discard = [] } },
+    script: [
+      refuse('The pile is empty.', event('red', 'Infiltration', undefined, 'blue'), /pile is empty/),
+      play('Red throws away Land Reforms by playing it.', event('red', 'Land Reforms', 'red', 'disorder')),
+      play('Blue’s Vizier brings it back for Red.', event('red', 'Infiltration', undefined, 'blue'), inHand('red', 'Land Reforms'), check('Blue still has its card', (s) => s.game.empires.blue.cardId, 1092), discarded('Infiltration')),
+    ],
+  }),
 ]
 
 // ------------------------------------------------------------ Free progress

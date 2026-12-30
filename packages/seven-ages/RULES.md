@@ -1238,6 +1238,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   From version 64 (`GameData.unconditionalGold`) they stay in the deck for the
   rest of the deal. Empires with an extra age under a condition ("1 (& 2 if …)")
   are unconditional in age 1 and stay among the gold cards.
+- **AMBIG-280 (Infiltration of a Vizier, rules version 65).** Infiltration plays
+  "the event stated on that empire's card" if it "could be played now", and a
+  Vizier can be played at any time. Up to version 64 the engine looked for the
+  Vizier's own card on the discard pile, but an infiltrated card stays with its
+  empire, so it always found the pile empty. From version 65
+  (`GameData.infiltratedVizier`) it takes the card that was on top before the
+  Infiltration was discarded (Lior, 30 Dec 2026). A Vizier picked up that way
+  can't be played in the same action either (AMBIG-20).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

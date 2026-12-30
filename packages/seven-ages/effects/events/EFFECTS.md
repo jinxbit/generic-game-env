@@ -1520,8 +1520,10 @@ In the game (`c104`): “Play any time on an empire. If (apart from the empire b
 | Id | What must be true | Cases |
 | --- | --- | --- |
 | C104-1 | Its player plays the event on the card of an empire in play. | C104-1a |
-| C104-2 | That empire keeps its card. | C104-1a |
+| C104-2 | That empire keeps its card. | C104-1a, C104-4a |
 | C104-3 | Only an event that could be played from the hand at that moment (AMBIG-37). | C104-1a |
+| C104-4 | A Vizier on an empire's card takes the top card of the discard pile, under the Infiltration (rules version 65, AMBIG-280). | C104-4a |
+| C104-5 | It can't when the pile was empty. | C104-4a |
 
 ## Free progress
 

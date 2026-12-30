@@ -667,6 +667,8 @@ npm run train -- decide r1-test --kept yes --text "…"
   game of its own. Both only propose.
   `--levels name=low:high,…` tries a number at two values of its own instead, such as a new rule off (0) and on (1):
   several rules are then judged by the same games. `show` also says what each did to battles and land.
+  `--options maxEmpires=3,fromAge=2` plays with those room options; `fromAge` begins the games in a later age, for
+  what the first one never shows, such as governments (`src/training/begin.ts`).
   In training nobody plays the turn out before placing markers, which takes ten times as long as the rest: a round
   that wants it names `rehearse`, in `--against` for every seat.
 - A **test round** decides: the candidate against today's AI, on deals neither has played, each deal played six

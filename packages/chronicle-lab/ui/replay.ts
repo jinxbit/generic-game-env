@@ -3,8 +3,8 @@
 // action did to the glory (./GloryScreen.tsx).
 import { applyLoggedAction, findGameDefinition, registerGame, type LoggedAction } from '@game-platform/sdk'
 import * as rules from '@game-platform/seven-ages/rules'
-import { NEW_ROOM_OPTIONS, type GameState } from '@game-platform/seven-ages/rules'
-import { newGame } from '@game-platform/seven-ages/testing'
+import type { GameState } from '@game-platform/seven-ages/rules'
+import { beginGame, settled } from '../src/training/begin.ts'
 import type { WatchData } from '../src/training/view.ts'
 
 // A game kept from before a change of the rules is played back by the rules it was played with.
@@ -19,7 +19,7 @@ export async function ungzip(b64: string): Promise<LoggedAction[]> {
 }
 
 export const genesisOf = (d: WatchData): GameState => {
-  const state = newGame({ players: d.players, seed: d.seed, rulesVersion: d.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...d.options, endAfterTurn: d.turns } })
+  const state = beginGame(d)
   return d.names ? { ...state, players: state.players.map((p, i) => ({ ...p, displayName: d.names![i] ?? p.displayName })) } : state
 }
 
@@ -30,7 +30,7 @@ export async function replay(d: WatchData, rest: (done: number) => Promise<void>
   for (const [i, entry] of log.entries()) {
     const result = applyLoggedAction(states[i], entry)
     if (!result.ok) return { states, stopped: i }
-    states.push(result.state as GameState)
+    states.push(settled(result.state as GameState, d.options))
     if (i % 10 === 9) await rest(i / log.length)
   }
   return { states, stopped: null }

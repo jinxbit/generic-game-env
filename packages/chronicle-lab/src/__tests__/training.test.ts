@@ -4,8 +4,12 @@
 import { appendFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
+import type { GameState } from '@game-platform/seven-ages/rules'
 import { WEIGHT_INFO, WEIGHTS } from '@game-platform/seven-ages/training'
 import { describe, expect, it } from 'vitest'
+import { beginGame, settled } from '../training/begin.ts'
 import { playGame } from '../training/play.ts'
 import { candidateSeats, empireCurve, jobOf, numbers } from '../training/rounds.ts'
 import { effects, estimate, lessons, proposal, testResult } from '../training/stats.ts'
@@ -34,6 +38,24 @@ describe('a training game', () => {
     // Every Harvest an empire was seen before is accounted for.
     for (const look of a.looks!) expect(look.later).toHaveLength(2 - look.turn + 1)
     expect(a.empires.length).toBeGreaterThan(2)
+  })
+
+  it('begins in the age its round asks for, and its log plays back from there', { timeout: 120_000 }, () => {
+    for (const seed of [1, 2, 3]) {
+      const options = { fromAge: 2 }
+      const game = playGame({ n: 0, seed, turns: 2, seats: [{}, {}, {}, {}, {}], options })
+      expect(game.empires.length).toBeGreaterThan(4)
+      // The first one is in age 2; some that start far behind it still stand at the end of age 1.
+      expect(game.empires[0].age).toBe(2)
+      expect(game.empires.filter((e) => e.age === 2).length).toBeGreaterThanOrEqual(game.empires.length / 2)
+      let s = beginGame({ players: 5, seed, turns: 2, options })
+      for (const entry of JSON.parse(gunzipSync(Buffer.from(game.log!, 'base64')).toString()) as LoggedAction[]) {
+        const next = applyLoggedAction(s, entry)
+        if (!next.ok) throw new Error(next.error)
+        s = settled(next.state as GameState, options)
+      }
+      expect(Object.keys(s.game.players).sort().map((p) => s.game.players[p].glory)).toEqual(game.glory)
+    }
   })
 
   it('goes by the room options of its round: Total History starts in age 1', { timeout: 60_000 }, () => {

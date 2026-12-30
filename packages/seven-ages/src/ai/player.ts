@@ -47,7 +47,7 @@ import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
 import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
-import { type Attack, attackOn, dearTo, falls, tooOpen, weakest } from './analysis/falls.ts'
+import { type Attack, attackOn, dearTo, falls, tooOpen, urgency, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
@@ -890,7 +890,7 @@ function givenUp(before: Ctx, then: Ctx, id: EmpireId, turns: number, hurt: (at:
     const beside = by.units.some((u) => ix(at).neighbours.get(area)?.includes(at.g.units[u.id]?.area))
     const { city, temple } = before.g.areas[area]
     const walkedInto = beside ? VACANT[city || temple || at.g.empires[by.rival].homeland === area ? 'prize' : 'plain'] * Math.min(1, turns / 3) : falls(by.odds, areasOf(at, id).length, turns)
-    return n + WEIGHTS.takers * Math.max(guarded, walkedInto) * lost
+    return n + WEIGHTS.takers * Math.max(guarded, Math.min(0.95, urgency(at, id, by.rival) * walkedInto)) * lost
   }, 0)
 }
 /**

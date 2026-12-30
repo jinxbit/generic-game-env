@@ -1,7 +1,7 @@
 // What the computer player expects an empire to earn (ai/analysis/potential.ts), where games showed it to be far off.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { weakest } from '../ai/analysis/falls.ts'
+import { movesBetween, urgency, weakest } from '../ai/analysis/falls.ts'
 import { joining } from '../ai/analysis/newcomers.ts'
 import { potentialOf } from '../ai/analysis/potential.ts'
 import { expectedPlaces } from '../ai/evaluate.ts'
@@ -24,6 +24,32 @@ beforeAll(() => {
 }, 60_000)
 
 const seen = (s: GameState, id: string) => tuned({ ...WEIGHTS, greedy: 1, sense: 1, whole: 1 }, () => potentialOf(readingContext(s), id, 6))
+
+describe('who moves first next turn', () => {
+  const seats = ['p1', 'p2', 'p3', 'p4', 'p5']
+  const at = (firstPlayer: string, step: unknown = { kind: 'move' }) => (me: string, rival: string) => movesBetween({ seats, g: { firstPlayer, step } } as unknown as Parameters<typeof movesBetween>[0], me, rival)
+  it('counts how often a rival marches before the player does again', () => {
+    const moves = at('p2')
+    // The First player goes last next turn: everybody has two moves in between, and the First player none in anybody else's.
+    expect([moves('p2', 'p3'), moves('p2', 'p1'), moves('p3', 'p2'), moves('p1', 'p2')]).toEqual([2, 2, 0, 0])
+    expect([moves('p3', 'p5'), moves('p5', 'p3')]).toEqual([1, 1])
+    // Between two they take turns: two in a row, then two in a row.
+    const duel = (first: string, me: string, rival: string) => movesBetween({ seats: ['a', 'b'], g: { firstPlayer: first, step: { kind: 'move' } } } as unknown as Parameters<typeof movesBetween>[0], me, rival)
+    expect([duel('a', 'a', 'b'), duel('a', 'b', 'a')]).toEqual([2, 0])
+  })
+  it('leaves out this turn once its Manoeuvres are over', () => {
+    const moves = at('p2', { kind: 'flip', action: 'civilise' })
+    expect([moves('p2', 'p3'), moves('p3', 'p5'), moves('p5', 'p3'), moves('p3', 'p2')]).toEqual([1, 0, 1, 0])
+  })
+  it('changes the danger only with its weight on', () => {
+    const ctx = readingContext(early)
+    const [mine, theirs] = Object.values(early.game.empires).sort((a, b) => Number(b.owner === early.game.firstPlayer) - Number(a.owner === early.game.firstPlayer))
+    const of = (order: number, me: string, rival: string) => tuned({ ...WEIGHTS, order }, () => urgency(ctx, me, rival))
+    expect(of(0, mine.id, theirs.id)).toBe(1)
+    expect(of(1, mine.id, theirs.id)).toBeGreaterThan(1)
+    expect(of(1, theirs.id, mine.id)).toBeLessThan(1)
+  })
+})
 
 describe('units aboard a ship', () => {
   it('are no stack that could march', () => {

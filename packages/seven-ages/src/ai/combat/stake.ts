@@ -9,7 +9,10 @@
 //     asked for the map with the area won and with it lost.
 //   - Its own units: what the judge gives for them alive, where the area is
 //     held, and next door, where it is lost. Many units more than its land can
-//     use are cheap, the last ones that hold a capital dear.
+//     use are cheap, the last ones that hold a capital dear. The judge sees no
+//     use next door for half of those that get away, though they can guard land
+//     or march again on a later turn, so they never count for less than a usual
+//     unit.
 //   - The enemy's units: the judge hardly sees them, as they are nobody's
 //     glory. So they go by who the enemy is and what it stands next to.
 
@@ -81,7 +84,7 @@ export function pricesOf(ctx: Ctx, c: Conflict, me: PlayerId): Prices | null {
   }
   const away = [...ways.keys()]
   const saved = away.length ? (value([...away, theirs[0]], other.empireId, ways) - lost) / worth(away) : 0
-  return { area: alone - lost, single: worth([first]), held: Math.max(FLOOR, held), saved: Math.max(FLOOR, saved), enemy: Math.max(FLOOR, usual) * grudge(ctx, c.area, me, other.empireId) }
+  return { area: alone - lost, single: worth([first]), held: Math.max(FLOOR, held), saved: Math.max(FLOOR, saved, away.length ? usual : 0), enemy: Math.max(FLOOR, usual) * grudge(ctx, c.area, me, other.empireId) }
 }
 
 /** How much a player minds this enemy's units: more those of a player in front, and those that stand next to its own land once the battle is over. */

@@ -39,6 +39,11 @@
 // Hidden Treasure plays the artefact on the card of the empire picked, so its
 // empires are listed with that artefact (TreasureButtons; Lior, 25 Dec 2026).
 //
+// Infiltration plays the event on an empire's card, so it first lists the
+// events it can play now, each with its empire and summary, and asks for the
+// target of the one picked under it, just as if that card were in the hand
+// (Lior, 30 Dec 2026).
+//
 // In a reaction window ("Play a card?") a right-click on a card stops you
 // being asked about it (`mute`, ./muteReaction.ts).
 
@@ -46,7 +51,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import type { ActionBody, Table } from './context.ts'
 import { reactionPossible } from '../../engine/reactions.ts'
-import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
+import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, infiltrated, infiltrating, infiltratingProbe, playableEventCards, playsAnother, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import { AreaButton } from './AreaButton.tsx'
 import { empireHover } from './EmpireTip.tsx'
@@ -111,14 +116,23 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const [from, setFrom] = useState<string | null>(null)
   const [sum, setSum] = useState<number | null>(null)
   const chosen = card !== null && cards.includes(card) ? card : null
-  const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
-  const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
+  // Infiltration: the empires whose card's event it can play, and the one picked (the only one, if there is no choice).
+  const [through, setThrough] = useState<string | null>(null)
+  const another = chosen !== null && playsAnother(chosen)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => (another && me ? infiltrated(state, me, chosen, probe) : []), [state, me, chosen, another])
+  const source = sources.length === 1 ? sources[0] : through !== null && sources.includes(through) ? through : null
+  // The card whose event is played: the one in the hand, or the one Infiltration plays, and its check.
+  const playing = another ? (source !== null ? state.game.empires[source].cardId : null) : chosen
+  const check = useMemo(() => (chosen !== null && me && source !== null ? infiltratingProbe(chosen, source, probe ?? ((b) => eventPlayProblem(state, me, b))) : probe), [state, me, chosen, source, probe])
+  const targets = useMemo(() => (playing !== null && me ? eventTargets(state, me, playing, check) : null), [state, me, playing, check])
+  const choices = useMemo(() => (playing !== null && me && aim !== null ? eventChoices(state, me, playing, aim, undefined, check) : []), [state, me, playing, aim, check])
   // Hotseat (rules version 11): another player could cancel it, so it can't be planned past either.
   const answerable = chosen !== null && me ? reactionPossible(state.game, me, chosen) : false
-  const random = (chosen !== null && eventRandom(state, chosen)) || (answerable && !plan?.answered)
-  const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
+  const random = (chosen !== null && eventRandom(state, chosen)) || (playing !== null && eventRandom(state, playing)) || (answerable && !plan?.answered)
+  const pickCount = playing !== null ? eventPickCount(state, playing) : 1
   const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
-  const tickedProblem = chosen !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: chosen, target: aim, choice: tickedNow.join('|') }, probe) : null
+  const tickedProblem = playing !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: playing, target: aim, choice: tickedNow.join('|') }, check) : null
   // The area question now, for the map and the ~ search (Table.eventPick): the target's areas, or — once it is picked — its choices when they are areas.
   const areaIds = useMemo(() => new Set(t.g.map.areas.map((a) => a.id)), [t.g.map.areas])
   const choiceAreas = aim !== null && choices.length > 0 && choices.every((c) => areaIds.has(c.id))
@@ -129,11 +143,11 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     else if (pickCount === 1) send(aim, a)
     else tick(a)
   }
-  const mapKey = `${chosen}|${aim}|${mapAreas.join(',')}|${tickedNow.join(',')}`
+  const mapKey = `${chosen}|${source}|${aim}|${mapAreas.join(',')}|${tickedNow.join(',')}`
   const setEventPick = t.setEventPick
   useEffect(() => {
-    if (!mapAreas.length || chosen === null) return
-    setEventPick({ areas: mapAreas, picked: tickedNow, label: cardById(chosen).event.name, pick: (a) => handler.current(a) })
+    if (!mapAreas.length || playing === null) return
+    setEventPick({ areas: mapAreas, picked: tickedNow, label: cardById(playing).event.name, pick: (a) => handler.current(a) })
     return () => setEventPick(null)
   }, [mapKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // Picking an event closes the one open before, which can move the new one off the panel: keep its details, and above all its button, in view.
@@ -144,33 +158,44 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     detailsRef.current?.scrollIntoView?.({ block: 'nearest' })
     chosenRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [chosen])
+  // An event picked through Infiltration opens its targets under it: bring them into view too.
+  const throughRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (through !== null) throughRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [through])
   if (!me) return null
   if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}event in your hand can be played now.</span>
-  const send = (target?: string, choice?: string) => {
-    if (chosen === null) return
-    const action: EventPlay = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }
-    if (!plan) t.act(action as ActionBody)
-    else if (random || plan.answered?.(action)) plan.sendWith(action)
-    else plan.add(action)
-    setCard(null)
+  /** Forget what was picked for the event: another event, or another one through Infiltration. */
+  const reset = (empire: string | null = null) => {
+    setThrough(empire)
     setAim(null)
     setTicked([])
     setFrom(null)
     setSum(null)
   }
+  const send = (target?: string, choice?: string) => {
+    if (chosen === null) return
+    const own: EventPlay = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }
+    const action = source !== null ? infiltrating(chosen, source, own) : own
+    if (!plan) t.act(action as ActionBody)
+    else if (random || plan.answered?.(action)) plan.sendWith(action)
+    else plan.add(action)
+    setCard(null)
+    reset()
+  }
   const play = (target?: string) => {
     setTicked([])
     setFrom(null)
     setSum(null)
-    if (chosen !== null && me && target && eventChoices(state, me, chosen, target, undefined, probe).length) setAim(target)
+    if (playing !== null && me && target && eventChoices(state, me, playing, target, undefined, check).length) setAim(target)
     else send(target)
   }
   const tick = (id: string) => setTicked(tickedNow.includes(id) ? tickedNow.filter((x) => x !== id) : tickedNow.length < pickCount ? [...tickedNow, id] : tickedNow)
   // Sums: the richest empire first. An offer the plan no longer allows closes itself.
   const offers = choices.some((c) => c.sum) ? [...choices].sort((a, b) => (b.sum?.saved ?? 0) - (a.sum?.saved ?? 0)) : choices
   const offer = choices.find((c) => c.sum && c.sum.prefix === from)?.sum ?? null
-  const ev = chosen !== null ? cardById(chosen).event : null
-  // Vizier: the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
+  const ev = playing !== null ? cardById(playing).event : null
+  // Vizier (from the hand only): the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
   const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
   const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object, side?: EventSide) => {
     if (!ids.length) return null
@@ -182,11 +207,11 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     return (
       <div>
         <div className="mb-1 text-[11px] text-neutral-400">{label}</div>
-        <div className="flex flex-wrap gap-1.5">{side ? <EmpireSides key={chosen ?? undefined} t={t} empires={ids.map((id) => state.game.empires[id])} harmful={side === 'bad'} button={(e) => button(e.id)} /> : ids.map(button)}</div>
+        <div className="flex flex-wrap gap-1.5">{side ? <EmpireSides key={playing ?? undefined} t={t} empires={ids.map((id) => state.game.empires[id])} harmful={side === 'bad'} button={(e) => button(e.id)} /> : ids.map(button)}</div>
       </div>
     )
   }
-  const choiceSide = chosen !== null ? eventChoiceSide(cardById(chosen)) : undefined
+  const choiceSide = playing !== null ? eventChoiceSide(cardById(playing)) : undefined
   const offerButton = (c: (typeof choices)[number]) => {
     const s = c.sum
     return (
@@ -207,13 +232,9 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       </button>
     )
   }
-  const details = ev && targets && (
-    <div ref={detailsRef} className="col-span-full flex flex-col gap-1.5 rounded border border-amber-400/60 p-1.5" role="group" aria-label={`${ev.name}: details`}>
-      <p className="text-xs text-neutral-300">
-        <strong>{ev.name}</strong>: {ev.text}
-        {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-        {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(played at once)' : answerable ? '(joins your plan, or played at once if it can be answered)' : '(joins your plan)') : random ? '(sends your plan so far with it)' : '(joins your plan)'}</span>}
-      </p>
+  // What the event played can go on, then its second choice.
+  const aiming = ev && targets && (
+    <>
       {targets.free && (
         <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
           {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
@@ -223,7 +244,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
       {ev.name === HIDDEN_TREASURE ? (
         <TreasureButtons t={t} state={state} can={targets.empires} onPlay={play} />
-      ) : on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
+      ) : on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(playing!)))}
       {targets.areas.length > 0 && (
         <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
       )}
@@ -237,7 +258,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           <div className="flex flex-wrap gap-1.5">
             {choiceSide && offers.every((c) => c.sum) ? (
               <EmpireSides
-                key={`${chosen}|${aim}`}
+                key={`${playing}|${aim}`}
                 t={t}
                 empires={offers.map((c) => state.game.empires[c.sum!.empire])}
                 harmful={choiceSide === 'bad'}
@@ -286,6 +307,51 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           </div>
         </div>
       )}
+    </>
+  )
+  const held = chosen !== null ? cardById(chosen).event : null
+  // Infiltration's own text goes under its events, so a phone shows them at once.
+  const text = held && (
+    <p className="text-xs text-neutral-300">
+      <strong>{held.name}</strong>: {held.text}
+      {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
+      {plan && (!another || source !== null) && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(played at once)' : answerable ? '(joins your plan, or played at once if it can be answered)' : '(joins your plan)') : random ? '(sends your plan so far with it)' : '(joins your plan)'}</span>}
+    </p>
+  )
+  const details = held && (another || targets) && (
+    <div ref={detailsRef} className="col-span-full flex flex-col gap-1.5 rounded border border-amber-400/60 p-1.5" role="group" aria-label={`${held.name}: details`}>
+      {another ? (
+        <div role="group" aria-label={`Events ${held.name} can play`}>
+          <div className="mb-1 text-[11px] text-neutral-400">{sources.length ? 'Events it can play now, each on an empire’s card' : 'No event on an empire’s card can be played now.'}</div>
+          <div className="grid grid-flow-row-dense grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
+            {sources.map((id) => {
+              const c = cardById(state.game.empires[id].cardId)
+              const look = pickLook(t, id, source === id)
+              const summary = eventSummary(c)
+              return (
+                <Fragment key={id}>
+                  <button type="button" {...look} className={`${look.className} text-left`} aria-pressed={source === id} disabled={t.submitting} onClick={() => reset(source === id ? null : id)} {...cardHover(t, c.id)} aria-label={`${c.event.name} (on the ${t.empireName(id)}’ card)`} aria-description={summary}>
+                    <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] opacity-75">· {t.empireName(id)}</span>
+                    {summary && <span className="block text-[11px] opacity-90">{summary}</span>}
+                  </button>
+                  {source === id && ev && (
+                    <div ref={throughRef} className="col-span-full flex flex-col gap-1.5 border-l-2 border-amber-400/60 pl-2" role="group" aria-label={`${ev.name}: details`}>
+                      <p className="text-xs text-neutral-300">{ev.text}</p>
+                      {aiming}
+                    </div>
+                  )}
+                </Fragment>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
+          {text}
+          {aiming}
+        </>
+      )}
+      {another && text}
     </div>
   )
   return (
@@ -300,10 +366,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
             <Fragment key={id}>
               <button ref={chosen === id ? chosenRef : undefined} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
                 setCard(chosen === id ? null : id)
-                setAim(null)
-                setTicked([])
-                setFrom(null)
-                setSum(null)
+                reset()
               }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
                 <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
                 {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard t={t} id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}

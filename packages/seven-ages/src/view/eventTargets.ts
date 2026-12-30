@@ -17,7 +17,8 @@ import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { chosenSum, WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
-import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
+import { infiltrable } from '../engine/cardEventsReact.ts'
+import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, eventMoment, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import { controller } from '../engine/query.ts'
 import { reactionParts } from '../engine/reactions.ts'
@@ -209,14 +210,38 @@ export function eventTargets(state: GameState, me: PlayerId, cardId: number, pro
  * a card with nothing to aim at doesn't show at all.
  */
 export function playableEventCards(state: GameState, me: PlayerId, timing: ActionKind | 'harvest' | 'any', probe: EventProbe = alone(state, me)): number[] {
+  return eventCards(state, me, timing).filter((cardId) => playable(state, me, cardId, probe))
+}
+
+/** Whether the rules take the event at all: with no target, or on some target. */
+function playable(state: GameState, me: PlayerId, cardId: number, probe: EventProbe): boolean {
   const g = state.game
-  return eventCards(state, me, timing).filter((cardId) => {
-    const bare = probe(body(cardId))
-    if (!bare) return true
-    if (refusedAnywhere(bare)) return false
-    const takes = trier(state, me, cardId, probe)
-    // One is enough, and most events go on an area somebody holds: ask about those first.
-    const areas = g.map.areas.map((a) => a.id)
-    return Object.keys(g.empires).some(takes.empire) || areas.filter((a) => g.areas[a].heldBy).some(takes.area) || areas.filter((a) => !g.areas[a].heldBy).some(takes.area) || Object.keys(g.players).some(takes.player)
-  })
+  const bare = probe(body(cardId))
+  if (!bare) return true
+  if (refusedAnywhere(bare)) return false
+  const takes = trier(state, me, cardId, probe)
+  // One is enough, and most events go on an area somebody holds: ask about those first.
+  const areas = g.map.areas.map((a) => a.id)
+  return Object.keys(g.empires).some(takes.empire) || areas.filter((a) => g.areas[a].heldBy).some(takes.area) || areas.filter((a) => !g.areas[a].heldBy).some(takes.area) || Object.keys(g.players).some(takes.player)
+}
+
+/** Whether the event plays another empire's (Infiltration, c104), so which one is asked before its target. */
+export function playsAnother(cardId: number): boolean {
+  return cardById(cardId).event.name === 'Infiltration'
+}
+
+/** An Infiltration as the play of the event on this empire's card: that event's own choice follows the empire (engine/cardEventsReact.ts `infiltrationParts`). */
+export function infiltrating(cardId: number, empire: EmpireId, play: Pick<EventPlay, 'target' | 'choice'>): EventPlay {
+  return body(cardId, play.target, play.choice ? `${empire}>${play.choice}` : empire)
+}
+
+/** The check of an event played through Infiltration: asked as that card's own play, answered as the Infiltration. */
+export const infiltratingProbe = (cardId: number, empire: EmpireId, probe: EventProbe): EventProbe => (play) => probe(infiltrating(cardId, empire, play))
+
+/** The empires whose card's event Infiltration could play now, on some target: what its picker lists first (Lior, 30 Dec 2026). */
+export function infiltrated(state: GameState, me: PlayerId, cardId: number, probe: EventProbe = alone(state, me)): EmpireId[] {
+  const ctx = contextFor(state, null)
+  const at = eventMoment(ctx, me)
+  if (!at) return []
+  return infiltrable(ctx, at.moment).filter((e) => playable(state, me, e.cardId, infiltratingProbe(cardId, e.id, probe))).map((e) => e.id)
 }

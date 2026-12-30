@@ -322,7 +322,7 @@ function satrapChoices(ctx: Ctx): AreaId[] {
 const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun', 'lastStand']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. `asking`: only those worth asking this player about. */
-function infiltrable(ctx: Ctx, moment: EventMoment, asking?: { player: PlayerId; acting: Empire | null }): Empire[] {
+export function infiltrable(ctx: Ctx, moment: EventMoment, asking?: { player: PlayerId; acting: Empire | null }): Empire[] {
   return Object.values(ctx.g.empires).filter((e) => {
     const card = cardById(e.cardId)
     if (card.event.name === 'Infiltration') return false

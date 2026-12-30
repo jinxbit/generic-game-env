@@ -562,30 +562,6 @@
   "check": "!A.faith('autocracy')"
  },
  {
-  "id": 54,
-  "kind": "government",
-  "game": "logs/full-final.json.gz",
-  "seat": "Dave",
-  "empire": "Aryans",
-  "note": "Pays no upkeep anyway (income 5, upkeep 0, $46): Autocracy only halves its income.",
-  "known": false,
-  "turn": 49,
-  "index": 3619,
-  "check": "!A.faith('autocracy')"
- },
- {
-  "id": 55,
-  "kind": "government",
-  "game": "logs/full-final.json.gz",
-  "seat": "Dave",
-  "empire": "Bantu",
-  "note": "Pays no upkeep anyway (income 32, upkeep 0, $39): Autocracy only halves its income.",
-  "known": false,
-  "turn": 52,
-  "index": 3953,
-  "check": "!A.faith('autocracy')"
- },
- {
   "id": 56,
   "kind": "government",
   "game": "logs/full-8050000.json.gz",

@@ -45,6 +45,11 @@ const MOST = 4
  */
 const CLOSE_GLORY = 5
 const FIRST_COUNTS = 0.5
+/**
+ * For a march it counts as one deal more, whatever their number: it tells the danger by who stands next door, which is what the deals are played for. At half its
+ * value it put the Akkadians' march to four areas 29 glory ahead, and the capital lost in 33 deals of 36 didn't make up for that.
+ */
+const FIRST_OF_MARCHES = 1
 /** Dropped after a deal when it lies this far behind (glory). */
 const BEHIND = 3
 /** More moves than a turn ever took: one that doesn't end is judged where it stands. */
@@ -96,7 +101,7 @@ export const alsoPlacing = (state: GameState, me: PlayerId): PlayerId[] => {
 /** The best of a few plans, once each has been played out. Asks for the plays of one deal at a time, each of which is worked out by itself (`rehearse`), and is given what they came to. First for the markers of the `others` in it. */
 export function* rehearsals(plans: MarkerPlan[], others: PlayerId[] = [], deals = WEIGHTS.rehearse, marches = false): Generator<(Rehearsal | Guess)[], GameAction, unknown[]> {
   const close = marches ? plans : contenders(plans)
-  const sums = close.map((x) => (WEIGHTS.greedy ? deals * FIRST_COUNTS * x.total : 0))
+  const sums = close.map((x) => (WEIGHTS.greedy ? (marches ? FIRST_OF_MARCHES : deals * FIRST_COUNTS) * x.total : 0))
   for (let deal = 0; deal < deals; deal++) {
     const best = Math.max(...sums)
     // What a battle or two decide differs far more from deal to deal, and the first judgement of a march is what is being checked: all are played out in every deal.
@@ -174,12 +179,12 @@ function facesGuessed(s: GameState, me: PlayerId, seed: number, choose: Choose, 
   }) } }
 }
 
-/** The empire among these with the most units in one area within two areas of the player's land, if there are three or more. */
+/** The empire among these with the most units in one area within two areas of the player's land, if there are three or more. In a march that is what the marching empire held before it, so that the answer stays the same once units have moved. */
 function nearestArmy(s: GameState, me: PlayerId, empires: (EmpireId | null)[]): EmpireId | null {
   const ctx = readingContext(s)
   const m = ix(ctx)
   const units = Object.values(ctx.g.units).filter((u) => unitType(u.type).cls !== 'ship')
-  const near = new Set<AreaId>(units.filter((u) => ctx.g.empires[u.empireId]?.owner === me).map((u) => u.area))
+  const near = new Set<AreaId>(ctx.g.step.kind === 'move' ? ctx.g.step.startControl : units.filter((u) => ctx.g.empires[u.empireId]?.owner === me).map((u) => u.area))
   for (let i = 0; i < 2; i++) for (const a of [...near]) for (const b of m.neighbours.get(a) ?? []) if (m.area.get(b)!.kind === 'land') near.add(b)
   let [most, army]: [number, EmpireId | null] = [2, null]
   const stacks = new Map<string, number>()
@@ -190,6 +195,12 @@ function nearestArmy(s: GameState, me: PlayerId, empires: (EmpireId | null)[]): 
   }
   return army
 }
+/**
+ * Whether an army of somebody else may still march on the player's land in this turn. Where none can, the rest of the turn says little about a march that the
+ * first judgement doesn't, and half a minute of thought is saved.
+ */
+export const armyInWait = (s: GameState, me: PlayerId): boolean =>
+  nearestArmy(s, me, s.game.markers.filter((m) => m.owner !== me && !m.flipped).map((m) => m.empireId)) !== null
 /** In one deal of three. */
 const BOLD = 3
 

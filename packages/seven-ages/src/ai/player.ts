@@ -58,7 +58,7 @@ import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
-import { alsoPlacing, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
+import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -165,7 +165,7 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   const found = wanted.length ? ((yield wanted) as (Looked | null)[]) : []
   const looks = new Map(wanted.flatMap(({ empireId, action }, i) => (found[i] ? [[lookKey(empireId, action), found[i]] as const] : [])))
   const { step } = state.game
-  if (WEIGHTS.marches && WEIGHTS.greedy && WEIGHTS.beside && step.kind === 'move' && step.empireId) {
+  if (WEIGHTS.marches && WEIGHTS.greedy && WEIGHTS.beside && step.kind === 'move' && step.empireId && armyInWait(state, playerId)) {
     // The march was chosen with who stays at home: no more go after it.
     if (step.moved?.length) {
       const next = firstHeld(state, playerId, seed, looks)

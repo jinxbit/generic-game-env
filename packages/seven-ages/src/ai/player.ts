@@ -941,7 +941,9 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
     return Math.max(Math.min(0, all), future(sorted(trial), id, turns)) - gift
   }
   return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
-    if (i >= looked) return n + chance * ((losses.least.get(area) ?? 0) - SLACK)
+    // With what a taker gains counted an area can cost 32 in one plan and nothing in the next: by the least so far the plan that kept Mesopotamia was passed over
+    // for one worth 2 less (30 Dec 2026). No loss is below nothing there, so that is what one not looked at yet counts for.
+    if (i >= looked) return WEIGHTS.takers ? n : n + chance * ((losses.least.get(area) ?? 0) - SLACK)
     // Nobody is better off for losing one: where the forecast says so, by an area in disorder that keeps a religion away, order can be brought as well.
     const loss = (lost[i] ??= WEIGHTS.takers ? Math.max(0, all - taken(area, by)) : all - taken(area, by))
     losses.least.set(area, Math.min(loss, losses.least.get(area) ?? Infinity))

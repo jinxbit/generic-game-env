@@ -28,7 +28,7 @@ import { HAND_LIMIT } from '../engine/destiny.ts'
 import { leaderOutlook } from '../engine/civilise.ts'
 import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices, marchToll, pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
-import { sorted, type Ctx } from '../engine/context.ts'
+import { APPEND_ONLY, sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { inRegion } from '../engine/map.ts'
 import { buildOptions } from '../view/buildOptions.ts'
@@ -40,7 +40,7 @@ import { ageOf, LAST_LEVEL } from '../data/progress.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
-import { CIVILISE_PARTS, type ActionKind, type ActionMarker, type AreaId, type BuildPlanPart, type CivilisePart, type EmpireId, type GameAction, type MarkerFace, type PlayerId, type Religion, type Step, type Unit, type UnitId } from '../types.ts'
+import { CIVILISE_PARTS, type ActionKind, type ActionMarker, type AreaId, type BuildPlanPart, type CivilisePart, type EmpireId, type GameAction, type GameData, type MarkerFace, type PlayerId, type Religion, type Step, type Unit, type UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
 import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
@@ -72,13 +72,17 @@ export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weig
  * Throws only if nothing at all is accepted, which would be a bug.
  */
 export function chooseMove(state: GameState, playerId: PlayerId, seed = 0): GameAction {
-  for (const action of ideas(state, playerId, seed)) if (action && holds(state, action)) return action
+  return firstHeld(state, playerId, seed)
+}
+
+function firstHeld(state: GameState, playerId: PlayerId, seed: number, looks?: Looks): GameAction {
+  for (const action of ideas(state, playerId, seed, null, looks)) if (action && holds(state, action)) return action
   throw new Error(`The computer player found no move at ${state.game.step.kind}.`)
 }
 
 /**
- * The same, and before placing its markers it plays the turn out for each of its best plans, which takes a few
- * seconds: what the site plays with. Everything else (its training, its tests, the turn it plays out) goes by `chooseMove`.
+ * The same, and with WEIGHTS.rehearse or WEIGHTS.plans it plays the turn out for its best plans before placing its
+ * markers: what the site plays with, its long thoughts spread over the cores (`thinking`). Everything else (its training, its tests, the turn it plays out) goes by `chooseMove`.
  */
 export function chooseWithCare(state: GameState, playerId: PlayerId, seed = 0): GameAction {
   const thoughts = thinking(state, playerId, seed)
@@ -94,16 +98,73 @@ function lastTurn({ g, opts }: Ctx): boolean {
     || empires.some((e) => (e.level > LAST_LEVEL && e.passed49At !== null) || (opts.endAtAge > 0 && ageOf(e.level) >= opts.endAtAge))
 }
 
-/** A part of its thinking that needs nothing of the other parts. */
-/** `after`: the plan starts from where this action leads, such as with a leader or without. */
-export type Piece = Rehearsal | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+/** A part of its thinking that needs nothing of the other parts. `after`: the plan starts from where this action leads, such as with a leader or without. */
+export type Piece = Rehearsal | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+
+/** One action tried for one empire, or for a marker in front of the player, before the markers are shared out. */
+interface Look { kind: 'look'; empireId: EmpireId | null; action: ActionKind }
+/** What it is worth and the game it leads to, if any: without its map, and each log only from where the game asked about ends, as a long game's are large. */
+interface Looked { worth: number; then: GameData | null }
+type Looks = ReadonlyMap<string, Looked>
+const lookKey = (empireId: EmpireId | null, action: ActionKind) => `${empireId} ${action}`
+
+/** The actions that take long to try, the longest first so that no core is left with one at the end. The others take a few hundredths of a second. */
+const LONG_LOOKS: ActionKind[] = ['manoeuvre', 'production', 'civilise', 'start', 'discard']
+
+/** The looks its markers are chosen by, or none where it has something else to do first. */
+function looksNeeded(state: GameState, me: PlayerId): Look[] {
+  const g = state.game
+  if (g.step.kind !== 'markers' || g.nineLives || g.choices?.length || g.plague || g.reaction || g.window) return []
+  const event = quietly(() => playEvent(state, me, judge(contextFor(state, null), me)))
+  if (event && holds(state, event)) return []
+  const seats = markerSeats(readingContext(state), me)
+  return LONG_LOOKS.flatMap((action) => seats.flatMap((empireId, i): Look[] => (kindsFor(seats, i).includes(action) ? [{ kind: 'look', empireId, action }] : [])))
+}
+
+/** The judge of the position whose looks are worked out, as each of them starts from what it found out for the others. */
+let judging: { state: GameState; me: PlayerId; ev: Evaluator } | null = null
+
+/** Null where it can't be thought about: the markers are then chosen as they are when the same happens there. */
+function look(state: GameState, me: PlayerId, { empireId, action }: Look): Looked | null {
+  try {
+    if (judging?.state !== state || judging.me !== me) judging = { state, me, ev: judge(contextFor(state, null), me) }
+    let then: GameData | null = null
+    const worth = quietly(() => outlook(state, me, judging!.ev, empireId, action, ({ g }) => { then = packed(g, state.game) }))
+    return { worth, then }
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return null
+  }
+}
+
+/** The game of a look to be sent, `from` being the one asked about: entries of the logs are only ever added. A log that doesn't begin like it goes whole. */
+function packed(g: GameData, from: GameData): GameData {
+  const out: Record<string, unknown> = { ...g, map: null }
+  for (const k of APPEND_ONLY) {
+    const [log, first] = [g[k] as unknown[] | undefined, from[k] as unknown[] | undefined]
+    if (log && first) out[k] = first.every((x, i) => x === log[i]) ? { more: log.slice(first.length) } : log
+  }
+  return out as unknown as GameData
+}
+
+function unpacked(g: GameData, from: GameData): GameData {
+  const out: Record<string, unknown> = { ...g, map: from.map }
+  for (const k of APPEND_ONLY) {
+    const log = out[k] as { more?: unknown[] } | undefined
+    if (log?.more) out[k] = [...(from[k] as unknown[]), ...log.more]
+  }
+  return out as unknown as GameData
+}
 
 /**
  * How `chooseWithCare` thinks, a round of pieces at a time: whoever runs it works each piece out with `thinkPiece`, wherever and in whatever
  * order, and gives the results back in the order asked. So the site can spread them over the cores there are and always comes to the same move.
  */
 export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Generator<Piece[], GameAction, unknown[]> {
-  const first = chooseMove(state, playerId, seed)
+  const wanted = looksNeeded(state, playerId)
+  const found = wanted.length ? ((yield wanted) as (Looked | null)[]) : []
+  const looks = new Map(wanted.flatMap(({ empireId, action }, i) => (found[i] ? [[lookKey(empireId, action), found[i]] as const] : [])))
+  const first = firstHeld(state, playerId, seed, looks)
   if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
   if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
@@ -160,6 +221,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 }
 
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
+  if (piece.kind === 'look') return look(state, playerId, piece)
   return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, seed)
 }
 
@@ -172,7 +234,7 @@ export function explain(state: GameState, playerId: PlayerId, made: GameAction |
 }
 
 /** What it would like to do, best first; then anything the plain bot can think of (../bots.ts), so that it never gets stuck. */
-function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction | null = null): Generator<GameAction | null> {
+function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction | null = null, looks?: Looks): Generator<GameAction | null> {
   const g = state.game
   if (!g.nineLives && !g.choices?.length) {
     try {
@@ -185,7 +247,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction |
         yield answer
       }
       else if (g.window) yield playEvent(state, me, judge(contextFor(state, null), me))
-      else yield* wishes(state, me, seed, made)
+      else yield* wishes(state, me, seed, made, looks)
     } catch (error) {
       // A position it can't think about is still one it can move in.
       if (!(error instanceof Error)) throw error
@@ -194,7 +256,7 @@ function* ideas(state: GameState, me: PlayerId, seed: number, made: GameAction |
   yield* candidateMoves(state, me, seed)
 }
 
-function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction | null): Generator<GameAction | null> {
+function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction | null, looks?: Looks): Generator<GameAction | null> {
   const ctx = contextFor(state, null)
   const g = ctx.g
   const s = g.step
@@ -211,7 +273,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
       return
     }
     case 'markers':
-      yield placeMarkers(state, me, ev, made)
+      yield placeMarkers(state, me, ev, made, undefined, undefined, looks)
       return
     case 'preAction':
       yield powerFirst(state, me, ev)
@@ -526,32 +588,40 @@ const LEFTOVER = 0.1
 /** The actions an empire's marker is chosen among. Destiny is the player's, whichever empire does it. */
 const CHOICES: ActionKind[] = ['production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
 
+/** Where its markers go: on each empire, and in front of the player for each more it may start. */
+const markerSeats = (ctx: Ctx, me: PlayerId): (EmpireId | null)[] => [...empiresOf(ctx, me).map((e) => e.id), ...Array<null>(nonEmpireAllowance(ctx, me)).fill(null)]
+/** The actions tried for a marker. Two loose ones would be judged alike. */
+const kindsFor = (seats: (EmpireId | null)[], i: number): ActionKind[] => (seats[i] ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny'])
+
 /**
  * One marker for each empire and one in front of the player if there is room
  * for another empire: every action is tried for every empire, and the markers
  * are shared out for the most glory in all, as there is only one of each
  * (01.003) and a Wild card.
  */
-function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void, ahead?: ReadonlyMap<EmpireId, Outcome[]>): GameAction | null {
+function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameAction | null = null, tell?: (plans: MarkerPlan[]) => void, ahead?: ReadonlyMap<EmpireId, Outcome[]>, looks?: Looks): GameAction | null {
   const step = state.game.step
   if (step.kind !== 'markers') return null
   const ctx = readingContext(state)
   const faces = markerFaces(ctx, me)
-  const seats: (EmpireId | null)[] = [...empiresOf(ctx, me).map((e) => e.id), ...Array<null>(nonEmpireAllowance(ctx, me)).fill(null)]
+  const seats = markerSeats(ctx, me)
   /** What each action would change, noted only when somebody asks why. */
   const changes = seats.map(() => new Map<ActionKind, Change[]>())
   const asked = listening()
   /** Where each action would lead. */
   const thens = seats.map(() => new Map<ActionKind, Ctx>())
   const worth = seats.map((empireId, i) => {
-    // Two loose markers would be judged alike.
-    const kinds: ActionKind[] = empireId ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny']
     // One that is done for only gets what no other empire has a use for: "not worth wasting any action on them in this state except of destiny" (Lior, 28 Dec 2026).
     const share = (action: ActionKind) => (empireId && action !== 'destiny' && action !== 'discard' && ev.doneFor(empireId) ? LEFTOVER : 1)
-    return new Map(kinds.map((action) => [action, share(action) * quietly(() => outlook(state, me, ev, empireId, action, (then, fresh) => {
-      thens[i].set(action, then)
-      if (asked) changes[i].set(action, changeOf(ev, ctx, then, fresh))
-    }))]))
+    const tried = (action: ActionKind) => {
+      const known = asked ? undefined : looks?.get(lookKey(empireId, action))
+      if (known?.then) thens[i].set(action, readingContext({ ...state, game: unpacked(known.then, state.game) }))
+      return known ? known.worth : quietly(() => outlook(state, me, ev, empireId, action, (then, fresh) => {
+        thens[i].set(action, then)
+        if (asked) changes[i].set(action, changeOf(ev, ctx, then, fresh))
+      }))
+    }
+    return new Map(kindsFor(seats, i).map((action) => [action, share(action) * tried(action)]))
   })
   // An empire that earns too little goes by what its plans would bring in the turns to come (./ahead.ts).
   seats.forEach((empireId, i) => {

@@ -5,12 +5,28 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { ambitionExtras, type AmbitionExtra } from '../engine/harvest.ts'
+import { ambitionExtras, type AmbitionExtra, type AmbitionStanding } from '../engine/harvest.ts'
 import { contextFor } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
 import { Ambitions } from '../view/Ambitions.tsx'
 
 const text = (x: AmbitionExtra, rows = false) => render(<Ambitions cats={[]} immediate={[]} map={null} extras={[x]} rows={rows} />).container.textContent
+
+describe('glory lost', () => {
+  const hinduism = (glory: number): AmbitionExtra => ({ what: 'Hinduism', glory, value: glory < 0 ? 9 : 1, rows: [] })
+
+  it('writes Hinduism’s glory out, with no ✚ that reads as a gain', () => {
+    expect(text(hinduism(-1))).toBe('Hinduism−1')
+    expect(text(hinduism(1))).toBe('Hinduism+1')
+    expect(text(hinduism(-1), true)).not.toContain('✚')
+  })
+
+  it('writes a lost homeland’s −1 out, a held one keeps its dot', () => {
+    const chip = (s: AmbitionStanding) => render(<Ambitions cats={[{ kind: 'homeland' }]} immediate={[]} map={null} standings={[s]} />).container.textContent
+    expect(chip({ status: 'out', glory: -1, most: 1 })).toBe('Hold its homeland−1')
+    expect(chip({ status: 'maxed', glory: 1, most: 1 })).toBe('Hold its homeland●')
+  })
+})
 
 describe('temple and holy site dots', () => {
   it('fills the glory it would take, in chips and in rows', () => {

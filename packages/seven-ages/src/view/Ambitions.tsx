@@ -39,6 +39,10 @@
 // temples have dots too, filled for the glory they'd pay now out of the most
 // they could (every site of the religion on the map; 1st among the faithful).
 // More than MAX_DOTS are counted instead: ●×2 ○×5.
+//
+// Glory it would lose is written out, never a dot or a ✚: a lost homeland and
+// Hinduism at 7 or more read "−1". Hinduism has no ✚ at all, as one beside a
+// glory it takes away read as a glory gained (Lior, 30 Dec 2026); it shows +1 or −1.
 
 import { BoltIcon } from './icons.tsx'
 import { LeaderTags } from './LeaderTags.tsx'
@@ -140,6 +144,16 @@ const STATUS_WORD: Record<AmbitionStanding['status'], string> = { out: 'not scor
 
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
 
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
+
+/** Glory written as a number, "−1" or "+1": what it loses, and Hinduism's either way. */
+function SignedGlory({ glory }: { glory: number }) {
+  return <span className={`ml-1 font-bold tabular-nums ${glory < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>{signed(glory)}</span>
+}
+
+/** The status in words, for a screen reader: "loses 1 glory" where it would. */
+const statusWord = (status: AmbitionStanding['status'], glory: number) => (glory < 0 ? `loses ${-glory} glory` : STATUS_WORD[status])
+
 /** "Philosophers and turn order": the tie-breakers that part it from the empires it is level with. */
 const breakers = (tie: TieGlory) => [...(tie.philosophers.length ? ['Philosophers'] : []), ...(tie.turnOrder.length ? ['turn order'] : [])].join(' and ')
 
@@ -220,13 +234,14 @@ function DotRow({ glory, most, status, ties }: { glory: number; most: number; ti
 export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
   if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} ties={s} />
   if (!s) return null
+  if (s.glory < 0) return <SignedGlory glory={s.glory} />
   if (a.homeland) return <span className={`ml-0.5 ${STATUS_TEXT[s.status]}`} aria-hidden>{s.glory > 0 ? '●' : '○'}</span>
   return <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[s.status]}`} aria-hidden>×{s.glory}</span>
 }
 
-/** An extra's dots (its religion's sites, its temples): the glory it would take now, of the most it could. Hinduism has none. */
+/** An extra's dots (its religion's sites, its temples): the glory it would take now, of the most it could. Hinduism has none: its +1 or −1 is written out. */
 export function ExtraDots({ x }: { x: AmbitionExtra }) {
-  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} ties={x} /> : null
+  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} ties={x} /> : <SignedGlory glory={x.glory} />
 }
 
 /** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
@@ -270,7 +285,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
               {a.label}
               <ExtraDots x={x} />
               <TieMarks s={x} />
-              <span className="ml-1 text-[10px] text-amber-300/90">✚</span>
+              {x.what !== 'Hinduism' && <span className="ml-1 text-[10px] text-amber-300/90">✚</span>}
             </span>
             <span className="text-right text-neutral-400">
               {a.now}
@@ -294,7 +309,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           key={i}
           className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
           title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
-          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
+          aria-label={standings?.[i] ? `${a.label}: ${statusWord(standings[i].status, standings[i].glory)}${tieText(standings[i])}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
           {...hover?.(cats[i])}
         >
@@ -309,14 +324,14 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           key={x.what}
           className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
           title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
-          aria-label={`${a.label}: ${STATUS_WORD[a.status]}${tieText(x)}`}
+          aria-label={`${a.label}: ${statusWord(a.status, x.glory)}${tieText(x)}`}
           data-status={a.status}
           {...extraHover?.(x.what)}
         >
           {a.label}
           <ExtraDots x={x} />
           <TieMarks s={x} />
-          <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>
+          {x.what !== 'Hinduism' && <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>}
         </span>
       ))}
       {immediate.map((x, i) => (

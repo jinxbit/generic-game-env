@@ -58,7 +58,8 @@ export function EmpireHarvest({ t, past, event, id, ids }: { t: Table; past: Tab
             <>
               <span className={`min-w-0 flex-1 ${TONE[status]}`}>
                 {a.label}
-                <Dots a={a} s={{ status, glory: l.glory, most }} />
+                {/* A loss has its number at the end of the row already. */}
+                {l.glory >= 0 && <Dots a={a} s={{ status, glory: l.glory, most }} />}
               </span>
               <span className="shrink-0 text-neutral-300">{a.homeland ? (l.glory < 0 ? 'lost' : 'held') : contest ? (l.rank ? `${ordinal(l.rank)} of ${contest.competitors.length}` : 'unplaced') : ''}</span>
               <strong className={`w-5 shrink-0 text-right tabular-nums ${l.glory > 0 ? 'text-emerald-300' : l.glory < 0 ? 'text-rose-400' : 'text-neutral-500'}`}>{l.glory === 0 ? '–' : signed(l.glory)}</strong>

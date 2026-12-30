@@ -42,6 +42,7 @@ import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance 
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
 import { CIVILISE_PARTS, type ActionKind, type ActionMarker, type AreaId, type BuildPlanPart, type CivilisePart, type EmpireId, type GameAction, type MarkerFace, type PlayerId, type Religion, type Step, type Unit, type UnitId } from '../types.ts'
 import { matchingColour } from './colours.ts'
+import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
 import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
@@ -283,6 +284,10 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
       if (moves.length) yield { type: 'MOVES', playerId: me, moves }
       if (moves.length) yield { type: 'MOVE', playerId: me, ...moves[0] }
       // Bringing order costs units and ends the movement: only where it pays.
+      if (WEIGHTS.policing && WEIGHTS.greedy && !moves.length) {
+        const [area] = calmed(state, me, ev, s.empireId)
+        yield area ? { type: 'REMOVE_DISORDER', playerId: me, area } : { type: 'END_MOVEMENT', playerId: me }
+      }
       const areas = landAreasOf(ctx, s.empireId).filter((a) => g.areas[a].disordered)
       yield* best(state, ev, [{ type: 'END_MOVEMENT', playerId: me }, ...areas.map((area): GameAction => ({ type: 'REMOVE_DISORDER', playerId: me, area }))])
       return
@@ -1218,10 +1223,37 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
       tried.push(moves.flatMap((x) => { const unitIds = x.unitIds.filter((u) => !stay.includes(u)); return unitIds.length ? [{ ...x, unitIds }] : [] }))
     }
   }
+  const upset = WEIGHTS.policing && step.kind === 'move' && step.empireId ? landAreasOf(readingContext(start), step.empireId).filter((a) => start.game.areas[a].disordered) : []
+  for (const area of upset) tried.push(...policed(sorted(readingContext(start)), step.kind === 'move' ? step.empireId! : '', area, moves, (a) => movableUnits(start.game, a)))
   return tried.flatMap((list) => {
     const state = list.length ? after(start, { type: 'MOVES', playerId: me, moves: list }) : start
-    return state ? [{ moves: list, state }] : []
+    if (!state) return []
+    // The same march with order brought wherever it leaves enough units to do so.
+    const calm = upset.reduce((n, area) => after(n, { type: 'REMOVE_DISORDER', playerId: me, area }) ?? n, state)
+    return calm === state ? [{ moves: list, state }] : [{ moves: list, state }, { moves: list, state: calm }]
   })
+}
+
+/** The planned march itself, one with enough units staying in an area of the empire's to bring order there, and ones with the units still missing sent in from next door. */
+function policed(ctx: Ctx, id: EmpireId, area: AreaId, moves: PlanMove[], able: (area: AreaId) => Unit[]): PlanMove[][] {
+  const need = unitsToCalm(ctx, empire(ctx, id), area, [], [])
+  const here = (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id).map((u) => u.id)
+  const coming = moves.filter((x) => x.path[x.path.length - 1] === area).flatMap((x) => x.unitIds)
+  const without = (kept: ReadonlySet<UnitId>) => moves.flatMap((x) => { const unitIds = x.unitIds.filter((u) => !kept.has(u)); return unitIds.length ? [{ ...x, unitIds }] : [] })
+  const leaving = here.filter((u) => moves.some((x) => x.unitIds.includes(u)))
+  const missing = need - (here.length - leaving.length) - coming.length
+  if (missing <= 0) return [moves]
+  const stay = without(new Set(leaving.slice(0, missing)))
+  if (leaving.length >= missing) return [moves, stay]
+  const short = missing - leaving.length
+  return [moves, ...(ix(ctx).neighbours.get(area) ?? []).flatMap((near) => {
+    // One stays behind to hold the area they come from.
+    const spare = able(near).filter((u) => u.empireId === id && unitType(u.type).cls !== 'ship').map((u) => u.id)
+    const all = (ctx.unitsByArea!.get(near) ?? []).filter((u) => u.empireId === id).length
+    if (spare.length < short || all - short < 1) return []
+    const sent = spare.slice(0, short)
+    return [[...without(new Set([...leaving, ...sent])), { unitIds: sent, path: [area] }]]
+  })]
 }
 
 /**
@@ -1685,10 +1717,34 @@ function destinyWorth(state: GameState, me: PlayerId, ev: Evaluator): number {
   return cards + WEIGHTS.newEmpire * early * found * (1 + ev.urgency)
 }
 
+/**
+ * The areas a Manoeuvre had best bring order to before it ends, the best first, by the glory they lead to: an area in disorder brings no income and doesn't
+ * count for its card, a temple in it for nobody, while policing costs one unit. The older judgement hardly saw it: in 80 games (30 Dec 2026) only
+ * 48 of 547 Manoeuvres of an empire with such an area brought order, and in 72 others 97 of 171 areas upset by a battle stayed so to the end.
+ */
+function calmed(state: GameState, me: PlayerId, ev: Evaluator, id: EmpireId): AreaId[] {
+  const now = readingContext(state)
+  const judged = gloryAhead(now, me, ev, id)
+  let [done, worth] = [state, null as number | null]
+  const found: AreaId[] = []
+  for (const area of landAreasOf(now, id)) {
+    if (!state.game.areas[area].disordered) continue
+    const next = after(done, { type: 'REMOVE_DISORDER', playerId: me, area })
+    if (!next) continue
+    const then = judged(readingContext(next), 'manoeuvre')
+    worth ??= judged(readingContext(done), 'manoeuvre')
+    if (then <= worth) continue
+    ;[done, worth] = [next, then]
+    found.push(area)
+  }
+  return found
+}
+
 /** The position once a Manoeuvre has also brought order where that pays, area by area. */
 function inOrder(state: GameState, me: PlayerId, ev: Evaluator): GameState {
   const { step, areas } = state.game
   if (step.kind !== 'move') return state
+  if (WEIGHTS.policing && WEIGHTS.greedy) return calmed(state, me, ev, step.empireId).reduce((n, area) => after(n, { type: 'REMOVE_DISORDER', playerId: me, area }) ?? n, state)
   let done = state
   for (const area of landAreasOf(readingContext(state), step.empireId)) {
     if (!areas[area].disordered) continue

@@ -33,6 +33,7 @@ import loop6 from './fixtures/positions/loop-7300006.json' with { type: 'json' }
 import ipad5 from './fixtures/positions/ipad-9000005.json' with { type: 'json' }
 import ipad14 from './fixtures/positions/ipad-9000014.json' with { type: 'json' }
 import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
+import ipad3 from './fixtures/positions/ipad-9220003.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -84,7 +85,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, campaign: 1, whole: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, campaign: 1, whole: 1, policing: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -385,5 +386,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const faces = Object.fromEntries(move.type === 'PLACE_MARKERS' ? move.placements.map((x) => [x.empireId && s.game.empires[x.empireId].name, x.plan ?? x.face]) : [])
     expect(faces.Amazons).toBe('discard')
     expect(faces.Chams).not.toBe('start')
+  })
+
+  // Turn 4: Mesopotamia, upset by a battle, needed three units for its order and had them. The third marched on to Hormuz instead, and it stayed in disorder.
+  it('the Sumerians bring order to Mesopotamia before the last unit to spare marches on', () => {
+    const s = replayed(ipad3)
+    expect(s.game.areas.mesopotamia.disordered).toBe(true)
+    expect(carriedOut(s, s.pendingPlayerIds[0]).game.areas.mesopotamia.disordered).toBe(false)
   })
 })

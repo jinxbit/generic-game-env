@@ -222,7 +222,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
   if (piece.kind === 'look') return look(state, playerId, piece)
-  return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, seed)
+  return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, outcome, seed)
 }
 
 /** Why it makes its move in this position, or, given one it `made`, why it made it (./thoughts.ts). */
@@ -801,6 +801,17 @@ function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) =
   const ours = (at: Ctx) => homes.filter((a) => at.g.areas[a]?.heldBy === id).length
   const now = ours(ctx)
   return (then) => (homes.length ? -turns * (ours(then) - now) : 0) + (counted ? counted * (rate(sorted(then)) - had) : 0)
+}
+
+/**
+ * What a position at the start of a turn is worth to a player, for turns played out in its head (./rehearse.ts): the glory it has and what its empires could earn
+ * from there, less what the rivals have and earn, each by how much it counts (./analysis/potential.ts `sharesOf`).
+ */
+function outcome(ctx: Ctx, me: PlayerId, from: Ctx): number {
+  const at = sorted(ctx)
+  const turns = turnsLeft(at)
+  const own = at.g.players[me].glory + empiresOf(at, me).reduce((n, e) => n + left(at, e.id, turns), 0)
+  return [...sharesOf(from, me)].reduce((n, [p, share]) => n - share * (at.g.players[p].glory + lasting(turns) * empiresOf(at, p).reduce((m, e) => m + gloryNow(at, e), 0)), own)
 }
 
 /** The goal an empire goes for, and the next best, in a sentence. */

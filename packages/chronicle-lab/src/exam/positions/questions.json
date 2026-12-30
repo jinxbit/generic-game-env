@@ -2,7 +2,7 @@
  {
   "id": 1,
   "kind": "guard",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Carol",
   "empire": "Mitanni",
   "note": "",
@@ -16,7 +16,7 @@
  {
   "id": 2,
   "kind": "guard",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Dave",
   "empire": "Harappans",
   "note": "",
@@ -30,7 +30,7 @@
  {
   "id": 3,
   "kind": "guard",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Erin",
   "empire": "Amazons",
   "note": "",
@@ -42,7 +42,7 @@
  {
   "id": 5,
   "kind": "guard",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Dave",
   "empire": "Pharaonic",
   "note": "",
@@ -56,7 +56,7 @@
  {
   "id": 6,
   "kind": "guard",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Alice",
   "empire": "Etruscans",
   "note": "",
@@ -70,7 +70,7 @@
  {
   "id": 8,
   "kind": "guard",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Carol",
   "empire": "Sumerians",
   "note": "",
@@ -84,7 +84,7 @@
  {
   "id": 9,
   "kind": "guard",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Carol",
   "empire": "Sumerians",
   "note": "",
@@ -100,7 +100,7 @@
  {
   "id": 10,
   "kind": "guard",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Carol",
   "empire": "Sumerians",
   "note": "",
@@ -116,7 +116,7 @@
  {
   "id": 11,
   "kind": "guard",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Erin",
   "empire": "Pharaonic",
   "note": "",
@@ -132,7 +132,7 @@
  {
   "id": 12,
   "kind": "guard",
-  "game": "logs/g7300002-late.json.gz",
+  "game": "games/g7300002-late.json.gz",
   "seat": "Erin",
   "empire": "Amazons",
   "note": "",
@@ -149,7 +149,7 @@
  {
   "id": 13,
   "kind": "guard",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Carol",
   "empire": "Hellenes",
   "note": "",
@@ -163,7 +163,7 @@
  {
   "id": 14,
   "kind": "guard",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Alice",
   "empire": "Etruscans",
   "note": "",
@@ -177,7 +177,7 @@
  {
   "id": 15,
   "kind": "guard",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Alice",
   "empire": "Etruscans",
   "note": "",
@@ -191,7 +191,7 @@
  {
   "id": 16,
   "kind": "guard",
-  "game": "logs/duel-7300004-01011.json.gz",
+  "game": "games/duel-7300004-01011.json.gz",
   "seat": "Dave",
   "empire": "Mitanni",
   "note": "",
@@ -205,7 +205,7 @@
  {
   "id": 17,
   "kind": "guard",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Bob",
   "empire": "Sea People",
   "note": "",
@@ -219,7 +219,7 @@
  {
   "id": 18,
   "kind": "guard",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Carol",
   "empire": "Zimbabweans",
   "note": "",
@@ -233,7 +233,7 @@
  {
   "id": 19,
   "kind": "religion",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Bob",
   "empire": "Bantu",
   "note": "",
@@ -247,7 +247,7 @@
  {
   "id": 20,
   "kind": "religion",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Carol",
   "empire": "Kingdom of Kush",
   "note": "",
@@ -261,7 +261,7 @@
  {
   "id": 21,
   "kind": "religion",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Dave",
   "empire": "Celts",
   "note": "",
@@ -275,7 +275,7 @@
  {
   "id": 22,
   "kind": "religion",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Carol",
   "empire": "Elamites",
   "note": "",
@@ -289,7 +289,7 @@
  {
   "id": 23,
   "kind": "religion",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Carol",
   "empire": "Kingdom of Kush",
   "note": "The temple at the coast fell to a ship next turn",
@@ -303,7 +303,7 @@
  {
   "id": 24,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Alice",
   "empire": "Amazons",
   "note": "",
@@ -317,7 +317,7 @@
  {
   "id": 25,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Bob",
   "empire": "Celts",
   "note": "",
@@ -331,7 +331,7 @@
  {
   "id": 26,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Erin",
   "empire": "Elamites",
   "note": "",
@@ -345,7 +345,7 @@
  {
   "id": 27,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Erin",
   "empire": "Beaker",
   "note": "",
@@ -359,7 +359,7 @@
  {
   "id": 28,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Alice",
   "empire": "Sumerians",
   "note": "",
@@ -373,7 +373,7 @@
  {
   "id": 29,
   "kind": "religion",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Carol",
   "empire": "Harappans",
   "note": "",
@@ -387,7 +387,7 @@
  {
   "id": 30,
   "kind": "religion",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Erin",
   "empire": "Amazons",
   "note": "",
@@ -401,7 +401,7 @@
  {
   "id": 31,
   "kind": "religion",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Dave",
   "empire": "Sea People",
   "note": "",
@@ -415,7 +415,7 @@
  {
   "id": 32,
   "kind": "religion",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Bob",
   "empire": "Mitanni",
   "note": "",
@@ -429,7 +429,7 @@
  {
   "id": 33,
   "kind": "religion",
-  "game": "logs/g7300002-late.json.gz",
+  "game": "games/g7300002-late.json.gz",
   "seat": "Bob",
   "empire": "Aryans",
   "note": "",
@@ -443,7 +443,7 @@
  {
   "id": 34,
   "kind": "religion",
-  "game": "logs/duel-7300004-01011.json.gz",
+  "game": "games/duel-7300004-01011.json.gz",
   "seat": "Bob",
   "empire": "Celts",
   "note": "",
@@ -457,7 +457,7 @@
  {
   "id": 35,
   "kind": "religion",
-  "game": "logs/duel-7300004-01011.json.gz",
+  "game": "games/duel-7300004-01011.json.gz",
   "seat": "Dave",
   "empire": "Sea People",
   "note": "",
@@ -471,7 +471,7 @@
  {
   "id": 36,
   "kind": "religion",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Carol",
   "empire": "Kingdom of Israel",
   "note": "",
@@ -485,7 +485,7 @@
  {
   "id": 37,
   "kind": "several turns or empires",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Carol",
   "empire": "Elamites",
   "note": "Seven units beside the weak capital of the leader",
@@ -502,7 +502,7 @@
  {
   "id": 38,
   "kind": "several turns or empires",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Erin",
   "empire": "Elamites",
   "note": "",
@@ -519,7 +519,7 @@
  {
   "id": 39,
   "kind": "several turns or empires",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Bob",
   "empire": "Chu",
   "note": "",
@@ -531,7 +531,7 @@
  {
   "id": 40,
   "kind": "several turns or empires",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Dave",
   "empire": "Norte Chico",
   "note": "",
@@ -545,7 +545,7 @@
  {
   "id": 41,
   "kind": "several turns or empires",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Erin",
   "empire": "Amazons",
   "note": "",
@@ -561,7 +561,7 @@
  {
   "id": 42,
   "kind": "several turns or empires",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Carol",
   "empire": "Norte Chico",
   "note": "",
@@ -577,7 +577,7 @@
  {
   "id": 43,
   "kind": "several turns or empires",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Erin",
   "empire": "Pharaonic",
   "note": "",
@@ -593,7 +593,7 @@
  {
   "id": 44,
   "kind": "several turns or empires",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Carol",
   "empire": "Melanesians",
   "note": "",
@@ -612,7 +612,7 @@
  {
   "id": 45,
   "kind": "several turns or empires",
-  "game": "logs/g7300002-late.json.gz",
+  "game": "games/g7300002-late.json.gz",
   "seat": "Bob",
   "empire": "Teotihuac",
   "note": "",
@@ -628,7 +628,7 @@
  {
   "id": 46,
   "kind": "several turns or empires",
-  "game": "logs/g7300002-late.json.gz",
+  "game": "games/g7300002-late.json.gz",
   "seat": "Dave",
   "empire": "Celts",
   "note": "",
@@ -644,7 +644,7 @@
  {
   "id": 47,
   "kind": "several turns or empires",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Carol",
   "empire": "Zhou",
   "note": "Walk back to Shansi, one Knight there",
@@ -660,7 +660,7 @@
  {
   "id": 48,
   "kind": "several turns or empires",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Bob",
   "empire": "Assyrians",
   "note": "",
@@ -676,7 +676,7 @@
  {
   "id": 49,
   "kind": "several turns or empires",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Bob",
   "empire": "Sea People",
   "note": "",
@@ -692,7 +692,7 @@
  {
   "id": 50,
   "kind": "several turns or empires",
-  "game": "logs/duel-7300004-01011.json.gz",
+  "game": "games/duel-7300004-01011.json.gz",
   "seat": "Bob",
   "empire": "Xia",
   "note": "",
@@ -706,7 +706,7 @@
  {
   "id": 51,
   "kind": "several turns or empires",
-  "game": "logs/duel-7300008-00101.json.gz",
+  "game": "games/duel-7300008-00101.json.gz",
   "seat": "Erin",
   "empire": "Harappans",
   "note": "Card pays double for Progress",
@@ -722,7 +722,7 @@
  {
   "id": 52,
   "kind": "several turns or empires",
-  "game": "logs/duel-7300008-11010.json.gz",
+  "game": "games/duel-7300008-11010.json.gz",
   "seat": "Dave",
   "empire": "Babylonians",
   "note": "A close call: the march left one Spear at home",
@@ -738,7 +738,7 @@
  {
   "id": 53,
   "kind": "several turns or empires",
-  "game": "logs/duel-7300008-00101.json.gz",
+  "game": "games/duel-7300008-00101.json.gz",
   "seat": "Carol",
   "empire": null,
   "note": "The Phoenicians before the Early Finns",
@@ -753,7 +753,7 @@
  {
   "id": 54,
   "kind": "card and money",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Alice",
   "empire": "Minoans",
   "note": "",
@@ -767,7 +767,7 @@
  {
   "id": 55,
   "kind": "card and money",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Alice",
   "empire": "Minoans",
   "note": "Two Spears drowned",
@@ -781,7 +781,7 @@
  {
   "id": 56,
   "kind": "card and money",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Alice",
   "empire": "Syracusans",
   "note": "",
@@ -795,7 +795,7 @@
  {
   "id": 57,
   "kind": "card and money",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Dave",
   "empire": "Celts",
   "note": "No land unit left to build",
@@ -813,7 +813,7 @@
  {
   "id": 58,
   "kind": "odds",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Erin",
   "empire": "Babylonians",
   "note": "",
@@ -827,7 +827,7 @@
  {
   "id": 59,
   "kind": "odds",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Alice",
   "empire": "Minoans",
   "note": "",
@@ -841,7 +841,7 @@
  {
   "id": 60,
   "kind": "odds",
-  "game": "logs/g7300002-14.json.gz",
+  "game": "games/g7300002-14.json.gz",
   "seat": "Erin",
   "empire": null,
   "note": "",
@@ -856,7 +856,7 @@
  {
   "id": 61,
   "kind": "odds",
-  "game": "logs/full-final.json.gz",
+  "game": "games/full-final.json.gz",
   "seat": "Erin",
   "empire": "Amazons",
   "note": "",
@@ -870,7 +870,7 @@
  {
   "id": 62,
   "kind": "odds",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Alice",
   "empire": "Shang",
   "note": "",
@@ -884,7 +884,7 @@
  {
   "id": 63,
   "kind": "right as played",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Carol",
   "empire": "Hittites",
   "note": "",
@@ -896,7 +896,7 @@
  {
   "id": 64,
   "kind": "right as played",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Dave",
   "empire": "Oxus",
   "note": "",
@@ -908,7 +908,7 @@
  {
   "id": 65,
   "kind": "right as played",
-  "game": "logs/g7300003-14.json.gz",
+  "game": "games/g7300003-14.json.gz",
   "seat": "Dave",
   "empire": "Papal",
   "note": "",
@@ -920,7 +920,7 @@
  {
   "id": 66,
   "kind": "right as played",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Erin",
   "empire": "Pharaonic",
   "note": "",
@@ -932,7 +932,7 @@
  {
   "id": 67,
   "kind": "right as played",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Erin",
   "empire": "Pharaonic",
   "note": "",
@@ -944,7 +944,7 @@
  {
   "id": 68,
   "kind": "right as played",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Dave",
   "empire": "Romans",
   "note": "",
@@ -956,7 +956,7 @@
  {
   "id": 69,
   "kind": "right as played",
-  "game": "logs/g7300004-14.json.gz",
+  "game": "games/g7300004-14.json.gz",
   "seat": "Dave",
   "empire": "Romans",
   "note": "",
@@ -968,7 +968,7 @@
  {
   "id": 70,
   "kind": "right as played",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Alice",
   "empire": "Pharaonic",
   "note": "",
@@ -980,7 +980,7 @@
  {
   "id": 71,
   "kind": "right as played",
-  "game": "logs/g7300005-14.json.gz",
+  "game": "games/g7300005-14.json.gz",
   "seat": "Dave",
   "empire": "Akkadians",
   "note": "",
@@ -992,7 +992,7 @@
  {
   "id": 72,
   "kind": "right as played",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Bob",
   "empire": "Mitanni",
   "note": "",
@@ -1004,7 +1004,7 @@
  {
   "id": 73,
   "kind": "right as played",
-  "game": "logs/g7300006-14.json.gz",
+  "game": "games/g7300006-14.json.gz",
   "seat": "Dave",
   "empire": "Phoenicians",
   "note": "",
@@ -1018,7 +1018,7 @@
  {
   "id": 74,
   "kind": "right as played",
-  "game": "logs/duel-7300006-01101.json.gz",
+  "game": "games/duel-7300006-01101.json.gz",
   "seat": "Carol",
   "empire": "Sumerians",
   "note": "",
@@ -1030,7 +1030,7 @@
  {
   "id": 75,
   "kind": "right as played",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Alice",
   "empire": "Shang",
   "note": "",
@@ -1042,7 +1042,7 @@
  {
   "id": 76,
   "kind": "right as played",
-  "game": "logs/duel-7300004-10100.json.gz",
+  "game": "games/duel-7300004-10100.json.gz",
   "seat": "Carol",
   "empire": "Kingdom of Israel",
   "note": "",

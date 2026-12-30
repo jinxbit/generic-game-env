@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DECK, dice, madeUp } from '../ai/combat/field.ts'
 import { HOPELESS, sendIn } from '../ai/combat/index.ts'
-import { commitments, facing, follow, strength, total, type Battle, type Commitment, type Fighter, type Kind, type Position } from '../ai/combat/model.ts'
+import { chased, commitments, facing, follow, strength, total, type Battle, type Commitment, type Fighter, type Kind, type Position } from '../ai/combat/model.ts'
 import { readBattle, unitsOf } from '../ai/combat/read.ts'
 import { lookAhead, solveRound } from '../ai/combat/solve.ts'
 import { aimsOf, pricesOf, type Prices } from '../ai/combat/stake.ts'
@@ -137,6 +137,14 @@ const battleOf = (a: Kind[], d: Kind[], bonus: [number, number], city = 0): Batt
 const start = (a: number[], d: number[]): Position => ({ free: [a, d], set: [a.map(() => 0), d.map(() => 0)], disorder: [0, 0], tactician: [false, false] })
 
 describe('what it makes of a battle', () => {
+  it('expects three light horse to catch a unit that flees, in the mountains too, as the rules round (04.008)', () => {
+    const at = start([3], [2])
+    const chase = (pursuit: Battle['pursuit'], horses: number) => chased({ ...battleOf([kind(unit(3, 1, true))], [kind(unit(1, 2))], [0, 0]), pursuit }, { ...at, free: [[horses], [2]] }, 1)
+    expect(chase('mountain', 3)).toBeCloseTo(unit(1, 2).worth)
+    expect(chase('mountain', 1)).toBe(0)
+    expect(chase('forest', 3)).toBe(0)
+  })
+
   // Lior's battle for Hainan (29 Dec 2026): a light horse and an archer against a light horse and a spear in a city across a river.
   const hainan = battleOf([kind(unit(4, 2, true)), kind(unit(0, 4))], [kind(unit(3, 2, true)), kind(unit(1, 2))], [1, 1], 1)
   const at = start([1, 1], [1, 1])

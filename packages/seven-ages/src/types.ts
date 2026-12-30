@@ -932,9 +932,11 @@ export interface PlayedEvent {
 export interface BattleCard {
   cardId: number
   player: PlayerId
-  /** The round it was played before (or, with `onRetreat`, in which a side retreated). */
+  /** The round it was played before (with `onRetreat`: in which a side retreated; with `afterRound`: after which it was played). */
   round: number
   onRetreat?: true
+  /** Played after that round, as a side had lost its last units (Reserves Forward!). */
+  afterRound?: true
   /** The event's effect (data/cards/ce/events.ts) and the side it is on (absent = the area). */
   effect?: string
   side?: 'active' | 'defender'

@@ -86,6 +86,23 @@ function idleReason(p: BattleCard, rounds: ConflictRound[]): string {
   return fought ? 'the bonus changed no round’s total' : `no ${bonus.word} fought on that side`
 }
 
+/** Reserves Forward! can only follow a round; before `afterRound` was recorded that is certain for the first. */
+const afterRound = (p: BattleCard) => p.afterRound || (p.effect === 'reservesForward' && p.round === 1)
+
+/** The retreats and nukes that ended a battle, in order: the chronicle tells of them just before it. */
+export function battleEndings(event: Pick<ChronicleEvent, 'seq' | 'areas'>, chronicle: readonly ChronicleEvent[]): ChronicleEvent[] {
+  const out: ChronicleEvent[] = []
+  for (let i = chronicle.findIndex((e) => e.seq === event.seq) - 1; i >= 0; i--) {
+    const e = chronicle[i]
+    if (!['retreat', 'nuke', 'leaderLost', 'eliteLost', 'event'].includes(e.kind)) break
+    // Scorched Earth tells of a retreat even where nobody was left to make it.
+    const { to, pursued, stranded } = (e.data ?? {}) as { to?: Record<string, number>; pursued?: number; stranded?: number }
+    if (e.kind === 'retreat' && to && !Object.keys(to).length && !pursued && !stranded) continue
+    if ((e.kind === 'retreat' || e.kind === 'nuke') && e.areas?.[0] === event.areas?.[0]) out.unshift(e)
+  }
+  return out
+}
+
 /** Every card played in a battle, in the order played. `chronicle` is only read for a battle with no record of its own. */
 export function battleCardLines(event: Pick<ChronicleEvent, 'seq' | 'data'>, chronicle: readonly ChronicleEvent[]): BattleCardLine[] {
   const d = (event.data ?? {}) as BattleData
@@ -94,7 +111,7 @@ export function battleCardLines(event: Pick<ChronicleEvent, 'seq' | 'data'>, chr
   const rounds = d.rounds ?? []
   return d.cards.map((p, i): BattleCardLine => {
     const name = eventName(p.cardId)
-    const line = { cardId: p.cardId, name, player: p.player, on: p.side ? names[p.side] : null, when: p.onRetreat ? 'as a side retreated' : `before round ${p.round}` }
+    const line = { cardId: p.cardId, name, player: p.player, on: p.side ? names[p.side] : null, when: p.onRetreat ? 'as a side retreated' : `${afterRound(p) ? 'after' : 'before'} round ${p.round}` }
     if (p.answers !== undefined) {
       const what = eventName(p.answers)
       if (p.cancelled) return { ...line, lines: ['No effect: it was cancelled.'], changed: 'no' }

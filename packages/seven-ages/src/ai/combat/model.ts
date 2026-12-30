@@ -16,6 +16,8 @@
 //     cavalry against elephants at none;
 //   - each side knows its own card before it sends anybody.
 
+import { halve } from '../../engine/context.ts'
+
 /** The attacker is 0 and the defender 1, in every pair of this folder. */
 export type Side = 0 | 1
 export type Pair<T> = [T, T]
@@ -185,7 +187,8 @@ export function chased(battle: Battle, at: Position, side: Side): number {
   const other = (1 - side) as Side
   const fast = battle.sides[other].kinds.reduce((n, k, i) => n + (at.free[other][i] + at.set[other][i]) * k.units.filter((u) => u.fast).length, 0)
   let owed = Math.floor(fast / 2)
-  if (battle.pursuit === 'mountain') owed = Math.floor(owed / 2)
+  // Rounded as every half is: .5 up (04.008).
+  if (battle.pursuit === 'mountain') owed = halve(owed)
   if (battle.pursuit === 'forest') owed = Math.max(0, owed - 1)
   let lost = 0
   for (const u of units.sort((a, b) => a.front - b.front)) {

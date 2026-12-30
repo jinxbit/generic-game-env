@@ -26,7 +26,7 @@ export function recordBattleCard(ctx: Ctx, play: { player: PlayerId; cardId: num
   const no = play.cardId - CE_ID_BASE
   const effect = CE_EVENT_FAMILY_V12[no] ?? CE_EVENT_FAMILY_V13[no]
   const side = sideOf(c, play.target)
-  c.played = [...(c.played ?? []), { cardId: play.cardId, player: play.player, round: c.round, ...(effect ? { effect } : {}), ...(side ? { side } : {}), ...(play.moment === 'retreat' ? { onRetreat: true as const } : {}) }]
+  c.played = [...(c.played ?? []), { cardId: play.cardId, player: play.player, round: c.round, ...(effect ? { effect } : {}), ...(side ? { side } : {}), ...(play.moment === 'retreat' ? { onRetreat: true as const } : {}), ...(play.moment === 'lastStand' ? { afterRound: true as const } : {}) }]
 }
 
 /** The reaction window closed (engine/reactions.ts): the answers to the event, and which of the plays stood. `base` is the event as the answers left it. */

@@ -54,6 +54,7 @@ import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
+import { battleEndings } from '../battleCards.ts'
 import { areaHover } from './areaHover.ts'
 import { cardAsked } from './Orders.tsx'
 import { choiceMark } from '../alongside.ts'
@@ -481,6 +482,12 @@ function BattleResult({ t, event, practice }: { t: BattleTable; event: Chronicle
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
         <BattleCards event={event} chronicle={t.g.chronicle} playerName={t.name} />
+        {battleEndings(event, t.g.chronicle).map((e) => (
+          <p key={e.seq} className="mb-2 rounded border-l-2 border-sky-600 bg-neutral-900 px-2 py-1 text-neutral-200">
+            {e.kind === 'retreat' && <strong>{d.rounds?.length ? `After round ${d.rounds.length}: ` : 'Before a round was fought: '}</strong>}
+            {e.text}
+          </p>
+        ))}
         {d.rounds?.length ? <CombatRounds rounds={d.rounds} names={names} /> : <p className="text-neutral-400">{event.text}</p>}
       </div>
       {practice && <div className="border-t border-neutral-800 px-3 py-2">{practice.next}</div>}

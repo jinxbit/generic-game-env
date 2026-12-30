@@ -56,6 +56,16 @@ const noDraw = (g: GameData) => {
 }
 
 describe('a Civilise of the computer player', () => {
+  it('takes up a government next door only with its weight on', () => {
+    const adopts = (govern: number) => tuned({ govern }, () => civilise((g, x) => {
+      g.empires[x.rival].cardArtefacts = ['democracy']
+      g.empires[x.empireId].level = levelOf(g, x.empireId, 2)
+      noDraw(g)
+    })).parts.flatMap((p) => (p.type === 'ADOPT' ? [p.artefact] : []))
+    expect(adopts(0)).toEqual([])
+    expect(adopts(1)).toEqual(['democracy'])
+  })
+
   it('adopts the religion its card scores, not the first at hand', () => {
     for (const wanted of ['buddhism', 'islam']) {
       const { parts } = civilise((g, { empireId, rival }) => {

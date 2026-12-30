@@ -151,7 +151,49 @@ export function attackOn(position: Ctx, area: AreaId, id: EmpireId, arming = fal
       if (odds > most.odds) most = { odds, rival, units: sent }
     }
   }
+  if (WEIGHTS.onward) for (const x of marchOn(ctx, area, id)) if (x.odds > most.odds) most = x
   return most
+}
+
+/**
+ * Attacks of units with a Strategist, who march, fight and march again (06.074): into an area next door that somebody holds and from there into this one. A
+ * capital behind an area with a lone unit can fall to one Manoeuvre, and the danger had been told by the first march alone (30 Dec 2026). One stays in the area between, and of those who fought there one is lost for every two it was held by.
+ */
+function marchOn(ctx: Ctx, area: AreaId, id: EmpireId): Attack[] {
+  const m = ix(ctx)
+  const { empires } = ctx.g
+  const here = ctx.unitsByArea!.get(area) ?? []
+  const out: Attack[] = []
+  const tried = new Set<string>()
+  for (const l of Object.values(ctx.g.leaders)) {
+    const rival = empires[l.empireId]
+    const from = l.area
+    if (!rival || rival.owner === empires[id].owner || !from || from === area || !l.types.includes('strategist') || tried.has(`${rival.id}|${from}`) || bound(ctx, rival.id, id)) continue
+    tried.add(`${rival.id}|${from}`)
+    const stack = (ctx.unitsByArea!.get(from) ?? []).filter((u) => u.empireId === rival.id && unitType(u.type).cls !== 'ship').sort((a, b) => statsOf(b).front - statsOf(a).front || statsOf(b).support - statsOf(a).support).slice(0, -1)
+    for (const over of stack.length > 1 ? (m.neighbours.get(from) ?? []) : []) {
+      if (over === area || m.area.get(over)!.kind !== 'land' || !(m.neighbours.get(area) ?? []).includes(over)) continue
+      const between = ctx.unitsByArea!.get(over) ?? []
+      const theirs = between.filter((u) => u.empireId !== rival.id)
+      const holder = theirs[0]?.empireId
+      if (holder && holder !== 'kingdom' && (empires[holder]?.owner === rival.owner || bound(ctx, rival.id, holder))) continue
+      const [first, second] = [landCost(ctx, rival, over, false), landCost(ctx, rival, area, false)]
+      const gone = stack.filter((u) => statsOf(u).move >= Math.max(first, second))
+      const battle = (at: AreaId, sent: Unit[], against: EmpireId | 'kingdom', way: AreaId): number => {
+        const crossing = wayIn(ctx, way, at)
+        const crossed = crossing === 'river' || crossing === 'arrow' ? [crossing] : []
+        const step = { kind: 'move', invaded: [], crossed: crossed.length ? [at] : [], crossedBy: { [at]: crossed } } as unknown as Step
+        const units = sent.map((u) => ({ ...u, area: at }))
+        return winChance({ ...ctx, g: { ...ctx.g, step }, unitsByArea: new Map([...ctx.unitsByArea!, [at, [...(ctx.unitsByArea!.get(at) ?? []), ...units]]]) }, at, rival.id, against, rival.owner)
+      }
+      const through = holder ? battle(over, gone, holder, from) : 1
+      const left = gone.slice(0, Math.max(0, gone.length - (between.length > theirs.length ? 0 : 1) - Math.floor(theirs.length / 2)))
+      if (!left.length) continue
+      const odds = here.length ? through * battle(area, left, id, over) : through
+      out.push({ odds, rival: rival.id, units: left.map((u) => ({ ...u, area })) })
+    }
+  }
+  return out
 }
 
 /** The chance that an area is taken within the next turns, by those odds and by how many areas the empire has. */

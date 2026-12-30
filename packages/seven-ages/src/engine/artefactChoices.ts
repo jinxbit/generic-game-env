@@ -178,6 +178,16 @@ export function settleChoices(ctx: Ctx): void {
   if (g.step.kind === 'move' && g.step.marker === then.marker) endMovement(ctx, g.step.player)
 }
 
+/**
+ * A question whose answers went with the end of an action falls away. An empire took Egypt from the last but one empire of Judaism: the Great Temple there was
+ * discarded with that empire, the question whether to keep it stayed, and nobody could answer or do anything else (30 Dec 2026). A game never went on from
+ * there, so this needs no rules version.
+ */
+export function dropPointlessChoices(ctx: Ctx): void {
+  const c = ctx.g.choices?.[0]
+  if (c && !choiceOptions(ctx, c).length) settleChoices(ctx)
+}
+
 /** Whether questions are open that `then` must wait for; if so, it carries on after them. */
 export function waitForAnswers(ctx: Ctx, then: NonNullable<Ctx['g']['choiceThen']>): boolean {
   if (!ctx.g.choices?.length) return false

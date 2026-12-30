@@ -12,14 +12,22 @@
 // deck are dealt anew each time, and markers others have already put down are
 // taken up and chosen again. Every plan meets the same deals and the same
 // draws, so what tells them apart is the plan.
+//
+// Plans differ in one empire's action or two, so a third to a half of what
+// everybody thinks in one deal is the same for all of them (30 Dec 2026), and
+// is thought once: Lior's idea ("just do one calculation ... and then reuse
+// it"). Markers go down in secret, so the others' are the same whatever the
+// plan (`guess`); later a player's move is told again where the game looks the
+// same to them.
 
 import { createRandom } from '@game-platform/sdk'
-import { deck } from '../engine/query.ts'
+import { deck, ix, unitType } from '../engine/query.ts'
 import type { Ctx } from '../engine/context.ts'
-import { contextFor, gameDefinition, pendingOf, type GameState } from '../rules.ts'
-import type { GameAction, PlayerId } from '../types.ts'
+import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
+import type { ActionMarker, AreaId, EmpireId, GameAction, MarkerFace, PlayerId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { glance } from './events.ts'
+import { onceFor } from './memo.ts'
 import { WEIGHTS } from './weights.ts'
 
 /** Ways to place its markers, the best at first judgement first, each with the glory it is judged to bring. */
@@ -37,6 +45,11 @@ const MOST = 4
  */
 const CLOSE_GLORY = 5
 const FIRST_COUNTS = 0.5
+/**
+ * For a march it counts as one deal more, whatever their number: it tells the danger by who stands next door, which is what the deals are played for. At half its
+ * value a march that emptied the capital stayed ahead, though the capital was lost in nearly every deal.
+ */
+const FIRST_OF_MARCHES = 1
 /** Dropped after a deal when it lies this far behind (glory). */
 const BEHIND = 3
 /** More moves than a turn ever took: one that doesn't end is judged where it stands. */
@@ -65,18 +78,39 @@ export interface Rehearsal {
   kind: 'rehearsal'
   action: GameAction
   deal: number
+  /** The markers the others put down in this deal, where they were worked out already. */
+  others?: Placed
 }
 
-/** The best of a few plans, once each has been played out. Asks for the plays of one deal at a time, each of which is worked out by itself (`rehearse`), and is given what they came to. */
-export function* rehearsals(plans: MarkerPlan[]): Generator<Rehearsal[], GameAction, unknown[]> {
-  const close = contenders(plans)
-  const sums = close.map((x) => (WEIGHTS.greedy ? WEIGHTS.rehearse * FIRST_COUNTS * x.total : 0))
-  for (let deal = 0; deal < WEIGHTS.rehearse; deal++) {
+/** What another player would do with their markers in one deal. */
+export interface Guess {
+  kind: 'guess'
+  who: PlayerId
+  deal: number
+}
+type Placed = Record<PlayerId, GameAction>
+
+/** Who else will choose markers with this player. */
+export const alsoPlacing = (state: GameState, me: PlayerId): PlayerId[] => {
+  const { step, markers } = state.game
+  if (step.kind !== 'markers') return []
+  const down = new Set(markers.filter((m) => !m.flipped).map((m) => m.owner))
+  return state.turnOrder.filter((p) => p !== me && (step.waiting.includes(p) || down.has(p)))
+}
+
+/** The best of a few plans, once each has been played out. Asks for the plays of one deal at a time, each of which is worked out by itself (`rehearse`), and is given what they came to. First for the markers of the `others` in it. */
+export function* rehearsals(plans: MarkerPlan[], others: PlayerId[] = [], deals = WEIGHTS.rehearse, marches = false): Generator<(Rehearsal | Guess)[], GameAction, unknown[]> {
+  const close = marches ? plans : contenders(plans)
+  const sums = close.map((x) => (WEIGHTS.greedy ? (marches ? FIRST_OF_MARCHES : deals * FIRST_COUNTS) * x.total : 0))
+  for (let deal = 0; deal < deals; deal++) {
     const best = Math.max(...sums)
-    for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
+    // What a battle or two decide differs far more from deal to deal, and the first judgement of a march is what is being checked: all are played out in every deal.
+    if (!marches) for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
     if (sums.filter((x) => x > -Infinity).length < 2) break
     const live = [...sums.keys()].filter((i) => sums[i] > -Infinity)
-    const worth = (yield live.map((i): Rehearsal => ({ kind: 'rehearsal', action: close[i].action, deal }))) as number[]
+    const placed = others.length ? ((yield others.map((who): Guess => ({ kind: 'guess', who, deal }))) as GameAction[]) : []
+    const known = others.length ? { others: Object.fromEntries(others.map((who, i) => [who, placed[i]])) } : {}
+    const worth = (yield live.map((i): Rehearsal => ({ kind: 'rehearsal', action: close[i].action, deal, ...known }))) as number[]
     live.forEach((i, k) => (sums[i] += worth[k]))
   }
   return close[sums.indexOf(Math.max(...sums))].action
@@ -97,14 +131,125 @@ function quicker<T>(work: () => T): T {
   }
 }
 
+/** The actions of a turn in their order (engine/turn.ts). */
+const IN_ORDER: MarkerFace[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
+/** What a marker that can't be what its owner was thought to choose may be instead, the most to be feared first. */
+const INSTEAD: MarkerFace[] = ['manoeuvre', 'civilise', 'destiny', 'production', 'discard', 'trade', 'start', 'wild']
+/**
+ * In the middle of a turn: the markers of others still face down get the faces their owners would choose now, as this player can't see them. An action that
+ * has had its turn, or that the owner has shown already, it can't be. They are chosen with all care: the quick way foresees 60 of 106 Manoeuvres, this
+ * one 59 of 64 (30 Dec 2026).
+ *
+ * `bold`: an army near the player's land marches, whatever was guessed. People don't choose as the computer does, and of the empires with three units or more
+ * beside an enemy half played a Manoeuvre. Always thought to do something else, such an army was never seen to come.
+ */
+function facesGuessed(s: GameState, me: PlayerId, seed: number, choose: Choose, bold: boolean): GameState {
+  const { step, markers } = s.game
+  const down = markers.filter((m) => m.owner !== me && !m.flipped)
+  if (step.kind === 'markers' || !down.length) return s
+  const under = 'marker' in step ? markers.find((m) => m.id === step.marker) : undefined
+  const now = IN_ORDER.indexOf((under?.usedAs ?? under?.face) as MarkerFace)
+  const faces = new Map<string, MarkerFace>()
+  for (const who of [...new Set(down.map((m) => m.owner))]) {
+    // Taken up before anybody looks at them, so that what they really are makes no difference.
+    const bare: GameState = { ...s, pendingPlayerIds: [who], game: { ...s.game, step: { kind: 'markers', prompt: 0, waiting: [who] }, markers: markers.filter((m) => m.flipped && m.owner !== who) } }
+    const wish = choose(bare, who, seed)
+    const placed = wish.type === 'PLACE_MARKERS' ? [...wish.placements] : []
+    const shown = new Set<MarkerFace>(markers.filter((m) => m.owner === who && m.flipped).map((m) => m.face))
+    const may = (face: MarkerFace | undefined): face is MarkerFace => Boolean(face) && !shown.has(face!) && (face === 'wild' || IN_ORDER.indexOf(face!) >= now)
+    const army = bold && may('manoeuvre') ? nearestArmy(s, me, down.filter((x) => x.owner === who).map((x) => x.empireId)) : null
+    if (army) shown.add('manoeuvre')
+    for (const m of down.filter((x) => x.owner === who)) {
+      if (army && m.empireId === army) {
+        faces.set(m.id, 'manoeuvre')
+        continue
+      }
+      const i = placed.findIndex((x) => x.empireId === m.empireId)
+      const wished = i < 0 ? undefined : placed.splice(i, 1)[0].face
+      const face = may(wished) ? wished : (INSTEAD.find(may) ?? 'discard')
+      shown.add(face)
+      faces.set(m.id, face)
+    }
+  }
+  return { ...s, game: { ...s.game, markers: markers.map((m) => {
+    const face = faces.get(m.id)
+    if (!face) return m
+    const { plan: _, ...rest } = m
+    return { ...rest, face }
+  }) } }
+}
+
+/** The empire among these with the most units in one area within two areas of the player's land, if there are three or more. In a march that is what the marching empire held before it, so that the answer stays the same once units have moved. */
+function nearestArmy(s: GameState, me: PlayerId, empires: (EmpireId | null)[]): EmpireId | null {
+  const ctx = readingContext(s)
+  const m = ix(ctx)
+  const units = Object.values(ctx.g.units).filter((u) => unitType(u.type).cls !== 'ship')
+  const near = new Set<AreaId>(ctx.g.step.kind === 'move' ? ctx.g.step.startControl : units.filter((u) => ctx.g.empires[u.empireId]?.owner === me).map((u) => u.area))
+  for (let i = 0; i < 2; i++) for (const a of [...near]) for (const b of m.neighbours.get(a) ?? []) if (m.area.get(b)!.kind === 'land') near.add(b)
+  let [most, army]: [number, EmpireId | null] = [2, null]
+  const stacks = new Map<string, number>()
+  for (const u of units) if (near.has(u.area) && empires.includes(u.empireId)) {
+    const n = (stacks.get(`${u.empireId}|${u.area}`) ?? 0) + 1
+    stacks.set(`${u.empireId}|${u.area}`, n)
+    if (n > most) [most, army] = [n, u.empireId]
+  }
+  return army
+}
+/**
+ * Whether an army of somebody else may still march on the player's land in this turn. Where none can, the rest of the turn says little about a march that the
+ * first judgement doesn't, and half a minute of thought is saved.
+ */
+export const armyInWait = (s: GameState, me: PlayerId): boolean =>
+  nearestArmy(s, me, s.game.markers.filter((m) => m.owner !== me && !m.flipped).map((m) => m.empireId)) !== null
+/** In one deal of three. */
+const BOLD = 3
+
+/** The deal played out last: every plan starts from the very same one, so that what was worked out for it is found again (./memo.ts). */
+let dealt: { state: GameState; me: PlayerId; seed: number; from: GameState } | null = null
+function dealtOnce(state: GameState, me: PlayerId, seed: number, choose: Choose, deal: number): GameState {
+  if (dealt?.state !== state || dealt.me !== me || dealt.seed !== seed) dealt = { state, me, seed, from: glance(true, () => facesGuessed(imagined(state, me, seed), me, seed, choose, deal % BOLD === 1)) }
+  return dealt.from
+}
+const seedOf = (state: GameState, deal: number, seed: number) => seed * 7919 + state.actionHistory.length * 31 + deal
+
+/** The markers `who` would put down in one deal: chosen before anybody else's are on the table, as at a table they can't be seen. */
+export function guess(state: GameState, me: PlayerId, { who, deal }: Guess, choose: Choose, seed = 0): GameAction {
+  const own = seedOf(state, deal, seed)
+  return glance(true, () => thought(dealtOnce(state, me, own, choose, deal), who, me, own, choose))
+}
+
+/** The steps in which a player's own markers still face down are as good as forgotten: the action under way is all there is to think about. */
+const ABSORBED = new Set(['move', 'build', 'maintain', 'civilise', 'setup', 'conflicts', 'destiny', 'destinyDiscard'])
+
+/**
+ * The game as `who` thinks about it: where the others' markers lie, but not their faces, which it can't see. A Trade is the exception, as the rules tell who
+ * may still be traded with. So a player does the same after two plans that look the same to them, and has to think only once.
+ */
+function asSeenBy(s: GameState, who: PlayerId): GameState {
+  const { step, markers } = s.game
+  const blind = ABSORBED.has(step.kind)
+  const seen = markers.map((m): ActionMarker => {
+    if (m.flipped || m.face === 'trade' || (m.owner === who && !blind) || ('marker' in step && step.marker === m.id)) return m
+    const { plan: _, ...rest } = m
+    return { ...rest, face: 'discard' }
+  })
+  return { ...s, game: { ...s.game, markers: seen } }
+}
+
+/** What a player does in the turn played out, told again where the game looks the same to them. */
+function thought(played: GameState, who: PlayerId, me: PlayerId, seed: number, choose: Choose): GameAction {
+  const s = asSeenBy(played, who)
+  return onceFor(readingContext(s), ['thought', who, who === me, s.pendingPlayerIds, seed], () => (who === me ? choose(s, who, seed) : quicker(() => choose(s, who, seed))))
+}
+
 /** What one play of a plan comes to. `choose` is how everybody plays meanwhile. */
-export function rehearse(state: GameState, me: PlayerId, { action, deal }: Rehearsal, choose: Choose, worth?: (ctx: Ctx, me: PlayerId, from: Ctx) => number, seed = 0): number {
-  const own = seed * 7919 + state.actionHistory.length * 31 + deal
-  return playedOut(imagined(state, me, own), me, action, own, choose, worth)
+export function rehearse(state: GameState, me: PlayerId, { action, deal, others }: Rehearsal, choose: Choose, worth?: (ctx: Ctx, me: PlayerId, from: Ctx) => number, seed = 0): number {
+  const own = seedOf(state, deal, seed)
+  return playedOut(dealtOnce(state, me, own, choose, deal), me, action, own, choose, worth, (who) => others?.[who] ?? guess(state, me, { kind: 'guess', who, deal }, choose, seed))
 }
 
 /** What the position is worth to the player at the start of the next turn (or as many turns ahead as `ahead` says), or the end of the game; -Infinity if the plan can't be carried out. */
-function playedOut(from: GameState, me: PlayerId, plan: GameAction, seed: number, choose: Choose, worth?: (ctx: Ctx, me: PlayerId, from: Ctx) => number): number {
+function playedOut(from: GameState, me: PlayerId, plan: GameAction, seed: number, choose: Choose, worth: ((ctx: Ctx, me: PlayerId, from: Ctx) => number) | undefined, markersOf: (who: PlayerId) => GameAction): number {
   // One stream for the whole turn: its own, never the game's.
   const random = createRandom('seven-ages-rehearsal', seed)
   const step = (s: GameState, action: GameAction): GameState | null => {
@@ -113,10 +258,13 @@ function playedOut(from: GameState, me: PlayerId, plan: GameAction, seed: number
   }
   let s = step(from, plan)
   if (!s) return -Infinity
+  // A march is judged as it is: left to itself the player went on marching until three different plans had become one.
+  if (plan.type === 'MOVES' && s.game.step.kind === 'move' && pendingOf(s.game)[0] === me) s = step(s, { type: 'END_MOVEMENT', playerId: me }) ?? s
   glance(true, () => {
     for (let i = 0; i < MOST_MOVES * WEIGHTS.ahead && s!.status === 'active' && !(s!.game.turn >= from.game.turn + WEIGHTS.ahead && s!.game.step.kind === 'markers'); i++) {
       const who = pendingOf(s!.game)[0]
-      const next = who && step(s!, who === me ? choose(s!, who, seed + i) : quicker(() => choose(s!, who, seed + i)))
+      const first = who !== me && s!.game.turn === from.game.turn && s!.game.step.kind === 'markers'
+      const next = who && ((first && step(s!, markersOf(who))) || step(s!, thought(s!, who, me, seed + i, choose)) || (who === me ? step(s!, choose(s!, who, seed + i)) : quicker(() => step(s!, choose(s!, who, seed + i)))))
       if (!next) break
       s = next
     }

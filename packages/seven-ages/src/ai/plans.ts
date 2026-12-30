@@ -700,7 +700,8 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
       }
       break
     case 'adopt':
-      if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
+      // A government as well (08.031). In two full games (30 Dec 2026) 172 of 543 Civilises could have taken one up from an empire in Range, and as only religions were tried none did.
+      if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : WEIGHTS.govern ? adoptable(x) : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
       // A Religious leader can start one with no card and nobody else's.
       if (e && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) for (const x of Object.values(ARTEFACT_BY_ID)) if (x.kind === 'religion') out.push({ type: 'FOUND_RELIGION', artefact: x.id })
       break
@@ -736,6 +737,9 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
   }
   return out
 }
+
+/** What others can take up from an empire: its religions and its government. */
+const adoptable = (x: Empire): string[] => x.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind)
 
 /** The religions that score on an empire's card. */
 const scoredReligions = (ctx: Ctx, e: Empire): string[] => gloryCategoriesOf(ctx, e).flatMap((c) => (c.kind === 'religion' && c.religion ? [c.religion] : []))

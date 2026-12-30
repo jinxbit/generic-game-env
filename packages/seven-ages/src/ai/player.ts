@@ -58,7 +58,7 @@ import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
-import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
+import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -99,7 +99,7 @@ function lastTurn({ g, opts }: Ctx): boolean {
 }
 
 /** A part of its thinking that needs nothing of the other parts. `after`: the plan starts from where this action leads, such as with a leader or without. */
-export type Piece = Rehearsal | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+export type Piece = Rehearsal | Guess | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
 
 /** One action tried for one empire, or for a marker in front of the player, before the markers are shared out. */
 interface Look { kind: 'look'; empireId: EmpireId | null; action: ActionKind }
@@ -164,9 +164,28 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   const wanted = looksNeeded(state, playerId)
   const found = wanted.length ? ((yield wanted) as (Looked | null)[]) : []
   const looks = new Map(wanted.flatMap(({ empireId, action }, i) => (found[i] ? [[lookKey(empireId, action), found[i]] as const] : [])))
+  const { step } = state.game
+  if (WEIGHTS.marches && WEIGHTS.greedy && WEIGHTS.beside && step.kind === 'move' && step.empireId && armyInWait(state, playerId)) {
+    // The march was chosen with who stays at home: no more go after it.
+    if (step.moved?.length) {
+      const next = firstHeld(state, playerId, seed, looks)
+      return next.type === 'MOVES' || next.type === 'MOVE' ? { type: 'END_MOVEMENT', playerId } : next
+    }
+    const tried: Marched[] = []
+    marched = tried
+    let first: GameAction
+    try {
+      first = firstHeld(state, playerId, seed, looks)
+    } finally {
+      marched = null
+    }
+    const plans = marchPlans(state, playerId, step.empireId, tried)
+    return plans.length < 2 ? first : yield* rehearsals(plans, [], WEIGHTS.marches, true)
+  }
   const first = firstHeld(state, playerId, seed, looks)
   if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
-  if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
+  const playsOut = WEIGHTS.rehearse > 0 && state.game.turn <= WEIGHTS.until
+  if (first.type !== 'PLACE_MARKERS' || (!playsOut && !WEIGHTS.plans)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
   if (WEIGHTS.plans) {
     const instead = WEIGHTS.replace && couldReplace(state, playerId)
@@ -175,9 +194,38 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
     pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
   }
   const plans = markerPlans(state, playerId, ahead)
-  if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans)
+  if (playsOut) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
   return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
+
+/** The marches looked at for the one to be made, for `thinking` to play the turn out after some of them. */
+interface Marched { moves: PlanMove[]; state: GameState; worth: number; made: boolean }
+let marched: Marched[] | null = null
+/**
+ * The marches worth playing out: the best for each number of units that stay in the capital, or where most of the empire stands, and staying put. A few units
+ * more or less elsewhere say little, but what stays there is what a rival looks at first. It used to leave one unit with the
+ * capital to take four areas at once, as the danger was told by who stands next door.
+ */
+function marchPlans(state: GameState, me: PlayerId, id: EmpireId, tried: Marched[]): MarkerPlan[] {
+  const { units, empires } = state.game
+  const own = Object.values(units).filter((u) => u.empireId === id && u.area)
+  const many = (a: AreaId) => own.filter((u) => u.area === a).length
+  const home = empires[id].capital ?? [...new Set(own.map((u) => u.area))].sort((a, b) => many(b) - many(a))[0]
+  if (!home) return []
+  const stay = (x: Marched) => Object.values(x.state.game.units).filter((u) => u.empireId === id && u.area === home).length
+  const best = new Map<number, Marched>()
+  const inTurn = [...tried].sort((a, b) => Number(b.made) - Number(a.made) || b.worth - a.worth)
+  for (const x of inTurn) if (x.worth > -Infinity && !best.has(stay(x))) best.set(stay(x), x)
+  const some = [...best.values()].slice(0, MARCHES)
+  const idle = inTurn.find((x) => !x.moves.length)
+  if (idle && !some.includes(idle)) some.push(idle)
+  return some.flatMap(({ moves, worth }) => {
+    const action: GameAction = moves.length ? { type: 'MOVES', playerId: me, moves } : { type: 'END_MOVEMENT', playerId: me }
+    return holds(state, action) ? [{ total: worth, action }] : []
+  })
+}
+/** So many of them, and staying put. */
+const MARCHES = 4
 
 /**
  * What a drawn leader has to add to an empire's best plan to be kept while it may draw again. The average of all types is about 1 (16 empires of
@@ -222,6 +270,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
   if (piece.kind === 'look') return look(state, playerId, piece)
+  if (piece.kind === 'guess') return guess(state, playerId, piece, chooseMove, seed)
   return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, outcome, seed)
 }
 
@@ -1153,6 +1202,8 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
     best = guard.pick(tried, had, CLEARLY)
     if (best === had) break
   }
+  // Only the march to be made has a name here, and its plans are lists of moves.
+  if (marched && name) for (const y of tried) marched.push({ ...(y.x as unknown as { moves: PlanMove[]; state: GameState }), worth: y.worth() - (y === first ? CLEARLY : 0), made: y === best })
   if (!name) tell(heard.get(best.x))
   else compared(() => {
     // Against staying as it is, with nothing given up in the end either.

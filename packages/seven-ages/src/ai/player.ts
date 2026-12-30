@@ -45,23 +45,23 @@ import { matchingColour } from './colours.ts'
 import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
-import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, lasted, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
-import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
+import { type Attack, attackOn, dearTo, falls, tooOpen, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
-import { lasting, prospectsOf } from './goals/life.ts'
+import { lasting as brieflyBy, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
-import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
+import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
+import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
 
 export { type Change, type Choice, type Option, type Thought } from './thoughts.ts'
@@ -280,7 +280,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
       }
       return
     case 'move': {
-      const { moves } = bestWay(ctx, me, ev, s.empireId, 'manoeuvre', (by) => planMoves(state, me, by), (x) => regrouped(state, me, x))
+      const { moves } = bestWay(ctx, me, ev, s.empireId, 'manoeuvre', (by) => planMoves(state, me, by), (x) => regrouped(state, me, x), (x) => x.moves.map((y) => marchText(state, y)).join('; ') || 'Stay put')
       if (moves.length) yield { type: 'MOVES', playerId: me, moves }
       if (moves.length) yield { type: 'MOVE', playerId: me, ...moves[0] }
       // Bringing order costs units and ends the movement: only where it pays.
@@ -502,6 +502,7 @@ function* battle(state: GameState, me: PlayerId, seed: number): Generator<GameAc
   const plan = WEIGHTS.tactics && units.length > 0 ? sendIn(ctx, me, side === c.active ? 0 : 1, seed) : null
   if (plan) {
     const kept = units.length - plan.unitIds.length
+    if (plan.hopeless) said(() => 'It has next to no chance to hold the area, so it fights to cost the enemy units.')
     if (units.length > 1) said(() => `It sends in ${plan.unitIds.length} of ${units.length} units${kept ? ` and keeps ${kept} back: whoever loses a round loses all it sent in, and whoever has sent in everything fights on in disorder` : ': here that is worth the risk'}. ${plan.often > 0.95 ? 'With this card it always would.' : `With this card it would do so in ${Math.round(100 * plan.often)}% of cases, so that nobody can count on it.`}`)
     yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: plan.unitIds, tactician: plan.tactician }
   }
@@ -684,6 +685,8 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
 }
 const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id === 'kingdom' ? null : (ctx.g.empires[id]?.owner ?? null))
 
+/** Over how many of the Harvests left a glory more or less at each of them counts: with WEIGHTS.persists as measured (`lasted`), whoever earns it. */
+const lasting = (turns: number): number => (WEIGHTS.persists ? SETTLES * lasted(turns) : brieflyBy(turns))
 /**
  * Glory at a Harvest that rivals lose from one position to another, each player's by what it counts for (./analysis/potential.ts `sharesOf`). It is counted
  * over the `turns` left, but a place in Money taken from them lasts one Harvest: an empire that saves to hold it builds nothing (the Celts of the review).
@@ -692,7 +695,7 @@ function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
   const shares = sharesOf(ctx, me)
   const brief = WEIGHTS.sense * (1 - 1 / Math.max(1, lasting(turns)))
   // What a religion hands them lasts, as the forecast has it for the empire's own part: counted for less here, an adoption that feeds the leader more than itself passed.
-  const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * turns) / Math.max(1, lasting(turns)) - 1)
+  const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * lasted(turns)) / Math.max(1, lasting(turns)) - 1)
   const paid = (at: Ctx) => {
     const by = new Map<PlayerId, number>()
     for (const e of Object.values(at.g.empires)) if (shares.has(e.owner)) by.set(e.owner, (by.get(e.owner) ?? 0) + gloryNow(at, e) - brief * moneyGlory(at, e) + (lasts ? lasts * faithGlory(at, e) : 0))
@@ -715,7 +718,7 @@ function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
 function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) => number {
   // What its own action takes from them, like the most areas somewhere, or a place in a religion, which lasts: the forecast of the empire that acts doesn't see
   // it any more once it is done.
-  const [brief, long] = [lasting(turns), Math.max(lasting(turns), SETTLES * turns)]
+  const [brief, long] = [lasting(turns), Math.max(lasting(turns), SETTLES * lasted(turns))]
   const rate = (at: Ctx) => empiresOf(at, me).reduce((n, e) => {
     if (e.id === id) return n
     const faith = faithGlory(at, e)
@@ -768,19 +771,53 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const tell = (then: Ctx, act: ActionKind) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (WEIGHTS.beside ? 0 : (security?.worth(then, ev.harvest(then)) ?? 0))
       const ends = act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]
-      return { safe, ends: ends.map((x) => ({ ...x, held: lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns), family: family(x.ctx) })) }
+      return { safe, ends: ends.map((x) => ({ ...x, held: lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns) - (act === 'manoeuvre' ? givenUp(ctx, x.ctx, id, ev.turns, hurt) : 0), family: family(x.ctx) })) }
     }
     judged = (then, act, looked) => {
       const of = told.get(act) ?? new WeakMap()
       told.set(act, of)
       let known = of.get(then)
       if (!known) of.set(then, (known = tell(then, act)))
-      return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked) + x.held + x.family), 0)
+      return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked, WEIGHTS.takers ? (at) => WEIGHTS.takers * lasting(ev.turns) * hurt(at) : undefined) + x.held + x.family), 0)
     }
     known.set(id, judged)
   }
   return judged
 }
+/**
+ * What it costs that an empire marches out of areas altogether: free land with its city and temple, and somebody next door to walk in. An area that is left
+ * can't fall any more, so without this leaving a rich one looked safer than holding it with one unit. It is taken at least as often as with one of those who
+ * left still there, and then rivals earn by it, and it isn't free land to come back to.
+ */
+function givenUp(before: Ctx, then: Ctx, id: EmpireId, turns: number, hurt: (at: Ctx) => number): number {
+  if (!WEIGHTS.takers || !WEIGHTS.beside) return 0
+  const at = sorted(then)
+  const left = areasOf(before, id).filter((a) => ix(before).area.get(a)!.kind === 'land' && !at.unitsByArea!.get(a)?.length)
+  if (!left.length) return 0
+  return left.reduce((n, area) => {
+    const by = attackOn(at, area, id)
+    if (!by.rival) return n
+    const stayed = Object.values(before.g.units).find((u) => u.empireId === id && u.area === area && at.g.units[u.id])
+    const { ctx: held } = new Trial(at)
+    if (stayed) held.g.units[stayed.id] = stayed
+    held.g.areas[area].heldBy = id
+    const guarded = stayed ? (weakest(sorted(held), id, turns, Infinity).find((x) => x.area === area)?.chance ?? 0) : 0
+    const { ctx: trial } = new Trial(at)
+    for (const u of by.units) trial.g.units[u.id] = u
+    trial.g.areas[area].heldBy = by.rival
+    const lost = Math.max(0, future(at, id, turns) - future(sorted(trial), id, turns)) + lasting(turns) * Math.max(0, hurt(at) - hurt(trial))
+    // Only units next door were counted: whoever has to come from further off is as slow as against a guard.
+    const beside = by.units.some((u) => ix(at).neighbours.get(area)?.includes(at.g.units[u.id]?.area))
+    const { city, temple } = before.g.areas[area]
+    const walkedInto = beside ? VACANT[city || temple || at.g.empires[by.rival].homeland === area ? 'prize' : 'plain'] * Math.min(1, turns / 3) : falls(by.odds, areasOf(at, id).length, turns)
+    return n + WEIGHTS.takers * Math.max(guarded, walkedInto) * lost
+  }, 0)
+}
+/**
+ * How often somebody has walked into empty land within three turns with a unit to spare next door: 8,425 cases in 70 games of the computer player with itself
+ * (30 Dec 2026), and 59 with a city, a temple or the homeland of one of those neighbours, two thirds of which went the very next turn. With nobody beside it 7 of 100 were taken.
+ */
+const VACANT = { plain: 0.53, prize: 0.83 }
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** The chance that the land an empire has won stays won: rivals who take it back lose nothing by it for long. */
 function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
@@ -797,7 +834,7 @@ interface Losses {
 }
 const noLosses = (): Losses => ({ least: new Map(), known: new WeakMap() })
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = IN_DANGER): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = inDanger(), hurt?: (at: Ctx) => number): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked, hurt) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
@@ -807,7 +844,7 @@ const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
  * most the position can be worth, for a plan to be passed over that is worth less than the best even so: what an area costs hardly differs between the plans
  * of a decision, so for the others it goes by the least it was so far (`losses`). One not looked at yet may even be a burden, as when it upsets the empire's religion.
  */
-function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number): number {
+function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number, hurt?: (at: Ctx) => number): number {
   let known = losses.known.get(position)
   if (!known) {
     const ctx = sorted(position)
@@ -827,12 +864,15 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
     // With the capital goes the treasury. In 124 games (29 Dec 2026) an empire that lost its capital fell from 2.5 glory a Harvest to 0.4 at once and had 1.1
     // over the three turns after, against 2.9 where it stood.
     if (WEIGHTS.capitals && trial.g.empires[id].capital === area) Object.assign(trial.g.empires[id], { capital: null, money: 0 })
-    // What is left of an empire that would only cost glory is given up.
-    return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
+    // What is left of an empire that would only cost glory is given up. Who takes the area earns by it from then on: without this
+    // an empire that earned as much without a rich area saw no loss in leaving it to the rival next door.
+    const gift = hurt ? Math.max(0, hurt(position) - hurt(trial)) : 0
+    return Math.max(Math.min(0, all), future(sorted(trial), id, turns)) - gift
   }
   return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
     if (i >= looked) return n + chance * ((losses.least.get(area) ?? 0) - SLACK)
-    const loss = (lost[i] ??= all - taken(area, by))
+    // Nobody is better off for losing one: where the forecast says so, by an area in disorder that keeps a religion away, order can be brought as well.
+    const loss = (lost[i] ??= WEIGHTS.takers ? Math.max(0, all - taken(area, by)) : all - taken(area, by))
     losses.least.set(area, Math.min(loss, losses.least.get(area) ?? Infinity))
     return n + chance * loss
   }, 0)
@@ -849,9 +889,9 @@ function survives(ctx: Ctx, id: EmpireId, turns: number): number {
   return 1 - WEIGHTS.beside * Math.max(0, weakest(sorted(ctx), id, turns, 1)[0]?.chance ?? 0)
 }
 /** The areas most in danger, for `keeps` and `left` alike. */
-const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER))
-/** How many areas in danger are looked at. */
-const IN_DANGER = 3
+const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, inDanger()))
+/** How many areas in danger are looked at. With three a march to a fourth area pushed the capital off the list, and looked safer than it was. */
+const inDanger = () => (WEIGHTS.takers ? 4 : 3)
 /** What an empire could earn if nothing of it falls. */
 const future = (ctx: Ctx, id: EmpireId, turns: number): number => onceFor(ctx, ['future', id, turns], () =>
   SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns))
@@ -879,7 +919,7 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   // To spread for glory rather than to stand at a strong empire's border; and further ahead.
   manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, STRIKE],
   // To build only what has work to do; an army for what is further off; or to save.
-  production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
+  production: [{ useful: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
   // For the religion it goes for; to stay out of religion, or leave one that mostly feeds the others; and to grow cities, which temples count by.
   civilise: [DEVOUT, ORDER, { fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }, { city: 0.6 }],
 }
@@ -968,7 +1008,7 @@ function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
 /** Whether something can be worth `least`, with one more of the areas in danger looked at as long as it seems so. */
 function canBe(worth: (looked?: number) => number, least: number): boolean {
   if (least === -Infinity) return true
-  for (let looked = 0; looked < IN_DANGER; looked++) if (worth(looked) < least) return false
+  for (let looked = 0; looked < inDanger(); looked++) if (worth(looked) < least) return false
   return worth() >= least
 }
 
@@ -985,9 +1025,11 @@ function fallen(then: Ctx, id: EmpireId, areas: { area: AreaId; by: Attack }[]):
 }
 
 /** The plan for an action that leads to the most glory: the usual one, or one of `WAYS`. */
-function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId | null, act: ActionKind, plan: (ev: Evaluator) => T, others?: (x: T) => T[]): T {
-  const usual = plan(ev)
-  if (!WEIGHTS.greedy || !id) return usual
+function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId | null, act: ActionKind, plan: (ev: Evaluator) => T, others?: (x: T) => T[], name?: (x: T) => string): T {
+  if (!WEIGHTS.greedy || !id) return plan(ev)
+  // Which of them is played is only known in the end, so each keeps its own notes till then.
+  const { x: usual, notes: usually } = overheard(() => plan(ev))
+  const heard = new Map([[usual, usually]])
   const judged = gloryAhead(now, me, ev, id)
   const seen = new Set<string>()
   const print = (x: T) => JSON.stringify([x.state.game.units, x.state.game.areas, x.state.game.empires[id]])
@@ -1008,7 +1050,8 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
     if ((change === STRIKE && !WEIGHTS.strike) || (change === DEVOUT && !WEIGHTS.devout) || (change === ORDER && !(WEIGHTS.sense && areasOf(now, id).some((a) => now.g.areas[a].disordered)))) continue
-    const x = quietly(() => tuned(change, () => plan(judge(ev.start, me))))
+    const { x, notes } = overheard(() => tuned(change, () => plan(judge(ev.start, me))))
+    heard.set(x, notes)
     const key = print(x)
     if (seen.has(key)) continue
     seen.add(key)
@@ -1022,11 +1065,20 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
       const key = print(x)
       if (seen.has(key)) continue
       seen.add(key)
+      heard.set(x, heard.get(had.x) ?? null)
       weigh(x)
     }
     best = guard.pick(tried, had, CLEARLY)
     if (best === had) break
   }
+  if (!name) tell(heard.get(best.x))
+  else compared(() => {
+    // Against staying as it is, with nothing given up in the end either.
+    const idle = judged(now, act)
+    const idea = (y: Weighed<T>): Idea => ({ text: name(y.x), worth: y.worth() - (y === first ? CLEARLY : 0) - idle })
+    return { about: 'Which march leads to the most glory', empireId: id, options: options([idea(best)], tried.filter((y) => y !== best).map(idea)), because: changeOf(ev, now, readingContext(best.x.state)) }
+  })
+  if (name && listening() && tried.some((y) => y.worth() > best.worth())) said(() => 'The march with the most glory isn’t always the one it makes: it also counts what each leaves with too few guards, and changes its first plan only for one clearly better.')
   return best.x
 }
 /**
@@ -1133,7 +1185,7 @@ function regeared(start: GameState, me: PlayerId, { parts }: { parts: BuildPlanP
   const options = base && buildOptions(base, me)
   if (!options) return []
   const ctx = sorted(readingContext(base))
-  const danger = weakest(ctx, empireId, WATCHED, IN_DANGER).map((x) => x.area)
+  const danger = weakest(ctx, empireId, WATCHED, inDanger()).map((x) => x.area)
   const scoresShips = gloryCategoriesOf(ctx, empire(ctx, empireId)).some((c) => c.kind === 'ships' || (c.kind === 'areas' && c.areaKind !== 'land'))
   const more: BuildPlanPart[][] = []
   const some = (unitType: string, area: AreaId, n: number) => more.push(Array.from({ length: n }, () => ({ type: 'BUILD', unitType, area }) as BuildPlanPart))
@@ -1182,7 +1234,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
   const { step } = start.game
   if (step.kind === 'move' && step.empireId) {
     const ctx = sorted(readingContext(start))
-    for (const { area } of weakest(ctx, step.empireId, WATCHED, IN_DANGER)) {
+    for (const { area } of weakest(ctx, step.empireId, WATCHED, inDanger())) {
       for (const near of ix(ctx).neighbours.get(area) ?? []) {
         const there = (ctx.unitsByArea!.get(near) ?? []).filter((u) => u.empireId === step.empireId).length
         const spare = movableUnits(start.game, near).filter((u) => u.empireId === step.empireId && !going.has(u.id)).slice(0, there - 1).map((u) => u.id)
@@ -1600,6 +1652,8 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     const beside = !WEIGHTS.apart ? 0 : now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
     // Nor in the land that an empire from the hand is to be scored for soon: the player's own Pirates had filled India the turn before its Mauryans came.
     const spoilt = WEIGHTS.sense * now.g.players[me].hand.filter((c) => c !== action.cardId && comingSoon(now, c) && wantsLand(now, c, lands)).length
+    // One that no battle leaves on the map isn't started, however many places are free.
+    const stands = ends.some((end) => end.game.empires[id])
     let [glory, value, real] = [-beside * ends.length, 0, 0]
     for (const end of ends) {
       const then = readingContext(end)
@@ -1614,7 +1668,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
       // near to India as Oxiana, and a little danger there sent the Aryans north in 28 of 35 games, for 35 glory instead of 41 (iPad games, 29 Dec 2026).
       if (WEIGHTS.whole && !WEIGHTS.paces) real += earned(tuned({ paces: 1 }, () => onceFor(then, ['promise', id, turns], () => potentialOf(then, id, turns).value))) - earned(promise)
     }
-    return [{ action, glory: glory / ends.length, place: (glory + real) / ends.length, weak: picky && turns >= NEWCOMER_NEEDS && value / ends.length < POOR * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) }]
+    return [{ action, glory: glory / ends.length, place: (glory + real) / ends.length, weak: !stands || (picky && turns >= NEWCOMER_NEEDS && value / ends.length < POOR * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns)) }]
   })
   // A strong blow that earns nothing of its own is no reason to refuse the good starts beside it: the Thracians in Thracia kept the Numidians in the hand.
   return found.sort((a, b) => WEIGHTS.sense * (Number(a.weak) - Number(b.weak)) || b.place - a.place)[0] ?? null

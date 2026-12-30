@@ -53,6 +53,8 @@ describe('phone hand', () => {
     fireEvent.click(row(c))
     expect(row(c).getAttribute('aria-expanded')).toBe('true')
     expect(row(c).parentElement!.textContent).toContain(c.event.text)
+    // Its start conditions too (Lior, 29 Dec 2026).
+    expect(within(row(c).parentElement!).getByRole('region', { name: `Start conditions of ${c.empire.name}` }).textContent).toContain(`$${c.empire.money}`)
     fireEvent.click(row(c))
     expect(row(c).getAttribute('aria-expanded')).toBe('false')
   }, 30000)

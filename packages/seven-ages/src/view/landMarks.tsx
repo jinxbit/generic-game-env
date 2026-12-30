@@ -6,7 +6,8 @@
 //  - grain: a golden tile with a dark ear of wheat;
 //  - oil: a black tile, light round its edge, with a white drop;
 //  - either one in outline, grey and struck through, while the empire acting
-//    is too early to use it (./landNow.ts; Lior, 26 Dec 2026);
+//    is too early to use it (./landNow.ts; Lior, 26 Dec 2026), or not at all
+//    while nobody concerned can use it and "Unused grain & oil" is switched off;
 //  - a shield, on a forest its holder sees otherwise than the empire acting,
 //    whose view the map's colour is: dark green with a tree while it is forest
 //    to the holder (a defender's bonus), light green with furrows once it is
@@ -20,7 +21,7 @@
 import type { ReactNode } from 'react'
 import { siteReligions } from '../engine/map.ts'
 import type { GameData, MapArea, Religion } from '../types.ts'
-import { holderSees, resourceAsleep } from './landNow.ts'
+import { holderSees, resourceAsleep, resourceIdle } from './landNow.ts'
 import { RELIGION_COLOUR } from './religionColours.ts'
 import { ReligionSign } from './religionSigns.tsx'
 
@@ -28,12 +29,12 @@ import { ReligionSign } from './religionSigns.tsx'
 export type LandMark = 'grain' | 'oil' | 'heldForest' | 'heldFertile' | Religion
 
 /** The marks of an area: what its forest is to its holder when that differs from the map's colour, its grain and oil, and the religions it is a holy site of (a Great Temple's too: option 16, 11.014). */
-export function landMarks(g: GameData | undefined, a: MapArea, show: { sites: boolean; resources: boolean; holySites: boolean }): LandMark[] {
+export function landMarks(g: GameData | undefined, a: MapArea, show: { sites: boolean; resources: boolean; idleResources: boolean; holySites: boolean }): LandMark[] {
   const st = g?.areas[a.id]
   const out: LandMark[] = []
   const held = show.sites ? holderSees(g, a) : null
   if (held === 'forest' || held === 'fertile') out.push(held === 'forest' ? 'heldForest' : 'heldFertile')
-  if (show.resources) for (const r of ['grain', 'oil'] as const) if (a.resources?.includes(r)) out.push(r)
+  if (show.resources) for (const r of ['grain', 'oil'] as const) if (a.resources?.includes(r) && (show.idleResources || !resourceIdle(g, a, r))) out.push(r)
   if (show.holySites) {
     out.push(...siteReligions(a))
     const great = st?.artefacts.some((mk) => mk.id === 'greatTemple') ? st.greatTemple : null

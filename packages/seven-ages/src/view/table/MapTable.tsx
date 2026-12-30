@@ -73,7 +73,7 @@ import { AreaPanel } from './AreaPanel.tsx'
 import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { GoalsPanel } from './GoalsPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { Orders, StartPanel } from './Orders.tsx'
+import { CardQuestion, Orders, StartPanel } from './Orders.tsx'
 import { groupShades, isFigureMode, ValueKey, valueMap } from './valueModes.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
@@ -541,6 +541,7 @@ const LAYERS: { key: keyof Layers; label: string; title?: string }[] = [
   { key: 'sites', label: 'Sites', title: 'Forts, disorder, and forests that are something else to their holder' },
   { key: 'artefacts', label: 'Artefacts & temples' },
   { key: 'resources', label: 'Grain & oil', title: 'Areas with grain or oil' },
+  { key: 'idleResources', label: 'Unused grain & oil', title: 'Also the grain and oil that neither the empire acting nor the one holding the land can use yet, like oil before age 7' },
   { key: 'holySites', label: 'Holy sites', title: 'The religions’ holy sites' },
   { key: 'homelands', label: 'Homelands' },
 ]
@@ -627,11 +628,12 @@ function MapModeBar({ t, api, history, compact = false }: { t: Table; api: Table
       <div className="flex flex-wrap overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
           const figures = l.key === 'units' && isFigureMode(t.mode)
-          const off = figures || (l.key === 'homelands' && t.mode !== 'political' && t.mode !== 'history')
+          const noResources = l.key === 'idleResources' && !layers.resources
+          const off = figures || noResources || (l.key === 'homelands' && t.mode !== 'political' && t.mode !== 'history')
           const always = fixedLayers(t.mode, mapViewOf(t, api)).includes(l.key)
           const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off || always} title={figures ? 'This mode writes its numbers in the units’ place' : off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${MODES.find((m) => m.id === t.mode)?.label}` : l.title} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={figures ? 'This mode writes its numbers in the units’ place' : noResources ? 'Grain & oil is switched off' : off ? 'Homelands show in Political and History mode' : always ? `Always shown in ${MODES.find((m) => m.id === t.mode)?.label}` : l.title} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -1086,7 +1088,7 @@ function MapStage({ t, history, recap, api, platform, render, focus, compact = f
           </div>
         )}
         {/* What is being decided now would cover the map as it was: back with the present. */}
-        {!recap.on && <CombatBoard t={t} />}
+        {!recap.on && <CombatBoard t={t} question={<CardQuestion t={t} />} />}
         {!recap.on && <TradeTable t={t} />}
         <FloatingPanels api={api} render={render} />
         {!recap.on && <HarvestOverlay t={t} />}

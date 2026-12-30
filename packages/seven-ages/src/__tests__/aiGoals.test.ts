@@ -378,11 +378,13 @@ describe('an empire’s life', () => {
 
 describe('the glory sources on the cards', () => {
   it('draw an empire on while a place is still far off, more the nearer it comes', () => {
+    // A place it already has is left out of the way still to go (WEIGHTS.won), so the two are looked at together.
+    const both: typeof nearPlaces = (v, rivals, places) => nearPlaces(v, rivals, places) + WEIGHTS.won * expectedPlaces(v, rivals, places)
     const step = (of: typeof nearPlaces, v: number) => of(v + 1, [9], 1) - of(v, [9], 1)
     // Out of reach, it scores nothing whatever it adds; from afar every step counts.
     expect(step(expectedPlaces, 3)).toBeLessThan(0.01)
     expect(step(nearPlaces, 3)).toBeGreaterThan(0.02)
-    expect(step(nearPlaces, 6)).toBeGreaterThan(step(nearPlaces, 3))
+    expect(step(both, 6)).toBeGreaterThan(step(both, 3))
     expect(nearPlaces(0, [9], 1)).toBe(0)
   })
 

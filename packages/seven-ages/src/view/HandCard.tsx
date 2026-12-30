@@ -16,7 +16,7 @@ import type { Ctx } from '../engine/context.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { Card, EmpireSide, MapData } from '../types.ts'
 import { agesText } from './agesText.ts'
-import { conditionalStarts, extraAges, onlyIfText, startAgesTitle, hasSetup, setupText, startAreasText, startMoneyText } from './startConditionsText.ts'
+import { conditionalStarts, extraAges, onlyIfText, startAgesTitle, setupSentence, startAreasText, startMoneyText } from './startConditionsText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from './ArtefactBadge.tsx'
@@ -57,11 +57,6 @@ export function AgeBadge({ ages, empire, large }: { ages: number[]; empire?: Emp
   )
 }
 
-/** A card with no fixed start area (e.g. Pirate State) keeps its printed start rule in its special text. */
-function printedStarts(e: EmpireSide): string | null {
-  return /Starts: (.*?)\.(?:\s|$)/.exec(e.specialText ?? '')?.[1] ?? null
-}
-
 function areaName(map: MapData, id: string): string {
   const a = map.areas.find((x) => x.id === id)
   return a ? `${a.name} (${a.grid})` : id
@@ -88,8 +83,8 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
         </Row>
       ))}
       {onlyIfText(e, (id) => areaName(map, id)) && <Row label="Starts">{onlyIfText(e, (id) => areaName(map, id))}</Row>}
-      <Row label="Set-up">{hasSetup(e) ? `${setupText(e)} from the most advanced empire` : 'level with the most advanced empire'}</Row>
-      <Row label="Starts in">{e.starts.length ? startAreasText(e, (id) => areaName(map, id)) : <span className="text-amber-300">{printedStarts(e) ?? 'no fixed area'}</span>}</Row>
+      <Row label="Set-up">{setupSentence(e)}</Row>
+      <Row label="Starts in">{e.starts.length ? startAreasText(e, (id) => areaName(map, id)) : <span className="text-amber-300">{startAreasText(e) || 'no fixed area'}</span>}</Row>
       <Row label="Money">{startMoneyText(e)}</Row>
       <Row label="Trade">
         {e.trade}
@@ -154,7 +149,7 @@ function HandCardView({ card, ctx, map, start, defaultOpen, focused, onFocus, sp
             <strong className="truncate text-sm text-neutral-100">{e.name}</strong>
             <span className="text-[10px] text-neutral-500">#{card.id}</span>
             {noFixedStart && (
-              <span className="rounded bg-amber-900/60 px-1 text-[10px] text-amber-200" title={printedStarts(card.empire) ?? 'No fixed start area'}>
+              <span className="rounded bg-amber-900/60 px-1 text-[10px] text-amber-200" title={startAreasText(card.empire) || 'No fixed start area'}>
                 {e.startRule ? 'you pick its start' : 'no fixed start area'}
               </span>
             )}

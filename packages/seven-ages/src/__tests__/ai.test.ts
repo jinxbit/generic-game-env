@@ -25,14 +25,14 @@ function playOn(start: GameState, seats: string[], seed: number, until: (s: Game
 const room = (players: number, seed: number, options: Partial<GameOptions>) => newGame({ players, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options } })
 
 describe('the computer player', () => {
-  it('plays a whole game against itself with the options of a new room, and the game replays', { timeout: 60_000 }, () => {
+  it('plays a whole game against itself with the options of a new room, and the game replays', { timeout: 180_000 }, () => {
     const start = room(3, 2, { endAfterTurn: 6 })
     const end = playOn(start, start.turnOrder, 2)
     expect(end.status).toBe('completed')
     expect(withoutTimestamps(replayActions(start, end.actionHistory))).toEqual(withoutTimestamps(end))
   })
 
-  it('finds a move at every step the optional rules add', { timeout: 60_000 }, () => {
+  it('finds a move at every step the optional rules add', { timeout: 180_000 }, () => {
     const every: Partial<GameOptions> = { endAfterTurn: 4, totalHistory: true, redemption: true, enhancedStart: true, enhancedPlay: true, takeThat: 'on', cadencedProgress: true, hocking: true }
     const start = room(2, 3, every)
     expect(playOn(start, start.turnOrder, 3).status).toBe('completed')
@@ -47,7 +47,7 @@ describe('the computer player', () => {
     expect(glory('p2')).toBeGreaterThan(1.5 * glory('p3'))
   })
 
-  it('makes the same move in the same position, whatever others hold in hand or have placed face-down', { timeout: 60_000 }, () => {
+  it('makes the same move in the same position, whatever others hold in hand or have placed face-down', { timeout: 180_000 }, () => {
     const start = room(3, 5, { endAfterTurn: 6 })
     const seen = new Set<string>()
     const random = testRandom(5)

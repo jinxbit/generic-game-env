@@ -1552,12 +1552,15 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * the partner is chosen (`GameData.tradeCardsOnTrade`, AMBIG-220).
  * Version 63 has Guerillas cost a unit in every area gained, vacant ones too
  * (`GameData.guerillasEverywhere`, AMBIG-240).
+ * Version 64 deals Total History's two gold cards from the empires that can
+ * begin a game: not the Pirate, Free and Successor States
+ * (`GameData.unconditionalGold`, AMBIG-260).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V62`), so a game replays exactly as it was played.
+ * `V6`-`V63`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 63,
+  rulesVersion: 64,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1636,6 +1639,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 61) game.printedStarts = true
     if (lobby.rulesVersion >= 62) game.tradeCardsOnTrade = true
     if (lobby.rulesVersion >= 63) game.guerillasEverywhere = true
+    if (lobby.rulesVersion >= 64) game.unconditionalGold = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1877,3 +1881,6 @@ export const gameDefinitionV61: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 62 — Guerillas cost a unit only in areas won from another empire, not in vacant ones. Kept registered so games started under it still replay. */
 export const gameDefinitionV62: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 62 }
+
+/** Rules version 63 — Total history could deal the Pirate, Free and Successor States as a player's two age 1 empires. Kept registered so games started under it still replay. */
+export const gameDefinitionV63: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 63 }

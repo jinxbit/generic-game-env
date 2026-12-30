@@ -100,6 +100,8 @@ updates:
   can seat some from the lobby; the owner's open page makes their moves, several
   thinking at once where they choose at the same time. The home page also starts
   a whole game against them with one press, set up as `src/games/quickGames.ts` says.
+  Below that are links to pages for practising a part of a game against the
+  computer with no room at all (`src/games/practice.ts`: 7 Ages battles, `/battles`).
 
 ## Getting started
 

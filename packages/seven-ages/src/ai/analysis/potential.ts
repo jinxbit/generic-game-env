@@ -786,7 +786,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const still = Array.from({ length: far }, (_, t) => partsOf(start, t + 1))
   /** By the source of glory that each way raises most. */
   const aims = new Map<number, { way: Way; rise: number }>()
-  const after = turns - far
+  const after = lasted(turns) - far
   const finish = (w: Way) => w.sum + after * w.rates[w.rates.length - 1].likelyNet
   const best = new Map<Act, Way>()
   let [near, potential, by] = [0, 0, 1]
@@ -967,11 +967,19 @@ export function footing(ctx: Ctx, id: EmpireId, turns: number): number {
   const e = ctx.g.empires[id]
   const { income, upkeep } = productionOutlook(ctx, e)
   const units = Object.values(ctx.g.units).filter((u) => u.empireId === id).length
-  return turns * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
+  return lasted(turns) * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
 }
 const ARMY = 0.0095
 /** Turns left at the start of the games those were measured in. */
 export const MEASURED = 13
+/**
+ * The turns left, those beyond `MEASURED` for what is left by then of a difference made now. Of a glory more at a Harvest 0.81 were there a turn later,
+ * 0.66 after three, 0.58 after six, 0.5 after ten, 0.4 after twenty and 0.35 after thirty, for religion a little less than for the rest (two games of 55 and
+ * 59 turns, 2,000 empires a turn, 30 Dec 2026). Up to thirteen turns that comes to what `SETTLES` says; beyond, half of it. Counted on whole, the hope for a
+ * religion made an empire walk out of its richest area with 37 turns to go.
+ */
+export const lasted = (turns: number): number => (WEIGHTS.persists && turns > MEASURED ? MEASURED + FADED * (turns - MEASURED) : turns)
+const FADED = 0.55
 const INCOME = 0.006
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */

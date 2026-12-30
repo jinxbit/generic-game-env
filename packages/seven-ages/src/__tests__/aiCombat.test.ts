@@ -4,13 +4,20 @@
 
 import { describe, expect, it } from 'vitest'
 import { DECK, dice, madeUp } from '../ai/combat/field.ts'
+import { HOPELESS, sendIn } from '../ai/combat/index.ts'
 import { commitments, facing, follow, strength, total, type Battle, type Commitment, type Fighter, type Kind, type Position } from '../ai/combat/model.ts'
 import { readBattle, unitsOf } from '../ai/combat/read.ts'
 import { lookAhead, solveRound } from '../ai/combat/solve.ts'
+import { aimsOf, pricesOf, type Prices } from '../ai/combat/stake.ts'
 import { expected } from '../ai/combat/worth.ts'
+import { Evaluator } from '../ai/evaluate.ts'
 import { chooseMove, tuned } from '../ai/player.ts'
+import { WEIGHTS } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { cardById } from '../data/cards/index.ts'
+import { retreatOptions } from '../engine/conflict.ts'
+import { isLand } from '../engine/map.ts'
+import { ix } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, play, scenarioGame } from '../testing.ts'
 import type { Conflict, GameAction } from '../types.ts'
@@ -159,6 +166,18 @@ describe('what it makes of a battle', () => {
     expect(off / n / 2).toBeLessThan(0.04)
   })
 
+  // Lior against the computer, 29 Dec 2026: its last two spears can't hold Palestine.
+  it('risks more to hurt the enemy once it goes for its units', () => {
+    const both = (pain?: number) => {
+      const battle = battleOf([kind(unit(4, 3, true)), kind(unit(3, 2, true))], [kind(unit(1, 2))], [3, 0], 1)
+      battle.sides[1].pain = pain
+      const { ways, mix, outcome } = solveRound(battle, { ...start([0, 2], [2]), set: [[2, 0], [0]] }, expected)
+      expect(outcome[1]).toBeLessThan(HOPELESS)
+      return mix[1][5][ways[1].findIndex((w) => w.counts[0] === 2)]
+    }
+    expect(both(2)).toBeGreaterThan(both() + 0.2)
+  })
+
   it('holds units back against an equal army of spears', () => {
     const { ways, mix } = solveRound(battleOf([kind(unit(2, 3))], [kind(unit(2, 3))], [0, 0]), start([4], [4]), expected)
     const everybody = ways[0].findIndex((w) => w.counts[0] === 4)
@@ -178,6 +197,57 @@ describe('the computer player in a battle', () => {
     const s = armies(four('spear'), four('spear'), [2, 4])
     expect(tuned({ tactics: 0 }, () => sentIn(s)).unitIds).toHaveLength(4)
     expect(sentIn(s).unitIds.length).toBeLessThan(4)
+  })
+
+  it('fights for the area, the enemy’s units or its own by the situation outside', () => {
+    const prices: Prices = { area: 3, single: 1, held: 1, saved: 1, enemy: 1 }
+    const usual = aimsOf(prices, 0.5)
+    // Units it can use elsewhere are worth saving once the area is likely lost, those it can't get away are there to do harm.
+    expect(aimsOf({ ...prices, saved: 2 }, 0.1).pain).toBeLessThan(usual.pain)
+    expect(aimsOf({ ...prices, saved: 0.2 }, 0.1).pain).toBeGreaterThan(usual.pain)
+    expect(aimsOf({ ...prices, area: 8 }, 0.5).stake).toBeGreaterThan(usual.stake)
+
+    // With nobody on the other side left there is nothing to weigh.
+    const empty = armies(four('spear'), [])
+    expect(pricesOf(contextFor(empty, null), conflictOf(empty)!, conflictOf(empty)!.active.player!)).toBeNull()
+
+    // A unit that can get away counts as a usual one at the least, also where the land next door is full of them.
+    const beaten = conflictOf(empty)!
+    const fled = arrange(armies(four('spear'), four('spear'), [3, 4]), (g) => {
+      const m = ix(contextFor(empty, null))
+      for (const a of m.neighbours.get(beaten.area)!.filter((a) => isLand(m, a))) {
+        g.areas[a].heldBy = beaten.active.empireId
+        for (const u of Object.values(g.units)) if (u.area === a) delete g.units[u.id]
+        for (let i = 0; i < 8; i++) g.units[`${a}${i}`] = { ...g.units.a0, id: `${a}${i}`, area: a }
+      }
+    })
+    const judge = new Evaluator(contextFor(fled, null), beaten.active.player!)
+    expect(retreatOptions(contextFor(fled, null), beaten.area, fled.game.units.a0).length).toBeGreaterThan(0)
+    expect(pricesOf(contextFor(fled, null), conflictOf(fled)!, beaten.active.player!)!.saved).toBeGreaterThanOrEqual(WEIGHTS.unit * judge.early())
+
+    // The units of the player in front are worth more to it than those of the one behind.
+    const s = armies(four('spear'), four('spear'), [3, 4])
+    const c = conflictOf(s)!
+    const [me, enemy] = [c.active.player!, c.defender.player!]
+    const against = (glory: number) => {
+      const t = arrange(s, (g) => {
+        g.players[me].glory = 20
+        g.players[enemy].glory = glory
+        // In the scenario both empires are the same player's.
+        g.empires[c.defender.empireId].owner = enemy
+      })
+      return pricesOf(contextFor(t, null), conflictOf(t)!, me)!.enemy
+    }
+    expect(against(60)).toBeGreaterThan(against(0))
+  })
+
+  it('says so when it fights a lost battle for the enemy’s units, and counts them for more only then', () => {
+    const lost = armies(['spear', 'spear'], ['sword', 'sword', 'sword', 'sword', 'sword', 'sword'], [3, 4])
+    const me = conflictOf(lost)!.active.player
+    expect(tuned({ pain: 1 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(true)
+    expect(tuned({ pain: 0.5 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(false)
+    const even = armies(four('spear'), four('spear'), [3, 4])
+    expect(tuned({ pain: 1 }, () => sendIn(contextFor(even, null), conflictOf(even)!.active.player, 0, 0)!.hopeless)).toBe(false)
   })
 
   it('makes the same move in the same position, whatever the other side holds', () => {

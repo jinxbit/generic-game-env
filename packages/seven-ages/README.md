@@ -25,6 +25,7 @@ src/chronicleGuide.ts the chronicler's standing instructions + the empty noteboo
 src/expansions.ts   the hook registry for fan expansions
 src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
 src/ai/             the computer player (see below)
+src/battles/        random battles to fight against the computer player (see below)
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
 ```
 
@@ -131,8 +132,12 @@ returns an action the rules accept, and the same choice in pieces (`thinking`,
   fighting made-up battles against itself (`worth.ts`, `learned.ts`, written by
   `scripts/train-combat.ts`; run that again after a change to the combat rules
   or to what `worth.ts` reads). Where the best is a mix of ways it draws one, so
-  nobody can count on what it does. `stake.ts` asks the judge what the area is
-  worth in units. `tactics` 0 fights as before: everybody at once.
+  nobody can count on what it does. `stake.ts` works out from the map what the
+  battle is for: what the area, its own units (held or got away) and the enemy's
+  are worth to it (`purpose`). Where the area is as good as lost, the enemy's
+  losses count for more (`pain`). Both are on by default; in whole
+  games they came out level in glory. `tactics` 0 fights as before: everybody
+  at once.
 - `goals/`: what the player wants beyond the glory it can count, one file per
   goal. A goal asks a question of each of the player's empires and answers with
   a verdict, the glory at stake and the reasons; the same assessment is added to
@@ -223,6 +228,13 @@ doesn't yet make deals, attempt assassinations, play cards about other
 players' markers, or settle leaders where they would earn most. A hotseat
 room's lobby seats one with "Add computer player"; the home page's "Play 7 Ages
 against computers" starts a game with four at once (`src/games/quickGames.ts`).
+
+Single battles against it are at `/battles`, linked from the home page: one
+random battle after another on the game's own battle board, in the browser
+alone. `battles/make.ts` makes them up from a seed (real empires, places and
+army lists of one age, armies near enough in strength that either may win) and
+`view/battles/` is the page. Its computer is `chooseMove`, so it fights there
+as it does in a whole game.
 
 ## Where the data came from
 

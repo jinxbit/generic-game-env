@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { Analytics } from '@vercel/analytics/react'
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom'
+import { PRACTICES, type Practice } from './games/practice'
 import { HomePage } from './pages/HomePage'
 import { MyGamesPage } from './pages/MyGamesPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -21,6 +22,18 @@ const CreateGamePage = lazyPage(() => import('./pages/CreateGamePage').then((m) 
 const GameAssetsPage = lazyPage(() => import('./pages/GameAssetsPage').then((m) => m.GameAssetsPage))
 const GamePage = lazyPage(() => import('./pages/GamePage').then((m) => m.GamePage))
 const LobbyPage = lazyPage(() => import('./pages/LobbyPage').then((m) => m.LobbyPage))
+
+/** The games' practice pages (src/games/practice.ts), each at its own address. */
+const PRACTICE_PAGES = PRACTICES.map((p) => ({ path: p.path, Page: practicePage(p) }))
+function practicePage({ load }: Practice) {
+  return lazyPage(async () => {
+    const Practise = await load()
+    return function PracticePage() {
+      const navigate = useNavigate()
+      return <Practise onLeave={() => navigate('/')} />
+    }
+  })
+}
 
 function App() {
   const updateAvailable = useAppUpdateAvailable()
@@ -45,6 +58,9 @@ function App() {
             <Route path="/lobby/:roomCode" element={<LobbyPage />} />
             <Route path="/game/:roomCode" element={<GamePage />} />
             <Route path="/assets/:gameType/:kind" element={<GameAssetsPage />} />
+            {PRACTICE_PAGES.map(({ path, Page }) => (
+              <Route key={path} path={path} element={<Page />} />
+            ))}
             {/* A mistyped or cut-off link was a blank page. */}
             <Route
               path="*"

@@ -57,7 +57,11 @@ export interface Thought {
   said: string[]
 }
 
-let notes: { choices: Choice[]; said: string[] } | null = null
+interface Notes {
+  choices: Choice[]
+  said: string[]
+}
+let notes: Notes | null = null
 
 /** Whether somebody wants to know. */
 export const listening = (): boolean => notes !== null
@@ -80,6 +84,23 @@ export function quietly<T>(think: () => T): T {
   } finally {
     notes = before
   }
+}
+
+/** Thinks something through with its own notes: only one of several plans made in turn is told in the end (`tell`), the one that is played. */
+export function overheard<T>(think: () => T): { x: T; notes: Notes | null } {
+  if (!notes) return { x: think(), notes: null }
+  const before = notes
+  const mine: Notes = (notes = { choices: [], said: [] })
+  try {
+    return { x: think(), notes: mine }
+  } finally {
+    notes = before
+  }
+}
+export function tell(own: Notes | null | undefined): void {
+  if (!notes || !own) return
+  notes.choices.push(...own.choices)
+  notes.said.push(...own.said)
 }
 
 /** What an idea is called and what it is worth. `key`: ideas that are the same thing done in more or less of it. */
@@ -127,7 +148,7 @@ export function changeOf(ev: Evaluator, from: Ctx, to: Ctx, fresh: ReadonlySet<E
 /** Takes notes while `think` finds a move. */
 export function noted(think: () => { action: GameAction }, made: GameAction | null): Thought {
   const before = notes
-  const mine = (notes = { choices: [], said: [] } as NonNullable<typeof notes>)
+  const mine = (notes = { choices: [], said: [] } as Notes)
   try {
     const { action } = think()
     return { action, same: made === null || JSON.stringify(sorted(action)) === JSON.stringify(sorted(made)), ...mine }

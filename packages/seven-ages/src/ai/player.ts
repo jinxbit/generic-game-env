@@ -60,8 +60,8 @@ import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
-import { changeOf, compared, listening, noted, options, quietly, said, type Change, type Idea, type Thought } from './thoughts.ts'
+import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
+import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
 
 export { type Change, type Choice, type Option, type Thought } from './thoughts.ts'
@@ -280,7 +280,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
       }
       return
     case 'move': {
-      const { moves } = bestWay(ctx, me, ev, s.empireId, 'manoeuvre', (by) => planMoves(state, me, by), (x) => regrouped(state, me, x))
+      const { moves } = bestWay(ctx, me, ev, s.empireId, 'manoeuvre', (by) => planMoves(state, me, by), (x) => regrouped(state, me, x), (x) => x.moves.map((y) => marchText(state, y)).join('; ') || 'Stay put')
       if (moves.length) yield { type: 'MOVES', playerId: me, moves }
       if (moves.length) yield { type: 'MOVE', playerId: me, ...moves[0] }
       // Bringing order costs units and ends the movement: only where it pays.
@@ -986,9 +986,11 @@ function fallen(then: Ctx, id: EmpireId, areas: { area: AreaId; by: Attack }[]):
 }
 
 /** The plan for an action that leads to the most glory: the usual one, or one of `WAYS`. */
-function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId | null, act: ActionKind, plan: (ev: Evaluator) => T, others?: (x: T) => T[]): T {
-  const usual = plan(ev)
-  if (!WEIGHTS.greedy || !id) return usual
+function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId | null, act: ActionKind, plan: (ev: Evaluator) => T, others?: (x: T) => T[], name?: (x: T) => string): T {
+  if (!WEIGHTS.greedy || !id) return plan(ev)
+  // Which of them is played is only known in the end, so each keeps its own notes till then.
+  const { x: usual, notes: usually } = overheard(() => plan(ev))
+  const heard = new Map([[usual, usually]])
   const judged = gloryAhead(now, me, ev, id)
   const seen = new Set<string>()
   const print = (x: T) => JSON.stringify([x.state.game.units, x.state.game.areas, x.state.game.empires[id]])
@@ -1009,7 +1011,8 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
   seen.add(print(usual))
   for (const change of WAYS[act] ?? []) {
     if ((change === STRIKE && !WEIGHTS.strike) || (change === DEVOUT && !WEIGHTS.devout) || (change === ORDER && !(WEIGHTS.sense && areasOf(now, id).some((a) => now.g.areas[a].disordered)))) continue
-    const x = quietly(() => tuned(change, () => plan(judge(ev.start, me))))
+    const { x, notes } = overheard(() => tuned(change, () => plan(judge(ev.start, me))))
+    heard.set(x, notes)
     const key = print(x)
     if (seen.has(key)) continue
     seen.add(key)
@@ -1023,11 +1026,20 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
       const key = print(x)
       if (seen.has(key)) continue
       seen.add(key)
+      heard.set(x, heard.get(had.x) ?? null)
       weigh(x)
     }
     best = guard.pick(tried, had, CLEARLY)
     if (best === had) break
   }
+  if (!name) tell(heard.get(best.x))
+  else compared(() => {
+    // Against staying as it is, with nothing given up in the end either.
+    const idle = judged(now, act)
+    const idea = (y: Weighed<T>): Idea => ({ text: name(y.x), worth: y.worth() - (y === first ? CLEARLY : 0) - idle })
+    return { about: 'Which march leads to the most glory', empireId: id, options: options([idea(best)], tried.filter((y) => y !== best).map(idea)), because: changeOf(ev, now, readingContext(best.x.state)) }
+  })
+  if (name && listening() && tried.some((y) => y.worth() > best.worth())) said(() => 'The march with the most glory isn’t always the one it makes: it also counts what each leaves with too few guards, and changes its first plan only for one clearly better.')
   return best.x
 }
 /**

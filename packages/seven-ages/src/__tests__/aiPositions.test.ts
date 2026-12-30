@@ -7,7 +7,7 @@
 import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { chooseMove } from '../ai/player.ts'
+import { chooseMove, explain } from '../ai/player.ts'
 import { without } from '../ai/plans.ts'
 import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
@@ -34,6 +34,7 @@ import ipad5 from './fixtures/positions/ipad-9000005.json' with { type: 'json' }
 import ipad14 from './fixtures/positions/ipad-9000014.json' with { type: 'json' }
 import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
 import ipad3 from './fixtures/positions/ipad-9220003.json' with { type: 'json' }
+import ipad9 from './fixtures/positions/ipad-9240009.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -85,7 +86,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, whole: 1, policing: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, whole: 1, policing: 1, led: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -394,5 +395,19 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const s = replayed(ipad3)
     expect(s.game.areas.mesopotamia.disordered).toBe(true)
     expect(carriedOut(s, s.pendingPlayerIds[0]).game.areas.mesopotamia.disordered).toBe(false)
+  })
+
+  // Turn 9: a Chariot and four Archers marched on Syria from David's side, and the Tactician stayed at home: attacks by several types of units together were
+  // never tried with a leader.
+  it('David leads the army that marches from his side', () => {
+    const s = replayed(ipad9)
+    const david = Object.values(s.game.leaders).find((l) => l.name === 'David')!
+    expect(david.types).toContain('tactician')
+    const move = chooseMove(s, 'p1')
+    const led = move.type === 'MOVES' ? move.moves.find((x) => x.leaderIds?.includes(david.id)) : undefined
+    expect(led?.path.at(-1)).toBe('syria')
+    // And "Why" tells of the march it makes, whichever of its ways of planning came up with it.
+    const told = explain(s, 'p1', move).choices.find((c) => c.about.startsWith('Which march'))!
+    expect(told.options[0]).toMatchObject({ chosen: true, text: expect.stringMatching(/ to Syria.* with David/) })
   })
 })

@@ -166,6 +166,11 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   const looks = new Map(wanted.flatMap(({ empireId, action }, i) => (found[i] ? [[lookKey(empireId, action), found[i]] as const] : [])))
   const { step } = state.game
   if (WEIGHTS.marches && WEIGHTS.greedy && WEIGHTS.beside && step.kind === 'move' && step.empireId) {
+    // The march was chosen with who stays at home: no more go after it.
+    if (step.moved?.length) {
+      const next = firstHeld(state, playerId, seed, looks)
+      return next.type === 'MOVES' || next.type === 'MOVE' ? { type: 'END_MOVEMENT', playerId } : next
+    }
     const tried: Marched[] = []
     marched = tried
     let first: GameAction

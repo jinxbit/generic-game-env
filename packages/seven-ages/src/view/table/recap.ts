@@ -197,9 +197,3 @@ export interface SeenTo {
 }
 export const seenUpTo = (step: RecapStep | undefined): SeenTo => (step ? { from: step.beat.from, bits: step.beat.bits.length } : { from: -1, bits: 0 })
 export const isSeen = (step: RecapStep, seen: SeenTo): boolean => step.beat.from < seen.from || (step.beat.from === seen.from && step.beat.bits.length <= seen.bits)
-
-/** How long a step stays up before the next one, in ms: time to read it, and a little more for a battle. */
-export function watchTime(step: RecapStep): number {
-  const letters = step.beat.bits.reduce((n, b) => n + b.text.length, 0)
-  return Math.min(5000, 1200 + letters * 30) + (step.beat.fights.length ? 1500 : 0)
-}

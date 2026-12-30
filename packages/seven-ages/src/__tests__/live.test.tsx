@@ -1,5 +1,6 @@
 // The computer players' moves shown as they happen (../view/table/Live.tsx):
-// one step after the other, longer for what hits the viewer, and only then
+// one step after the other on a countdown, waiting on what hits the viewer or
+// what they click on, and only then
 // what is asked of them.
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -124,6 +125,7 @@ describe('on the table', () => {
   }
   const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
   const panel = () => screen.queryByRole('region', { name: 'What the computers do' })
+  const count = () => within(panel()!).queryByRole('button', { name: 'Stay on this step' })?.textContent ?? null
   const text = (i: number) => steps[i].beat.bits[0].text.slice(1)
   /** Two steps in a row that go by on their own, and the log's length once each is over and a computer still has to move. */
   const pair = steps.findIndex((s, i) => {
@@ -141,8 +143,13 @@ describe('on the table', () => {
     rerender(view(after))
     await pass(10)
     expect(panel()!.textContent).toContain(text(pair))
-    await pass(8000)
+    expect(count()).toBe('3')
+    await pass(1100)
+    expect(count()).toBe('2')
+    expect(panel()!.textContent).toContain(text(pair))
+    await pass(2000)
     expect(panel()!.textContent).toContain(text(pair + 1))
+    expect(count()).toBe('3')
     // All later steps with it, up to the viewer's next decision.
     const asked = at.findIndex((s, n) => n > after && s.pendingPlayerIds.includes(me) && s.game.turn > at[after].game.turn)
     rerender(view(asked))
@@ -152,14 +159,43 @@ describe('on the table', () => {
     expect(panel()).toBeNull()
   }, 30_000)
 
-  it('stays on a step while paused, and goes on with Next', async () => {
+  it('stays on a step once clicked anywhere, and counts down the next one after Go on', async () => {
     const { rerender } = render(view(before))
     await pass(10)
     rerender(view(after))
     await pass(10)
-    fireEvent.click(within(panel()!).getByRole('button', { name: 'Pause' }))
+    fireEvent.pointerDown(document.body)
     await pass(20_000)
     expect(panel()!.textContent).toContain(text(pair))
+    expect(count()).toBeNull()
+    fireEvent.click(within(panel()!).getByRole('button', { name: 'Go on' }))
+    await pass(10)
+    expect(panel()!.textContent).toContain(text(pair + 1))
+    expect(count()).toBe('3')
+  }, 30_000)
+
+  it('stays on the last step too when clicked while a computer thinks', async () => {
+    const { rerender } = render(view(before))
+    await pass(10)
+    rerender(view(steps[pair].beat.to + 1))
+    await pass(4000)
+    expect(panel()!.textContent).toContain(text(pair))
+    fireEvent.pointerDown(document.body)
+    rerender(view(after))
+    await pass(10_000)
+    expect(panel()!.textContent).toContain(text(pair))
+    fireEvent.click(within(panel()!).getByRole('button', { name: 'Go on' }))
+    await pass(10)
+    expect(panel()!.textContent).toContain(text(pair + 1))
+  }, 30_000)
+
+  it('doesn’t stop the countdown for the button that goes on', async () => {
+    const { rerender } = render(view(before))
+    await pass(10)
+    rerender(view(after))
+    await pass(10)
+    fireEvent.pointerDown(within(panel()!).getByRole('button', { name: 'Next' }))
+    expect(count()).toBe('3')
     fireEvent.click(within(panel()!).getByRole('button', { name: 'Next' }))
     await pass(10)
     expect(panel()!.textContent).toContain(text(pair + 1))
@@ -174,6 +210,7 @@ describe('on the table', () => {
     await pass(30_000)
     expect(panel()!.textContent).toContain(text(hit))
     expect(panel()!.textContent).toMatch(/Your /)
+    expect(count()).toBeNull()
     fireEvent.click(within(panel()!).getByRole('button', { name: 'Go on' }))
     await pass(10)
     expect(panel()?.textContent ?? '').not.toMatch(/Go on/)

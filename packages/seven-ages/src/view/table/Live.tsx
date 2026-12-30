@@ -5,9 +5,11 @@
 //
 // The steps, boards and arrows are those of "What happened" (./Recap.tsx); this
 // goes through them by itself. Computer players keep moving meanwhile, ahead of
-// what is shown, so watching costs no thinking time. Each step stays up long
-// enough to be read (./recap.ts watchTime); one that did something to the
-// viewer (./recap.ts touchedBy) stays until they go on. What the viewer has to
+// what is shown, so watching costs no thinking time. Each step counts down
+// three seconds; a click anywhere stops the count, and the step then stays until
+// the viewer goes on ("If clicking, cancel the countdown and allow looking longer
+// at what happened"). One that did something to the viewer (./recap.ts
+// touchedBy) doesn't count down at all and waits for them. What the viewer has to
 // decide comes up once everything before it was shown. A battle they fought in
 // is told by its own result window (./CombatBoard.tsx) when its turn comes, and
 // is a step after that only for what else came of it (a capital fallen).
@@ -22,10 +24,12 @@ import { PlayerIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLatest } from '../useStable.ts'
 import type { Table } from './context.ts'
-import { foughtBy, isSeen, seenUpTo, shownLive, watchTime, type SeenTo } from './recap.ts'
+import { foughtBy, isSeen, seenUpTo, shownLive, type SeenTo } from './recap.ts'
 import { NAV, StepStory, type Recap } from './Recap.tsx'
 
 const KEY = 'seven-ages:watch-computers'
+/** How long a step counts down before the next one, in seconds. */
+const COUNT = 3
 const stored = () => {
   try {
     return localStorage.getItem(KEY) !== '0'
@@ -66,10 +70,12 @@ export interface Live {
   covers: boolean
   /** The step shown has had its time, and the next isn't there yet. */
   waiting: boolean
-  /** It stays until the viewer goes on: it did something to them, or they paused. */
+  /** It stays until the viewer goes on: it did something to them, or they stopped the countdown. */
   held: boolean
-  paused: boolean
-  setPaused: (on: boolean) => void
+  /** Names the countdown that is running, if one is. */
+  counting: string | null
+  /** The viewer clicked: this step stays until they go on. */
+  stay: () => void
   /** How many steps are still to be shown after this one. */
   more: number
   next: () => void
@@ -86,7 +92,8 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
   // The last battle whose result window has been up, by its step's place in the log.
   const [fought, setFought] = useState(-1)
   const [skipping, setSkipping] = useState(false)
-  const [paused, setPaused] = useState(false)
+  // The step the viewer stopped the countdown of, by its place in the log.
+  const [stopped, setStopped] = useState<number | null>(null)
   // A person is to decide, or nobody is any more: nothing is added to the last step for now.
   const settled = !state || state.status !== 'active' || state.pendingPlayerIds.some((p) => !computers.includes(p))
   // The last action is over as well when the next marker is about to be flipped.
@@ -106,6 +113,8 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
   const waits = byHand || looking || (!recap.live && t.battleResult !== null)
   const starting = on && !waits && !skipping && first !== undefined && first.battle === null
 
+  const step = recap.live ? steps[recap.at] : undefined
+  const stays = step !== undefined && step.beat.from === stopped
   const latest = useLatest(() => ({ recap, t, steps, queue }))
   useEffect(() => {
     const { recap, t, steps, queue } = latest()
@@ -113,14 +122,14 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
       if (recap.live) recap.close()
       setSeen(null)
       setSkipping(false)
-      setPaused(false)
+      setStopped(null)
       return
     }
     const last = steps[steps.length - 1]
     if (!seen) return setSeen(seenUpTo(last))
     // All of it can be stepped through there.
     if (byHand) return queue.length ? setSeen(seenUpTo(last)) : undefined
-    if (waits) return
+    if (waits || stays) return
     const to = skipping ? queue.find((x) => x.battle !== null) : queue[0]
     if (to && to.battle !== null) {
       recap.close()
@@ -132,46 +141,65 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
       if (skipping && queue.length) setSeen(seenUpTo(last))
       if (settled || skipping) {
         if (recap.live) recap.close()
-        if (settled) {
-          setSkipping(false)
-          setPaused(false)
-        }
+        if (settled) setSkipping(false)
       }
     }
-  }, [on, seen, queue, byHand, waits, skipping, settled, latest])
+  }, [on, seen, queue, byHand, waits, stays, skipping, settled, latest])
 
-  const step = recap.live ? steps[recap.at] : undefined
-  const waiting = Boolean(step && seen && isSeen(step, seen))
+  const waiting = Boolean(!stays && step && seen && isSeen(step, seen))
   const loaded = recap.shown?.at === recap.at
   // A trade the viewer has just settled at the trade table is no news to them.
   const settledIt = Boolean(step && t.me && state?.actionHistory.slice(step.beat.from, step.beat.to + 1).some((x) => x.action.playerId === t.me && (x.action.type as string) === 'TRADE_SETTLE'))
   const hit = Boolean(loaded && recap.shown && (recap.shown.touched.empires.length || recap.shown.touched.self) && !settledIt)
-  const held = !waiting && (paused || hit)
-  const next = () => step && setSeen(seenUpTo(step))
+  const held = !waiting && (stays || hit)
+  const next = () => {
+    if (!step) return
+    setStopped(null)
+    setSeen(seenUpTo(step))
+  }
   const go = useLatest(next)
   const ready = step !== undefined && !waiting && !held && (loaded || recap.failed)
-  const shownNow = recap.shown?.n
-  const time = step ? watchTime(step) : 0
+  const counting = ready ? `${recap.at}:${recap.shown?.n}` : null
   useEffect(() => {
-    if (!ready) return
-    const timer = setTimeout(() => go(), time)
+    if (!counting) return
+    const timer = setTimeout(() => go(), COUNT * 1000)
     return () => clearTimeout(timer)
-  }, [ready, shownNow, time, go])
+  }, [counting, go])
 
   return {
     setting,
     covers: recap.live || starting,
     waiting,
     held,
-    paused,
-    setPaused,
+    counting,
+    stay: () => step && setStopped(step.beat.from),
     more: queue.filter((x) => x.i !== recap.at).length,
     next,
     skip: () => {
       setSkipping(true)
+      setStopped(null)
       recap.close()
     },
   }
+}
+
+/** The seconds left before the next step, in a ring that empties. */
+function Countdown() {
+  const [left, setLeft] = useState(COUNT)
+  useEffect(() => {
+    if (left <= 1) return
+    const timer = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [left])
+  return (
+    <span className="relative grid h-8 w-8 place-items-center font-semibold tabular-nums">
+      <svg aria-hidden viewBox="0 0 32 32" className="absolute inset-0 -rotate-90 fill-none stroke-amber-500" strokeWidth={2.5}>
+        <circle cx={16} cy={16} r={14} className="stroke-neutral-700" />
+        <circle cx={16} cy={16} r={14} pathLength={COUNT} strokeDasharray={`${left} ${COUNT}`} />
+      </svg>
+      {left}
+    </span>
+  )
 }
 
 /** The step under the map, as high as "What happened" so the map doesn't jump; the main button is the first from the left. */
@@ -184,29 +212,47 @@ export function LivePanel({ t, recap, live, compact = false, hidden = false }: {
     if (body.current) body.current.scrollTop = 0
   }, [at])
   const step = recap.live ? recap.steps[at] : undefined
+  // A click anywhere, on the map as well, keeps the step: only the buttons that go on don't.
+  const { held } = live
+  const stay = useLatest(live.stay)
+  const listens = step !== undefined && !hidden && !held
+  useEffect(() => {
+    if (!listens) return
+    const click = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest('[data-live-leaves]'))) stay()
+    }
+    window.addEventListener('pointerdown', click, true)
+    window.addEventListener('wheel', click, { capture: true, passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', click, true)
+      window.removeEventListener('wheel', click, true)
+    }
+  }, [listens, stay])
   if (!step) return null
   // Whoever is awaited, while there is nothing more to show.
   const playing = t.state.pendingPlayerIds.filter((p) => t.computers.includes(p)).map(t.name)
   return (
-    <section ref={ref} aria-label="What the computers do" hidden={hidden} className={`shrink-0 border-t bg-neutral-950 text-sm text-neutral-200 ${live.held && !live.paused ? 'border-amber-500' : 'border-neutral-700'}`}>
+    <section ref={ref} aria-label="What the computers do" hidden={hidden} className={`shrink-0 border-t bg-neutral-950 text-sm text-neutral-200 ${held ? 'border-amber-500' : 'border-neutral-700'}`}>
       <div ref={body} aria-live="polite" className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[24dvh]' : 'h-44'}`}>
         <StepStory t={t} recap={recap} step={step} />
       </div>
       <div className="flex items-center gap-2 border-t border-neutral-800 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        <button type="button" data-key-submit disabled={live.waiting} className={`${NAV} w-24 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={live.next}>
-          {live.held && !live.paused ? 'Go on' : 'Next'}
+        <button type="button" data-key-submit data-live-leaves disabled={live.waiting} className={`${NAV} w-24 border-amber-500 bg-amber-700 font-semibold text-white hover:bg-amber-600`} onClick={live.next}>
+          {held ? 'Go on' : 'Next'}
           <PlayerIcon kind="next" className="h-4 w-4" />
         </button>
-        <button type="button" aria-label={live.paused ? 'Play' : 'Pause'} title={live.paused ? 'Go on by itself' : 'Stay on this step'} aria-pressed={live.paused} className={`${NAV} w-11 ${live.paused ? 'border-amber-700 text-amber-200' : 'border-neutral-600 text-neutral-200'}`} onClick={() => live.setPaused(!live.paused)}>
-          <PlayerIcon kind={live.paused ? 'play' : 'pause'} className="h-4 w-4" />
-        </button>
-        <button type="button" title="Go on to your next decision" className={`${NAV} px-3 border-neutral-700 text-neutral-300`} onClick={live.skip}>
+        {live.counting && (
+          <button type="button" aria-label="Stay on this step" title="Stay on this step (or click anywhere)" className="grid h-11 w-11 shrink-0 place-items-center text-neutral-200" onClick={live.stay}>
+            <Countdown key={live.counting} />
+          </button>
+        )}
+        <button type="button" data-live-leaves title="Go on to your next decision" className={`${NAV} px-3 border-neutral-700 text-neutral-300`} onClick={live.skip}>
           Skip
         </button>
         <span role="status" className="min-w-0 truncate text-xs text-neutral-500">
           {live.more ? `${live.more} more` : live.waiting && playing.length ? `${playing[0]} is playing…` : ''}
         </span>
-        <button type="button" data-key-role="none" title="Don't show the computers' moves as they happen; What happened turns it on again" className="ml-auto h-11 shrink-0 px-2 text-xs text-neutral-400 hover:text-neutral-100" onClick={() => live.setting.set(false)}>
+        <button type="button" data-key-role="none" data-live-leaves title="Don't show the computers' moves as they happen; What happened turns it on again" className="ml-auto h-11 shrink-0 px-2 text-xs text-neutral-400 hover:text-neutral-100" onClick={() => live.setting.set(false)}>
           Turn off
         </button>
       </div>

@@ -1,0 +1,28 @@
+{
+  "id": "fixes-duel",
+  "title": "Today's fixes, two players with up to five empires",
+  "code": "f0ee0b5d",
+  "first": 9550001,
+  "deals": 100,
+  "players": 2,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 5
+  },
+  "a": {
+    "led": 1,
+    "persists": 0,
+    "rehearse": 0,
+    "takers": 1,
+    "handed": 1
+  },
+  "b": {
+    "led": 1,
+    "persists": 0,
+    "rehearse": 0,
+    "takers": 0,
+    "handed": 0
+  }
+}

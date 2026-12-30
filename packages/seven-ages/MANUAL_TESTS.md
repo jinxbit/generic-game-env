@@ -132,12 +132,15 @@ Chinese for the endgame.
 
 ### A4 (R) Map modes and layers
 - **Steps:** switch Terrain → Political → Range → Religion; toggle the layers
-  (Artefacts & temples, Grain & oil, Holy sites, Homelands, …).
+  (Artefacts & temples, Grain & oil, Unused grain & oil, Holy sites, Homelands, …).
 - **Expected:** Political colours areas by controlling empire, with homelands
   hatched; Range lights what the acting empire can reach; Religion colours by
   religion / sites. The map opens on Contents and stays in the mode you pick:
   no step changes it (on a map without a grid the markers step still switches
   to Political and the trade partner step to Range).
+  *Unused grain & oil* off takes away grain and oil that neither the empire
+  acting nor the holder can use yet (oil before age 7); it is greyed while
+  *Grain & oil* is off.
 
 - **Area panel:** open the Area tab and select an area: its details show, and
   stay when a second click clears the selection or the pointer moves off, until

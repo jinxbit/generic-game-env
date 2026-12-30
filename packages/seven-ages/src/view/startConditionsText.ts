@@ -4,8 +4,8 @@
 // them (engine/start.ts `startAge`, rules version 10; RULES.md AMBIG-17/18).
 //
 // The age badge marks the extra ages with a "?" ("2 (1?)") and its hover
-// lists these lines; the card tooltip and the hand card's details show them
-// as rows. So a player sees why a card whose printed age is 2 may start in
+// lists these lines; the "Start conditions" block (./StartConditions.tsx) and
+// the hand card's details show them as rows. So a player sees why a card whose printed age is 2 may start in
 // age 1, and when.
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
@@ -96,24 +96,31 @@ export function startAgesTitle(e: EmpireSide, areaName: AreaName = ceAreaName): 
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
-/** The set-up number with what the card prints beside it: "-1, +1 in age 1", "-2, or level with the Goths (c20)". */
-export function setupText(e: EmpireSide): string {
+/** The set-up number in words, with what the card prints beside it: "-1 level from the most advanced empire (+1 in age 1)", "…, or level with Goths (c20)". */
+export function setupSentence(e: EmpireSide): string {
   const x = e.startExtras
+  // Free State, Successor State.
+  if (e.specials?.inherit?.setup) return 'the same as the empire it starts from'
   const byAge = Object.entries(x?.setupByAge ?? {}).filter(([, n]) => n !== e.setup)
+  const beside = x?.beside ? `, or level with ${list(x.beside.map(empireName), 'or')}` : ''
   // Australians: one number for every age.
-  if (byAge.length > 3) return 'the age minus 7'
-  return [signed(e.setup), ...byAge.map(([age, n]) => `${signed(n)} in age ${age}`), ...(x?.beside ? [`or level with ${list(x.beside.map(empireName), 'or')}`] : [])].join(', ')
+  if (byAge.length > 3) return `the most advanced empire’s age minus 7, in levels from that empire${beside}`
+  const main = e.setup ? `${signed(e.setup)} level${Math.abs(e.setup) === 1 ? '' : 's'} from the most advanced empire` : 'level with the most advanced empire'
+  return `${main}${byAge.length ? ` (${byAge.map(([age, n]) => `${signed(n)} in age ${age}`).join(', ')})` : ''}${beside}`
 }
 
-/** Whether there is a set-up number worth a line. */
-export const hasSetup = (e: EmpireSide): boolean => Boolean(e.setup || e.startExtras?.setupByAge || e.startExtras?.beside)
+/** A start rule as the card prints it ("any steppe area"): toCard (data/cards/ce/index.ts) keeps it last in the special text. */
+function printedStartRule(e: EmpireSide): string {
+  return /Starts: (.*?)\.+$/.exec(e.specialText ?? '')?.[1] ?? ''
+}
 
-/** The start areas in words, with the choice between them and the areas of other empires; '' for a card with a start rule. */
+/** The start areas in words, with the choice between them and the areas of other empires; for a card with a start rule, the rule as printed. */
 export function startAreasText(e: EmpireSide, areaName: AreaName = ceAreaName): string {
-  if (!e.starts.length) return ''
+  if (!e.starts.length) return printedStartRule(e)
   const x = e.startExtras
   const plus = x?.plus
-  const own = list(e.starts.map(areaName), x?.oneOf ? 'or' : 'and')
+  const leader = e.specials?.startWithLeader
+  const own = list([...e.starts.map(areaName), ...(leader ? [`${leader.name}’s area`] : [])], x?.oneOf ? 'or' : 'and')
   if (!plus) return own
   const whose = list(plus.cards.map(empireName), 'or')
   const where = plus.around ? ` in or next to ${areaName(plus.around)}` : plus.nextTo ? ` next to ${areaName(plus.nextTo)}` : ''

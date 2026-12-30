@@ -502,6 +502,7 @@ function* battle(state: GameState, me: PlayerId, seed: number): Generator<GameAc
   const plan = WEIGHTS.tactics && units.length > 0 ? sendIn(ctx, me, side === c.active ? 0 : 1, seed) : null
   if (plan) {
     const kept = units.length - plan.unitIds.length
+    if (plan.hopeless) said(() => 'It has next to no chance to hold the area, so it fights to cost the enemy units.')
     if (units.length > 1) said(() => `It sends in ${plan.unitIds.length} of ${units.length} units${kept ? ` and keeps ${kept} back: whoever loses a round loses all it sent in, and whoever has sent in everything fights on in disorder` : ': here that is worth the risk'}. ${plan.often > 0.95 ? 'With this card it always would.' : `With this card it would do so in ${Math.round(100 * plan.often)}% of cases, so that nobody can count on it.`}`)
     yield { type: 'COMMIT', playerId: me, prompt: c.prompt, unitIds: plan.unitIds, tactician: plan.tactician }
   }

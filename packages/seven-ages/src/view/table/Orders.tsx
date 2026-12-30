@@ -289,7 +289,7 @@ function OrdersBody({ t }: { t: Table }) {
 }
 
 /** Whether a card waits for someone's answer before the step it stops: a reaction, Plague, Nine Lives, what an artefact asks, a window to play a card. */
-export function cardAsked(t: Table): boolean {
+export function cardAsked(t: Pick<Table, 'g'>): boolean {
   return Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.choices?.length || t.g.window)
 }
 

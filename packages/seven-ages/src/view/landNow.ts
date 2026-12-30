@@ -86,3 +86,14 @@ export function resourceAsleep(g: GameData | undefined, area: MapArea, resource:
   if (resource === 'oil') return oilPays(age) ? null : until(7)
   return grainPays(terrainNow(g, area, empire), age) ? null : until(5, ', as this isn’t fertile land')
 }
+
+/** Whether an area's grain or oil is no use yet to anyone it matters to now: neither the empire acting nor the one holding it, and, for land with neither, no empire in the game. What the "Unused grain & oil" switch takes off the map (Lior, 29 Dec 2026: "irrelevant resources … like oil in early age"). A rival's land keeps a resource the rival can use. */
+export function resourceIdle(g: GameData | undefined, area: MapArea, resource: 'grain' | 'oil'): boolean {
+  if (!g) return false
+  if (g.climateCollapsed) return true
+  const near = [landEmpire(g, area), holderOf(g, area)].filter((e) => e !== undefined)
+  const empires = near.length ? near : Object.values(g.empires)
+  // Nobody has started yet: as for an empire of age 1.
+  if (!empires.length) return resource === 'oil' ? !oilPays(1) : !grainPays(effectiveTerrain(area.terrain ?? 'fertile', 1), 1)
+  return empires.every((e) => resourceAsleep(g, area, resource, e) !== null)
+}

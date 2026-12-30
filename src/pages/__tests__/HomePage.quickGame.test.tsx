@@ -54,6 +54,11 @@ function openHome() {
   return screen.findByRole('button', { name: /Play 7 Ages against computers/ })
 }
 
+it('links to the random battles', async () => {
+  await openHome()
+  expect(screen.getByRole('link', { name: /Fight random 7 Ages battles/ }).getAttribute('href')).toBe('/battles')
+})
+
 describe('the quick game against computers', () => {
   it('only offers games that have a computer player', () => {
     for (const quick of QUICK_GAMES) expect(hasComputerPlayer(quick.gameType)).toBe(true)

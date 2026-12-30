@@ -52,6 +52,8 @@ export interface Force {
   stake: number
   /** The chance of each card, 0 to 7, as its own next one. */
   cards: number[]
+  /** What the enemy's losses count for beside its own, where not the usual `ENEMY`. */
+  pain?: number
 }
 
 export interface Battle {
@@ -82,7 +84,7 @@ export const ENEMY = 0.5
 /** What a fallen Tactician costs, in ordinary units. */
 export const TACTICIAN = 1
 
-export const utility = (battle: Battle, side: Side, o: Outcome): number => battle.sides[side].stake * o[side] - o[2 + side] + ENEMY * o[3 - side]
+export const utility = (battle: Battle, side: Side, o: Outcome): number => battle.sides[side].stake * o[side] - o[2 + side] + (battle.sides[side].pain ?? ENEMY) * o[3 - side]
 
 export const total = (counts: number[]): number => counts.reduce((n, x) => n + x, 0)
 

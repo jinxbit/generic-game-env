@@ -63,6 +63,14 @@ const A_LEVEL = 0.09
 const SEEN = 13
 /** Of what a rival gains, how much is lost to one player: there are about four to share it. */
 const A_RIVAL = 0.25
+/** The same by the players there are: between two, all of it is lost to the other. */
+const aRival = (ctx: Ctx): number => (WEIGHTS.handed ? 1 / Math.max(1, Object.keys(ctx.g.players).length - 1) : A_RIVAL)
+
+/** Glory a level more brings an empire over the turns ahead, one after another. */
+const more = (ctx: Ctx, turns: number, y: Empire, up: number): number => {
+  const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
+  return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + up), turns, scientist) - climb(y.level, turns, scientist))
+}
 
 /** The levels an empire stands on in the turns ahead, added up. One comes by itself each turn, but in a Dark age, unless a Scientist sees through it (10.002). */
 function climb(level: number, turns: number, scientist: boolean): number {
@@ -82,14 +90,10 @@ function climb(level: number, turns: number, scientist: boolean): number {
  */
 export function progressAhead(ctx: Ctx, turns: number, empireId: EmpireId, partnerId: EmpireId | 'deck', { win, levels }: TradeOdds): number {
   const e = ctx.g.empires[empireId]
-  const more = (y: Empire, up: number) => {
-    const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
-    return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + up), turns, scientist) - climb(y.level, turns, scientist))
-  }
-  if (partnerId === 'deck') return win * more(e, levels)
+  if (partnerId === 'deck') return win * more(ctx, turns, e, levels)
   const x = ctx.g.empires[partnerId]
-  const theirs = more(x, 1 + (e.level > x.level ? 1 : 0))
-  return win * more(e, levels) - (1 - win) * (x.owner === e.owner ? -theirs : A_RIVAL * theirs)
+  const theirs = more(ctx, turns, x, 1 + (e.level > x.level ? 1 : 0))
+  return win * more(ctx, turns, e, levels) - (1 - win) * (x.owner === e.owner ? -theirs : aRival(ctx) * theirs)
 }
 
 /** The same against the deck, which is all an empire with nobody in Range can trade with (05.001): one card is drawn, whatever it is worth. */
@@ -140,3 +144,24 @@ export function tradeUnderWay(ctx: Ctx, me: PlayerId, ev: Evaluator, trade: Trad
   }
   return win * worth(mine, consolation) + (1 - win) * (worth(consolation, theirs) + 0.03 * WEIGHTS.averageCard)
 }
+
+/**
+ * What each card offered in the trade being made is worth: the glory it wins or keeps the other side from, by the chance that it wins, less what is given away
+ * with it. The cards change hands, so a rival may start the empire on it the next turn: of 221 cards the computer player handed over in 48 games of two
+ * (30 Dec 2026) 49 were used against it, while it only looked for the cheapest that would surely win. `worth`: what a card is worth to a player.
+ */
+export function offers(ctx: Ctx, turns: number, trade: TradeState, mine: EmpireId, cards: readonly number[], worth: (player: PlayerId, cardId: number) => number): number[] {
+  const { empires, players } = ctx.g
+  const e = empires[mine]
+  const x = empires[mine === trade.empireId ? trade.partner : trade.empireId]
+  const lead = tradeValue(ctx, e).total - tradeValue(ctx, x).total
+  const times = actionEffect(ctx, e, 'gazumped') ? 2 : 1
+  const kin = x.owner === e.owner
+  const stake = more(ctx, turns, e, levelsIfWon(ctx, trade, e).total) + (kin ? -1 : aRival(ctx)) * more(ctx, turns, x, levelsIfWon(ctx, trade, x).total)
+  const hand = players[x.owner]?.hand.length ?? 1
+  const price = (c: number) => (kin ? 0 : A_CARD * ((e.owner ? worth(e.owner, c) : 0) + (x.owner ? aRival(ctx) * worth(x.owner, c) : 0)))
+  const told = new Map(cards.map((c) => [c, chanceToWin(lead + times * cardById(c).value, hand) * stake - price(c)]))
+  return [...cards].sort((a, b) => told.get(b)! - told.get(a)!)
+}
+/** Glory that goes with a card in the hand, for each point it is worth keeping: 0.9 over six Harvests for one of 0.6 on average (3,900 turns in 100 games, 29 Dec 2026). */
+const A_CARD = 1.5

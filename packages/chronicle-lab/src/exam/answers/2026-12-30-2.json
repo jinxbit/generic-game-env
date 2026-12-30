@@ -1,0 +1,582 @@
+[
+ {
+  "id": 1,
+  "ok": true,
+  "did": [
+   "The Mitanni march from Alamut into Georgia (a Spear)."
+  ]
+ },
+ {
+  "id": 2,
+  "ok": true,
+  "did": [
+   "The Harappans march from Sind into Pakistan (a Spear)."
+  ]
+ },
+ {
+  "id": 3,
+  "ok": true,
+  "did": [
+   "Babylonians enter age 2.",
+   "Hammurabi is gone: Babylonians left age 1.",
+   "Populist-Religious (Babylonians) is gone: Babylonians left age 1.",
+   "The Pirate State take 1 money from the Babylonians’ trade nearby.",
+   "Babylonians trade with the Amazons of Erin; the Babylonians gain the most. The Babylonians offer the Castile & Leon card (the event Heimat, the artefact Mars landing); the Amazons offer the Xiongnu card (the event Stout Walls, the artefact United Nations)."
+  ]
+ },
+ {
+  "id": 5,
+  "ok": true,
+  "did": [
+   "The Pharaonic Egyptians sail from Egypt to Eastern Mediterranean (a fleet of a Galley), sail from Palestine to Red Sea (a fleet of a Galley), march from Palestine into Medina (a Spear) and march from Nubia into Ethiopia (a Spear)."
+  ]
+ },
+ {
+  "id": 6,
+  "ok": true,
+  "did": []
+ },
+ {
+  "id": 8,
+  "ok": false,
+  "did": [
+   "The Sumerians march from Mesopotamia into Assyria (3 Spears), to face the Mitanni."
+  ]
+ },
+ {
+  "id": 9,
+  "ok": false,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 10,
+  "ok": false,
+  "did": [],
+  "chose": "trade"
+ },
+ {
+  "id": 11,
+  "ok": false,
+  "did": [],
+  "chose": "civilise"
+ },
+ {
+  "id": 12,
+  "ok": true,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 13,
+  "ok": true,
+  "did": []
+ },
+ {
+  "id": 14,
+  "ok": true,
+  "did": [
+   "The Etruscans build 1 archer in Cis-Alpine; 1 archer in Alps, keeping a little back."
+  ]
+ },
+ {
+  "id": 15,
+  "ok": true,
+  "did": [
+   "The Etruscans march from Cis-Alpine into Gaul (a Spear), Illyria (a Spear) and Alps (a Spear)."
+  ]
+ },
+ {
+  "id": 16,
+  "ok": true,
+  "did": [
+   "The Mitanni march from Alamut into Persia (a Spear) and Armenia (a Spear)."
+  ]
+ },
+ {
+  "id": 17,
+  "ok": false,
+  "did": [
+   "The Sea People build 1 rifle in Illyria; 1 lt. horse in Mordovia; 1 lt. horse in Alps; 1 lt. horse in Karelia; 1 ship-of-the-line in Mauretania; 1 ship-of-the-line in Poland; 1 galley in Novgorod; 1 galley in Germany, keeping a little back."
+  ]
+ },
+ {
+  "id": 18,
+  "ok": false,
+  "did": [
+   "The Zimbabweans march from Congo into Sudan (4 Swords), to face the Assyrians; and Sanga (a Sword)."
+  ]
+ },
+ {
+  "id": 19,
+  "ok": true,
+  "did": [
+   "A Philosopher rises among the Bantu in Cameroon.",
+   "The Bantu win 1 glory (adopting Pantheism).",
+   "The Bantu adopt Pantheism.",
+   "The Bantu abandon Pantheism, and unrest follows."
+  ]
+ },
+ {
+  "id": 20,
+  "ok": true,
+  "did": [
+   "A Builder rises among the Kingdom of Kush in Chad.",
+   "The Kingdom of Kush win 1 glory (adopting Christianity).",
+   "The Kingdom of Kush adopt Christianity.",
+   "Nubia of the Kingdom of Kush falls into disorder: the coming of Christianity.",
+   "The Kingdom of Kush pay 5 to restore order in Nubia.",
+   "The Kingdom of Kush enlarge their city in Nubia (1 → 3).",
+   "The Kingdom of Kush enlarge their city in Chad (1 → 3).",
+   "Builder, a Builder of the Kingdom of Kush, enlarges the city in Chad (1 → 3).",
+   "The Kingdom of Kush raise a temple of christianity in Chad."
+  ]
+ },
+ {
+  "id": 21,
+  "ok": true,
+  "did": [
+   "A Builder rises among the Celts, Gauls in Low Countries.",
+   "The Celts, Gauls win 1 glory (adopting Judaism).",
+   "The Celts, Gauls adopt Judaism.",
+   "The Celts, Gauls abandon Judaism, and unrest follows.",
+   "The Celts, Gauls found a city in Low Countries.",
+   "Builder, a Builder of the Celts, Gauls, founds a city in Low Countries.",
+   "The Celts, Gauls raise a temple of pantheism in Hungary."
+  ]
+ },
+ {
+  "id": 22,
+  "ok": true,
+  "did": []
+ },
+ {
+  "id": 23,
+  "ok": false,
+  "did": [
+   "An Explorer rises among the Kingdom of Kush in Nubia.",
+   "The Kingdom of Kush win 1 glory (adopting Judaism).",
+   "The Kingdom of Kush adopt Judaism.",
+   "The Kingdom of Kush found a city in Cyrenaica.",
+   "The Kingdom of Kush raise a temple of judaism in Egypt."
+  ]
+ },
+ {
+  "id": 24,
+  "ok": true,
+  "did": [
+   "The Amazons win 1 glory (adopting Buddhism).",
+   "The Amazons adopt Buddhism.",
+   "The Amazons abandon Buddhism, and unrest follows.",
+   "The Amazons found a city in Muscovy.",
+   "The Amazons raise a temple of pantheism in Muscovy."
+  ]
+ },
+ {
+  "id": 25,
+  "ok": true,
+  "did": [
+   "The Celts, Gauls win 1 glory (Paved roads).",
+   "Paved roads arises among the Celts, Gauls in Ireland.",
+   "Boudica rises among the Celts, Gauls in Ireland."
+  ]
+ },
+ {
+  "id": 26,
+  "ok": true,
+  "did": [
+   "An Explorer rises among the Elamites in Persia.",
+   "The Elamites win 1 glory (adopting Pantheism).",
+   "The Elamites adopt Pantheism.",
+   "The Elamites abandon Pantheism, and unrest follows."
+  ]
+ },
+ {
+  "id": 27,
+  "ok": true,
+  "did": [
+   "The Beaker People win 1 glory (adopting Buddhism).",
+   "The Beaker People adopt Buddhism.",
+   "The Beaker People enlarge their city in Scotland (1 → 3).",
+   "Administrator-Builder, a Builder of the Beaker People, enlarges the city in Scotland (1 → 3).",
+   "The Beaker People raise a temple of buddhism in Scotland."
+  ]
+ },
+ {
+  "id": 28,
+  "ok": false,
+  "did": [
+   "An Explorer rises among the Sumerians in Mesopotamia.",
+   "The Sumerians win 1 glory (adopting Buddhism).",
+   "The Sumerians adopt Buddhism.",
+   "Mesopotamia of the Sumerians falls into disorder: Pantheism renounced.",
+   "The Sumerians abandon Pantheism, and unrest follows.",
+   "The Sumerians found a city in Alamut.",
+   "The Sumerians raise a temple of buddhism in Alamut."
+  ]
+ },
+ {
+  "id": 29,
+  "ok": false,
+  "did": [
+   "An Explorer rises among the Harappans in Sind.",
+   "The Harappans enlarge their city in Kashmir (1 → 3).",
+   "The Harappans raise a temple of buddhism in Kashmir.",
+   "Sind of the Harappans falls into disorder: a rival temple next door."
+  ]
+ },
+ {
+  "id": 30,
+  "ok": true,
+  "did": [
+   "A Philosopher rises among the Amazons in The Don Basin.",
+   "The Amazons enlarge their city in Hungary (1 → 3).",
+   "The Amazons raise a temple of judaism in Ukraine."
+  ]
+ },
+ {
+  "id": 31,
+  "ok": false,
+  "did": [
+   "Illyria of the Sea People falls into disorder: Pantheism renounced.",
+   "The Sea People abandon Pantheism, and unrest follows.",
+   "The Sea People raise a temple of judaism in Austria."
+  ]
+ },
+ {
+  "id": 32,
+  "ok": true,
+  "did": [
+   "A Philosopher rises among the Mitanni in Alamut.",
+   "The Mitanni found a city in Oxiana.",
+   "The Mitanni raise a temple of pantheism in Armenia."
+  ]
+ },
+ {
+  "id": 33,
+  "ok": true,
+  "did": [
+   "A Philosopher rises among the Aryans in Deccan.",
+   "Deccan of the Aryans falls into disorder: Judaism renounced.",
+   "Hyderabad of the Aryans falls into disorder: Judaism renounced.",
+   "The Aryans abandon Judaism, and unrest follows.",
+   "The Aryans pay 5 to restore order in Deccan.",
+   "The Aryans raise a temple of buddhism in Bengal.",
+   "Deccan of the Aryans falls into disorder: a rival temple next door."
+  ]
+ },
+ {
+  "id": 34,
+  "ok": false,
+  "did": [
+   "Boudica rises among the Celts, Gauls in Germany.",
+   "The Celts, Gauls win 1 glory (adopting Judaism).",
+   "The Celts, Gauls adopt Judaism.",
+   "Black Forest of the Celts, Gauls falls into disorder: Pantheism renounced.",
+   "The Celts, Gauls abandon Pantheism, and unrest follows.",
+   "The Celts, Gauls raise a temple of judaism in Poland."
+  ]
+ },
+ {
+  "id": 35,
+  "ok": true,
+  "did": [
+   "The Sea People win 1 glory (adopting Pantheism).",
+   "The Sea People adopt Pantheism.",
+   "The Sea People raise a temple of pantheism in Ukraine."
+  ]
+ },
+ {
+  "id": 36,
+  "ok": true,
+  "did": [
+   "The Kingdom of Israel & Judah win 1 glory (Pantheism).",
+   "Pantheism arises among the Kingdom of Israel & Judah.",
+   "An Explorer rises among the Kingdom of Israel & Judah in Palestine.",
+   "The Kingdom of Israel & Judah found a city in Syria.",
+   "The Kingdom of Israel & Judah raise a temple of pantheism in Syria.",
+   "Palestine of the Kingdom of Israel & Judah falls into disorder: a rival temple next door."
+  ]
+ },
+ {
+  "id": 37,
+  "ok": true,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 38,
+  "ok": false,
+  "did": [],
+  "chose": "civilise"
+ },
+ {
+  "id": 39,
+  "ok": false,
+  "did": []
+ },
+ {
+  "id": 40,
+  "ok": false,
+  "did": [],
+  "chose": "destiny"
+ },
+ {
+  "id": 41,
+  "ok": true,
+  "did": [],
+  "chose": "production"
+ },
+ {
+  "id": 42,
+  "ok": true,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 43,
+  "ok": false,
+  "did": [],
+  "chose": "civilise"
+ },
+ {
+  "id": 44,
+  "ok": true,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 45,
+  "ok": true,
+  "did": [],
+  "chose": "discard"
+ },
+ {
+  "id": 46,
+  "ok": true,
+  "did": [],
+  "chose": "production"
+ },
+ {
+  "id": 47,
+  "ok": false,
+  "did": [],
+  "chose": "discard"
+ },
+ {
+  "id": 48,
+  "ok": true,
+  "did": [],
+  "chose": "discard"
+ },
+ {
+  "id": 49,
+  "ok": false,
+  "did": [],
+  "chose": "trade"
+ },
+ {
+  "id": 50,
+  "ok": false,
+  "did": [],
+  "chose": "production"
+ },
+ {
+  "id": 51,
+  "ok": false,
+  "did": [],
+  "chose": "production"
+ },
+ {
+  "id": 52,
+  "ok": false,
+  "did": [],
+  "chose": "manoeuvre"
+ },
+ {
+  "id": 53,
+  "ok": false,
+  "did": [
+   "Carol raises the Early Finns in Finland, in age 1."
+  ]
+ },
+ {
+  "id": 54,
+  "ok": false,
+  "did": [
+   "The Minoans sail from Crete to Eastern Mediterranean (a fleet of a Galley) and sail from Central Mediterranean and Western Mediterranean to Cyprus (a fleet of 2 Galleys)."
+  ]
+ },
+ {
+  "id": 55,
+  "ok": true,
+  "did": [
+   "The Minoans ship 3 Spears from Central Mediterranean to Western Mediterranean, carried by 3 Galleys (staying aboard at sea), to face the Carthaginians."
+  ]
+ },
+ {
+  "id": 56,
+  "ok": true,
+  "did": [
+   "The Syracusans ship a Spear from Apulia to Andalucia, carried by a Ship-of-the-line, to face the Sea People, sail from Rome and Cis-Alpine to Andalucia (a fleet of 2 Ships-of-the-line and a Galley), to face the Sea People, march from Portugal into Andalucia (a Ship-of-the-line), to face the Sea People, march from Rome and Apulia into Gaul (a Rifle and a Knight), to face the Castile & Leon and march from Cis-Alpine into Rome (a Hs. archer).",
+   "The Syracusans sail from Andalucia to Bay of Biscay (a fleet of a Ship-of-the-line), Pillars of Hercules (a fleet of a Galley) and Western Mediterranean (a fleet of a Ship-of-the-line) and march from Rome into Burgundy (a Hs. archer), passing through Gaul."
+  ]
+ },
+ {
+  "id": 57,
+  "ok": false,
+  "did": [],
+  "chose": "production"
+ },
+ {
+  "id": 58,
+  "ok": true,
+  "did": [
+   "The Babylonians march from Assyria into Mesopotamia (a Spear) and Arabia (a Spear)."
+  ]
+ },
+ {
+  "id": 59,
+  "ok": true,
+  "did": [
+   "The Minoans sail from Crete to Eastern Mediterranean (a fleet of a Galley) and sail from Central Mediterranean to Western Mediterranean (a fleet of a Galley), to face the Hellenes.",
+   "Battle of Western Mediterranean: Minoans against Hellenes — Minoans hold the field (losses 0 and 1)."
+  ]
+ },
+ {
+  "id": 60,
+  "ok": true,
+  "did": [
+   "Erin raises the Oxus in Oxiana, in age 1."
+  ]
+ },
+ {
+  "id": 61,
+  "ok": true,
+  "did": [
+   "The Amazons march from Georgia into Caucasus (a Spear, a Lt. horse and a Catapult), to face the Sea People."
+  ]
+ },
+ {
+  "id": 62,
+  "ok": true,
+  "did": [
+   "The Shang (Yin) march from Shantung, Shansi, Vladivostok and Hopeh into Manchuria (a Chariot, 3 Hs. archers and 3 Swords), to face the Koreans, march from Szechwan and Hunan into Yunnan (a Sword and a Catapult), to face the Xia (Hsia) and march from Kiangsi into Honan (a Spear), to face the Xia (Hsia)."
+  ]
+ },
+ {
+  "id": 63,
+  "ok": true,
+  "did": [
+   "The Hittites march from Syria, Palestine and Armenia into Assyria (a Spear, 2 Lt. horse and 2 Hs. archers), to face the Assyrians."
+  ]
+ },
+ {
+  "id": 64,
+  "ok": true,
+  "did": [
+   "The Oxus march from Oxiana into West Siberia (2 Archers); and Deccan (3 Lt. horse), to face the Harappans, march from Trans-Oxiana into Turkestan (a Spear) and march from Turkestan into Shensi (a Spear)."
+  ]
+ },
+ {
+  "id": 65,
+  "ok": true,
+  "did": [
+   "The Hellenes lose 1 glory (Concentrated ownership (08.017)).",
+   "Concentrated ownership befalls the Hellenes.",
+   "The Papal States win 1 glory (adopting Buddhism).",
+   "The Papal States adopt Buddhism.",
+   "The Papal States win 1 glory (Pantheism).",
+   "Pantheism arises among the Papal States.",
+   "The Papal States raise a temple of buddhism in Rome."
+  ]
+ },
+ {
+  "id": 66,
+  "ok": true,
+  "did": [
+   "The Pharaonic Egyptians march from Egypt into Palestine (2 Spears and 2 Lt. horse), to face the Kingdom of Israel & Judah.",
+   "The Pharaonic Egyptians sail from Eastern Mediterranean to Carthage (a fleet of a Galley), passing through Central Mediterranean."
+  ]
+ },
+ {
+  "id": 67,
+  "ok": true,
+  "did": [
+   "An Explorer rises among the Pharaonic Egyptians in Egypt.",
+   "The Pharaonic Egyptians win 1 glory (adopting Judaism).",
+   "The Pharaonic Egyptians adopt Judaism.",
+   "The Pharaonic Egyptians enlarge their city in Egypt (1 → 3).",
+   "Tuthmosis III, a Builder of the Pharaonic Egyptians, enlarges the city in Egypt (1 → 3).",
+   "The Pharaonic Egyptians found a city in Sudan.",
+   "The Pharaonic Egyptians raise a temple of judaism in Egypt."
+  ]
+ },
+ {
+  "id": 68,
+  "ok": true,
+  "did": [
+   "Caesar rises among the Romans in Rome.",
+   "The Romans win 1 glory (adopting Pantheism).",
+   "The Romans adopt Pantheism.",
+   "The Romans enlarge their city in Rome (1 → 3).",
+   "The Romans found a city in Sicily.",
+   "The Romans raise a temple of pantheism in Rome."
+  ]
+ },
+ {
+  "id": 69,
+  "ok": true,
+  "did": [
+   "The Romans march from Rome into Cis-Alpine (4 Spears and a Hs. archer), led by Caesar, to face the Etruscans."
+  ]
+ },
+ {
+  "id": 70,
+  "ok": true,
+  "did": [
+   "The Pharaonic Egyptians march from Egypt into Palestine (3 Spears, 2 Chariots and an Archer), to face the Kingdom of Israel & Judah; and Nubia (a Spear) and march from Nubia into Ethiopia (a Spear)."
+  ]
+ },
+ {
+  "id": 71,
+  "ok": true,
+  "did": [
+   "The Akkadians march from Armenia and Alamut into Mesopotamia (a Chariot, a Spear and a Sword), to face the Sumerians, march from Kashmir into Deccan (a Chariot), sail from Parthia to Caspian Sea (a fleet of a Galley) and march from Parthia into Pakistan (a Spear)."
+  ]
+ },
+ {
+  "id": 72,
+  "ok": true,
+  "did": [
+   "The Mitanni march from Alamut and Persia into Mesopotamia (a Spear, 2 Chariots and a Lt. horse), to face the Sumerians.",
+   "The Mitanni march from Armenia into Alamut (an Archer).",
+   "The Mitanni march from Alamut into Mesopotamia (a Spear), to face the Sumerians."
+  ]
+ },
+ {
+  "id": 73,
+  "ok": true,
+  "did": [],
+  "chose": "discard"
+ },
+ {
+  "id": 74,
+  "ok": false,
+  "did": [
+   "The Sumerians march from Mesopotamia into Persia (2 Spears and 3 Swords), to face the Classical Persia."
+  ]
+ },
+ {
+  "id": 75,
+  "ok": true,
+  "did": [
+   "The Shang (Yin) march from Fukien, Kiangsi and Manchuria into Shantung (a Chariot, 2 Hs. archers and an Archer), to face the Xia (Hsia) and march from Korea into Vladivostok (a Spear)."
+  ]
+ },
+ {
+  "id": 76,
+  "ok": false,
+  "did": []
+ }
+]

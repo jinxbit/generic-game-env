@@ -9,7 +9,7 @@ import type { Ctx } from '../../engine/context.ts'
 import { landCost } from '../../engine/manoeuvre.ts'
 import { productionOutlook, unitCost } from '../../engine/production.ts'
 import { areasOf, ix, statsOf, unitType } from '../../engine/query.ts'
-import type { AreaId, EmpireId, Step, Unit } from '../../types.ts'
+import type { ActionKind, AreaId, EmpireId, PlayerId, Step, Unit } from '../../types.ts'
 import { sorted, winChance } from '../evaluate.ts'
 import { faithGlory } from '../goals/sources.ts'
 import { bound, wayIn } from '../goals/strike.ts'
@@ -185,6 +185,30 @@ const landed = (ctx: Ctx, area: AreaId, id: EmpireId): Unit[] => {
   return one ? [0, 1, 2, 3].map((i) => ({ ...one, id: `${one.id}*${i}`, empireId: 'kingdom' as EmpireId })) : []
 }
 
+/**
+ * How often a rival can march before a player marches again: the First player passes on one seat each turn, so whoever goes last in one turn and first in
+ * the next has two moves in a row (Lior, 30 Dec 2026). Twice for everybody while the player is First, not at all for the First player, once for the others;
+ * and once less for whoever comes after the player as soon as this turn's Manoeuvres are over.
+ */
+export function movesBetween({ g, seats }: Pick<Ctx, 'g' | 'seats'>, me: PlayerId, rival: PlayerId): 0 | 1 | 2 {
+  const place = (p: PlayerId) => (seats.indexOf(p) - seats.indexOf(g.firstPlayer) + seats.length) % seats.length
+  const { step } = g
+  const over = step.kind === 'civilise' || (step.kind === 'flip' && LATER.includes(step.action))
+  const thisTurn = !over && place(rival) > place(me) ? 1 : 0
+  // Next turn everybody comes one place earlier, and the First player last.
+  const next = (p: PlayerId) => (place(p) || seats.length)
+  return (thisTurn + (next(rival) < next(me) ? 1 : 0)) as 0 | 1 | 2
+}
+const LATER: ActionKind[] = ['destiny', 'civilise', 'discard']
+/**
+ * The danger by that. Of 29,000 areas in 240 games of the computer player with itself (30 Dec 2026) as many fell within three turns whoever was to move first,
+ * 27, 28 and 30 of 100 with the odds at 92% or more. But before their owner's next chance to march it was 2, 12 and 21, so about 9, 43 and 71 of 100
+ * losses came too soon to do anything about, and the others could still be averted. These count half, against what counts with one move between.
+ */
+const soon = [0.09, 0.43, 0.71].map((x) => (1 + x) / 1.43)
+export const urgency = (ctx: Ctx, id: EmpireId, rival: EmpireId | undefined): number =>
+  WEIGHTS.order && rival && ctx.g.empires[rival] ? 1 + WEIGHTS.order * (soon[movesBetween(ctx, ctx.g.empires[id].owner, ctx.g.empires[rival].owner)] - 1) : 1
+
 /** The land areas most likely to fall, the likeliest first, each with the attack to fear most. */
 export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { area: AreaId; chance: number; by: Attack }[] {
   const m = ix(ctx)
@@ -200,7 +224,7 @@ export function weakest(ctx: Ctx, id: EmpireId, turns: number, most: number): { 
       const theirs = by.rival && ctx.g.empires[by.rival].homeland === area
       const own = !theirs && land.length > 1 && (area === capital || area === homeland)
       const more = theirs ? THEIRS : own ? (WEIGHTS.whole ? held(by.odds) : heart(by.odds, (ctx.g.areas[area]?.city ?? 0) >= 3 || land.length > MANY)) : 1
-      const chance = by.odds > 0 || land.length === 1 ? Math.min(0.9, more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) : 0
+      const chance = by.odds > 0 || land.length === 1 ? Math.min(0.9, urgency(ctx, id, by.rival) * more * falls(by.odds, own && WEIGHTS.capitals ? Math.min(FEW, land.length) : land.length, turns)) : 0
       const fresh = starting(area, turns)
       return { area, by: fresh > chance ? { ...by, rival: undefined, units: landed(ctx, area, id) } : by, chance: 1 - (1 - chance) * (1 - fresh) }
     })

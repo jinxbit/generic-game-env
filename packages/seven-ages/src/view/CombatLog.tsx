@@ -139,6 +139,46 @@ function SideColumn({ name, role, side, outcome }: { name: string; role: string;
   )
 }
 
+/** A modifier's label beside its number, which is the ages here: "+2 later age", not "+2 2 ages ahead". */
+export const told = (label: string) => (/^\d+ ages? ahead$/.test(label) ? 'later age' : label)
+
+/**
+ * One round in two lines, a side each: its total, the card, the units it sent and what else counted. On the battle board it is
+ * the round just fought, so what came of it is seen before the next is decided (Lior, 30 Dec 2026: "in battle, show the last
+ * round result"), and in "What happened" a battle's last.
+ */
+export function LastRound({ round, names, label }: { round: ConflictRound; names: { active: string; defender: string }; label: string }) {
+  const outcome = round.loser === 'none' ? 'no losses' : round.loser === 'both' ? 'a draw, both lose units' : `${names[round.loser === 'active' ? 'defender' : 'active']} won`
+  return (
+    <section aria-label={label} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-xs text-neutral-300">
+      <div className="mb-1">
+        <strong className="text-neutral-100">{label}</strong>: {outcome}
+      </div>
+      {(['active', 'defender'] as const).map((which) => {
+        const side = round[which]
+        const won = round.loser !== 'none' && round.loser !== 'both' && round.loser !== which
+        const units = groupUnits(side.detail?.units ?? side.units.map((type) => ({ type })))
+        const extra = side.detail?.modifiers.filter((m) => m.value) ?? []
+        return (
+          <div key={which} className="flex items-center gap-2 border-t border-neutral-800 py-1">
+            <span className={`min-w-8 shrink-0 rounded px-1 text-center text-lg leading-7 font-black tabular-nums ${won ? 'bg-emerald-800 text-white' : 'bg-rose-900 text-rose-100'}`}>{side.total}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <strong className={won ? 'text-emerald-300' : 'text-rose-300'}>{names[which]}</strong>
+              <span>card {side.detail?.cardValue ?? side.card}</span>
+              {units.length ? units.map(({ unit, count }, i) => <UnitStack key={i} count={count} {...unit} small />) : <span className="text-neutral-500">no units</span>}
+              {extra.map((m) => (
+                <span key={m.label} className="text-neutral-400">
+                  {m.value > 0 ? `+${m.value}` : `−${-m.value}`} {told(m.label)}
+                </span>
+              ))}
+            </span>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 export function CombatRounds({ rounds, names }: { rounds: ConflictRound[]; names: { active: string; defender: string } }) {
   return (
     <div className="flex flex-col gap-2">

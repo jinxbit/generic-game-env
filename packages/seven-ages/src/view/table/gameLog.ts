@@ -50,6 +50,10 @@ export interface LogBeat {
   areas: AreaId[]
   /** Where it was fought. */
   battles: AreaId[]
+  /** The battles themselves: each one's chronicle event and the empires that fought it. */
+  fights: { seq: number; empires: EmpireId[] }[]
+  /** Who played an event card in it. */
+  cardsBy: PlayerId[]
   /** Every empire something happened to. */
   empires: EmpireId[]
   /** Whose choice of actions it is, in an entry of kind 'choose': one beat for each player, with the log position of their markers. */
@@ -271,7 +275,7 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
   /** The entry whose next news is a beat of its own: a battle has begun, or is over. */
   let split: LogEntry | null = null
   let now = 0
-  const newBeat = (from: number): LogBeat => ({ from, to: from, parts: [], bits: [], details: [], areas: [], battles: [], empires: [] })
+  const newBeat = (from: number): LogBeat => ({ from, to: from, parts: [], bits: [], details: [], areas: [], battles: [], fights: [], cardsBy: [], empires: [] })
   /** The beat of an entry that news of the move being read belongs to. */
   const beatOf = (e: LogEntry): LogBeat => {
     const last = e.beats[e.beats.length - 1]
@@ -293,7 +297,11 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     const to = beatOf(entry)
     to.areas.push(...(e.areas ?? []))
     to.empires.push(...(e.empires ?? []))
-    if (e.kind === 'battle') to.battles.push(...(e.areas ?? []))
+    if (e.kind === 'battle') {
+      to.battles.push(...(e.areas ?? []))
+      to.fights.push({ seq: e.seq, empires: e.empires ?? [] })
+    }
+    if (e.kind === 'event' && typeof e.data?.cardId === 'number') to.cardsBy.push(...(e.players ?? []))
     if (e.kind === 'glory' || e.kind === 'gloryBought') {
       if (secret) return
       const empireId = e.empires?.[0] ?? null

@@ -30,8 +30,10 @@ import { meantBy } from './bestMove.ts'
 import { BestMove } from './BestMove.tsx'
 import type { Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
+import type { ConflictRound } from '../../types.ts'
+import { LastRound } from '../CombatLog.tsx'
 import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
-import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, turnAround, turnsOf, yoursIn, type RecapStep } from './recap.ts'
+import { marchArrows, newsFor, numberOf, recapSteps, sinceTurnOf, touchedBy, turnAround, turnsOf, yoursIn, type RecapStep, type Touched } from './recap.ts'
 import { changedAreas } from './worldHistory.ts'
 import { byComputer, Why } from './Why.tsx'
 import { pastTable, type History } from './WorldHistory.tsx'
@@ -43,6 +45,8 @@ interface Shown {
   game: GameData
   changed: AreaId[]
   arrows: PlannedArrow[]
+  /** What the step did to the viewer. */
+  touched: Touched
   /** The step it shows; before `start` on the opening page. */
   at: number
   /** Changes with each step shown: the map then glides there. */
@@ -63,6 +67,8 @@ export interface Recap {
   at: number
   /** It starts where the viewer's last turn ended and goes on to now; else it shows one turn. */
   sinceTurn: boolean
+  /** It shows one step by itself, as the computer players move (./Live.tsx). */
+  live: boolean
   /** The table as it was after the step shown; null while off or until the first board is there. */
   past: Table | null
   shown: Shown | null
@@ -71,6 +77,8 @@ export interface Recap {
   open: () => void
   /** Open on one entry of the log; false when it has no step. */
   openAt: (entry: LogEntry) => boolean
+  /** Show one step by itself (./Live.tsx). */
+  follow: (at: number) => void
   close: () => void
   go: (at: number) => void
   /** The step before, going on past the opening page into the turn before; null at the beginning of the game. */
@@ -92,7 +100,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
   const steps = useMemo(() => (told ? recapSteps(gameLogOnce(told.events, told.state)) : []), [told])
   const since = useMemo(() => sinceTurnOf(steps, t.me), [steps, t.me])
   const news = useMemo(() => newsFor(steps, t.me), [steps, t.me])
-  const [where, setWhere] = useState<{ start: number; at: number; sinceTurn: boolean } | null>(null)
+  const [where, setWhere] = useState<{ start: number; at: number; sinceTurn: boolean; live?: boolean } | null>(null)
   const [shown, setShown] = useState<Shown | null>(null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -116,7 +124,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
   const clamped = where ? Math.min(where.start, Math.max(0, steps.length - 1)) : 0
   const [turnStart, turnEnd] = useMemo(() => turnAround(steps, clamped), [steps, clamped])
   const start = where && !where.sinceTurn ? turnStart : clamped
-  const end = where && !where.sinceTurn ? turnEnd : steps.length
+  const end = where?.live ? start + 1 : where && !where.sinceTurn ? turnEnd : steps.length
   const at = where ? Math.max(start - 1, Math.min(where.at, end - 1)) : 0
   const on = where !== null && steps.length > 0
   const step = on && at >= start ? steps[at] : null
@@ -138,6 +146,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
         game: after,
         changed: step ? [...new Set([...step.beat.areas, ...changedAreas(before, after)])] : [],
         arrows: step && step.entry.kind !== 'end' ? marchArrows(history(), step.beat, before) : [],
+        touched: step ? touchedBy(step, before, after, t.me) : { empires: [], self: false },
         at,
         n: (x?.n ?? 0) + 1,
       }))
@@ -170,7 +179,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
   useEffect(() => {
     if (looking) closeLatest()
   }, [looking, closeLatest])
-  const show = (next: { start: number; at: number; sinceTurn: boolean }) => {
+  const show = (next: { start: number; at: number; sinceTurn: boolean; live?: boolean }) => {
     if (world.on) world.leave()
     setArea(null)
     setWhere(next)
@@ -188,6 +197,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
     end,
     at,
     sinceTurn: Boolean(where?.sinceTurn),
+    live: on && Boolean(where?.live),
     past: pastGame ? pastTable(t, { game: pastGame }) : null,
     shown: on ? shown : null,
     loading,
@@ -199,6 +209,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
       onTurn(turnAround(steps, i)[0], i)
       return true
     },
+    follow: (i) => show({ start: i, at: i, sinceTurn: true, live: true }),
     close,
     go: (i) => where && setWhere({ ...where, start, at: i }),
     back: at >= start ? () => where && setWhere({ ...where, start, at: at - 1 }) : start > 0 ? further : null,
@@ -235,15 +246,15 @@ function counted({ steps, start, end }: Recap, at: number): string {
   return `${first === last ? first : `${first}–${last}`} of ${numberOf(steps, start, end) - 1}`
 }
 
-function band(t: Table, entry: LogEntry): CSSProperties {
+export function band(t: Table, entry: LogEntry): CSSProperties {
   const set = entry.empireId ? (t.g.empires[entry.empireId] ?? t.g.fallen.find((e) => e.id === entry.empireId))?.counterSet : undefined
   return set ? empireBand(unitColour(set), 6) : { borderLeft: '6px solid transparent' }
 }
 
-const NAV = 'flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm disabled:opacity-40'
+export const NAV = 'flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm disabled:opacity-40'
 
 /** The panel under the map: a fixed height, so Next stays under the thumb from step to step. */
-export function RecapPanel({ t, recap, platform, compact = false, hidden = false }: { t: Table; recap: Recap; platform?: PlatformSlots; compact?: boolean; hidden?: boolean }) {
+export function RecapPanel({ t, recap, platform, compact = false, hidden = false, options }: { t: Table; recap: Recap; platform?: PlatformSlots; compact?: boolean; hidden?: boolean; /** Under its opening page's list: the switch for showing computer players' moves as they happen. */ options?: ReactNode }) {
   const { steps, start, at, next } = recap
   const [details, setDetails] = useState(false)
   // Stays on from step to step, for going through a computer player's turn by its reasons.
@@ -257,7 +268,7 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0
   }, [at, start])
-  if (!recap.on) return null
+  if (!recap.on || recap.live) return null
   const step = at >= start ? steps[at] : null
   const theirs = step !== null && step.entry.kind !== 'end' && byComputer(platform, movesOf(step).from, movesOf(step).to)
   // With its time too: after an Undo another move can stand at the same place in the log.
@@ -270,7 +281,7 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
   return (
     <section aria-label="Since your turn" hidden={hidden} className="shrink-0 border-t border-neutral-700 bg-neutral-950 text-sm text-neutral-200">
       <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[24dvh]' : 'h-44'}`}>
-        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} marking={bestMove || badMove || null} /> : <Opening t={t} recap={recap} />}
+        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} marking={bestMove || badMove || null} /> : <Opening t={t} recap={recap} options={options} />}
       </div>
       {recap.failed && (
         <p role="alert" className="flex items-center gap-2 px-2 pb-1 text-xs text-amber-300">
@@ -359,7 +370,7 @@ function EventNumber({ n }: { n: number }) {
 }
 
 /** The opening page: the board before it all, and every action that followed with its sub-steps, numbered as on the map. */
-function Opening({ t, recap }: { t: Table; recap: Recap }) {
+function Opening({ t, recap, options }: { t: Table; recap: Recap; options?: ReactNode }) {
   const { steps, start, end } = recap
   const entries: { entry: LogEntry; first: number }[] = []
   for (let i = start; i < end; i++) if (entries[entries.length - 1]?.entry !== steps[i].entry) entries.push({ entry: steps[i].entry, first: i })
@@ -367,6 +378,7 @@ function Opening({ t, recap }: { t: Table; recap: Recap }) {
     <>
       <h3 className="font-semibold text-amber-200">{recap.sinceTurn ? (start === 0 ? 'The beginning of the game' : 'The end of your turn') : turnName(recap.turn)}</h3>
       <p className="mb-1.5 text-xs text-neutral-400">The map shows the board as it was {recap.sinceTurn ? 'then' : 'before it'}. This followed:</p>
+      {options}
       <ol className="flex flex-col gap-1">
         {entries.map(({ entry, first }, k) => {
           const { who, what } = entryHeading(t, entry)
@@ -394,10 +406,20 @@ function Opening({ t, recap }: { t: Table; recap: Recap }) {
   )
 }
 
-function StepStory({ t, recap, platform, step, details, why, marking }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean; marking: ReactNode }) {
+/** The last round of each battle of a step, with both cards and what was sent. */
+function Fights({ t, step }: { t: Table; step: RecapStep }) {
+  return step.beat.fights.map(({ seq }) => {
+    const d = t.g.chronicle.find((e) => e.seq === seq)?.data as { rounds?: ConflictRound[]; sides?: { active: string; defender: string } } | undefined
+    const last = d?.rounds?.at(-1)
+    return last && <LastRound key={seq} round={last} names={d?.sides ?? { active: 'Attacker', defender: 'Defender' }} label={d!.rounds!.length > 1 ? `Last round (${last.round})` : 'The only round'} />
+  })
+}
+
+export function StepStory({ t, recap, platform, step, details = false, why = false, marking }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details?: boolean; why?: boolean; marking?: ReactNode }) {
   const { entry, beat, part } = step
   const { who, what, player } = beat.choice ? { who: t.name(beat.choice.player), what: 'Choice of actions', player: null } : entryHeading(t, entry)
-  const yours = yoursIn(step, t.g, t.me)
+  const touched = recap.shown?.at === recap.at ? recap.shown.touched : null
+  const yours = touched?.empires ?? yoursIn(step, t.g, t.me)
   // Glory and the Harvest come with an entry's last beat.
   const closing = part === entry.beats.length - 1
   const first = numberOf(recap.steps, recap.start, recap.at)
@@ -413,6 +435,7 @@ function StepStory({ t, recap, platform, step, details, why, marking }: { t: Tab
         </span>
       </h3>
       {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
+      {yours.length === 0 && touched?.self && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your hand or glory</p>}
       {marking}
       {why && <Why key={beat.from} t={t} platform={platform} {...movesOf(step)} turn={entry.turn} chosen={recap.steps[recap.at - 1]?.entry !== entry ? entry : null} />}
       <ol className="mt-1 flex flex-col gap-1">
@@ -423,6 +446,11 @@ function StepStory({ t, recap, platform, step, details, why, marking }: { t: Tab
           </li>
         ))}
       </ol>
+      {step.beat.fights.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-1.5">
+          <Fights t={t} step={step} />
+        </div>
+      )}
       {more.length > 0 && (
         <ul aria-label="Details" className="mt-1.5 flex flex-col gap-1 border-t border-neutral-800 pt-1.5 text-neutral-400">
           {more.map((x, i) => (

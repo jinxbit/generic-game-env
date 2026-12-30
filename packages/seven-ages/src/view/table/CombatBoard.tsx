@@ -1,6 +1,6 @@
 // The battle board: a conflict being fought, over the map. Two columns, the
 // attacker's and the defender's; a header with the round and the modifiers
-// that count; the last round as a chip; your card (only yours — the other
+// that count; the last round, with both cards and what each side sent; your card (only yours — the other
 // side's stays face-down until both have committed).
 //
 // Committing: your troops in the area sit in three zones — front line,
@@ -48,7 +48,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions, standingModifiers, type StandingModifier } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
-import { BattleCards, CombatRounds } from '../CombatLog.tsx'
+import { BattleCards, CombatRounds, LastRound, told } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
@@ -277,11 +277,6 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
         <strong className="text-base">Battle in {t.areaName(c.area)}</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs">Round {c.round}</span>
-        {last && (
-          <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300" title="The previous round">
-            Last round: {last.active.total} – {last.defender.total} · {last.loser === 'none' ? 'no losses' : last.loser === 'both' ? 'both lost' : `${last.loser === 'active' ? name(c.active) : name(c.defender)} lost`}
-          </span>
-        )}
         {!practice && (
           <button type="button" data-key-role="none" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
             ▁ Minimise
@@ -289,6 +284,11 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
         )}
       </div>
       <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 md:grid-cols-2">
+        {last && (
+          <div className={`md:col-span-2 ${practice ? 'max-md:order-first' : ''}`}>
+            <LastRound round={last} names={{ active: name(c.active), defender: name(c.defender) }} label={`Last round (${last.round})`} />
+          </div>
+        )}
         {column(c.active, 'Attacker')}
         {column(c.defender, 'Defender')}
       </div>
@@ -438,9 +438,6 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
     </div>
   )
 }
-
-/** A modifier's label beside its number, which is the ages here: "+2 later age", not "+2 2 ages ahead". */
-const told = (label: string) => (/^\d+ ages? ahead$/.test(label) ? 'later age' : label)
 
 /** What counts for a side whichever units it sends, in one line under its name. */
 function Standing({ modifiers }: { modifiers: StandingModifier[] }) {

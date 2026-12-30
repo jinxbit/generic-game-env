@@ -225,6 +225,19 @@ describe('on the table', () => {
     expect(screen.getByRole('dialog', { name: /^Result of the battle/ })).toBeTruthy()
   }, 30_000)
 
+  it('shows it after What happened, when that was open as the battle came', async () => {
+    const fought = steps.findIndex((s) => foughtBy(s, whole.game, me) !== null)
+    const { rerender } = render(view(steps[fought].beat.from))
+    await pass(10)
+    fireEvent.click(screen.getByRole('button', { name: /What happened/ }))
+    rerender(view(steps[fought].beat.to + 1))
+    await pass(10)
+    expect(screen.queryByRole('dialog', { name: /^Result of the battle/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to now' }))
+    await pass(10)
+    expect(screen.getByRole('dialog', { name: /^Result of the battle/ })).toBeTruthy()
+  }, 30_000)
+
   it('can be turned off, and on again in What happened', async () => {
     const { rerender } = render(view(before))
     await pass(10)

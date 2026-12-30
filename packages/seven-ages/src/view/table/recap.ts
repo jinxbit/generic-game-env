@@ -111,8 +111,19 @@ export function eventNumbers(steps: RecapStep[], start: number, at: number, chan
   return out
 }
 
-/** The marches of a beat, a line for each group of units: `before` is the game as it stood when the beat began. */
-export function marchArrows(history: LoggedAction[], beat: LogBeat, before: GameData): PlannedArrow[] {
+/** The marches of a beat, a line for each group of units: `before` and `after` are the game as the beat began and ended. */
+export function marchArrows(history: LoggedAction[], beat: LogBeat, before: GameData, after: GameData): PlannedArrow[] {
+  // Units raised in the beat itself (an empire that starts and marches off at once) aren't on the board before it: the chronicle has where they set out from.
+  const raised = new Map<UnitId, { type?: string; area: AreaId; empireId?: EmpireId }>()
+  const told = before.chronicle[before.chronicle.length - 1]?.seq ?? -1
+  for (const e of after.chronicle) {
+    if (e.kind !== 'movement' || e.seq <= told) continue
+    for (const m of (e.data?.moves as { from: AreaId; unitIds?: UnitId[]; types?: string[] }[] | undefined) ?? [])
+      m.unitIds?.forEach((id, i) => {
+        if (!before.units[id] && !raised.has(id)) raised.set(id, { type: after.units[id]?.type ?? m.types?.[i], area: m.from, empireId: e.empires?.[0] })
+      })
+  }
+  const unit = (id: UnitId) => before.units[id] ?? raised.get(id)
   const inEffect = new Set(resolveHistory(history).effective)
   const at = new Map<UnitId, AreaId>()
   const out: PlannedArrow[] = []
@@ -123,13 +134,13 @@ export function marchArrows(history: LoggedAction[], beat: LogBeat, before: Game
       const end = move.path[move.path.length - 1]
       const groups = new Map<AreaId, UnitId[]>()
       for (const id of move.unitIds) {
-        const from = at.get(id) ?? before.units[id]?.area
+        const from = at.get(id) ?? unit(id)?.area
         if (from && from !== end) groups.set(from, [...(groups.get(from) ?? []), id])
         at.set(id, end)
       }
       for (const [from, ids] of groups) {
-        const units = ids.flatMap((id) => (before.units[id] ? [{ type: before.units[id].type }] : []))
-        out.push({ from, path: move.path, count: ids.length, danger: beat.battles.includes(end), empireId: before.units[ids[0]]?.empireId, units, sent: true })
+        const units = ids.flatMap((id) => (unit(id)?.type ? [{ type: unit(id)!.type! }] : []))
+        out.push({ from, path: move.path, count: ids.length, danger: beat.battles.includes(end), empireId: unit(ids[0])?.empireId, units, sent: true, done: true })
       }
     }
   }

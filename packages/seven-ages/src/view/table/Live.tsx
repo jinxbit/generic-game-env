@@ -127,8 +127,12 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
     }
     const last = steps[steps.length - 1]
     if (!seen) return setSeen(seenUpTo(last))
-    // All of it can be stepped through there.
-    if (byHand) return queue.length ? setSeen(seenUpTo(last)) : undefined
+    // All of it can be stepped through there; a battle of the viewer's still has its result window after it.
+    if (byHand) {
+      const battle = queue.findIndex((x) => x.battle !== null)
+      if (queue.length && battle !== 0) setSeen(seenUpTo(battle < 0 ? last : steps[queue[battle].i - 1]))
+      return
+    }
     if (waits || stays) return
     const to = skipping ? queue.find((x) => x.battle !== null) : queue[0]
     if (to && to.battle !== null) {

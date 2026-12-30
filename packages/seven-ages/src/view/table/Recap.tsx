@@ -145,7 +145,7 @@ export function useRecap(t: Table, platform: PlatformSlots | undefined, world: H
       setShown((x) => ({
         game: after,
         changed: step ? [...new Set([...step.beat.areas, ...changedAreas(before, after)])] : [],
-        arrows: step && step.entry.kind !== 'end' ? marchArrows(history(), step.beat, before) : [],
+        arrows: step && step.entry.kind !== 'end' ? marchArrows(history(), step.beat, before, after) : [],
         touched: step ? touchedBy(step, before, after, t.me) : { empires: [], self: false },
         at,
         n: (x?.n ?? 0) + 1,

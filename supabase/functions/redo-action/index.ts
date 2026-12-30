@@ -11,9 +11,10 @@
 // happens when a *new* action is submitted behind the tip — that's gated in
 // apply-action, not here.
 //
-// Request body: `{ gameId: string }` — no action payload, by design. The
-// response's `state` is redacted the same way apply-action's is.
+// Request body: `{ gameId: string }` — no action payload, by design — with a
+// `position` when a computer player redoes its own move. The response's `state` is redacted the same way apply-action's is.
 import { applyRedoAction, historyWithRedo, movesRulesChange, RULES_CHANGE_OWNER_ONLY, type GameState as EngineGameState } from '@game-platform/sdk'
+import { isLateMove, LATE_MOVE_ERROR, type MovePosition } from '../../../src/lib/movePosition.ts'
 import {
   buildGenesisState,
   getCallerUserId,
@@ -33,6 +34,8 @@ import {
 
 interface RedoActionRequest {
   gameId: string
+  /** A computer player's redo of its own move: the position it was decided at. It is refused (409) once the game has gone on from there (src/lib/movePosition.ts), as it would bring back the move after. */
+  position?: MovePosition
   /**
    * The caller's own cached `actionHistory` prefix length, and which delta
    * contract it speaks — both forwarded straight to `respondWithState`
@@ -57,7 +60,7 @@ serveGameEndpoint('redo-action', async (req) => {
   } catch {
     return jsonResponse(400, { ok: false, error: 'Invalid JSON body.' })
   }
-  const { gameId, sinceActionIndex, protocol, fallbackReason, viewLog } = body
+  const { gameId, position, sinceActionIndex, protocol, fallbackReason, viewLog } = body
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
@@ -71,6 +74,7 @@ serveGameEndpoint('redo-action', async (req) => {
   if (!isSeated && !ctx.isOwnerOrAdmin) {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may redo.' })
   }
+  if (isLateMove(ctx.gameState.state.actionHistory, position)) return jsonResponse(409, { ok: false, error: LATE_MOVE_ERROR })
   if (!ctx.isOwnerOrAdmin && movesRulesChange(ctx.gameState.state.actionHistory, 'redo')) {
     return jsonResponse(403, { ok: false, error: RULES_CHANGE_OWNER_ONLY })
   }

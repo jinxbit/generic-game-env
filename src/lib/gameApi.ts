@@ -3,6 +3,7 @@ import { WARM_AFTER_WRITE_MS, warmFunction } from './functionWarmup'
 import { decompressGameStateFromStorage, type StoredGameState } from './gameStateCompression'
 import type { GameStateSummary } from './gameCardView'
 import { nextComputerName } from './computerPlayers'
+import type { MovePosition } from './movePosition'
 import { buildGenesisState } from './gameGenesis'
 import { selectByIds } from './idBatches'
 import { canStartGame } from './roomReadiness'
@@ -1219,8 +1220,8 @@ export async function writeGameState(gameId: string, state: EngineGameState, exp
   return (data?.length ?? 0) > 0
 }
 
-/** Either arm of an Edge Function response body (see supabase/functions/apply-action|undo-action|redo-action/index.ts) — {ok:true} carries the resulting state/version, {ok:false} carries a player-facing error message. */
-export type GameEnforcementResult = { ok: true; state: EngineGameState; base?: EngineGameState; version: number } | { ok: false; error: string }
+/** Either arm of an Edge Function response body (see supabase/functions/apply-action|undo-action|redo-action/index.ts) — {ok:true} carries the resulting state/version, {ok:false} carries a player-facing error message, and `conflict` when the server refused only because the game had gone on meanwhile (a 409). */
+export type GameEnforcementResult = { ok: true; state: EngineGameState; base?: EngineGameState; version: number } | { ok: false; error: string; conflict?: boolean }
 
 /** Whether a function error is the server saying no (a 4xx answer: illegal, locked, a version race) rather than failing to answer at all. */
 function isRefusal(error: { context?: unknown }): boolean {
@@ -1288,7 +1289,7 @@ async function invokeGameFunction(
       const landed = await undoRedoLandedAnyway(body.gameId as string, previous, name === 'undo-action' ? 'UNDO_ACTION' : 'REDO_ACTION', replay)
       if (landed) return landed
     }
-    return { ok: false, error: message }
+    return { ok: false, error: message, ...((error.context as { status?: unknown } | undefined)?.status === 409 ? { conflict: true } : {}) }
   }
   const result = data as
     | ({ ok: true } & ViewLogResponse)
@@ -1466,9 +1467,9 @@ export async function functionErrorMessage(error: { message: string; context?: u
   return plain ? `The game server couldn't run this${status}: ${plain}` : `${error.message}${status}`
 }
 
-/** Server-enforced action submission for a ruleEnforcementEnabled game — see supabase/functions/apply-action/index.ts. */
-export async function applyActionEnforced(gameId: string, action: Action, previous?: EngineGameState | null, replay?: DeltaReplayContext): Promise<GameEnforcementResult> {
-  return invokeGameFunction('apply-action', { gameId, action }, previous, replay)
+/** Server-enforced action submission for a ruleEnforcementEnabled game — see supabase/functions/apply-action/index.ts. `position`: what a computer player's move was worked out for (movePosition.ts). */
+export async function applyActionEnforced(gameId: string, action: Action, previous?: EngineGameState | null, replay?: DeltaReplayContext, position?: MovePosition): Promise<GameEnforcementResult> {
+  return invokeGameFunction('apply-action', { gameId, action, ...(position ? { position } : {}) }, previous, replay)
 }
 
 /** Server-enforced undo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/undo-action/index.ts. `to`: everything from that log entry on, instead of the last move. */
@@ -1476,9 +1477,9 @@ export async function undoActionEnforced(gameId: string, previous?: EngineGameSt
   return invokeGameFunction('undo-action', { gameId, ...to }, previous, replay)
 }
 
-/** Server-enforced redo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/redo-action/index.ts. */
-export async function redoActionEnforced(gameId: string, previous?: EngineGameState | null, replay?: DeltaReplayContext): Promise<GameEnforcementResult> {
-  return invokeGameFunction('redo-action', { gameId }, previous, replay)
+/** Server-enforced redo (a logged pointer move, see historyFold.ts) for a ruleEnforcementEnabled game — see supabase/functions/redo-action/index.ts. `position`: as for applyActionEnforced. */
+export async function redoActionEnforced(gameId: string, previous?: EngineGameState | null, replay?: DeltaReplayContext, position?: MovePosition): Promise<GameEnforcementResult> {
+  return invokeGameFunction('redo-action', { gameId, ...(position ? { position } : {}) }, previous, replay)
 }
 
 /**

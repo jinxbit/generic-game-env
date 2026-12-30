@@ -608,5 +608,29 @@
   "turn": 29,
   "index": 2174,
   "check": "!A.faith('democracy')"
+ },
+ {
+  "id": 60,
+  "kind": "government",
+  "game": "logs/full-final.json.gz",
+  "seat": "Dave",
+  "empire": "Bantu",
+  "note": "Attacked two turns running, lost an area this turn (units at half cost), all leaders used, and it trades again and again with the Sea People, a Democracy too. Pays no upkeep, so Autocracy brings nothing.",
+  "known": false,
+  "turn": 27,
+  "index": 1716,
+  "check": "A.faith('democracy')"
+ },
+ {
+  "id": 61,
+  "kind": "government",
+  "game": "logs/full-8050000.json.gz",
+  "seat": "Alice",
+  "empire": "Babylonians",
+  "note": "10 cities, 9 without a leader: Socialism would disorder them. Income 49 against upkeep 17: Autocracy costs more than it saves.",
+  "known": false,
+  "turn": 43,
+  "index": 3564,
+  "check": "!A.faith('autocracy')&&!A.faith('socialism')"
  }
 ]

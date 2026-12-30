@@ -783,22 +783,28 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
   return judged
 }
 /**
- * What rivals would earn from the areas an empire marches out of altogether: free land with its city and temple, and somebody next door to walk in. An area
- * that is left can't fall any more, so without this leaving a rich one looked safer than holding it with one unit.
+ * What it costs that an empire marches out of areas altogether: free land with its city and temple, and somebody next door to walk in. An area that is left
+ * can't fall any more, so without this leaving a rich one looked safer than holding it with one unit. It is taken at least as often as with one of those who
+ * left still there, and then rivals earn by it, and it isn't free land to come back to.
  */
 function givenUp(before: Ctx, then: Ctx, id: EmpireId, turns: number, hurt: (at: Ctx) => number): number {
   if (!WEIGHTS.takers || !WEIGHTS.beside) return 0
   const at = sorted(then)
   const left = areasOf(before, id).filter((a) => ix(before).area.get(a)!.kind === 'land' && !at.unitsByArea!.get(a)?.length)
   if (!left.length) return 0
-  const areas = areasOf(at, id).length
   return left.reduce((n, area) => {
     const by = attackOn(at, area, id)
     if (!by.rival) return n
+    const stayed = Object.values(before.g.units).find((u) => u.empireId === id && u.area === area && at.g.units[u.id])
+    const { ctx: held } = new Trial(at)
+    if (stayed) held.g.units[stayed.id] = stayed
+    held.g.areas[area].heldBy = id
+    const guarded = stayed ? (weakest(sorted(held), id, turns, Infinity).find((x) => x.area === area)?.chance ?? 0) : 0
     const { ctx: trial } = new Trial(at)
     for (const u of by.units) trial.g.units[u.id] = u
     trial.g.areas[area].heldBy = by.rival
-    return n + WEIGHTS.takers * falls(by.odds, areas, turns) * lasting(turns) * Math.max(0, hurt(at) - hurt(trial))
+    const lost = Math.max(0, future(at, id, turns) - future(sorted(trial), id, turns)) + lasting(turns) * Math.max(0, hurt(at) - hurt(trial))
+    return n + WEIGHTS.takers * Math.max(guarded, falls(by.odds, areasOf(at, id).length, turns)) * lost
   }, 0)
 }
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
@@ -817,7 +823,7 @@ interface Losses {
 }
 const noLosses = (): Losses => ({ least: new Map(), known: new WeakMap() })
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = IN_DANGER, hurt?: (at: Ctx) => number): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked, hurt) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = inDanger(), hurt?: (at: Ctx) => number): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked, hurt) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
@@ -872,9 +878,9 @@ function survives(ctx: Ctx, id: EmpireId, turns: number): number {
   return 1 - WEIGHTS.beside * Math.max(0, weakest(sorted(ctx), id, turns, 1)[0]?.chance ?? 0)
 }
 /** The areas most in danger, for `keeps` and `left` alike. */
-const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, IN_DANGER))
-/** How many areas in danger are looked at. */
-const IN_DANGER = 3
+const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, inDanger()))
+/** How many areas in danger are looked at. With three a march to a fourth area pushed the capital off the list, and looked safer than it was. */
+const inDanger = () => (WEIGHTS.takers ? 4 : 3)
 /** What an empire could earn if nothing of it falls. */
 const future = (ctx: Ctx, id: EmpireId, turns: number): number => onceFor(ctx, ['future', id, turns], () =>
   SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns))
@@ -991,7 +997,7 @@ function guards(now: Ctx, me: PlayerId, id: EmpireId, judged: Judged) {
 /** Whether something can be worth `least`, with one more of the areas in danger looked at as long as it seems so. */
 function canBe(worth: (looked?: number) => number, least: number): boolean {
   if (least === -Infinity) return true
-  for (let looked = 0; looked < IN_DANGER; looked++) if (worth(looked) < least) return false
+  for (let looked = 0; looked < inDanger(); looked++) if (worth(looked) < least) return false
   return worth() >= least
 }
 
@@ -1168,7 +1174,7 @@ function regeared(start: GameState, me: PlayerId, { parts }: { parts: BuildPlanP
   const options = base && buildOptions(base, me)
   if (!options) return []
   const ctx = sorted(readingContext(base))
-  const danger = weakest(ctx, empireId, WATCHED, IN_DANGER).map((x) => x.area)
+  const danger = weakest(ctx, empireId, WATCHED, inDanger()).map((x) => x.area)
   const scoresShips = gloryCategoriesOf(ctx, empire(ctx, empireId)).some((c) => c.kind === 'ships' || (c.kind === 'areas' && c.areaKind !== 'land'))
   const more: BuildPlanPart[][] = []
   const some = (unitType: string, area: AreaId, n: number) => more.push(Array.from({ length: n }, () => ({ type: 'BUILD', unitType, area }) as BuildPlanPart))
@@ -1217,7 +1223,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
   const { step } = start.game
   if (step.kind === 'move' && step.empireId) {
     const ctx = sorted(readingContext(start))
-    for (const { area } of weakest(ctx, step.empireId, WATCHED, IN_DANGER)) {
+    for (const { area } of weakest(ctx, step.empireId, WATCHED, inDanger())) {
       for (const near of ix(ctx).neighbours.get(area) ?? []) {
         const there = (ctx.unitsByArea!.get(near) ?? []).filter((u) => u.empireId === step.empireId).length
         const spare = movableUnits(start.game, near).filter((u) => u.empireId === step.empireId && !going.has(u.id)).slice(0, there - 1).map((u) => u.id)

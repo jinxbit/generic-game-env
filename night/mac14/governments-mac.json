@@ -12,9 +12,11 @@
     "maxEmpires": 3
   },
   "a": {
-    "govern": 1
+    "govern": 1,
+    "rehearse": 2
   },
   "b": {
-    "govern": 0
+    "govern": 0,
+    "rehearse": 2
   }
 }

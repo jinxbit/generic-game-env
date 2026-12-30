@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { chooseMove, chooseWithCare, explain, markerPlans, thinking, thinkPiece, tuned } from '../ai/player.ts'
-import { contenders, imagined, rehearsals, rehearse } from '../ai/rehearse.ts'
+import { alsoPlacing, contenders, guess, imagined, rehearsals, rehearse, type Rehearsal } from '../ai/rehearse.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { arrange, newGame, play, testRandom } from '../testing.ts'
 
@@ -74,6 +74,28 @@ describe('playing the turn out before placing markers', () => {
       const asked = plays.next().value as Parameters<typeof rehearse>[2][]
       expect(asked).toHaveLength(2)
       expect(plays.next(asked.map((x) => rehearse(s, 'p1', x, chooseMove)))).toEqual({ done: true, value: first.action })
+    })
+  })
+
+  it('thinks what is the same for two plans only once, and as it would for one alone', { timeout: 180_000 }, () => {
+    const s = atMarkers(4, 'p1', 0)
+    const others = alsoPlacing(s, 'p1')
+    expect(others.length).toBeGreaterThan(0)
+    tuned({ rehearse: 1 }, () => {
+      let asked = 0
+      const choose: typeof chooseMove = (...at) => (asked++, chooseMove(...at))
+      const plays = markerPlans(s, 'p1').slice(0, 2).map(({ action }): Rehearsal => ({ kind: 'rehearsal', action, deal: 0 }))
+      const play = (at: GameState, x: Rehearsal) => {
+        asked = 0
+        return { worth: rehearse(at, 'p1', x, choose), asked }
+      }
+      // Each in a position of its own, as in a worker that has played nothing else.
+      const alone = plays.map((x) => play(structuredClone(s), x))
+      const together = plays.map((x) => play(s, x))
+      expect(together.map((x) => x.worth)).toEqual(alone.map((x) => x.worth))
+      expect(together[1].asked).toBeLessThan(alone[1].asked)
+      const placed = Object.fromEntries(others.map((who) => [who, guess(structuredClone(s), 'p1', { kind: 'guess', who, deal: 0 }, chooseMove)]))
+      expect(play(structuredClone(s), { ...plays[1], others: placed }).worth).toBe(alone[1].worth)
     })
   })
 

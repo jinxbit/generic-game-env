@@ -1,10 +1,14 @@
 // The battle board's "Add all units" / "Clear all" (view/table/CombatBoard.tsx):
-// they fill and empty the plan; only Commit sends it.
+// they fill and empty the plan; only Commit sends it. And what the board tells
+// before any unit is picked: the modifiers that count anyway.
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { cardById } from '../data/cards/index.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
+import { standingModifiers } from '../engine/conflict.ts'
+import { contextFor } from '../rules.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction, Unit } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
@@ -56,4 +60,37 @@ it('Add all units plans every unit, Clear all holds them back, and Commit sends 
   expect([...(sent[0] as Extract<GameAction, { type: 'COMMIT' }>).unitIds].sort()).toEqual(units.map((u) => u.id).sort())
   // The front line is left to the rules, which take the best one.
   expect(sent[0]).not.toHaveProperty('front')
+})
+
+it('shows both sides\' modifiers that count anyway, and the total so far, before a unit is picked', () => {
+  const { s: s0, me } = bigCommit()
+  const s = structuredClone(s0)
+  const g = s.game
+  const c = g.step.kind === 'conflicts' ? g.step.conflict! : null!
+  const enemyKey = c.active.player === me && !c.active.ready ? 'defender' : 'active'
+  const mine = enemyKey === 'defender' ? c.active : c.defender
+  // The defender on a city, against foot units and one that takes cities.
+  g.areas[c.area].city = 2
+  c.active.conflictDisorder = 1
+  if (c.active.empireId !== 'kingdom') g.empires[c.active.empireId].elites = 3
+  const attackers = Object.values(g.units).filter((u) => u.area === c.area && u.empireId === c.active.empireId)
+  for (const u of attackers) u.type = 'sword'
+  const ctx = () => contextFor(s, null)
+  const city = () => standingModifiers(ctx(), c, 'defender').find((m) => m.label === 'city')
+  expect(city()).toEqual({ label: 'city', value: 2 })
+  expect(standingModifiers(ctx(), c, 'active')).toContainEqual({ label: 'elite markers', value: 3 })
+  // The defender gains by the attacker's disorder, by how much hangs on the units sent.
+  expect(standingModifiers(ctx(), c, 'defender').at(-1)).toMatchObject({ value: null, label: expect.stringContaining('conflict disorder') })
+  attackers[0].type = 'catapult'
+  expect(city()).toEqual(attackers.length > 1 ? { label: 'city', value: 2, siege: true } : undefined)
+
+  render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+  const [first, second] = screen.getAllByRole('group', { name: 'Counts whatever is sent' })
+  expect(first.textContent).toContain('+3 elite markers')
+  expect(second.textContent).toContain('conflict disorder')
+  const sum = standingModifiers(ctx(), c, enemyKey === 'defender' ? 'active' : 'defender').reduce((n, m) => n + (m.value ?? 0), 0)
+  const card = cardById(mine.card!).value
+  expect(screen.getByText(/^Before units/).textContent).toContain(`Before units ${card + sum}card ${card}`)
+  fireEvent.click(screen.getByRole('button', { name: /^Add all units/ }))
+  expect(screen.queryByText(/^Before units/)).toBeNull()
 })

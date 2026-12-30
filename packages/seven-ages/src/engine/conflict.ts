@@ -1028,9 +1028,10 @@ export function bestFront(units: { id: UnitId; front: number; support: number }[
 /**
  * For the battle board: the total a player's side would make this round with
  * these units and this front line, as far as they can know it — their own
- * card, every modifier, but not the other side's units (still secret, so the
- * elephant and siege effects that hang on them are left out). Null when the
- * player has nothing to commit now.
+ * card, every modifier, but not which units the other side sends (still secret, so
+ * a rule that hangs on them counts only when it applies whichever they are: foot
+ * units at half front, the city lost to a siege unit; elephants are left out). Null
+ * when the player has nothing to commit now. With no units: the card and what counts anyway.
  */
 export function previewCommit(ctx: Ctx, player: PlayerId, unitIds: UnitId[], front?: UnitId[]): ConflictBreakdown | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
@@ -1039,7 +1040,47 @@ export function previewCommit(ctx: Ctx, player: PlayerId, unitIds: UnitId[], fro
   if (!which) return null
   const side: ConflictSide = { ...c[which], committed: unitIds, front }
   const other: ConflictSide = { ...c[which === 'active' ? 'defender' : 'active'], committed: [] }
-  return breakdown(ctx, c, side, other, which === 'defender')
+  const enemy = mayField(ctx, c, other)
+  const allFoot = unitIds.length > 0 && unitIds.every((id) => isFoot(UNIT_TYPE[ctx.g.units[id].type]))
+  return breakdown(ctx, c, side, other, which === 'defender', {
+    halved: allFoot && surely(enemy, (t) => isCavalry(ctx, t) || isAircraft(ctx, t)),
+    elephants: false,
+    siege: surely(enemy, (t) => Boolean(t.siege)),
+  })
+}
+
+/** What a side of the battle being fought may still commit: both armies are on the table, but Reinforcements (c90) may bring more. */
+function mayField(ctx: Ctx, c: Conflict, side: ConflictSide): Fieldable {
+  return { types: uncommitted(ctx, c, side).filter((u) => !u.aboard).map((u) => UNIT_TYPE[u.type]), hidden: conflictCard(c, 'reinforcements', side) }
+}
+
+/** One modifier a side has in the round whatever it commits (`standingModifiers`). `value` null: the amount hangs on the units sent, as the label says; 0: a rule the label tells in full. */
+export interface StandingModifier {
+  label: string
+  value: number | null
+  /** It is lost if the other side commits a siege unit, and it has one to commit. */
+  siege?: boolean
+}
+
+/**
+ * For the battle board (Lior, 30 Dec 2026: "Show the modifiers that are going
+ * to be applied anyway, before choosing units"): what counts for a side this
+ * round whichever units are sent — elites, a later age, the other side's
+ * conflict disorder and, for the defender, the land, a crossing or landing, a
+ * fort and its city. All of it is open to both players; the cards picked are not told here.
+ */
+export function standingModifiers(ctx: Ctx, c: Conflict, which: 'active' | 'defender'): StandingModifier[] {
+  const bare = (side: ConflictSide): ConflictSide => ({ ...side, committed: [], card: null, front: undefined })
+  const side = bare(c[which])
+  const other = bare(c[which === 'active' ? 'defender' : 'active'])
+  const [own, enemy] = [mayField(ctx, c, side), mayField(ctx, c, other)]
+  const siegeUnit = (t: UnitType) => Boolean(t.siege)
+  const halved = surely(own, isFoot) && surely(enemy, (t) => isCavalry(ctx, t) || isAircraft(ctx, t))
+  const { modifiers } = breakdown(ctx, c, side, other, which === 'defender', { halved, elephants: false, siege: surely(enemy, siegeUnit) })
+  const out: StandingModifier[] = modifiers.map((m) => (m.value && m.label.startsWith('city') && possibly(enemy, siegeUnit) ? { ...m, siege: true } : m))
+  const n = other.conflictDisorder
+  if (n > 0) out.push({ label: `opponent’s conflict disorder: its best front and best support${n > 1 ? `, ×${n}` : ''}`, value: null })
+  return out
 }
 
 /**

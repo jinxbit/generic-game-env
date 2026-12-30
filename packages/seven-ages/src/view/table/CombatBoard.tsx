@@ -13,7 +13,12 @@
 // your clicks once you move a unit out of it; COMMIT sends `front` only then.
 // Shields show each unit's front and support as it counts here (commitValues:
 // a galley in a forest is 1/0, not its printed 2/1), with a note naming
-// the terrain penalty. The total is previewed live with every modifier (previewCommit). Losses
+// the terrain penalty. The total is previewed live with every modifier (previewCommit).
+// What counts whichever units are sent (elites, a later age, the land, a
+// crossing, a fort...) stands under each side's name from the start
+// (standingModifiers; Lior, 30 Dec 2026), and until a unit is picked the total is
+// your card and those: "Before units". The other side's shields are as big as
+// yours, so their values can be read on a phone (Lior, 30 Dec 2026). Losses
 // are taken automatically (weakest first), and every round goes to the
 // Combat tab. Retreat, when the rules offer it, is a plan too: the areas
 // units may fall back to are lit, each kind of unit has its destination
@@ -40,7 +45,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
-import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
+import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions, standingModifiers, type StandingModifier } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { BattleCards, CombatRounds } from '../CombatLog.tsx'
@@ -126,7 +131,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
   const autoFront = bestFront(draft.committed.map((id) => ({ id, ...valueOf(t.g.units[id]) })))
   const front = draft.front ?? autoFront
   const zoneOf = (id: UnitId): Zone => (!draft.committed.includes(id) ? 'held' : front.includes(id) ? 'front' : 'support')
-  const preview = committing && t.me && draft.committed.length ? previewCommit(t.ctx, t.me, draft.committed, draft.front ?? undefined) : null
+  const preview = committing && t.me ? previewCommit(t.ctx, t.me, draft.committed, draft.front ?? undefined) : null
   const choices = committing && t.me ? commitChoices(t.ctx, t.me) : null
   const step = (u: Unit) => {
     const z = zoneOf(u.id)
@@ -220,10 +225,11 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
             )}
           </div>
         </div>
+        <Standing modifiers={standingModifiers(t.ctx, c, side === c.active ? 'active' : 'defender')} />
         {me && committing ? (
           <>
-            {/* Side by side, so that a phone shows both armies at once. */}
-            <div className={practice ? 'grid grid-cols-2 gap-2' : 'contents'}>
+            {/* Side by side on a phone, so that it shows both armies at once. */}
+            <div className={`grid grid-cols-2 gap-2 ${practice ? '' : 'md:contents'}`}>
               {zone('front', 'Front line')}
               {zone('support', 'Support')}
             </div>
@@ -249,12 +255,12 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
                 <span key={g[0].id} className="relative">
                   {forcing ? (
                     <button type="button" data-key-corner onClick={toggle} title="Sun of Austerlitz: they must commit this unit" className={named ? 'relative rounded ring-2 ring-amber-400' : 'relative rounded'}>
-                      <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
+                      <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} />
                     </button>
                   ) : (
-                    <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
+                    <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} />
                   )}
-                  {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-[10px] font-bold text-white">{g.length}×</span>}
+                  {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-xs font-bold text-white ring-1 ring-neutral-600">{g.length}×</span>}
                   {named > 0 && <span className="absolute -right-1 -bottom-1 rounded-full bg-amber-500 px-1 text-[10px] font-bold text-neutral-950">{named}</span>}
                 </span>
               )
@@ -289,13 +295,15 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
       <div className={`border-t border-neutral-800 px-3 py-2 ${interrupted ? 'min-h-0 overflow-auto' : ''}`}>
         {committing && (
           <div className="flex flex-wrap items-center gap-3">
-            <div className="text-sm">
-              Total{' '}
+            <div className={`text-sm ${practice ? '' : 'max-[899px]:-order-2 max-[899px]:w-full'}`}>
+              {draft.committed.length ? 'Total' : 'Before units'}{' '}
               <strong className="text-2xl text-amber-300 tabular-nums">{preview ? preview.total : '—'}</strong>
               {preview && (
                 <span className="ml-2 text-xs text-neutral-400">
-                  card {preview.cardValue} + units {preview.unitTotal}
-                  {preview.modifiers.filter((m) => m.value).map((m) => ` ${m.value > 0 ? '+' : '−'} ${Math.abs(m.value)} ${m.label}`)}
+                  card {preview.cardValue}
+                  {draft.committed.length > 0 && ` + units ${preview.unitTotal}`}
+                  {!draft.committed.length && preview.total !== preview.cardValue && ` + ${preview.total - preview.cardValue} that count anyway`}
+                  {draft.committed.length > 0 && preview.modifiers.filter((m) => m.value).map((m) => ` ${m.value > 0 ? '+' : '−'} ${Math.abs(m.value)} ${told(m.label)}`)}
                 </span>
               )}
             </div>
@@ -346,14 +354,14 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
                 Destroy the nuke
               </button>
             )}
-            {/* In practice beside the other buttons, which leaves a phone the room to show the other army. */}
-            <span className={`flex flex-col items-start min-[900px]:ml-auto min-[900px]:w-auto min-[900px]:items-end ${practice ? '' : 'w-full'}`}>
+            {/* Beside the other buttons, first of them on a phone (the left thumb), which leaves it the room to show the other army. */}
+            <span className={`flex flex-col items-start min-[900px]:ml-auto min-[900px]:w-auto min-[900px]:items-end ${practice ? '' : 'max-[899px]:-order-1'}`}>
               <button type="button" data-key-submit className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
                 Commit {draft.committed.length || ''}
               </button>
               {commitWhy && draft.committed.length > 0 && <span className="text-xs text-rose-300">{commitWhy}</span>}
-              {!draft.committed.length && !practice && <span className="text-xs text-neutral-500">Click your shields to commit units.</span>}
             </span>
+            {!draft.committed.length && !practice && <span className="w-full text-xs text-neutral-500 min-[900px]:text-right">Click your shields to commit units.</span>}
           </div>
         )}
         {myRetreat && (
@@ -427,6 +435,25 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
           </details>
         </div>
       )}
+    </div>
+  )
+}
+
+/** A modifier's label beside its number, which is the ages here: "+2 later age", not "+2 2 ages ahead". */
+const told = (label: string) => (/^\d+ ages? ahead$/.test(label) ? 'later age' : label)
+
+/** What counts for a side whichever units it sends, in one line under its name. */
+function Standing({ modifiers }: { modifiers: StandingModifier[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-xs text-neutral-300" role="group" aria-label="Counts whatever is sent">
+      <span className="text-neutral-400">{modifiers.length ? 'Counts anyway:' : 'No modifiers yet'}</span>
+      {modifiers.map((m) => (
+        <span key={m.label} className="rounded bg-neutral-800 px-1.5 py-0.5">
+          {m.value ? <strong className="text-amber-300 tabular-nums">{m.value > 0 ? `+${m.value}` : `−${-m.value}`} </strong> : m.value === null && <strong className="text-amber-300">+ </strong>}
+          {told(m.label)}
+          {m.siege && <span className="text-neutral-400"> (not against a siege unit)</span>}
+        </span>
+      ))}
     </div>
   )
 }

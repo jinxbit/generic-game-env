@@ -245,7 +245,7 @@ describe('the computer player in a battle', () => {
     const lost = armies(['spear', 'spear'], ['sword', 'sword', 'sword', 'sword', 'sword', 'sword'], [3, 4])
     const me = conflictOf(lost)!.active.player
     expect(tuned({ pain: 1 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(true)
-    expect(sendIn(contextFor(lost, null), me, 0, 0)!.hopeless).toBe(false)
+    expect(tuned({ pain: 0.5 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(false)
     const even = armies(four('spear'), four('spear'), [3, 4])
     expect(tuned({ pain: 1 }, () => sendIn(contextFor(even, null), conflictOf(even)!.active.player, 0, 0)!.hopeless)).toBe(false)
   })

@@ -180,6 +180,14 @@ export function MoveLine({ pts, count, danger, head, width, dot, dashed }: { pts
   )
 }
 
+/** The arrowhead of a move that was made, again over what the map writes and draws there (Lior, 30 Dec 2026: "Why no arrows for movement?"). */
+export function MoveTip({ pts, danger, head, width }: { pts: { x: number; y: number }[]; danger?: boolean; head: string; width: number }) {
+  const [a, b] = pts.slice(-2)
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const back = Math.min(1, (width * 3) / len)
+  return <path data-move-tip d={`M${+(b.x + (a.x - b.x) * back).toFixed(2)} ${+(b.y + (a.y - b.y) * back).toFixed(2)}L${+b.x.toFixed(2)} ${+b.y.toFixed(2)}`} stroke={danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain} strokeWidth={width} markerEnd={`url(#${head}${danger ? '-danger' : ''})`} pointerEvents="none" />
+}
+
 /** Round a counter a planned move has put where it stands, in the line's colour: `width` showing past the counter drawn over it. */
 export function MoveRing({ x, y, w, h, danger, width }: { x: number; y: number; w: number; h: number; danger?: boolean; width: number }) {
   return <rect data-moved x={x - width} y={y - width} width={w + width * 2} height={h + width * 2} rx={w * 0.14 + width} fill={danger ? MOVE_COLOUR.danger : MOVE_COLOUR.plain} stroke={MOVE_EDGE} strokeWidth={width * 0.5} />
@@ -193,7 +201,7 @@ export const DESTINATION_EDGE = '#020617'
 export type Reach = (area: AreaId, then: () => void) => (() => void) | null
 
 /** A planned move on the map: whose units, and each one's type with the sea whose coast it lies on (ships beside a closed canal, engine/coasts.ts) where it starts and where it ends. */
-export type PlannedArrow = { from: AreaId; path: AreaId[]; count: number; danger?: boolean; empireId?: string; units?: { type: string; from?: AreaId; to?: AreaId }[]; /** Already sent: shown, but not to be changed. */ sent?: boolean }
+export type PlannedArrow = { from: AreaId; path: AreaId[]; count: number; danger?: boolean; empireId?: string; units?: { type: string; from?: AreaId; to?: AreaId }[]; /** Already sent: shown, but not to be changed. */ sent?: boolean; /** Told, not planned ("What happened"): its arrowhead goes over the names and units, so that where it went can't be missed. */ done?: boolean }
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
@@ -1006,6 +1014,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
           </g>
         )
       })}
+      {moves.map(({ ar, i, line }) => ar.done && <MoveTip key={`tip-${i}`} pts={line} danger={ar.danger} head="move-head" width={2.4 * k} />)}
       {fans}
       {badges && (
         <g pointerEvents="none">

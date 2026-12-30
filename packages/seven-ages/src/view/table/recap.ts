@@ -1,7 +1,8 @@
 // The steps of "What happened" (./Recap.tsx): the log of the game
 // (./gameLog.ts) as single things to see one after the other, where the
 // viewer's last turn ended among them, their numbers for the map, and the
-// marches of a step as arrows.
+// marches of a step as arrows. Also which steps are shown by themselves while
+// computer players move (./Live.tsx), and what a step did to the viewer.
 //
 // No React, no I/O.
 
@@ -110,8 +111,19 @@ export function eventNumbers(steps: RecapStep[], start: number, at: number, chan
   return out
 }
 
-/** The marches of a beat, a line for each group of units: `before` is the game as it stood when the beat began. */
-export function marchArrows(history: LoggedAction[], beat: LogBeat, before: GameData): PlannedArrow[] {
+/** The marches of a beat, a line for each group of units: `before` and `after` are the game as the beat began and ended. */
+export function marchArrows(history: LoggedAction[], beat: LogBeat, before: GameData, after: GameData): PlannedArrow[] {
+  // Units raised in the beat itself (an empire that starts and marches off at once) aren't on the board before it: the chronicle has where they set out from.
+  const raised = new Map<UnitId, { type?: string; area: AreaId; empireId?: EmpireId }>()
+  const told = before.chronicle[before.chronicle.length - 1]?.seq ?? -1
+  for (const e of after.chronicle) {
+    if (e.kind !== 'movement' || e.seq <= told) continue
+    for (const m of (e.data?.moves as { from: AreaId; unitIds?: UnitId[]; types?: string[] }[] | undefined) ?? [])
+      m.unitIds?.forEach((id, i) => {
+        if (!before.units[id] && !raised.has(id)) raised.set(id, { type: after.units[id]?.type ?? m.types?.[i], area: m.from, empireId: e.empires?.[0] })
+      })
+  }
+  const unit = (id: UnitId) => before.units[id] ?? raised.get(id)
   const inEffect = new Set(resolveHistory(history).effective)
   const at = new Map<UnitId, AreaId>()
   const out: PlannedArrow[] = []
@@ -122,13 +134,13 @@ export function marchArrows(history: LoggedAction[], beat: LogBeat, before: Game
       const end = move.path[move.path.length - 1]
       const groups = new Map<AreaId, UnitId[]>()
       for (const id of move.unitIds) {
-        const from = at.get(id) ?? before.units[id]?.area
+        const from = at.get(id) ?? unit(id)?.area
         if (from && from !== end) groups.set(from, [...(groups.get(from) ?? []), id])
         at.set(id, end)
       }
       for (const [from, ids] of groups) {
-        const units = ids.flatMap((id) => (before.units[id] ? [{ type: before.units[id].type }] : []))
-        out.push({ from, path: move.path, count: ids.length, danger: beat.battles.includes(end), empireId: before.units[ids[0]]?.empireId, units, sent: true })
+        const units = ids.flatMap((id) => (unit(id)?.type ? [{ type: unit(id)!.type! }] : []))
+        out.push({ from, path: move.path, count: ids.length, danger: beat.battles.includes(end), empireId: unit(ids[0])?.empireId, units, sent: true, done: true })
       }
     }
   }
@@ -140,3 +152,59 @@ export function yoursIn(step: RecapStep, g: GameData, me: PlayerId | null): Empi
   if (!me || step.entry.player === me || step.entry.kind === 'end') return []
   return step.beat.empires.filter((id) => (g.empires[id] ?? g.fallen.find((e) => e.id === id))?.owner === me)
 }
+
+const ownerOf = (g: GameData, id: EmpireId): PlayerId | undefined => (g.empires[id] ?? g.fallen.find((e) => e.id === id))?.owner
+
+/** What a step did to the viewer: which of their empires, and whether anything of their own (hand, glory) changed. */
+export interface Touched {
+  empires: EmpireId[]
+  self: boolean
+}
+
+/**
+ * What `step` did to `me`, from the boards before and after it as well as from
+ * the log's words, which don't always name everyone hit. Nothing for a step of
+ * their own, unless another player's card is in it. The board after a turn's
+ * last action has the free progress and the Harvest in it too, which would
+ * count for everybody, so there only the words tell.
+ */
+export function touchedBy(step: RecapStep, before: GameData, after: GameData, me: PlayerId | null): Touched {
+  if (!me || step.entry.kind === 'end' || (step.entry.player === me && !step.beat.cardsBy.some((p) => p !== me))) return { empires: [], self: false }
+  const mine = [...new Set([...Object.keys(before.empires), ...Object.keys(after.empires)])].filter((id) => (ownerOf(before, id) ?? ownerOf(after, id)) === me)
+  const same = before.turn === after.turn
+  const empires = mine.filter((id) => step.beat.empires.includes(id) || (same && standing(before, id) !== standing(after, id)))
+  const own = (g: GameData) => `${g.players[me]?.hand.length}|${g.players[me]?.glory}`
+  return { empires, self: same && own(before) !== own(after) }
+}
+
+/** Everything of an empire's that others can take or damage, as one string to compare. */
+function standing(g: GameData, id: EmpireId): string {
+  const e = g.empires[id]
+  if (!e) return ''
+  const areas = Object.entries(g.areas).filter(([, a]) => a.heldBy === id).map(([k, a]) => [k, a.city, a.capitalOf, a.fort, a.disordered, a.temple, a.artefacts])
+  const units = Object.values(g.units).filter((u) => u.empireId === id).map((u) => `${u.id}:${u.type}:${u.area}`).sort()
+  const leaders = Object.values(g.leaders).filter((l) => l.empireId === id).map((l) => `${l.id}:${l.area}`).sort()
+  return JSON.stringify([e.level, e.money, e.elites, e.cardArtefacts, areas, units, leaders])
+}
+
+/** The battle of a step that `me` fought in, if any: its chronicle event. */
+export function foughtBy(step: RecapStep, g: GameData, me: PlayerId | null): number | null {
+  if (!me) return null
+  return step.beat.fights.findLast((f) => f.empires.some((id) => ownerOf(g, id) === me))?.seq ?? null
+}
+
+/** Whether a step is shown by itself as it happens: a computer player's action, or a card one played in anybody's. Choosing actions, free progress and the Harvest (which has its own panel) are not. */
+export function shownLive(step: RecapStep, computers: readonly PlayerId[]): boolean {
+  const { entry, beat } = step
+  if (entry.kind === 'end') return false
+  if (beat.cardsBy.some((p) => computers.includes(p))) return true
+  return entry.kind === 'action' && entry.player !== null && computers.includes(entry.player) && !beat.choice
+}
+
+/** How far the viewer has seen the game: the last step, and how much of it there was (a step can still grow). */
+export interface SeenTo {
+  from: number
+  bits: number
+}
+export const seenUpTo = (step: RecapStep | undefined): SeenTo => (step ? { from: step.beat.from, bits: step.beat.bits.length } : { from: -1, bits: 0 })
+export const isSeen = (step: RecapStep, seen: SeenTo): boolean => step.beat.from < seen.from || (step.beat.from === seen.from && step.beat.bits.length <= seen.bits)

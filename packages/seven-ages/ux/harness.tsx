@@ -7,16 +7,18 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
 // Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, combat-start (that before any unit is picked, over a city and a fort, with disorder and elites; &many gives both sides seven kinds of unit), trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), heresy (Heresy in hand, empires of three faiths and of none), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
-// leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), live (the others are computers and play on by themselves from turn 4, for their moves shown as they happen; &auto also plays the viewer; &case=E41-1a plays that case of ../effects/specials/costs.cases.ts instead, as the first other seat's moves), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
 import '../../../src/index.css'
+import { cases as SPECIAL_CASES } from '../effects/specials/costs.cases.ts'
+import { runCase } from '../effects/kit.ts'
 import { useReplay } from '../../../src/hooks/useReplay.ts'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
 import { buildGameLogFrom, createGameLogBuilder, createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { chooseMove } from '../src/ai/player.ts'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
@@ -655,6 +657,55 @@ const platform: PlatformSlots = {
   ),
 }
 
+/** The others' moves coming in one by one, as a room with computer players has them (view/table/Live.tsx). */
+function LiveHarness() {
+  const [script] = useState(() => {
+    const c = SPECIAL_CASES.find((x) => x.id === params.get('case'))
+    return c ? runCase(c).frames.map((f) => f.state) : null
+  })
+  const [s, setS] = useState(() => script?.[0] ?? playUntil((x) => x.game.turn >= Number(params.get('turn') ?? 4)))
+  const me = s.turnOrder[Number(params.get('seat') ?? (script ? 1 : 0))]
+  const computers = s.turnOrder.filter((p) => p !== me)
+  const [live] = useState(() => createGameLogBuilder(script?.[0] ?? genesis))
+  const next = s.pendingPlayerIds.find((p) => p !== me) ?? (params.has('auto') ? s.pendingPlayerIds[0] : undefined)
+  useEffect(() => {
+    if (script) {
+      const then = script.find((x) => x.actionHistory.length > s.actionHistory.length)
+      const id = then && setTimeout(() => setS(then), 400)
+      return () => clearTimeout(id)
+    }
+    if (!next || s.status !== 'active') return
+    const id = setTimeout(() => setS(play(s, eagerMove(next === me ? s : { ...s, pendingPlayerIds: [next] }, 1 + (s.actionHistory.length % 5)), 100 + s.actionHistory.length)), 400)
+    return () => clearTimeout(id)
+  }, [s, next, me, script])
+  const events = useMemo(() => live.build(s.actionHistory), [live, s])
+  const seats = s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: COLOURS[i % 4] }))
+  const boardAfter = async (index: number) => {
+    const steps = live.stateAfter(index)
+    let step = steps.next()
+    while (!step.done) step = steps.next()
+    return step.value
+  }
+  return (
+    <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+      <GameView
+        state={s}
+        players={seats}
+        myPlayerId={me}
+        submitting={false}
+        onAction={(a) => {
+          try {
+            setS(play(s, a))
+          } catch (e) {
+            console.warn((e as Error).message)
+          }
+        }}
+        platform={{ ...platform, computerPlayers: computers, logEvents: events, stateAfter: boardAfter }}
+      />
+    </div>
+  )
+}
+
 function Harness() {
   const [s, setS] = useState(viewed)
   // "Best move": a turn played again on the side, as GamePage.tsx has it; going on from it only leaves it here.
@@ -696,7 +747,7 @@ function Harness() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Harness />
+    {scene === 'live' ? <LiveHarness /> : <Harness />}
   </StrictMode>,
 )
 

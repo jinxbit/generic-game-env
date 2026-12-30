@@ -32,7 +32,7 @@ import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, MoveTip, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
 import { terrainNow } from '../landNow.ts'
 import { FertileSign } from '../landMarks.tsx'
 import { Figure } from '../mapFigure.tsx'
@@ -1112,6 +1112,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
         if (!a) return null
         return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList grid={g} game={game} area={a} room={g.rooms.get(id)} tile={!g.old} me={me} layers={layers} /> : pieces(a)}</g>
       })}
+      {moves.map(({ ar, i, pts }) => ar.done && <MoveTip key={`tip-${i}`} pts={pts} danger={ar.danger} head="grid-move-head" width={1.1} />)}
       {!contents && fans}
       {badges && (
         <g pointerEvents="none">

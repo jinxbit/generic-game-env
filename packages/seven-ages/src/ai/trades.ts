@@ -5,7 +5,7 @@
 import type { Ctx } from '../engine/context.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { isDark, LAST_LEVEL } from '../data/progress.ts'
-import { actionEffect, leaderTypeCount } from '../engine/query.ts'
+import { actionEffect, hasEffect, leaderTypeCount } from '../engine/query.ts'
 import { levelsIfWon, tradeValue } from '../engine/trade.ts'
 import type { Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
 import type { Evaluator } from './evaluate.ts'
@@ -49,7 +49,8 @@ export function tradeOdds(ctx: Ctx, empireId: EmpireId, partnerId: EmpireId, car
   const win = chanceToWin(mine - tradeValue(ctx, x).total, ctx.g.players[x.owner]?.hand.length ?? 1)
   // One level for winning, one for having chosen to trade, one more from a more advanced partner (05.009).
   // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
-  const plain = 2 + (x.level > e.level ? 1 : 0)
+  // An Autocracy makes one less of a trade it starts.
+  const plain = 2 + (x.level > e.level ? 1 : 0) - (WEIGHTS.govern && hasEffect(ctx, e.id, 'autocracy') ? 1 : 0)
   const levels = plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
   return { win, mine, theirs, levels }
 }

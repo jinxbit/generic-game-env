@@ -50,8 +50,6 @@ const FIRST_COUNTS = 0.5
  * value a march that emptied the capital stayed ahead, though the capital was lost in nearly every deal.
  */
 const FIRST_OF_MARCHES = 1
-/** Dropped after a deal when it lies this far behind (glory). */
-const BEHIND = 3
 /** More moves than a turn ever took: one that doesn't end is judged where it stands. */
 const MOST_MOVES = 3000
 
@@ -105,7 +103,7 @@ export function* rehearsals(plans: MarkerPlan[], others: PlayerId[] = [], deals 
   for (let deal = 0; deal < deals; deal++) {
     const best = Math.max(...sums)
     // What a battle or two decide differs far more from deal to deal, and the first judgement of a march is what is being checked: all are played out in every deal.
-    if (!marches) for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
+    if (!marches) for (const i of sums.keys()) if (sums[i] < best - WEIGHTS.drops) sums[i] = -Infinity
     if (sums.filter((x) => x > -Infinity).length < 2) break
     const live = [...sums.keys()].filter((i) => sums[i] > -Infinity)
     const placed = others.length ? ((yield others.map((who): Guess => ({ kind: 'guess', who, deal }))) as GameAction[]) : []

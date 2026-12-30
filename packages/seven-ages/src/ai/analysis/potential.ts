@@ -27,7 +27,7 @@ import { artefactProblem, disorderCost, fertileToUrbanise, improvedValue } from 
 import { areasToTry, nothingKnown, type Ctx } from '../../engine/context.ts'
 import { ambitionContest, categoryGlory, categoryValue, faithExtras, gloryCategoriesOf, shareTemples } from '../../engine/harvest.ts'
 import { areaIncome, productionBuilds, productionOutlook } from '../../engine/production.ts'
-import { ageOfEmpire, areasOf, inRangeOfEmpire, isBarbarian, ix, landAreasOf, leadersOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
+import { ageOfEmpire, areasOf, hasEffect, inRangeOfEmpire, isBarbarian, ix, landAreasOf, leadersOf, religionsOf, statsOf, unitType } from '../../engine/query.ts'
 import { rankedTradePartners } from '../../engine/trade.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, PlayerId, Religion } from '../../types.ts'
 import { paidThen } from '../ahead.ts'
@@ -36,6 +36,7 @@ import { defences, edge, expectedPlaces, sorted, stackStrength, turnsLeft, winOd
 import { faithGlory, gloryNow } from '../goals/sources.ts'
 import { Trial } from '../goals/prize.ts'
 import { hostsOf, MARCHES, strengthBy } from './campaign.ts'
+import { conquestPrice, INCOME, MEASURED, paysUpkeep } from './governments.ts'
 import { paces } from './paces.ts'
 import { Room } from '../room.ts'
 import { tradeOdds } from '../trades.ts'
@@ -147,7 +148,7 @@ export interface Aim {
 /** `steps`: from any area of its own, where new units may come up; `far`: from the nearest with a unit to spare now. */
 /** `force`: with WEIGHTS.campaign, what it could bring against who holds it by its first, second, … march (./campaign.ts); `way`: what a crossing leaves of the chance. */
 /** `goes`: the chance each turn that somebody else takes it first. */
-interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean; force?: { lead: number; units: number }[]; way?: number }
+interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean; force?: { lead: number; units: number }[]; way?: number; /** Glory it costs a Democracy to take it. */ price?: number }
 
 interface Contest {
   category: GloryCategory
@@ -177,6 +178,8 @@ interface Sketch {
   built: { land: number; cavalry: number; ship: number }
   civilised: number
   trades: number
+  /** Glory it paid once on the way there: a Democracy for areas taken from others, less what a Capitalist won by trades. */
+  paid: number
   /** Actions taken before it, so turns gone by. */
   age: number
 }
@@ -249,7 +252,7 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
     if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
     else {
       const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
-      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder, ...(WEIGHTS.campaign && land(a) && base.worth > 0.02 ? { force: strengthBy(ctx, e, (hosts ??= hostsOf(ctx, e)), a, holder), way } : {}) })
+      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder, ...(WEIGHTS.govern && land(a) ? { price: conquestPrice(ctx, e, holder) } : {}), ...(WEIGHTS.campaign && land(a) && base.worth > 0.02 ? { force: strengthBy(ctx, e, (hosts ??= hostsOf(ctx, e)), a, holder), way } : {}) })
     }
     return false
   }
@@ -493,6 +496,9 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const room = new Room(ctx)
   const far = Math.max(1, Math.min(FAR_OFF, turns))
   const barbarian = isBarbarian(ctx, e)
+  // Its government sets the way it plays (./governments.ts).
+  const governed = (x: string) => WEIGHTS.govern > 0 && hasEffect(ctx, e.id, x)
+  const [feeds, halved, capitalist] = [paysUpkeep(ctx, e, WEIGHTS.govern > 0), governed('autocracy'), governed('capitalism')]
 
   // ---- whom it stands against
   const contestOf = (of: Empire, category: GloryCategory): Contest => {
@@ -671,7 +677,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   }
 
   // ---- one action more
-  const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0, age: 0 }
+  const start: Sketch = { marches: 0, land: spareLand, ships: spareShips, budget: Math.max(0, remaining), surplus: income.total - upkeep, got: [], built: { land: 0, cavalry: 0, ship: 0 }, civilised: 0, trades: 0, paid: 0, age: 0 }
   /** An area somebody holds, with the units it takes and the chance by who can be there with this march. What is built since comes from the nearest area of its own. */
   const armed = (s: Sketch, t: Target, marches: number): Target => {
     if (!t.force) return t
@@ -687,7 +693,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const missing = (t: Target) => (t.force ? Math.max(0, Math.ceil((WEIGHTS.battleTie - t.force[MARCHES - 1].lead) / front)) : t.units)
   const took = (s: Sketch, t: Target) => s.got.some((x) => x.area === t.area)
   // What brings the most for the units it takes comes first, sorted once for all sketches.
-  const wanted = targets.filter((t) => !t.sister && t.worth > 0.02).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
+  const wanted = targets.filter((t) => !t.sister && t.worth > 0.02 && t.worth * turns > (t.price ?? 0)).sort((a, b) => (b.worth * b.chance) / b.units - (a.worth * a.chance) / a.units || a.steps - b.steps)
   const open = (s: Sketch, marches: number) => wanted.filter((t) => reached(s, t, marches) && !took(s, t))
   const fights = targets.filter((t) => t.force).sort((a, b) => b.worth - a.worth)
   /** The place most worth fighting for that it hasn't got, and by how many marches it could be there. */
@@ -715,7 +721,8 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
         else next.ships -= used
         const chance = WEIGHTS.fleeting ? t.chance * (1 - t.goes) ** s.age : t.chance
         next.got.push(chance === t.chance ? t : { ...t, chance })
-        next.surplus += chance * t.income
+        next.surplus += (halved ? 0.5 : 1) * chance * t.income
+        next.paid += chance * (t.price ?? 0)
       }
       // A march that only brings an army nearer counts as one if it has somewhere to come to.
       return next.got.length > s.got.length || (kept && next.land >= kept.units) ? next : null
@@ -732,7 +739,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
         next.built[kind] += k
         if (kind === 'ship') next.ships += k
         else next.land += k
-        if (!barbarian) next.surplus -= k
+        if (feeds) next.surplus -= k
       }
       if (has('cavalry')) buy('cavalry', horse, 4)
       if (has('ships')) buy('ship', ship, 4)
@@ -747,7 +754,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       return next
     }
     if (what === 'civilise') return s.civilised < far ? { ...s, civilised: s.civilised + 1, surplus: s.surplus - (faith[s.civilised + 1].income - faith[s.civilised].income) } : null
-    return levels > 0.1 && (has('progress') || s.trades < 2) ? { ...s, trades: s.trades + 1 } : null
+    return (levels > 0.1 && (has('progress') || s.trades < 2)) || (capitalist && partner) ? { ...s, trades: s.trades + 1, paid: s.paid - (capitalist ? partner!.win : 0) } : null
   }
   /** Glory by source, religion last. */
   const partsOf = (s: Sketch, t: number) => [...contests.map((x, i) => gloryOf(x, i, s, t)), faith[s.civilised].glory]
@@ -760,7 +767,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   // ---- every order of them
   const kinds: Act[] = ['manoeuvre', 'production']
   if (has('cities') || has('artefacts') || calm || faith[far] !== faith[0]) kinds.push('civilise')
-  if (has('progress') || (scarce && levels > 0.5 && goodsAt({ ...start, trades: 1 }).foot.length > goodsNow.foot.length)) kinds.push('trade')
+  if (has('progress') || (capitalist && partner) || (scarce && levels > 0.5 && goodsAt({ ...start, trades: 1 }).foot.length > goodsNow.foot.length)) kinds.push('trade')
   /** At a Harvest: what the sketch says beside religion, and what of it is likely with religion, for the empire alone and on balance. */
   interface Rate { worldly: number; worldlyNet: number; likely: number; likelyNet: number; creed: number; creedNet: number }
   const rated = ({ all, worldly, worldlyNet, creed, creedNet }: Point, steps: number, was?: Rate): Rate =>
@@ -770,7 +777,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   interface Point { sketch: Sketch; parts: number[]; all: number; worldly: number; worldlyNet: number; creed: number; creedNet: number; next?: { what: Act; point: Point }[] }
   const points = new Map<string, Point>()
   const pointOf = (s: Sketch, t: number): Point => {
-    let key = `${t} ${s.age} ${s.marches} ${s.land} ${s.ships} ${s.budget} ${s.surplus} ${s.built.land} ${s.built.cavalry} ${s.built.ship} ${s.civilised} ${s.trades}`
+    let key = `${t} ${s.age} ${s.marches} ${s.land} ${s.ships} ${s.budget} ${s.surplus} ${s.built.land} ${s.built.cavalry} ${s.built.ship} ${s.civilised} ${s.trades} ${s.paid}`
     for (const x of s.got) key += ` ${x.area} ${x.chance}`
     let point = points.get(key)
     if (!point) {
@@ -787,7 +794,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   /** By the source of glory that each way raises most. */
   const aims = new Map<number, { way: Way; rise: number }>()
   const after = turns - far
-  const finish = (w: Way) => w.sum + after * w.rates[w.rates.length - 1].likelyNet
+  const finish = (w: Way) => w.sum + after * w.rates[w.rates.length - 1].likelyNet - w.point.sketch.paid
   const best = new Map<Act, Way>()
   let [near, potential, by] = [0, 0, 1]
   let top: Sketch = start
@@ -819,7 +826,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   let most: number | null = null
   const run = (from: Point, t: number, was: Rate, before: Act | undefined, sum: number) => {
     if (t > far) {
-      const n = sum + after * was.likelyNet
+      const n = sum + after * was.likelyNet - from.sketch.paid
       if (most === null || n > most + 1e-6) most = n
       return
     }
@@ -970,9 +977,6 @@ export function footing(ctx: Ctx, id: EmpireId, turns: number): number {
   return turns * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) * (ARMY * Math.min(units, 15) + INCOME * Math.max(-3, Math.min(income.total - upkeep, 12)))
 }
 const ARMY = 0.0095
-/** Turns left at the start of the games those were measured in. */
-export const MEASURED = 13
-const INCOME = 0.006
 
 /** Whether an area held by `e` would add to its value in somebody else's category. */
 export const countsFor = (ctx: Ctx, e: Empire, c: GloryCategory, a: AreaId): boolean => counts(ctx, e, c, a)

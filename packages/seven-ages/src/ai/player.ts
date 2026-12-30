@@ -47,7 +47,7 @@ import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
 import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
-import { type Attack, attackOn, dearTo, tooOpen, weakest } from './analysis/falls.ts'
+import { type Attack, attackOn, dearTo, falls, tooOpen, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
@@ -769,7 +769,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const tell = (then: Ctx, act: ActionKind) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (WEIGHTS.beside ? 0 : (security?.worth(then, ev.harvest(then)) ?? 0))
       const ends = act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1 }]
-      return { safe, ends: ends.map((x) => ({ ...x, held: lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns), family: family(x.ctx) })) }
+      return { safe, ends: ends.map((x) => ({ ...x, held: lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns) - (act === 'manoeuvre' ? givenUp(ctx, x.ctx, id, ev.turns, hurt) : 0), family: family(x.ctx) })) }
     }
     judged = (then, act, looked) => {
       const of = told.get(act) ?? new WeakMap()
@@ -781,6 +781,25 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     known.set(id, judged)
   }
   return judged
+}
+/**
+ * What rivals would earn from the areas an empire marches out of altogether: free land with its city and temple, and somebody next door to walk in. An area
+ * that is left can't fall any more, so without this leaving a rich one looked safer than holding it with one unit.
+ */
+function givenUp(before: Ctx, then: Ctx, id: EmpireId, turns: number, hurt: (at: Ctx) => number): number {
+  if (!WEIGHTS.takers || !WEIGHTS.beside) return 0
+  const at = sorted(then)
+  const left = areasOf(before, id).filter((a) => ix(before).area.get(a)!.kind === 'land' && !at.unitsByArea!.get(a)?.length)
+  if (!left.length) return 0
+  const areas = areasOf(at, id).length
+  return left.reduce((n, area) => {
+    const by = attackOn(at, area, id)
+    if (!by.rival) return n
+    const { ctx: trial } = new Trial(at)
+    for (const u of by.units) trial.g.units[u.id] = u
+    trial.g.areas[area].heldBy = by.rival
+    return n + WEIGHTS.takers * falls(by.odds, areas, turns) * lasting(turns) * Math.max(0, hurt(at) - hurt(trial))
+  }, 0)
 }
 const JUDGED = new WeakMap<Evaluator, Map<EmpireId, Judged>>()
 /** The chance that the land an empire has won stays won: rivals who take it back lose nothing by it for long. */
@@ -835,7 +854,8 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
   }
   return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
     if (i >= looked) return n + chance * ((losses.least.get(area) ?? 0) - SLACK)
-    const loss = (lost[i] ??= all - taken(area, by))
+    // Nobody is better off for losing one: where the forecast says so, by an area in disorder that keeps a religion away, order can be brought as well.
+    const loss = (lost[i] ??= WEIGHTS.takers ? Math.max(0, all - taken(area, by)) : all - taken(area, by))
     losses.least.set(area, Math.min(loss, losses.least.get(area) ?? Infinity))
     return n + chance * loss
   }, 0)

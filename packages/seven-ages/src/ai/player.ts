@@ -203,8 +203,8 @@ interface Marched { moves: PlanMove[]; state: GameState; worth: number; made: bo
 let marched: Marched[] | null = null
 /**
  * The marches worth playing out: the best for each number of units that stay in the capital, or where most of the empire stands, and staying put. A few units
- * more or less elsewhere say little, but what stays there is what a rival looks at first. The Akkadians left one Spear with their capital for four
- * areas (30 Dec 2026), as the danger by itself was told by who stands next door; played out, the rival took it on the same turn 32 times in 40.
+ * more or less elsewhere say little, but what stays there is what a rival looks at first. It used to leave one unit with the
+ * capital to take four areas at once, as the danger was told by who stands next door.
  */
 function marchPlans(state: GameState, me: PlayerId, id: EmpireId, tried: Marched[]): MarkerPlan[] {
   const { units, empires } = state.game

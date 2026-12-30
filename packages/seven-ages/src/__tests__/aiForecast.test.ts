@@ -71,7 +71,7 @@ describe('a rival with a Strategist', () => {
         for (let i = 0; i < 6; i++) put(`t${i}`, theirs.id, far)
         put('m0', mine.id, over)
         put('m1', mine.id, home)
-        g.leaders = { l1: { id: 'l1', counter: 'l1', name: 'Tuthmosis III', types, named: true, empireId: theirs.id, area: far } } as unknown as typeof g.leaders
+        g.leaders = { l1: { id: 'l1', counter: 'l1', name: 'Somebody', types, named: true, empireId: theirs.id, area: far } } as unknown as typeof g.leaders
       })
       return tuned({ ...WEIGHTS, onward }, () => attackOn(readingContext(s), home, mine.id).odds)
     }

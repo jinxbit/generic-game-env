@@ -47,7 +47,7 @@ const CLOSE_GLORY = 5
 const FIRST_COUNTS = 0.5
 /**
  * For a march it counts as one deal more, whatever their number: it tells the danger by who stands next door, which is what the deals are played for. At half its
- * value it put the Akkadians' march to four areas 29 glory ahead, and the capital lost in 33 deals of 36 didn't make up for that.
+ * value a march that emptied the capital stayed ahead, though the capital was lost in nearly every deal.
  */
 const FIRST_OF_MARCHES = 1
 /** Dropped after a deal when it lies this far behind (glory). */
@@ -141,7 +141,7 @@ const INSTEAD: MarkerFace[] = ['manoeuvre', 'civilise', 'destiny', 'production',
  * one 59 of 64 (30 Dec 2026).
  *
  * `bold`: an army near the player's land marches, whatever was guessed. People don't choose as the computer does, and of the empires with three units or more
- * beside an enemy half played a Manoeuvre. The Egyptians were always thought to civilise, and so the Akkadians never saw them come.
+ * beside an enemy half played a Manoeuvre. Always thought to do something else, such an army was never seen to come.
  */
 function facesGuessed(s: GameState, me: PlayerId, seed: number, choose: Choose, bold: boolean): GameState {
   const { step, markers } = s.game

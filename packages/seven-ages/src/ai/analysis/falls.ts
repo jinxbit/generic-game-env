@@ -157,8 +157,7 @@ export function attackOn(position: Ctx, area: AreaId, id: EmpireId, arming = fal
 
 /**
  * Attacks of units with a Strategist, who march, fight and march again (06.074): into an area next door that somebody holds and from there into this one. A
- * person's Egyptians took Palestine from a lone Spear and the Akkadian capital behind it in one Manoeuvre, and the danger had been told by the first
- * march alone (30 Dec 2026). One stays in the area between, and of those who fought there one is lost for every two it was held by.
+ * capital behind an area with a lone unit can fall to one Manoeuvre, and the danger had been told by the first march alone (30 Dec 2026). One stays in the area between, and of those who fought there one is lost for every two it was held by.
  */
 function marchOn(ctx: Ctx, area: AreaId, id: EmpireId): Attack[] {
   const m = ix(ctx)

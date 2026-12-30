@@ -45,7 +45,7 @@ import { matchingColour } from './colours.ts'
 import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
-import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, lasted, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
+import { countsFor, type Aim, foothold, footing, forecast, goesByRecord, homeless, MEASURED, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
 import { type Attack, attackOn, dearTo, falls, tooOpen, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
@@ -54,7 +54,7 @@ import { bound, wayIn } from './goals/strike.ts'
 import { bestEvent, bestReaction } from './events.ts'
 import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
-import { lasting as brieflyBy, prospectsOf } from './goals/life.ts'
+import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
@@ -756,8 +756,6 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
 }
 const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id === 'kingdom' ? null : (ctx.g.empires[id]?.owner ?? null))
 
-/** Over how many of the Harvests left a glory more or less at each of them counts: with WEIGHTS.persists as measured (`lasted`), whoever earns it. */
-const lasting = (turns: number): number => (WEIGHTS.persists ? SETTLES * lasted(turns) : brieflyBy(turns))
 /**
  * Glory at a Harvest that rivals lose from one position to another, each player's by what it counts for (./analysis/potential.ts `sharesOf`). It is counted
  * over the `turns` left, but a place in Money taken from them lasts one Harvest: an empire that saves to hold it builds nothing (the Celts of the review).
@@ -766,7 +764,7 @@ function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
   const shares = sharesOf(ctx, me)
   const brief = WEIGHTS.sense * (1 - 1 / Math.max(1, lasting(turns)))
   // What a religion hands them lasts, as the forecast has it for the empire's own part: counted for less here, an adoption that feeds the leader more than itself passed.
-  const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * lasted(turns)) / Math.max(1, lasting(turns)) - 1)
+  const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * turns) / Math.max(1, lasting(turns)) - 1)
   const paid = (at: Ctx) => {
     const by = new Map<PlayerId, number>()
     for (const e of Object.values(at.g.empires)) if (shares.has(e.owner)) by.set(e.owner, (by.get(e.owner) ?? 0) + gloryNow(at, e) - brief * moneyGlory(at, e) + (lasts ? lasts * faithGlory(at, e) : 0))
@@ -789,7 +787,7 @@ function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
 function kin(ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): (then: Ctx) => number {
   // What its own action takes from them, like the most areas somewhere, or a place in a religion, which lasts: the forecast of the empire that acts doesn't see
   // it any more once it is done.
-  const [brief, long] = [lasting(turns), Math.max(lasting(turns), SETTLES * lasted(turns))]
+  const [brief, long] = [lasting(turns), Math.max(lasting(turns), SETTLES * turns)]
   const rate = (at: Ctx) => empiresOf(at, me).reduce((n, e) => {
     if (e.id === id) return n
     const faith = faithGlory(at, e)

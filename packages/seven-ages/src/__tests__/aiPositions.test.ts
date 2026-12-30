@@ -85,7 +85,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, campaign: 1, whole: 1, policing: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, whole: 1, policing: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -358,8 +358,9 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   })
 
   // Turn 38: nine units stood on Sikhote for 20 turns while one Knight held Shansi, the homeland they had lost, three marches away. Played on from here
-  // for six turns, taking up the march brought their player 74 glory against 50.
+  // for six turns, taking up the march brought their player 74 glory against 50. Over 91 whole games' deals `campaign` cost 2.4 glory a player, so it stays off.
   it('the Zhou set out for their homeland though it takes three marches', () => {
+    WEIGHTS.campaign = 1
     const s = at(2575)
     const zhou = Object.values(s.game.empires).find((e) => e.name.startsWith('Zhou'))!
     const marker = { id: 'zhou-now', owner: zhou.owner, face: 'manoeuvre', empireId: zhou.id, flipped: false, usedAs: null }

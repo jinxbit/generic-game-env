@@ -27,7 +27,7 @@
 // `.ts` extensions on relative imports and never import React here.
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
-import { answerArtefact } from './engine/artefactChoices.ts'
+import { answerArtefact, dropPointlessChoices } from './engine/artefactChoices.ts'
 import { setCanal } from './engine/coasts.ts'
 import { askReaction, react } from './engine/reactions.ts'
 import { answerNineLives, placeReserve } from './engine/cardEventsReact.ts'
@@ -449,6 +449,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   if (!waitingOnOthers(g)) tradeAfterEvents(ctx)
   sweepTributes(ctx)
   discardSpentArtefacts(ctx)
+  dropPointlessChoices(ctx)
   settleStackTops(g)
   return withEnvelope(state, g)
 }
@@ -1212,6 +1213,7 @@ function eliminate(state: GameState, playerId: PlayerId, random: Random): GameSt
     leaveGame(ctx, playerId, before, { passReaction: (c, p) => answerReaction(c, p, undefined), passWindow: passOn })
     sweepTributes(ctx)
     discardSpentArtefacts(ctx)
+    dropPointlessChoices(ctx)
     settleStackTops(g)
     return withEnvelope({ ...state, turnOrder: ctx.seats }, g)
   }

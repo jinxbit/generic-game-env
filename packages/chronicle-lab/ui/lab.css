@@ -220,8 +220,8 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .glory-bar label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 /* 16px: a smaller box makes an iPhone zoom in on it. */
 .glory-bar select { flex: 1; min-width: 0; height: 44px; font-size: 16px; background: #fff; }
-.glory-bar nav { display: flex; gap: 3px; margin-top: 8px; }
-.glory-bar nav > * { flex: 1; min-width: 0; line-height: 38px; text-align: center; border-radius: 4px; text-decoration: none; font-variant-numeric: tabular-nums; }
+.glory-bar nav { display: flex; gap: 3px; margin-top: 8px; overflow-x: auto; }
+.glory-bar nav > * { flex: 1; min-width: 22px; line-height: 38px; text-align: center; border-radius: 4px; text-decoration: none; font-variant-numeric: tabular-nums; }
 .glory-bar nav a { background: #fff; box-shadow: inset 0 0 0 1px #c8c6c0; color: #1d1d1f; font-weight: 600; }
 .glory-bar nav a[aria-current] { background: #23262d; color: #fff; }
 .glory-bar nav span { color: #a9a69d; }
@@ -230,8 +230,8 @@ table.coverage th { white-space: normal; max-width: 180px; vertical-align: botto
 .glory .add-empire { display: block; width: 100%; min-height: 44px; margin: 0 0 16px; font-size: 16px; background: #fff; }
 .glory ul { margin: 4px 0; padding-left: 18px; }
 .glory li { margin: 3px 0; }
-.glory-rates { display: flex; gap: 3px; margin: 10px 0 16px; max-width: 560px; }
-.glory-rates > div { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: center; font-size: 13px; }
+.glory-rates { display: flex; gap: 3px; margin: 10px 0 16px; max-width: 560px; overflow-x: auto; }
+.glory-rates > div { flex: 1; min-width: 22px; display: flex; flex-direction: column; text-align: center; font-size: 13px; }
 .glory-rates .column { position: relative; height: 96px; border-bottom: 1px solid #8a877f; }
 .glory-rates i { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 3px 3px 0 0; background: #dcdad3; }
 .glory-rates i.own { left: 22%; right: 22%; background: #1c7a8c; }

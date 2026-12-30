@@ -1,0 +1,20 @@
+{
+  "id": "governments-mac",
+  "title": "Governments from neighbours, with what Autocracy costs",
+  "code": "e3f58a51+p520",
+  "first": 9470001,
+  "deals": 60,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "govern": 1
+  },
+  "b": {
+    "govern": 0
+  }
+}

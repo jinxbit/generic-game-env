@@ -27,7 +27,7 @@ import { policingUnits } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
-import { allowedCounterSets, artefactLabel, nativesAreas, picksStart, setupSpecialChoices, startAge, startBeside, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, nativesAreas, picksStart, secondColourNote, setupSpecialChoices, startAge, startBeside, startOptions } from '../../engine/start.ts'
 import { FORT_COST } from '../../data/progress.ts'
 import { CE_ID_BASE } from '../../data/cards/ce/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
@@ -1369,6 +1369,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
   const age = startAge(t.ctx, card)
   if (!('age' in age)) return inHand ? <p className="text-[11px] text-rose-300">{age.problem}</p> : null
   const sets = allowedCounterSets(t.ctx, t.me!)
+  const colourNote = secondColourNote(t.ctx, t.me!)
   const counterSet = t.startColour && sets.includes(t.startColour) ? t.startColour : sets[0]
   // "-2 or Goths" (rules version 61): level with that empire, or by the set-up number.
   const besides = startBeside(t.ctx, card)
@@ -1405,6 +1406,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
           </button>
         ))}
       </div>
+      {colourNote && <p className="mt-1 text-[11px] text-neutral-400">{colourNote}</p>}
       {!card.empire.startRule && picksStart(t.ctx, card) ? (
         <StartAreasPicker t={t} card={card} counterSet={counterSet} extra={extra} />
       ) : card.empire.startRule ? (

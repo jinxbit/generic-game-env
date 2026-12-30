@@ -1557,12 +1557,14 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * (`GameData.unconditionalGold`, AMBIG-260).
  * Version 65 lets Infiltration play a Vizier (`GameData.infiltratedVizier`,
  * AMBIG-280).
+ * Version 66 keeps a player who has run out of their own colour to one second
+ * colour until its three sets are used (`GameData.secondColour`, AMBIG-300).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V64`), so a game replays exactly as it was played.
+ * `V6`-`V65`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 65,
+  rulesVersion: 66,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1643,6 +1645,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 63) game.guerillasEverywhere = true
     if (lobby.rulesVersion >= 64) game.unconditionalGold = true
     if (lobby.rulesVersion >= 65) game.infiltratedVizier = true
+    if (lobby.rulesVersion >= 66) game.secondColour = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1890,3 +1893,6 @@ export const gameDefinitionV63: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 64 — Infiltration could not play a Vizier: it found the discard pile empty. Kept registered so games started under it still replay. */
 export const gameDefinitionV64: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 64 }
+
+/** Rules version 65 — a player out of their own colour could take any free set of a colour that is nobody's, the strongest shade each time. Kept registered so games started under it still replay. */
+export const gameDefinitionV65: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 65 }

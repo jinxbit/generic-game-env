@@ -262,7 +262,8 @@ Chinese for the endgame.
   the big number); choose a counter set; *Start Egyptians*.
 - **Expected:** only cards that can start now are green / offered (03.004-03.006),
   showing "enters at level N". Counter sets offered are free ones, your
-  dedicated colour first (03.002, 03.007). The set-up build opens.
+  dedicated colour first (03.002, 03.007); with all three of those in use, a
+  second colour, whose other shades then come next (AMBIG-300). The set-up build opens.
 
 ### C2 (R) Set-up build as a plan
 - **Steps:** click Egypt (pink) → the ring opens with priced units; add 3 units,

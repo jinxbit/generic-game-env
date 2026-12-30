@@ -1246,6 +1246,18 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   (`GameData.infiltratedVizier`) it takes the card that was on top before the
   Infiltration was discarded (Lior, 30 Dec 2026). A Vizier picked up that way
   can't be played in the same action either (AMBIG-20).
+- **AMBIG-300 (a second colour, rules version 66).** 03.007 lets a player whose
+  own colour has no free set take any free set of a colour that is nobody's, so
+  they could take the dark, strongest shade of one colour after another. Lior,
+  30 Dec 2026: the new colour commits them, and their next two empires get its
+  other shades. From version 66 (`GameData.secondColour`):
+  - The commitment is read from the map: a player is committed to a spare colour
+    while an empire of theirs wears it. If all of those have fallen, they choose
+    a colour again.
+  - A set of their own colour that comes free still goes first (03.007).
+  - The other players leave that colour alone while another one is free, so
+    that its other shades are still there. With no other colour left, they share.
+  - New Dynasty's new counters follow the same choice.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -58,7 +58,7 @@ import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
-import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
+import { alsoPlacing, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
@@ -99,7 +99,7 @@ function lastTurn({ g, opts }: Ctx): boolean {
 }
 
 /** A part of its thinking that needs nothing of the other parts. `after`: the plan starts from where this action leads, such as with a leader or without. */
-export type Piece = Rehearsal | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+export type Piece = Rehearsal | Guess | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
 
 /** One action tried for one empire, or for a marker in front of the player, before the markers are shared out. */
 interface Look { kind: 'look'; empireId: EmpireId | null; action: ActionKind }
@@ -175,7 +175,7 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
     pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
   }
   const plans = markerPlans(state, playerId, ahead)
-  if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans)
+  if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
   return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
 
@@ -222,6 +222,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
   if (piece.kind === 'look') return look(state, playerId, piece)
+  if (piece.kind === 'guess') return guess(state, playerId, piece, chooseMove, seed)
   return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, outcome, seed)
 }
 

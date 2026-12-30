@@ -1,0 +1,20 @@
+{
+  "id": "marches-mac",
+  "title": "Marches played out first, five players",
+  "code": "cf869665",
+  "first": 9460001,
+  "deals": 60,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "marches": 3
+  },
+  "b": {
+    "marches": 0
+  }
+}

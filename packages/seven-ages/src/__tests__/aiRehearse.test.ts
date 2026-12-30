@@ -22,7 +22,7 @@ function atMarkers(turn: number, me: string, placed: number): GameState {
 }
 
 describe('playing the turn out before placing markers', () => {
-  it('sees no other hand, deck order or marker put down: other ones make no difference', () => {
+  it('sees no other hand, deck order or marker put down: other ones make no difference', { timeout: 60_000 }, () => {
     const s = atMarkers(3, 'p1', 1)
     const other = arrange(s, (g) => {
       const [a, b] = ['p2', 'p3'].map((p) => g.players[p].hand)

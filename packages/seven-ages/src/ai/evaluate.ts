@@ -328,7 +328,7 @@ export class Evaluator {
 
   /** What `gone` of an empire's units and what they could have done are worth, one of them holding an area if `area` goes with them. */
   unitsLost(id: EmpireId, gone: number, area = false): number {
-    const work = WEIGHTS.purpose ? this.workOf(id) : null
+    const work = WEIGHTS.useful ? this.workOf(id) : null
     if (!work) return gone * WEIGHTS.unit * this.early()
     const spare = (this.base.g.empires[id] ? Object.values(this.base.g.units).filter((u) => u.empireId === id).length : 0) - work.hold
     return Math.max(0, worthOf(work.jobs, spare) - worthOf(work.jobs, spare - gone + (area ? 1 : 0)))
@@ -703,7 +703,7 @@ export class Evaluator {
     add('land', early * (WEIGHTS.land * lands + WEIGHTS.foothold * Math.min(4, lands)))
     add('cities', early * WEIGHTS.city * cities)
     // Units are worth what they could still do from here, less their upkeep; one that has nothing to do is only that (./units.ts).
-    const work = WEIGHTS.purpose ? this.workOf(e.id) : null
+    const work = WEIGHTS.useful ? this.workOf(e.id) : null
     add('income', early * WEIGHTS.income * (income - Math.max(0, units - income) - (work ? units : 0)))
     add('units', work ? (units ? (worthOf(work.jobs, units - work.hold) * might) / units : 0) : early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
     // On an island nothing goes anywhere without a ship, and one alone is soon lost to a storm or a rival's fleet.

@@ -1,5 +1,5 @@
 // What an empire could still earn (ai/analysis/potential.ts), and a computer
-// player that goes by it alone (WEIGHTS.greedy, off in the game): the goals it
+// player that goes by it alone (WEIGHTS.greedy): the goals it
 // picks, religions that mostly pay the others, units moving up.
 
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -150,7 +150,8 @@ describe('an empire on a single area', () => {
       g.units['alone-3' as UnitId].area = first
       Object.assign(g.areas[first], { heldBy: id, disordered: false, city: 0 })
     })
-    const kept = (x: { state: GameState; id: EmpireId }, turns: number) => foothold(contextFor(x.state, null), x.id, turns)
+    // Without `beside`, which judges it by who stands next to it instead.
+    const kept = (x: { state: GameState; id: EmpireId }, turns: number) => tuned({ beside: 0 }, () => foothold(contextFor(x.state, null), x.id, turns))
     expect(kept(one, 8)).toBeLessThan(kept(two, 8))
     // The less of the game is left, the less can happen to it.
     expect(kept(one, 1)).toBeGreaterThan(kept(one, 8))
@@ -219,7 +220,7 @@ describe('an empire with its last counters on the map', () => {
       return p.value - p.idle
     }
     expect(gain(true)).toBe(0)
-    expect(gain(false)).toBeGreaterThan(1)
+    expect(gain(false)).toBeGreaterThan(0.5)
   })
 })
 

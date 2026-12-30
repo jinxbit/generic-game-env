@@ -35,7 +35,9 @@ function spent(units = 4, edit: (g: GameData, id: EmpireId, home: AreaId) => voi
       g.units[id] = { id, empireId: mine.id, type: 'spear', set: mine.counterSet, area: home, mp: 0 }
     }
     Object.assign(g.areas[home], { heldBy: mine.id, disordered: true, city: 0 })
-    Object.assign(g.empires[mine.id], { startedTurn: 1, level: 0, money: 0, homeland: null, capital: null, cardArtefacts: [], plusGo: 0 })
+    // It lost its homeland: one without any counts as still to choose it.
+    const lost = Object.keys(g.areas).find((a) => g.areas[a].heldBy && g.areas[a].heldBy !== mine.id)!
+    Object.assign(g.empires[mine.id], { startedTurn: 1, level: 0, money: 0, homeland: lost, capital: null, cardArtefacts: [], plusGo: 0 })
     edit(g, mine.id, home)
   })
   return { state, me, id: mine.id }

@@ -43,7 +43,7 @@ const likelihood = (danger: number) => (WEIGHTS.calm ? 0.4 * danger * danger : d
  * The same for a force no stronger than the defence, which is no threat but not nothing either: more units may come, or a good card. Counted in 9 games
  * (28 Dec 2026): of 192 capitals whom nobody was strong enough to take, 7% fell within three turns where a rival was just short, 2% where it was far from it.
  */
-const slight = (lead: number, home: boolean) => (lead > 0 ? 0 : Math.max(WEIGHTS.nearly, home && WEIGHTS.purpose ? AT_HOME : 0) * winOdds(lead))
+const slight = (lead: number, home: boolean) => (lead > 0 ? 0 : Math.max(WEIGHTS.nearly, home && WEIGHTS.useful ? AT_HOME : 0) * winOdds(lead))
 /** That chance for a homeland or capital where units are worth what they do: "security of the homeland may want to have units as well" (Lior, 28 Dec 2026). */
 const AT_HOME = 0.12
 

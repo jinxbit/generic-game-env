@@ -880,7 +880,7 @@ const WAYS: Partial<Record<ActionKind, Partial<Weights>[]>> = {
   // To spread for glory rather than to stand at a strong empire's border; and further ahead.
   manoeuvre: [{ pressure: 0 }, { pressure: 0, horizon: 6, alike: 1 }, STRIKE],
   // To build only what has work to do; an army for what is further off; or to save.
-  production: [{ purpose: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
+  production: [{ useful: 1 }, { unit: 2.5, money: 0 }, { unit: 0 }],
   // For the religion it goes for; to stay out of religion, or leave one that mostly feeds the others; and to grow cities, which temples count by.
   civilise: [DEVOUT, ORDER, { fed: 0 }, { temples: 0.5 }, { rivals: 2, front: 2 }, { city: 0.6 }],
 }
@@ -1601,6 +1601,8 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
     const beside = !WEIGHTS.apart ? 0 : now.g.players[me].hand.filter((c) => c !== action.cardId && cardById(c).empire.starts.some((a) => lands.has(a) || (ix(now).neighbours.get(a) ?? []).some((b) => lands.has(b)))).length
     // Nor in the land that an empire from the hand is to be scored for soon: the player's own Pirates had filled India the turn before its Mauryans came.
     const spoilt = WEIGHTS.sense * now.g.players[me].hand.filter((c) => c !== action.cardId && comingSoon(now, c) && wantsLand(now, c, lands)).length
+    // One that no battle leaves on the map isn't started, however many places are free.
+    const stands = ends.some((end) => end.game.empires[id])
     let [glory, value, real] = [-beside * ends.length, 0, 0]
     for (const end of ends) {
       const then = readingContext(end)
@@ -1615,7 +1617,7 @@ function bestStart(state: GameState, me: PlayerId, ev: Evaluator, turns: number,
       // near to India as Oxiana, and a little danger there sent the Aryans north in 28 of 35 games, for 35 glory instead of 41 (iPad games, 29 Dec 2026).
       if (WEIGHTS.whole && !WEIGHTS.paces) real += earned(tuned({ paces: 1 }, () => onceFor(then, ['promise', id, turns], () => potentialOf(then, id, turns).value))) - earned(promise)
     }
-    return [{ action, glory: glory / ends.length, place: (glory + real) / ends.length, weak: picky && turns >= NEWCOMER_NEEDS && value / ends.length < POOR * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns) }]
+    return [{ action, glory: glory / ends.length, place: (glory + real) / ends.length, weak: !stands || (picky && turns >= NEWCOMER_NEEDS && value / ends.length < POOR * (WEIGHTS.sense ? Math.min(turns, MEASURED) : turns)) }]
   })
   // A strong blow that earns nothing of its own is no reason to refuse the good starts beside it: the Thracians in Thracia kept the Numidians in the hand.
   return found.sort((a, b) => WEIGHTS.sense * (Number(a.weak) - Number(b.weak)) || b.place - a.place)[0] ?? null

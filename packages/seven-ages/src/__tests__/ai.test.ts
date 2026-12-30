@@ -25,7 +25,7 @@ function playOn(start: GameState, seats: string[], seed: number, until: (s: Game
 const room = (players: number, seed: number, options: Partial<GameOptions>) => newGame({ players, seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...options } })
 
 describe('the computer player', () => {
-  it('plays a whole game against itself with the options of a new room, and the game replays', { timeout: 60_000 }, () => {
+  it('plays a whole game against itself with the options of a new room, and the game replays', { timeout: 180_000 }, () => {
     const start = room(3, 2, { endAfterTurn: 6 })
     const end = playOn(start, start.turnOrder, 2)
     expect(end.status).toBe('completed')

@@ -21,6 +21,7 @@ import { ChroniclePanel } from './ChroniclePanel.tsx'
 import { HandList } from './HandCard.tsx'
 import { MovePanel, RadialUnits } from './MovePanel.tsx'
 import { mapArrows, useMovePlan } from './useMovePlan.ts'
+import { ReplayBar } from './table/BestMove.tsx'
 import { MapTable } from './table/MapTable.tsx'
 import { swatch } from './counterStripes.tsx'
 
@@ -40,6 +41,16 @@ function stepText(state: GameState): string {
 }
 
 export function GameView(props: GameViewProps<GameData, GameOptions, GameAction>) {
+  const replay = props.platform?.replay
+  if (replay)
+    return (
+      <>
+        <div className="min-h-0 flex-1">
+          <MapTable {...props} />
+        </div>
+        <ReplayBar replay={replay} name={(id) => props.players.find((p) => p.id === id)?.display_name ?? id} />
+      </>
+    )
   if (props.platform) return <MapTable {...props} />
   return <PageView {...props} />
 }

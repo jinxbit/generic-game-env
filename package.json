@@ -16,6 +16,7 @@
     "seed:preview": "vitest run --config vitest.seed.config.ts",
     "lab": "node --experimental-strip-types --no-warnings=ExperimentalWarning packages/chronicle-lab/src/cli.ts",
     "train": "node --experimental-strip-types --no-warnings=ExperimentalWarning packages/chronicle-lab/src/training/train.ts",
+    "exam": "node --experimental-strip-types --no-warnings=ExperimentalWarning packages/chronicle-lab/src/exam/sit.ts",
     "lab:ui": "vite --config packages/chronicle-lab/vite.config.ts"
   },
   "dependencies": {

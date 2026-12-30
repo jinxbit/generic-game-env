@@ -9,6 +9,7 @@ import { chooseMove } from '../ai/player.ts'
 import { cardById } from '../data/cards/index.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { newGame, play, simplestMove, testRandom } from '../testing.ts'
+import { turnDone } from '../view/table/bestMove.ts'
 import { GameView } from '../view/GameView.tsx'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -142,6 +143,72 @@ describe('"Bad move" beside Why', () => {
     cleanup()
     show(['p2', 'p3'])
     await expect(walk((p) => badMove(p) !== null)).rejects.toThrow('no such step')
+  })
+})
+
+describe('"Best move"', () => {
+  const star = (p: HTMLElement) => within(p).queryByRole('button', { name: 'Best move' })
+
+  it('says of anybody’s action that it was the best, whole', async () => {
+    const reportMove = vi.fn<NonNullable<PlatformSlots['reportMove']>>().mockResolvedValue({ ok: true })
+    show(['p2', 'p3'], { reportMove })
+    const panel = await walk((p) => star(p) !== null && within(p).queryByRole('button', { name: 'Why' }) !== null)
+    fireEvent.click(star(panel)!)
+    expect(within(panel).queryByRole('button', { name: 'Play it again' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'What was played' }))
+    await waitFor(() => expect(within(panel).getByText(/Saved as the best move/)).toBeTruthy())
+    const { from, to, notes } = reportMove.mock.calls[0][0]
+    expect(['p2', 'p3']).toContain((notes as { player: string }).player)
+    expect(live.actionHistory[from].action.type).toMatch(/PLACE_MARKERS|FLIP/)
+    expect(to).toBeGreaterThanOrEqual(from)
+  })
+
+  it('plays the turn again from its beginning, for the seat it was', async () => {
+    const startReplay = vi.fn<NonNullable<PlatformSlots['startReplay']>>().mockResolvedValue({ ok: true })
+    show(['p2', 'p3'], { startReplay })
+    const panel = await walk((p) => star(p) !== null)
+    fireEvent.click(star(panel)!)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Play it again' }))
+    await waitFor(() => expect(startReplay).toHaveBeenCalled())
+    const { from, playerId, notes } = startReplay.mock.calls[0][0]
+    expect(notes).toMatchObject({ best: 'replayed', player: playerId })
+    expect((notes as { instead: unknown[] }).instead[0]).toBe(live.actionHistory[from])
+  })
+
+  it('is on the map while the game waits for you, from the start of your turn', async () => {
+    const startReplay = vi.fn<NonNullable<PlatformSlots['startReplay']>>().mockResolvedValue({ ok: true })
+    show(['p2', 'p3'], { startReplay })
+    fireEvent.click(screen.getByRole('button', { name: 'Best move' }))
+    await waitFor(() => expect(startReplay).toHaveBeenCalled())
+    expect(startReplay.mock.calls[0][0]).toMatchObject({ playerId: 'p1', from: live.actionHistory.length })
+  })
+
+  it('knows when a turn is over: an action from its flipped marker to its end, or the choice of actions', () => {
+    let s = live
+    const random = testRandom(9)
+    const from = s
+    const over = () => turnDone(from, s, s.actionHistory.slice(from.actionHistory.length), 'p1')
+    expect(over()).toBe(false)
+    for (let i = 0; i < 200 && !over(); i++) s = play(s, chooseMove(s, pendingOf(s.game)[0]), random)
+    expect(over()).toBe(true)
+    expect(s.game.turn).toBe(from.game.turn)
+    expect(s.actionHistory.slice(from.actionHistory.length).filter((x) => /^(FLIP|PASS_ACTION)$/.test(x.action.type))).toHaveLength(1)
+  })
+
+  it('is saved, then gone on from or left, under the table', async () => {
+    const replay = { playerId: 'p2', moves: live.actionHistory.slice(-1), done: true, answering: null, error: null, undo: () => {}, save: vi.fn().mockResolvedValueOnce({ ok: false, error: 'no line' }).mockResolvedValue({ ok: true }), takesBack: 3, playOn: vi.fn(), leave: vi.fn() }
+    show(['p2', 'p3'], { replay })
+    const bar = screen.getByRole('region', { name: 'Best move' })
+    fireEvent.change(within(bar).getByRole('textbox'), { target: { value: 'It keeps the capital.' } })
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save as best move' }))
+    await waitFor(() => expect(within(bar).getByText('no line')).toBeTruthy())
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save as best move' }))
+    await waitFor(() => expect(within(bar).getByText(/takes back the last 3 moves/)).toBeTruthy())
+    expect(replay.save).toHaveBeenLastCalledWith('It keeps the capital.')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Go on from this move' }))
+    expect(replay.playOn).toHaveBeenCalled()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Back to the game' }))
+    expect(replay.leave).toHaveBeenCalled()
   })
 })
 

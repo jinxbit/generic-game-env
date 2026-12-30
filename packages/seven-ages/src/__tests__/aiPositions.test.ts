@@ -35,6 +35,7 @@ import ipad14 from './fixtures/positions/ipad-9000014.json' with { type: 'json' 
 import ipad17 from './fixtures/positions/ipad-9000017.json' with { type: 'json' }
 import ipad3 from './fixtures/positions/ipad-9220003.json' with { type: 'json' }
 import ipad9 from './fixtures/positions/ipad-9240009.json' with { type: 'json' }
+import elamites from './fixtures/positions/elamites-desert.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -409,5 +410,17 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     // And "Why" tells of the march it makes, whichever of its ways of planning came up with it.
     const told = explain(s, 'p1', move).choices.find((c) => c.about.startsWith('Which march'))!
     expect(told.options[0]).toMatchObject({ chosen: true, text: expect.stringMatching(/ to Syria.* with David/) })
+  })
+
+  // Turn 4: four of five Spears went into the desert of Makram one after the other, with Parthia free next door. It was the only march of that plan the glory
+  // ahead was asked about, and a second area, even a desert, counted as safety.
+  it('the Elamites march to Parthia, not into the desert', () => {
+    const { map } = newGame({ players: 2, options: { ...NEW_ROOM_OPTIONS, map: 'ce' } }).game
+    const kept = JSON.parse(gunzipSync(Buffer.from(elamites.state, 'base64')).toString()) as GameState
+    const s: GameState = { ...kept, game: { ...kept.game, map } }
+    expect(standing(s, 'Elamites')).toEqual({ persia: 5 })
+    const units = standing(play(s, chooseMove(s, 'p2'), 0), 'Elamites')
+    expect(units.parthia).toBeGreaterThanOrEqual(1)
+    expect(units.makram ?? 0).toBe(0)
   })
 })

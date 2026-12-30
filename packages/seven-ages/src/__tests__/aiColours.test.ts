@@ -5,6 +5,7 @@ import { chooseMove } from '../ai/player.ts'
 import { matchingCounterSet } from '../ai/colours.ts'
 import { NEW_ROOM_OPTIONS, pendingOf, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
+import type { Empire } from '../types.ts'
 
 const RED = '#ef4444', BLUE = '#3b82f6', GREEN = '#22c55e', YELLOW = '#eab308', PURPLE = '#a855f7', ORANGE = '#f97316', CYAN = '#06b6d4'
 
@@ -50,5 +51,18 @@ describe('the counters of a computer player', () => {
   it('are of the nearest shade still free', () => {
     const s = arrange(choosing([BLUE, RED]), (g) => (g.players.p1.colour = 'blue'))
     expect(matchingCounterSet(s, 'p1')).toBe('blue-striped')
+  })
+
+  it('keep to a second colour once it is taken', () => {
+    const wearing = (...sets: string[]) =>
+      arrange(choosing([BLUE, RED]), (g) => {
+        g.players.p1.colour = 'blue'
+        for (const id of sets) g.empires[id] = { id, owner: 'p1', counterSet: id } as Empire
+      })
+    const blues = ['blue-light', 'blue-striped', 'blue-dark']
+    const second = matchingCounterSet(wearing(...blues), 'p1')!
+    expect(second).toMatch(/^purple/)
+    // Orange is the last it would choose; having it, it takes the rest of it.
+    expect(matchingCounterSet(wearing(...blues, 'orange-dark'), 'p1')).toMatch(/^orange/)
   })
 })

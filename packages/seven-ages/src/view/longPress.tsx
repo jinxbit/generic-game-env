@@ -26,6 +26,8 @@
 // it; a tap on the top one closes just that one, a drag scrolls it. In a
 // preview a tap closes the popups first and the preview only when there are
 // none. A touch on the table closes them all, and presses what it touches.
+// Controls marked `data-press-live` in a popup (./table/ReactionAsk.tsx) are
+// pressed by a tap, which leaves the popup open, unless the tap closed one over it.
 
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { setTouchPlacement, Tooltip, type TouchPlacement } from './tooltip.tsx'
@@ -108,9 +110,9 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
       closeTo(own)
       if (!target || !zoneOf(target)) return
       if (popup) {
-        // Nothing in a popup can be pressed; a tap closes it, unless this touch closed one over it.
-        swallow = true
-        if (!over) tapped = own
+        // Only marked controls in a popup can be pressed; a tap elsewhere closes it, unless this touch closed one over it.
+        swallow = over || !target.closest('[data-press-live]')
+        if (swallow && !over) tapped = own
       } else if (over && !root.current?.contains(target)) swallow = true
       if (e.touches.length !== 1) return void (tapped = null)
       const p = e.touches[0]

@@ -5,7 +5,9 @@
 // tells that by the length of the log. In a step several players answer at
 // once, another's answer lengthens the log too, but changes nothing about the
 // question: a computer player's commitment arriving a second into a battle
-// would empty the player's own.
+// would empty the player's own. Nor does saying when to be asked about a
+// reaction card (./table/ReactionAsk.tsx) move the game on: half a choice, and
+// the pop-up it was said in, stay.
 
 import type { GameState } from '../rules.ts'
 import type { GameAction, PlayerId } from '../types.ts'
@@ -36,13 +38,14 @@ function alongside(state: GameState, me: PlayerId): GameAction['type'] | null {
 
 /**
  * What `me` is choosing at, to tell a half-made choice of theirs from a stale one: the player, and the length of the log less the
- * others' answers to the same question at its end. The player too, because at a shared device the next one answers that question on
+ * others' answers to the same question, and anyone's ASK_REACTION, at its end. The player too, because at a shared device the next one answers that question on
  * the same page, and must not find the last one's secret choice there.
  */
 export function choiceMark(state: GameState, me: PlayerId | null): string {
   const history = state.actionHistory
   let at = history.length
   const type = me && state.pendingPlayerIds.includes(me) ? alongside(state, me) : null
-  while (type && at > 0 && history[at - 1].action.type === type && history[at - 1].action.playerId !== me) at--
+  const skipped = (a: { type: string; playerId?: PlayerId | null }) => a.type === 'ASK_REACTION' || (type !== null && a.type === type && a.playerId !== me)
+  while (at > 0 && skipped(history[at - 1].action)) at--
   return `${me ?? ''}@${at}`
 }

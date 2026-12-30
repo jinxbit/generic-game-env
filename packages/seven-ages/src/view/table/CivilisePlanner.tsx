@@ -39,6 +39,7 @@ import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import { EmpireSides } from './EmpireSides.tsx'
+import { FaithRows } from './FaithRows.tsx'
 import { WhyNotButton } from './WhyNot.tsx'
 
 /** A button that picks an empire, with a band of its colour. */
@@ -317,7 +318,8 @@ export function blockedReasons(tried: { area?: AreaId; why: string }[], areaName
  * artefacts the rules would take now are offered, each on the empires it
  * could go on, the unlikely side folded (./EmpireSides.tsx); an empire it can't
  * go on is a greyed button whose pop-up (hover or tap) says why (Lior,
- * 24 Dec 2026). A cheap pre-filter with the engine's own `artefactProblem`,
+ * 24 Dec 2026). Heresy's empires are grouped by religion (./FaithRows.tsx).
+ * A cheap pre-filter with the engine's own `artefactProblem`,
  * then the plan's dry run (useCivilisePlan.ts `check`) on the first place
  * that passes it. An artefact for the map waits for its area like a named
  * leader (./leaderPlacing.ts): the areas are lit on the map and listed, and
@@ -439,6 +441,14 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
     unplace()
     setPick({ ...pick, on: null, area: null, second: null })
   }
+  const empireChoice = (x: Empire) =>
+    targets.get(card!.id)?.includes(x.id) ? (
+      <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => chooseEmpire(x.id)}>
+        {x.name}
+      </button>
+    ) : (
+      <WhyNotButton key={x.id} name={x.name} cant={`can’t take ${def!.name} now`} reasons={blocked.get(card!.id)?.get(x.id) ?? []} {...empireBtn(x)} />
+    )
   const where = target && onMap && !treaty ? placingAreas(t) : []
   return (
     <div className="flex w-full flex-col gap-2">
@@ -458,15 +468,8 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
             empires={empires}
             harmful={def!.colour === 'red'}
             can={(x) => Boolean(targets.get(card.id)?.includes(x.id))}
-            button={(x) =>
-              targets.get(card.id)?.includes(x.id) ? (
-                <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => chooseEmpire(x.id)}>
-                  {x.name}
-                </button>
-              ) : (
-                <WhyNotButton key={x.id} name={x.name} cant={`can’t take ${def!.name} now`} reasons={blocked.get(card.id)?.get(x.id) ?? []} {...empireBtn(x)} />
-              )
-            }
+            button={empireChoice}
+            rows={def!.id === 'heresy' ? (of) => <FaithRows ctx={ctx} me={t.me} of={of} button={empireChoice} /> : undefined}
           />
         </PickStep>
       )}

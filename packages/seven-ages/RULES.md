@@ -147,8 +147,10 @@ are structured data from rules version 2, and more of them run from version 8
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
 - **Wild card plan (convenience, no rules change).** A Wild card's owner may
-  say what it really is when placing it (press another action button with W
-  chosen) or later while it is face-down (`WILD_PLAN`). It is then offered
+  say what it really is when placing it or later while it is face-down
+  (`WILD_PLAN`). While choosing markers, an action whose marker is already on
+  another row is placed with the Wild card by itself, and W on a row keeps the
+  action it has (`view/table/markerChoice.ts`). It is then offered
   only at that action, so its owner is not asked at every other one; unset,
   it is offered at every action as the rulebook has it. The plan is as secret
   as the face. Old games never set one, so no rules version bump.
@@ -1246,6 +1248,18 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   (`GameData.infiltratedVizier`) it takes the card that was on top before the
   Infiltration was discarded (Lior, 30 Dec 2026). A Vizier picked up that way
   can't be played in the same action either (AMBIG-20).
+- **AMBIG-300 (a second colour, rules version 66).** 03.007 lets a player whose
+  own colour has no free set take any free set of a colour that is nobody's, so
+  they could take the dark, strongest shade of one colour after another. Lior,
+  30 Dec 2026: the new colour commits them, and their next two empires get its
+  other shades. From version 66 (`GameData.secondColour`):
+  - The commitment is read from the map: a player is committed to a spare colour
+    while an empire of theirs wears it. If all of those have fallen, they choose
+    a colour again.
+  - A set of their own colour that comes free still goes first (03.007).
+  - The other players leave that colour alone while another one is free, so
+    that its other shades are still there. With no other colour left, they share.
+  - New Dynasty's new counters follow the same choice.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

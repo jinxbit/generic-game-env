@@ -262,7 +262,8 @@ Chinese for the endgame.
   the big number); choose a counter set; *Start Egyptians*.
 - **Expected:** only cards that can start now are green / offered (03.004-03.006),
   showing "enters at level N". Counter sets offered are free ones, your
-  dedicated colour first (03.002, 03.007). The set-up build opens.
+  dedicated colour first (03.002, 03.007); with all three of those in use, a
+  second colour, whose other shades then come next (AMBIG-300). The set-up build opens.
 
 ### C2 (R) Set-up build as a plan
 - **Steps:** click Egypt (pink) → the ring opens with priced units; add 3 units,
@@ -1119,9 +1120,9 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 - **Steps:** Flip and act. Play Plague on Mesopotamia; as the Sumerians, cancel with Bad Augury. As the Egyptians (asked now), cancel the Bad Augury with God will protect (c113). Plague strikes: as the next player, choose where it goes next. Undo and let the Sumerians simply let it happen.
 - **Expected:** After Bad Augury the Egyptians are asked about it (“cancel with … It was played against Plague on Mesopotamia”). The cancelled cancel lets Plague through. If the card picked beats the leaders, Mesopotamia loses its cheapest unit and is disordered; the player to the left of the one who played it picks the next area: only held areas next to the last one, not chosen before. It goes on while the card beats the leaders.
 
-### R3 (E) The ↯ badge and “Don’t ask me about this” (AMBIG-21)
-- **Steps:** View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought. On Miracle Cure press “Don’t ask me about this”. Back as the Egyptians, flip and play Plague on Mesopotamia. Undo past the mute; press “Ask me again” instead, and play Plague again.
-- **Expected:** Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own button. Drought has two parts (cancel, and its own effect). Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it). Unmuted: they are asked again.
+### R3 (E) The ↯ badge and “Ask me: Never” (AMBIG-21)
+- **Steps:** View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought. On Miracle Cure press “Never”. Back as the Egyptians, flip and play Plague on Mesopotamia. Undo past the mute; press “Always” instead, and play Plague again. On a phone: hold Miracle Cure in the hand and choose in its pop-up; tap beside the buttons.
+- **Expected:** Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own “Ask me” choice. Drought has two parts (cancel, and its own effect). Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it). Unmuted: they are asked again. The pop-up ends with the same choice, stays open while you choose, and closes on the tap beside it. With a mouse the pop-up only says what is chosen.
 
 ### R4 (R) A window at the start of Production: Drought (AMBIG-22)
 - **Steps:** Flip the Egyptians’ Production. As whoever is asked, play Drought on the Egyptians, then Pass. Undo; pass without playing.

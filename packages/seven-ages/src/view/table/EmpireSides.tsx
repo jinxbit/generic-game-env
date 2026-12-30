@@ -10,12 +10,12 @@ import type { ReactNode } from 'react'
 import type { Empire } from '../../types.ts'
 import type { Table } from './context.ts'
 
-/** `can`: whether the empire can take it (those come first, and are counted on the folded line); left out when every empire listed can. */
-export function EmpireSides({ t, empires, harmful, can, button }: { t: Table; empires: Empire[]; harmful: boolean; can?: (x: Empire) => boolean; button: (x: Empire) => ReactNode }) {
+/** `can`: whether the empire can take it (those come first, and are counted on the folded line); left out when every empire listed can. `rows`: how a side lays out its empires, if not as one row of buttons (Heresy: by religion, ./FaithRows.tsx). */
+export function EmpireSides({ t, empires, harmful, can, button, rows = (of) => of.map(button) }: { t: Table; empires: Empire[]; harmful: boolean; can?: (x: Empire) => boolean; button: (x: Empire) => ReactNode; rows?: (of: Empire[]) => ReactNode }) {
   const mine = { label: 'Your empires', of: empires.filter((x) => x.owner === t.me) }
   const theirs = { label: 'Other players’ empires', of: empires.filter((x) => x.owner !== t.me) }
   const [likely, unlikely] = harmful ? [theirs, mine] : [mine, theirs]
-  const row = (of: Empire[]) => (can ? [...of.filter(can), ...of.filter((x) => !can(x))] : of).map(button)
+  const row = (of: Empire[]) => rows(can ? [...of.filter(can), ...of.filter((x) => !can(x))] : of)
   const plain = ({ label, of }: typeof mine) => (
     <div role="group" aria-label={label} className="flex w-full flex-wrap items-center gap-1.5">
       <span className="w-full text-[11px] text-neutral-400">{label}</span>

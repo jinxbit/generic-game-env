@@ -27,7 +27,7 @@ import { policingUnits } from '../../engine/manoeuvre.ts'
 import { ageOfEmpire, areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
-import { allowedCounterSets, artefactLabel, nativesAreas, picksStart, setupSpecialChoices, startAge, startBeside, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, nativesAreas, picksStart, secondColourNote, setupSpecialChoices, startAge, startBeside, startOptions } from '../../engine/start.ts'
 import { FORT_COST } from '../../data/progress.ts'
 import { CE_ID_BASE } from '../../data/cards/ce/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
@@ -56,6 +56,7 @@ import { AreaButton, AreaTag } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot, WhyNotButton } from './WhyNot.tsx'
+import { actionOf, clearRow, leftOf, type MarkerRow, pressFace, removeLoose } from './markerChoice.ts'
 import { MoveTo } from './MoveTo.tsx'
 import { ConflictBox, PlanConflicts } from './PlanConflicts.tsx'
 import { UnitChoice, unitChoiceTitle, UnitFace } from './UnitChoice.tsx'
@@ -790,6 +791,7 @@ const FACES: { face: MarkerFace; letter: string; label: string }[] = [
  * On a phone (Lior, 20 Dec 2026) each empire comes as its card from the Empires panel with its marker row
  * under it, one after another, and the panel scrolls as a whole down to the next empire (no clicks to reach
  * it); no list of the chosen markers above the Lock in button (the rows say it).
+ * The Wild card goes by itself to an action whose marker is already on another row (./markerChoice.ts).
  */
 function MarkersFlow({ t }: { t: Table }) {
   const phone = useContext(PhoneOrders)
@@ -822,16 +824,21 @@ function MarkersFlow({ t }: { t: Table }) {
     </div>
   )
   if (!waitingMe) return header('Markers locked in')
-  const used = [...mine.map((e) => faces[e.id] ?? null), ...loose].filter((f): f is MarkerFace => f !== null)
-  const left = (face: MarkerFace) => pool.filter((f) => f === face).length - used.filter((f) => f === face).length
-  const remaining = pool.length - used.length
-  const placements = [...mine.map((e) => ({ empireId: e.id as EmpireId | null, face: faces[e.id] ?? null, key: e.id })), ...loose.map((f, i) => ({ empireId: null, face: f, key: `loose-${i}` }))]
+  // Every marker being chosen: your empires in order, then the ones in front of you.
+  const rows: MarkerRow[] = [...mine.map((e) => ({ key: e.id as string, face: faces[e.id] ?? null })), ...loose.map((face, i) => ({ key: `loose-${i}`, face }))].map((r) => (r.face === 'wild' && plans[r.key] ? { ...r, plan: plans[r.key] } : r))
+  const keep = (next: MarkerRow[]) => {
+    const own = next.filter((r) => !r.key.startsWith('loose-'))
+    setFaces(Object.fromEntries(own.map((r) => [r.key, r.face])))
+    setLoose(next.filter((r) => r.key.startsWith('loose-')).map((r) => r.face))
+    setPlans(Object.fromEntries(next.flatMap((r) => (r.plan ? [[r.key, r.plan]] : []))))
+  }
+  const left = (face: MarkerFace) => leftOf(rows, pool, face)
+  const remaining = pool.length - rows.filter((r) => r.face).length
   const missing = mine.find((e) => !faces[e.id])
-  const action: ActionBody = { type: 'PLACE_MARKERS', prompt: s.prompt, placements: placements.filter((p) => p.face).map((p) => ({ empireId: p.empireId, face: p.face!, ...(p.face === 'wild' && plans[p.key] ? { plan: plans[p.key] } : {}) })) }
+  const action: ActionBody = { type: 'PLACE_MARKERS', prompt: s.prompt, placements: rows.filter((r) => r.face).map((r) => ({ empireId: r.key.startsWith('loose-') ? null : r.key, face: r.face!, ...(r.plan ? { plan: r.plan } : {}) })) }
   const reason = missing ? `Choose a marker for ${missing.name}.` : loose.some((f) => !f) ? 'Choose a face for the marker in front of you, or remove it.' : why(t, action)
   // The keyboard (../keyHints.tsx): the first row still without a face takes the face letters as keys (S, P, T…); once all are set, the last row does.
-  const rowKeys = [...mine.map((e) => ({ key: e.id, face: faces[e.id] ?? null })), ...loose.map((f, i) => ({ key: `loose-${i}`, face: f }))]
-  const lettered = (rowKeys.find((r) => !r.face) ?? rowKeys[rowKeys.length - 1])?.key
+  const lettered = (rows.find((r) => !r.face) ?? rows[rows.length - 1])?.key
   const startNow = startChecks(t)
   // The highlighted empire row (the top one until another is clicked; choosing a face moves it to the next empire without one): its card is pinned in the Empires dock and the map turns to it (./EmpiresPanel.tsx markerEmpire).
   const lit = markerEmpire(t)
@@ -843,7 +850,19 @@ function MarkersFlow({ t }: { t: Table }) {
       t.centre(empireFocusAreas(t, t.g.empires[key]))
     } else t.setMarkerFocus(key)
   }
-  const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
+  const press = (key: string, next: MarkerRow[]) => {
+    keep(next)
+    // A face chosen for an empire: the highlight moves on to the next one still without a marker (wrapping), if any.
+    const i = mine.findIndex((e) => e.id === key)
+    if (i < 0 || !next.find((r) => r.key === key)?.face) return
+    const on = [...mine.slice(i + 1), ...mine.slice(0, i)].find((e) => !next.find((r) => r.key === e.id)?.face)
+    if (on) t.setMarkerFocus(on.id)
+  }
+  const row = (key: string, label: ReactNode, extra?: ReactNode, below?: ReactNode) => {
+    const chosen = rows.find((r) => r.key === key)
+    const value = chosen?.face ?? null
+    const current = actionOf(chosen)
+    return (
     <div key={key} onClick={(ev) => !(ev.target as HTMLElement).closest('button, textarea, input') && pick(key)} aria-current={key === lit ? 'true' : undefined} className={`flex flex-col gap-1 rounded border p-1.5 ${key === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : t.g.empires[key] ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
       <div className="flex items-center gap-1 text-xs text-neutral-300">
         {label}
@@ -860,14 +879,17 @@ function MarkersFlow({ t }: { t: Table }) {
           // (::before is the key badge, on its corner here, ../keyHints.tsx) reaches into the row's padding and gaps, so it still takes a thumb like the others.
           const tiny = f.face === 'start' && Boolean(t.g.empires[key])
           const size = tiny ? "relative h-5 w-5 text-[10px] after:absolute after:-inset-y-1.5 after:-right-1 after:-left-1.5 after:content-['']" : `h-8 text-sm ${prod === null ? 'w-8' : 'min-w-8 px-1.5'}`
-          // A Wild card on the row (Lior 2026-12-13): the other action buttons say what it really is, so it is offered only at that action (ActionMarker.plan).
-          const asWild = value === 'wild' && f.face !== 'wild'
+          // What pressing it would do (./markerChoice.ts). With a Wild card on the row the action it really is is marked too (Lior, 13 Dec 2026): it is offered only at that action (ActionMarker.plan).
+          const next = pressFace(rows, key, f.face, pool)
+          const on = value === f.face
+          const planned = !on && current === f.face
+          // Its own marker is on another row: it would be placed with the Wild card (Lior, 30 Dec 2026).
+          const byWild = f.face !== 'wild' && !on && (planned || next?.find((r) => r.key === key)?.face === 'wild')
           // Civilise and Trade on an empire: hovering (a long press on a phone) shows what they would bring (./ActionPreview.tsx).
-          const preview = (f.face === 'civilise' || f.face === 'trade') && !asWild && t.g.empires[key] ? f.face : null
-          const planned = asWild && plans[key] === f.face
-          const tone = value === f.face ? 'border-amber-300 bg-amber-600 text-white' : planned ? 'border-amber-300 bg-amber-900/70 text-amber-100 ring-1 ring-amber-300' : noStart ? 'border-rose-700 bg-rose-950/60 text-rose-300 hover:bg-rose-900/60' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
+          const preview = (f.face === 'civilise' || f.face === 'trade') && t.g.empires[key] ? f.face : null
+          const tone = on ? 'border-amber-300 bg-amber-600 text-white' : planned ? 'border-amber-300 bg-amber-900/70 text-amber-100 ring-1 ring-amber-300' : noStart ? 'border-rose-700 bg-rose-950/60 text-rose-300 hover:bg-rose-900/60' : `${byWild ? 'border-dashed border-amber-500/80' : 'border-neutral-600'} bg-neutral-800 text-neutral-100 hover:bg-neutral-700`
           const b = (
-            <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : prod !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`${size} rounded border font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-corner={tiny || undefined} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
+            <button key={f.face} type="button" title={prod !== null || f.face === 'start' || preview ? undefined : byWild ? `${f.label}, with your Wild card: offered only then, not at every action` : `${f.label} (${left(f.face)} left)`} aria-label={byWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={on || planned} className={`${size} rounded border font-bold ${tone} disabled:opacity-25`} disabled={!next} data-key-corner={tiny || undefined} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => next && press(key, next)}>
               {f.letter}
               {prod !== null && <span className={`ml-1 text-xs ${prod.after < 0 || prod.net < 0 ? 'text-rose-300' : prod.net > 0 ? 'text-emerald-300' : 'text-neutral-300'}`}>{prod.after < 0 ? `short $${-prod.after}` : `$${prod.after}`}</span>}
               {prod !== null && phone && <span className={`ml-1 text-xs font-normal ${value === f.face ? 'text-white' : 'text-neutral-300'}`}>(+{prod.income})</span>}
@@ -894,15 +916,16 @@ function MarkersFlow({ t }: { t: Table }) {
       {value === 'wild' && <p className="text-xs text-neutral-400">{plans[key] ? `Wild as ${ACTION_LABEL[plans[key]]}` : 'Wild: asked at every action'}</p>}
       {below}
     </div>
-  )
+    )
+  }
   const faceLabel = (f: MarkerFace) => FACES.find((x) => x.face === f)?.label ?? f
   const dock = (
     <PlanDock
       t={t}
       title="Your markers"
       items={phone ? [] : [
-        ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}{faces[e.id] === 'wild' && plans[e.id] ? ` as ${ACTION_LABEL[plans[e.id]]}` : ''}{notes[e.id]?.trim() ? <span className="text-amber-300" title={notes[e.id]}> ✎</span> : null}</>, onDrop: () => setFaces({ ...faces, [e.id]: null }), dropLabel: `Take the marker off ${e.name}` })),
-        ...loose.flatMap((f, i) => (f ? [{ label: <>In front of you: {faceLabel(f)}{f === 'wild' && plans[`loose-${i}`] ? ` as ${ACTION_LABEL[plans[`loose-${i}`]]}` : ''}</>, onDrop: () => setLoose(loose.map((x, j) => (j === i ? null : x))), dropLabel: 'Clear this marker' }] : [])),
+        ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}{faces[e.id] === 'wild' && plans[e.id] ? ` as ${ACTION_LABEL[plans[e.id]]}` : ''}{notes[e.id]?.trim() ? <span className="text-amber-300" title={notes[e.id]}> ✎</span> : null}</>, onDrop: () => keep(clearRow(rows, e.id, pool)), dropLabel: `Take the marker off ${e.name}` })),
+        ...loose.flatMap((f, i) => (f ? [{ label: <>In front of you: {faceLabel(f)}{f === 'wild' && plans[`loose-${i}`] ? ` as ${ACTION_LABEL[plans[`loose-${i}`]]}` : ''}</>, onDrop: () => keep(clearRow(rows, `loose-${i}`, pool)), dropLabel: 'Clear this marker' }] : [])),
       ]}
       empty={null}
       totals={
@@ -922,15 +945,6 @@ function MarkersFlow({ t }: { t: Table }) {
     row(
       e.id,
       <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: swatch(unitColour(e.counterSet)) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
-      faces[e.id] ?? null,
-      (f) => {
-        setFaces({ ...faces, [e.id]: f })
-        // A face chosen: the highlight moves on to the next empire still without one (wrapping), if any.
-        if (!f) return
-        const i = mine.findIndex((x) => x.id === e.id)
-        const next = [...mine.slice(i + 1), ...mine.slice(0, i)].find((x) => !faces[x.id])
-        if (next) t.setMarkerFocus(next.id)
-      },
       undefined,
       <>
         {e.id === lit && !phone && <HarvestGloryLine t={t} id={e.id} last={harvested} />}
@@ -938,13 +952,11 @@ function MarkersFlow({ t }: { t: Table }) {
         <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
       </>,
     )
-  const looseRows = loose.map((f, i) =>
+  const looseRows = loose.map((_, i) =>
     row(
       `loose-${i}`,
       <span>In front of you</span>,
-      f,
-      (v) => setLoose(loose.map((x, j) => (j === i ? v : x))),
-      <button type="button" className="ml-auto text-neutral-500 hover:text-rose-300" onClick={() => { setLoose(loose.filter((_, j) => j !== i)); setPlans(dropLoosePlan(plans, i, loose.length)) }} aria-label="Remove this marker">
+      <button type="button" className="ml-auto text-neutral-500 hover:text-rose-300" onClick={() => keep(removeLoose(rows, i, pool))} aria-label="Remove this marker">
         ✕
       </button>,
     ),
@@ -998,24 +1010,6 @@ function MarkersFlow({ t }: { t: Table }) {
       </div>
     </PlanFlow>
   )
-}
-
-const withPlan = (plans: Record<string, ActionKind>, key: string, plan: ActionKind | null): Record<string, ActionKind> => {
-  const next = { ...plans }
-  if (plan) next[key] = plan
-  else delete next[key]
-  return next
-}
-
-/** A loose marker removed: the Wild plans of the loose rows after it move up one. */
-function dropLoosePlan(plans: Record<string, ActionKind>, i: number, n: number): Record<string, ActionKind> {
-  const next = { ...plans }
-  for (let j = i; j < n; j++) {
-    const after = plans[`loose-${j + 1}`]
-    if (after && j + 1 < n) next[`loose-${j}`] = after
-    else delete next[`loose-${j}`]
-  }
-  return next
 }
 
 /** What a Wild card really is: one action, or ask at each (the rulebook's way, and the default). */
@@ -1369,6 +1363,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
   const age = startAge(t.ctx, card)
   if (!('age' in age)) return inHand ? <p className="text-[11px] text-rose-300">{age.problem}</p> : null
   const sets = allowedCounterSets(t.ctx, t.me!)
+  const colourNote = secondColourNote(t.ctx, t.me!)
   const counterSet = t.startColour && sets.includes(t.startColour) ? t.startColour : sets[0]
   // "-2 or Goths" (rules version 61): level with that empire, or by the set-up number.
   const besides = startBeside(t.ctx, card)
@@ -1405,6 +1400,7 @@ export function StartPanel({ t, card, inHand = false }: { t: Table; card: Card; 
           </button>
         ))}
       </div>
+      {colourNote && <p className="mt-1 text-[11px] text-neutral-400">{colourNote}</p>}
       {!card.empire.startRule && picksStart(t.ctx, card) ? (
         <StartAreasPicker t={t} card={card} counterSet={counterSet} extra={extra} />
       ) : card.empire.startRule ? (

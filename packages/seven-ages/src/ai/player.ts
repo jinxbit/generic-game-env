@@ -59,7 +59,7 @@ import { Trial } from './goals/prize.ts'
 import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { contenders, rehearsals, rehearse, type MarkerPlan, type Rehearsal } from './rehearse.ts'
-import { deckOdds, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
+import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
@@ -442,6 +442,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const mine = ctx.g.empires[trade.empireId].owner === me ? trade.empireId : trade.partner
   const other = mine === trade.empireId ? trade.partner : trade.empireId
   if (mine === 'deck') return hand
+  if (WEIGHTS.handed && other !== 'deck' && state.game.step.kind === 'trade') return offers(ctx, turnsLeft(ctx), state.game.step.trade, mine, hand, (player, c) => cardWorth(state, player, c))
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
   // Beating a card somewhat better than the average wins most trades. Gazumped! doubles the card.
   const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1

@@ -38,6 +38,7 @@ import ipad9 from './fixtures/positions/ipad-9240009.json' with { type: 'json' }
 import elamites from './fixtures/positions/elamites-desert.json' with { type: 'json' }
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
+import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
 interface Position { rulesVersion: number; options: object; setupRandom: number[]; players: string[]; actions: object[] }
@@ -57,8 +58,8 @@ function reached(p: Position): GameState {
 }
 
 /** The same for one of its games with itself, kept as the seed and the packed log up to there. */
-function replayed(p: { seed: number; rulesVersion: number; log: string }, endAfterTurn = 14, n = Infinity): GameState {
-  const start = newGame({ players: 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3, endAfterTurn } })
+function replayed(p: { seed: number; rulesVersion: number; log: string; players?: number; maxEmpires?: number }, endAfterTurn = 14, n = Infinity): GameState {
+  const start = newGame({ players: p.players ?? 5, seed: p.seed, rulesVersion: p.rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: p.maxEmpires ?? 3, endAfterTurn } })
   return unpacked(p.log).slice(0, n).reduce(entered, start)
 }
 const unpacked = (log: string) => JSON.parse(gunzipSync(Buffer.from(log, 'base64')).toString()) as LoggedAction[]
@@ -87,7 +88,7 @@ const standing = (s: GameState, name: string): Record<string, number> => {
 }
 
 /** The way it is meant to play now, whatever is on by default. */
-const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, whole: 1, policing: 1, led: 1 }
+const PLAYING = { greedy: 1, relay: 1, won: 1, settle: 1, fed: 1, beside: 1, sense: 1, guard: 0.25, whole: 1, policing: 1, led: 1, takers: 1, handed: 1 }
 const before = { ...WEIGHTS }
 beforeEach(() => void Object.assign(WEIGHTS, PLAYING))
 afterEach(() => void Object.assign(WEIGHTS, before))
@@ -422,5 +423,19 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const units = standing(play(s, chooseMove(s, 'p2'), 0), 'Elamites')
     expect(units.parthia).toBeGreaterThanOrEqual(1)
     expect(units.makram ?? 0).toBe(0)
+  })
+
+  // Two players, turn 8: the Sea People traded, and handed the Carthaginians to the only opponent, who started them the next turn, in the age the levels won had
+  // opened. Played on with 11 dice, a Destiny instead led to 21 glory more against the opponent.
+  it('no trade that arms the only opponent', () => {
+    const s = replayed(duel22, 14, 169)
+    const move = chooseMove(s, 'p2')
+    expect(move.type === 'PLACE_MARKERS' && move.placements.map((x) => x.face)).not.toContain('trade')
+  })
+
+  // Turn 13: the card offered held Glorious Glory!, which the opponent played at that turn's Harvest, for a level that no longer brought anything.
+  it('Glorious Glory! is not offered for a level at the end', () => {
+    const s = replayed(duel22, 14, 427)
+    expect(chooseMove(s, 'p2')).not.toMatchObject({ cardId: 1029 })
   })
 })

@@ -164,6 +164,19 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   const wanted = looksNeeded(state, playerId)
   const found = wanted.length ? ((yield wanted) as (Looked | null)[]) : []
   const looks = new Map(wanted.flatMap(({ empireId, action }, i) => (found[i] ? [[lookKey(empireId, action), found[i]] as const] : [])))
+  const { step } = state.game
+  if (WEIGHTS.marches && WEIGHTS.greedy && WEIGHTS.beside && step.kind === 'move' && step.empireId) {
+    const tried: Marched[] = []
+    marched = tried
+    let first: GameAction
+    try {
+      first = firstHeld(state, playerId, seed, looks)
+    } finally {
+      marched = null
+    }
+    const plans = marchPlans(state, playerId, step.empireId, tried)
+    return plans.length < 2 ? first : yield* rehearsals(plans, [], WEIGHTS.marches, true)
+  }
   const first = firstHeld(state, playerId, seed, looks)
   if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
   if (first.type !== 'PLACE_MARKERS' || (!WEIGHTS.rehearse && !WEIGHTS.plans)) return first
@@ -178,6 +191,35 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   if (WEIGHTS.rehearse) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
   return plans.find(({ action }) => holds(state, action))?.action ?? first
 }
+
+/** The marches looked at for the one to be made, for `thinking` to play the turn out after some of them. */
+interface Marched { moves: PlanMove[]; state: GameState; worth: number; made: boolean }
+let marched: Marched[] | null = null
+/**
+ * The marches worth playing out: the best for each number of units that stay in the capital, or where most of the empire stands, and staying put. A few units
+ * more or less elsewhere say little, but what stays there is what a rival looks at first. The Akkadians left one Spear with their capital for four
+ * areas (30 Dec 2026), as the danger by itself was told by who stands next door; played out, the rival took it on the same turn 32 times in 40.
+ */
+function marchPlans(state: GameState, me: PlayerId, id: EmpireId, tried: Marched[]): MarkerPlan[] {
+  const { units, empires } = state.game
+  const own = Object.values(units).filter((u) => u.empireId === id && u.area)
+  const many = (a: AreaId) => own.filter((u) => u.area === a).length
+  const home = empires[id].capital ?? [...new Set(own.map((u) => u.area))].sort((a, b) => many(b) - many(a))[0]
+  if (!home) return []
+  const stay = (x: Marched) => Object.values(x.state.game.units).filter((u) => u.empireId === id && u.area === home).length
+  const best = new Map<number, Marched>()
+  const inTurn = [...tried].sort((a, b) => Number(b.made) - Number(a.made) || b.worth - a.worth)
+  for (const x of inTurn) if (x.worth > -Infinity && !best.has(stay(x))) best.set(stay(x), x)
+  const some = [...best.values()].slice(0, MARCHES)
+  const idle = inTurn.find((x) => !x.moves.length)
+  if (idle && !some.includes(idle)) some.push(idle)
+  return some.flatMap(({ moves, worth }) => {
+    const action: GameAction = moves.length ? { type: 'MOVES', playerId: me, moves } : { type: 'END_MOVEMENT', playerId: me }
+    return holds(state, action) ? [{ total: worth, action }] : []
+  })
+}
+/** So many of them, and staying put. */
+const MARCHES = 4
 
 /**
  * What a drawn leader has to add to an empire's best plan to be kept while it may draw again. The average of all types is about 1 (16 empires of
@@ -1154,6 +1196,8 @@ function bestWay<T extends { state: GameState }>(now: Ctx, me: PlayerId, ev: Eva
     best = guard.pick(tried, had, CLEARLY)
     if (best === had) break
   }
+  // Only the march to be made has a name here, and its plans are lists of moves.
+  if (marched && name) for (const y of tried) marched.push({ ...(y.x as unknown as { moves: PlanMove[]; state: GameState }), worth: y.worth() - (y === first ? CLEARLY : 0), made: y === best })
   if (!name) tell(heard.get(best.x))
   else compared(() => {
     // Against staying as it is, with nothing given up in the end either.

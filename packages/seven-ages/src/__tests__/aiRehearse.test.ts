@@ -129,6 +129,36 @@ describe('playing the turn out before placing markers', () => {
       expect(x.value).toEqual(chooseWithCare(s, 'p1'))
     })
   })
+
+  it('plays the turn out before a march as well, knowing no marker and no hand of the others', { timeout: 180_000 }, () => {
+    /** The first march of a turn with units of others about and markers still face down. */
+    const random = testRandom(5)
+    let s = newGame({ players: 3, seed: 5, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3 } })
+    const down = (x: GameState, me: string) => x.game.markers.filter((m) => m.owner !== me && !m.flipped)
+    for (let i = 0; i < 3000 && !(s.game.turn >= 2 && s.game.step.kind === 'move' && down(s, s.game.step.player).length); i++) {
+      const who = pendingOf(s.game)[0]
+      s = play(s, chooseMove(s, who), random)
+    }
+    const { step } = s.game
+    if (step.kind !== 'move') throw new Error('no march')
+    const me = step.player
+    const other = arrange(s, (g) => {
+      for (const m of g.markers) if (m.owner !== me && !m.flipped) m.face = m.face === 'destiny' ? 'civilise' : 'destiny'
+      const [a, b] = Object.keys(g.players).filter((p) => p !== me)
+      const n = Math.min(g.players[a].hand.length, g.players[b].hand.length)
+      const [x, y] = [g.players[a].hand, g.players[b].hand]
+      ;[g.players[a].hand, g.players[b].hand] = [[...y.slice(0, n), ...x.slice(n)], [...x.slice(0, n), ...y.slice(n)]]
+    })
+    tuned({ marches: 1 }, () => {
+      const asked = [s, other].map((x) => thinking(x, me).next([]).value as Rehearsal[])
+      expect(asked[0].length).toBeGreaterThan(1)
+      expect(asked[1]).toEqual(asked[0])
+      const worth = [s, other].map((x) => asked[0].slice(0, 2).map((piece) => thinkPiece(x, me, piece)))
+      expect(worth[0].every((x) => Number.isFinite(x))).toBe(true)
+      expect(worth[1]).toEqual(worth[0])
+      expect(asked[0].map((x) => x.action)).toContainEqual(chooseWithCare(s, me))
+    })
+  })
 })
 
 /** The hands and markers, which are all that was changed. */

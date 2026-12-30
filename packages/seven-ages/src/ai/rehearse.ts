@@ -24,7 +24,7 @@ import { createRandom } from '@game-platform/sdk'
 import { deck } from '../engine/query.ts'
 import type { Ctx } from '../engine/context.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
-import type { ActionMarker, GameAction, PlayerId } from '../types.ts'
+import type { ActionMarker, GameAction, MarkerFace, PlayerId } from '../types.ts'
 import { Evaluator } from './evaluate.ts'
 import { glance } from './events.ts'
 import { onceFor } from './memo.ts'
@@ -94,12 +94,13 @@ export const alsoPlacing = (state: GameState, me: PlayerId): PlayerId[] => {
 }
 
 /** The best of a few plans, once each has been played out. Asks for the plays of one deal at a time, each of which is worked out by itself (`rehearse`), and is given what they came to. First for the markers of the `others` in it. */
-export function* rehearsals(plans: MarkerPlan[], others: PlayerId[] = []): Generator<(Rehearsal | Guess)[], GameAction, unknown[]> {
-  const close = contenders(plans)
-  const sums = close.map((x) => (WEIGHTS.greedy ? WEIGHTS.rehearse * FIRST_COUNTS * x.total : 0))
-  for (let deal = 0; deal < WEIGHTS.rehearse; deal++) {
+export function* rehearsals(plans: MarkerPlan[], others: PlayerId[] = [], deals = WEIGHTS.rehearse, marches = false): Generator<(Rehearsal | Guess)[], GameAction, unknown[]> {
+  const close = marches ? plans : contenders(plans)
+  const sums = close.map((x) => (WEIGHTS.greedy ? deals * FIRST_COUNTS * x.total : 0))
+  for (let deal = 0; deal < deals; deal++) {
     const best = Math.max(...sums)
-    for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
+    // What a battle or two decide differs far more from deal to deal, and the first judgement of a march is what is being checked: all are played out in every deal.
+    if (!marches) for (const i of sums.keys()) if (sums[i] < best - BEHIND) sums[i] = -Infinity
     if (sums.filter((x) => x > -Infinity).length < 2) break
     const live = [...sums.keys()].filter((i) => sums[i] > -Infinity)
     const placed = others.length ? ((yield others.map((who): Guess => ({ kind: 'guess', who, deal }))) as GameAction[]) : []
@@ -125,10 +126,48 @@ function quicker<T>(work: () => T): T {
   }
 }
 
+/** The actions of a turn in their order (engine/turn.ts). */
+const IN_ORDER: MarkerFace[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
+/** What a marker that can't be what its owner was thought to choose may be instead, the most to be feared first. */
+const INSTEAD: MarkerFace[] = ['manoeuvre', 'civilise', 'destiny', 'production', 'discard', 'trade', 'start', 'wild']
+/**
+ * In the middle of a turn: the markers of others still face down get the faces their owners would choose now, as this player can't see them. An action that
+ * has had its turn, or that the owner has shown already, it can't be.
+ */
+function facesGuessed(s: GameState, me: PlayerId, seed: number, choose: Choose): GameState {
+  const { step, markers } = s.game
+  const down = markers.filter((m) => m.owner !== me && !m.flipped)
+  if (step.kind === 'markers' || !down.length) return s
+  const under = 'marker' in step ? markers.find((m) => m.id === step.marker) : undefined
+  const now = IN_ORDER.indexOf((under?.usedAs ?? under?.face) as MarkerFace)
+  const faces = new Map<string, MarkerFace>()
+  for (const who of [...new Set(down.map((m) => m.owner))]) {
+    // Taken up before anybody looks at them, so that what they really are makes no difference.
+    const bare: GameState = { ...s, pendingPlayerIds: [who], game: { ...s.game, step: { kind: 'markers', prompt: 0, waiting: [who] }, markers: markers.filter((m) => m.flipped && m.owner !== who) } }
+    const wish = quicker(() => choose(bare, who, seed))
+    const placed = wish.type === 'PLACE_MARKERS' ? [...wish.placements] : []
+    const shown = new Set<MarkerFace>(markers.filter((m) => m.owner === who && m.flipped).map((m) => m.face))
+    const may = (face: MarkerFace | undefined): face is MarkerFace => Boolean(face) && !shown.has(face!) && (face === 'wild' || IN_ORDER.indexOf(face!) >= now)
+    for (const m of down.filter((x) => x.owner === who)) {
+      const i = placed.findIndex((x) => x.empireId === m.empireId)
+      const wished = i < 0 ? undefined : placed.splice(i, 1)[0].face
+      const face = may(wished) ? wished : (INSTEAD.find(may) ?? 'discard')
+      shown.add(face)
+      faces.set(m.id, face)
+    }
+  }
+  return { ...s, game: { ...s.game, markers: markers.map((m) => {
+    const face = faces.get(m.id)
+    if (!face) return m
+    const { plan: _, ...rest } = m
+    return { ...rest, face }
+  }) } }
+}
+
 /** The deal played out last: every plan starts from the very same one, so that what was worked out for it is found again (./memo.ts). */
 let dealt: { state: GameState; me: PlayerId; seed: number; from: GameState } | null = null
-function dealtOnce(state: GameState, me: PlayerId, seed: number): GameState {
-  if (dealt?.state !== state || dealt.me !== me || dealt.seed !== seed) dealt = { state, me, seed, from: imagined(state, me, seed) }
+function dealtOnce(state: GameState, me: PlayerId, seed: number, choose: Choose): GameState {
+  if (dealt?.state !== state || dealt.me !== me || dealt.seed !== seed) dealt = { state, me, seed, from: glance(true, () => facesGuessed(imagined(state, me, seed), me, seed, choose)) }
   return dealt.from
 }
 const seedOf = (state: GameState, deal: number, seed: number) => seed * 7919 + state.actionHistory.length * 31 + deal
@@ -136,7 +175,7 @@ const seedOf = (state: GameState, deal: number, seed: number) => seed * 7919 + s
 /** The markers `who` would put down in one deal: chosen before anybody else's are on the table, as at a table they can't be seen. */
 export function guess(state: GameState, me: PlayerId, { who, deal }: Guess, choose: Choose, seed = 0): GameAction {
   const own = seedOf(state, deal, seed)
-  return glance(true, () => thought(dealtOnce(state, me, own), who, me, own, choose))
+  return glance(true, () => thought(dealtOnce(state, me, own, choose), who, me, own, choose))
 }
 
 /** The steps in which a player's own markers still face down are as good as forgotten: the action under way is all there is to think about. */
@@ -166,7 +205,7 @@ function thought(played: GameState, who: PlayerId, me: PlayerId, seed: number, c
 /** What one play of a plan comes to. `choose` is how everybody plays meanwhile. */
 export function rehearse(state: GameState, me: PlayerId, { action, deal, others }: Rehearsal, choose: Choose, worth?: (ctx: Ctx, me: PlayerId, from: Ctx) => number, seed = 0): number {
   const own = seedOf(state, deal, seed)
-  return playedOut(dealtOnce(state, me, own), me, action, own, choose, worth, (who) => others?.[who] ?? guess(state, me, { kind: 'guess', who, deal }, choose, seed))
+  return playedOut(dealtOnce(state, me, own, choose), me, action, own, choose, worth, (who) => others?.[who] ?? guess(state, me, { kind: 'guess', who, deal }, choose, seed))
 }
 
 /** What the position is worth to the player at the start of the next turn (or as many turns ahead as `ahead` says), or the end of the game; -Infinity if the plan can't be carried out. */

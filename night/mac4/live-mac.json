@@ -1,0 +1,51 @@
+{
+  "id": "live-mac",
+  "title": "The AI going into the game against the one before",
+  "code": "517b7916",
+  "first": 9430001,
+  "deals": 100,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "tactics": 1,
+    "beside": 1,
+    "sense": 1,
+    "whole": 1,
+    "guard": 0.25,
+    "campaign": 0,
+    "policing": 0,
+    "draws": 0,
+    "rehearse": 0,
+    "paces": 0,
+    "patience": 6,
+    "kinship": 1,
+    "fades": 1,
+    "creed": 1
+  },
+  "b": {
+    "greedy": 1,
+    "relay": 1,
+    "won": 1,
+    "settle": 1,
+    "fed": 1,
+    "tactics": 1,
+    "beside": 0,
+    "sense": 0,
+    "guard": 0,
+    "campaign": 0,
+    "whole": 0,
+    "policing": 0,
+    "paces": 0,
+    "rehearse": 0
+  }
+}

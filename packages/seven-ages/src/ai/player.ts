@@ -34,9 +34,9 @@ import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { inRegion } from '../engine/map.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
-import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, religionsOf, unitsIn, unitType } from '../engine/query.ts'
+import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, religionsOf, unitsIn, unitsOf, unitType } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
-import { areaIncome } from '../engine/production.ts'
+import { areaIncome, productionOutlook, unitCost } from '../engine/production.ts'
 import { ageOf, LAST_LEVEL } from '../data/progress.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
@@ -333,7 +333,8 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
       if (!s.proposal) yield atonement(state, me, ev)
       return
     case 'flip': {
-      for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
+      for (const m of g.markers) if (m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && m.plan === s.action)) && !(s.action === 'production' && wasted(state, me, ev, m))) yield { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }
+      if (g.markers.some((m) => m.owner === me && !m.flipped && m.face === s.action)) said(() => 'It leaves its marker face down: upkeep is only paid in a Production, and this one would cost units it could not replace.')
       yield { type: 'PASS_ACTION', playerId: me }
       return
     }
@@ -1339,6 +1340,30 @@ const retold = (start: GameState, me: PlayerId, x: CivilPlan, ways: CivilisePart
   return state ? [{ ...x, parts, state }] : []
 })
 
+/**
+ * Whether an action leaves an empire with less army and with less in all, its units counted at what they cost beside its money: a Production that can't pay
+ * the upkeep and has nothing left to build with. Upkeep is only paid in a Production, so doing nothing keeps it all, and nobody has to turn a marker over.
+ */
+function drains(before: Ctx, after: Ctx, id: EmpireId): boolean {
+  if (!WEIGHTS.sense) return false
+  if (!after.g.empires[id]) return true
+  const army = (at: Ctx) => unitsOf(at, id).reduce((n, u) => n + unitCost(before, before.g.empires[id], unitType(u.type), u.area), 0)
+  const [had, has] = [army(before), army(after)]
+  return has < had && has + after.g.empires[id].money < had + before.g.empires[id].money
+}
+
+/** Whether an empire is better off without the Production its marker stands for: only looked at where the upkeep can't be paid in full. */
+function wasted(state: GameState, me: PlayerId, ev: Evaluator, m: ActionMarker): boolean {
+  const ctx = readingContext(state)
+  const e = m.empireId && ctx.g.empires[m.empireId]
+  if (!e || productionOutlook(ctx, e).remaining >= 0) return false
+  let begun = pastWindows(after(state, { type: 'FLIP', playerId: me, markerId: m.id, ...(m.face === 'wild' ? { as: 'production' } : {}) }))
+  if (begun?.game.step.kind === 'preAction') begun = pastWindows(after(begun, { type: 'PRE_ACTION', playerId: me, power: 'none' }))
+  const flipped = begun
+  if (!flipped || !['maintain', 'build'].includes(flipped.game.step.kind)) return false
+  return drains(ctx, readingContext(bestWay(ctx, me, ev, e.id, 'production', (by) => planBuilds(flipped, me, by), (x) => regeared(flipped, me, x)).state), e.id)
+}
+
 /** Turns ahead by which the areas in danger are picked: any number tells them apart alike. */
 const WATCHED = 3
 /** How many units a march leaves behind, one by one, for the guard of a place. */
@@ -2033,8 +2058,11 @@ function outlook(state: GameState, me: PlayerId, ev: Evaluator, empireId: Empire
       return idea ? Math.max(0, idea.value - now) * (1 + ev.urgency) : 0
     }
     case 'maintain':
-    case 'build':
-      return gain(bestWay(ctx, me, ev, empireId, action, (by) => planBuilds(begun, me, by), (x) => regeared(begun, me, x)).state) + card
+    case 'build': {
+      const { state: then } = bestWay(ctx, me, ev, empireId, action, (by) => planBuilds(begun, me, by), (x) => regeared(begun, me, x))
+      // It would sooner leave such a marker face down (`wasted`), which brings nothing.
+      return empireId && drains(ctx, readingContext(then), empireId) ? 0 : gain(then) + card
+    }
     case 'move':
       return (1 + WEIGHTS.bold) * gain(inOrder(bestWay(ctx, me, ev, empireId, action, (by) => planMoves(begun, me, by, true), (x) => regrouped(begun, me, x)).state, me, ev)) + card
     case 'civilise': {

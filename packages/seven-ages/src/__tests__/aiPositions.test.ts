@@ -39,6 +39,7 @@ import elamites from './fixtures/positions/elamites-desert.json' with { type: 'j
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
+import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
 interface Position { rulesVersion: number; options: object; setupRandom: number[]; players: string[]; actions: object[] }
@@ -437,5 +438,17 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('Glorious Glory! is not offered for a level at the end', () => {
     const s = replayed(duel22, 14, 427)
     expect(chooseMove(s, 'p2')).not.toMatchObject({ cardId: 1029 })
+  })
+
+  // Turn 5: no capital, no money and more upkeep than income. The Production gave up all three units of the Sumerians, and the empire with them; upkeep is
+  // only paid in a Production, so a marker left face down keeps them (Lior, 30 Dec 2026: "it is better to skip a go").
+  it('a Production that would only cost units is skipped', () => {
+    const s = replayed(duel11, 14, 90)
+    expect(s.game.step).toMatchObject({ kind: 'flip', action: 'production', player: 'p1' })
+    expect(Object.values(standing(s, 'Sumerians')).reduce((a, b) => a + b, 0)).toBe(3)
+    // Another empire of theirs has a Production that pays.
+    let then = s
+    for (let i = 0; i < 30 && then.pendingPlayerIds.includes('p1') && then.game.turn === s.game.turn; i++) then = play(then, chooseMove(then, 'p1'), i)
+    expect(standing(then, 'Sumerians')).toEqual(standing(s, 'Sumerians'))
   })
 })

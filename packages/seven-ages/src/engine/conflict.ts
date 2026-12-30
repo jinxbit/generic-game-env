@@ -382,9 +382,9 @@ export function resumeConflict(ctx: Ctx): void {
   startRound(ctx, true)
 }
 
-/** Whether a card effect is on this conflict, for this side (or the area). */
+/** Whether a card effect is on this conflict, for this side (or the area). The side is told by its empire, as the previews pass a changed copy of it. */
 export function conflictCard(c: Conflict, effect: string, side?: ConflictSide): boolean {
-  const key = side ? (side === c.active ? 'active' : 'defender') : undefined
+  const key = side ? (side.empireId === c.active.empireId ? 'active' : 'defender') : undefined
   return Boolean(c.cards?.some((x) => x.effect === effect && (key === undefined || x.side === key)))
 }
 

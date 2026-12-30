@@ -81,7 +81,15 @@ it('shows both sides\' modifiers that count anyway, and the total so far, before
   expect(standingModifiers(ctx(), c, 'active')).toContainEqual({ label: 'elite markers', value: 3 })
   // The defender gains by the attacker's disorder, by how much hangs on the units sent.
   expect(standingModifiers(ctx(), c, 'defender').at(-1)).toMatchObject({ value: null, label: expect.stringContaining('conflict disorder') })
-  attackers[0].type = 'catapult'
+  // Only siege units: the city is surely lost, unless the attacker's own Reinforcements may bring others.
+  for (const u of attackers) u.type = 'catapult'
+  expect(city()).toBeUndefined()
+  c.cards = [{ effect: 'reinforcements', side: 'defender' }]
+  expect(city()).toBeUndefined()
+  c.cards = [{ effect: 'reinforcements', side: 'active' }]
+  expect(city()).toEqual({ label: 'city', value: 2, siege: true })
+  c.cards = undefined
+  for (const u of attackers.slice(1)) u.type = 'sword'
   expect(city()).toEqual(attackers.length > 1 ? { label: 'city', value: 2, siege: true } : undefined)
 
   render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)

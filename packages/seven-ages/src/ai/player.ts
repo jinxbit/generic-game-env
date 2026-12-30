@@ -776,7 +776,7 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
       told.set(act, of)
       let known = of.get(then)
       if (!known) of.set(then, (known = tell(then, act)))
-      return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked) + x.held + x.family), 0)
+      return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked, WEIGHTS.takers ? (at) => WEIGHTS.takers * lasting(ev.turns) * hurt(at) : undefined) + x.held + x.family), 0)
     }
     known.set(id, judged)
   }
@@ -798,7 +798,7 @@ interface Losses {
 }
 const noLosses = (): Losses => ({ least: new Map(), known: new WeakMap() })
 /** What an empire could earn from a position it can't act in any more this turn. */
-const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = IN_DANGER): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked) : leftAlone(ctx, id, turns))
+const left = (ctx: Ctx, id: EmpireId, turns: number, losses: Losses = noLosses(), looked = IN_DANGER, hurt?: (at: Ctx) => number): number => (WEIGHTS.beside ? leftBeside(ctx, id, turns, losses, looked, hurt) : leftAlone(ctx, id, turns))
 const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
   Object.values(ctx.g.units).some((u) => u.empireId === id) ? foothold(ctx, id, turns) * SETTLES * potentialOf(ctx, id, turns, true, 'wait').value - (WEIGHTS.guarded ? WEIGHTS.guarded * homeless(ctx, id, turns) : 0) + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) : 0
 /**
@@ -808,7 +808,7 @@ const leftAlone = (ctx: Ctx, id: EmpireId, turns: number): number =>
  * most the position can be worth, for a plan to be passed over that is worth less than the best even so: what an area costs hardly differs between the plans
  * of a decision, so for the others it goes by the least it was so far (`losses`). One not looked at yet may even be a burden, as when it upsets the empire's religion.
  */
-function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number): number {
+function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, looked: number, hurt?: (at: Ctx) => number): number {
   let known = losses.known.get(position)
   if (!known) {
     const ctx = sorted(position)
@@ -828,8 +828,10 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
     // With the capital goes the treasury. In 124 games (29 Dec 2026) an empire that lost its capital fell from 2.5 glory a Harvest to 0.4 at once and had 1.1
     // over the three turns after, against 2.9 where it stood.
     if (WEIGHTS.capitals && trial.g.empires[id].capital === area) Object.assign(trial.g.empires[id], { capital: null, money: 0 })
-    // What is left of an empire that would only cost glory is given up.
-    return Math.max(Math.min(0, all), future(sorted(trial), id, turns))
+    // What is left of an empire that would only cost glory is given up. Who takes the area earns by it from then on: without this
+    // an empire that earned as much without a rich area saw no loss in leaving it to the rival next door.
+    const gift = hurt ? Math.max(0, hurt(position) - hurt(trial)) : 0
+    return Math.max(Math.min(0, all), future(sorted(trial), id, turns)) - gift
   }
   return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
     if (i >= looked) return n + chance * ((losses.least.get(area) ?? 0) - SLACK)

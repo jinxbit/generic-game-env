@@ -62,6 +62,11 @@ function Story({ story, data, players, note, round, game, empire, turn }: Loaded
   useEffect(() => {
     if (turn) document.getElementById(`turn-${turn}`)?.scrollIntoView()
     else scrollTo(0, 0)
+    // The turns of a whole game don't fit beside each other: their rows begin at the turn read, or at the empire's first.
+    for (const row of document.querySelectorAll<HTMLElement>('.glory-bar nav, .glory-rates')) {
+      const at = row.querySelector<HTMLElement>('[aria-current]') ?? row.querySelector<HTMLElement>('a, .there')
+      if (at) row.scrollLeft = at.offsetLeft - row.offsetLeft - (turn ? row.clientWidth / 2 : 0)
+    }
   }, [one, turn])
   const [beside, setBeside] = useBeside(`${round}/${game}/${data.at}`)
   if (!one) return <main className="training"><p>No empire was started in this game yet.</p></main>
@@ -147,7 +152,7 @@ function Rates({ story, id, last }: { story: GloryStory; id: EmpireId; last: num
       {rows.map((t, i) => {
         const [own, best] = [t?.endGlory[id] && totalOf(t.endGlory[id]), t && bestOf(t)?.[1]]
         return (
-          <div key={i}>
+          <div key={i} className={own === undefined ? undefined : 'there'}>
             <div className="column">
               {own !== undefined && best !== undefined && <>
                 <i style={{ height: `${(80 * Math.max(0, best)) / top}%` }} />

@@ -1111,10 +1111,10 @@ export const CASES: Case[] = [
     expected: ['After Bad Augury the Egyptians are asked about it (“cancel with … It was played against Plague on Mesopotamia”).', 'The cancelled cancel lets Plague through.', 'If the card picked beats the leaders, Mesopotamia loses its cheapest unit and is disordered; the player to the left of the one who played it picks the next area: only held areas next to the last one, not chosen before. It goes on while the card beats the leaders.'],
   },
   {
-    id: 'R3', section: 'Reactions', title: 'The ↯ badge and “Don’t ask me about this”', tag: 'E', rules: 'AMBIG-21',
+    id: 'R3', section: 'Reactions', title: 'The ↯ badge and “Ask me: Never”', tag: 'E', rules: 'AMBIG-21',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102]); give(g, 1, [87, 100]) } },
-    steps: ['View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought.', 'On Miracle Cure press “Don’t ask me about this”. Back as the Egyptians, flip and play Plague on Mesopotamia.', 'Undo past the mute; press “Ask me again” instead, and play Plague again.'],
-    expected: ['Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own button. Drought has two parts (cancel, and its own effect).', 'Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it).', 'Unmuted: they are asked again.'],
+    steps: ['View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought.', 'On Miracle Cure press “Never”. Back as the Egyptians, flip and play Plague on Mesopotamia.', 'Undo past the mute; press “Always” instead, and play Plague again.', 'On a phone: hold Miracle Cure in the hand and choose in its pop-up; tap beside the buttons.'],
+    expected: ['Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own “Ask me” choice. Drought has two parts (cancel, and its own effect).', 'Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it).', 'Unmuted: they are asked again.', 'The pop-up ends with the same choice, stays open while you choose, and closes on the tap beside it. With a mouse the pop-up only says what is chosen.'],
   },
   {
     id: 'R4', section: 'Reactions', title: 'A window at the start of Production: Drought', tag: 'R', rules: 'AMBIG-22',

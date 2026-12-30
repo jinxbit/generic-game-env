@@ -10,9 +10,14 @@ import { readBattle, unitsOf } from '../ai/combat/read.ts'
 import { lookAhead, solveRound } from '../ai/combat/solve.ts'
 import { aimsOf, pricesOf, type Prices } from '../ai/combat/stake.ts'
 import { expected } from '../ai/combat/worth.ts'
+import { Evaluator } from '../ai/evaluate.ts'
 import { chooseMove, tuned } from '../ai/player.ts'
+import { WEIGHTS } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { cardById } from '../data/cards/index.ts'
+import { retreatOptions } from '../engine/conflict.ts'
+import { isLand } from '../engine/map.ts'
+import { ix } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, play, scenarioGame } from '../testing.ts'
 import type { Conflict, GameAction } from '../types.ts'
@@ -206,6 +211,20 @@ describe('the computer player in a battle', () => {
     const empty = armies(four('spear'), [])
     expect(pricesOf(contextFor(empty, null), conflictOf(empty)!, conflictOf(empty)!.active.player!)).toBeNull()
 
+    // A unit that can get away counts as a usual one at the least, also where the land next door is full of them.
+    const beaten = conflictOf(empty)!
+    const fled = arrange(armies(four('spear'), four('spear'), [3, 4]), (g) => {
+      const m = ix(contextFor(empty, null))
+      for (const a of m.neighbours.get(beaten.area)!.filter((a) => isLand(m, a))) {
+        g.areas[a].heldBy = beaten.active.empireId
+        for (const u of Object.values(g.units)) if (u.area === a) delete g.units[u.id]
+        for (let i = 0; i < 8; i++) g.units[`${a}${i}`] = { ...g.units.a0, id: `${a}${i}`, area: a }
+      }
+    })
+    const judge = new Evaluator(contextFor(fled, null), beaten.active.player!)
+    expect(retreatOptions(contextFor(fled, null), beaten.area, fled.game.units.a0).length).toBeGreaterThan(0)
+    expect(pricesOf(contextFor(fled, null), conflictOf(fled)!, beaten.active.player!)!.saved).toBeGreaterThanOrEqual(WEIGHTS.unit * judge.early())
+
     // The units of the player in front are worth more to it than those of the one behind.
     const s = armies(four('spear'), four('spear'), [3, 4])
     const c = conflictOf(s)!
@@ -226,7 +245,7 @@ describe('the computer player in a battle', () => {
     const lost = armies(['spear', 'spear'], ['sword', 'sword', 'sword', 'sword', 'sword', 'sword'], [3, 4])
     const me = conflictOf(lost)!.active.player
     expect(tuned({ pain: 1 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(true)
-    expect(sendIn(contextFor(lost, null), me, 0, 0)!.hopeless).toBe(false)
+    expect(tuned({ pain: 0.5 }, () => sendIn(contextFor(lost, null), me, 0, 0)!.hopeless)).toBe(false)
     const even = armies(four('spear'), four('spear'), [3, 4])
     expect(tuned({ pain: 1 }, () => sendIn(contextFor(even, null), conflictOf(even)!.active.player, 0, 0)!.hopeless)).toBe(false)
   })

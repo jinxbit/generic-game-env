@@ -317,6 +317,16 @@ describe('opportunities', () => {
     const other = arrange(s, (g) => (g.players[me].hand = g.players[me].hand.map(() => 0)))
     expect(rankedGoals(other, me)).toEqual(shown)
   })
+
+  it('neither does so with the glory ahead judged, for the player or for its rivals', () => {
+    const { s, me } = border(4)
+    const greedy = (state: GameState) => tuned({ greedy: 1, relay: 1, won: 1, settle: 1, fed: 1 }, () => JSON.stringify([rankedGoals(state, me), livesOf(state, me)]))
+    // As a player online sees it: nobody's cards known.
+    const hidden = arrange(s, (g) => {
+      for (const p of Object.values(g.players)) p.hand = p.hand.map(() => 0)
+    })
+    expect(greedy(hidden)).toBe(greedy(s))
+  })
 })
 
 describe('an empire’s life', () => {
@@ -368,11 +378,13 @@ describe('an empire’s life', () => {
 
 describe('the glory sources on the cards', () => {
   it('draw an empire on while a place is still far off, more the nearer it comes', () => {
+    // A place it already has is left out of the way still to go (WEIGHTS.won), so the two are looked at together.
+    const both: typeof nearPlaces = (v, rivals, places) => nearPlaces(v, rivals, places) + WEIGHTS.won * expectedPlaces(v, rivals, places)
     const step = (of: typeof nearPlaces, v: number) => of(v + 1, [9], 1) - of(v, [9], 1)
     // Out of reach, it scores nothing whatever it adds; from afar every step counts.
     expect(step(expectedPlaces, 3)).toBeLessThan(0.01)
     expect(step(nearPlaces, 3)).toBeGreaterThan(0.02)
-    expect(step(nearPlaces, 6)).toBeGreaterThan(step(nearPlaces, 3))
+    expect(step(both, 6)).toBeGreaterThan(step(both, 3))
     expect(nearPlaces(0, [9], 1)).toBe(0)
   })
 

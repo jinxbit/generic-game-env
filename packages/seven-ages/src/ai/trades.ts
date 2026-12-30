@@ -4,7 +4,8 @@
 
 import type { Ctx } from '../engine/context.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
-import { actionEffect } from '../engine/query.ts'
+import { isDark, LAST_LEVEL } from '../data/progress.ts'
+import { actionEffect, leaderTypeCount } from '../engine/query.ts'
 import { levelsIfWon, tradeValue } from '../engine/trade.ts'
 import type { Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
 import type { Evaluator } from './evaluate.ts'
@@ -53,6 +54,50 @@ export function tradeOdds(ctx: Ctx, empireId: EmpireId, partnerId: EmpireId, car
   return { win, mine, theirs, levels }
 }
 
+/**
+ * Glory a Harvest that goes with each level of progress, among empires with as many units and areas, as old, and paid as much
+ * lately (13,136 empire turns of 124 games, 29 Dec 2026: 0.09 over the next three Harvests, 0.095 over five, 0.077 over eight).
+ */
+const A_LEVEL = 0.09
+/** Turns ahead that was seen over: the test games end after 14. */
+const SEEN = 13
+/** Of what a rival gains, how much is lost to one player: there are about four to share it. */
+const A_RIVAL = 0.25
+
+/** The levels an empire stands on in the turns ahead, added up. One comes by itself each turn, but in a Dark age, unless a Scientist sees through it (10.002). */
+function climb(level: number, turns: number, scientist: boolean): number {
+  let sum = 0
+  for (let t = 0, at = level; t < Math.min(turns, SEEN); t++) {
+    sum += at
+    if (at < LAST_LEVEL && (scientist || !isDark(at))) at++
+  }
+  return sum
+}
+
+/**
+ * Glory over the turns ahead from the levels a trade may bring. What it brings at once is the smaller part: an empire in a Dark age
+ * stands still until it trades, and then goes on by itself to the next. In those games a trade on level 7 led to 4 levels more after
+ * three turns and to 6 after five, the empires that did something else made 0.6 and 1.4. Judged by its levels alone, a full game
+ * spent 161 of its first 300 empire turns in Dark ages.
+ */
+export function progressAhead(ctx: Ctx, turns: number, empireId: EmpireId, partnerId: EmpireId | 'deck', { win, levels }: TradeOdds): number {
+  const e = ctx.g.empires[empireId]
+  const more = (y: Empire, up: number) => {
+    const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
+    return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + up), turns, scientist) - climb(y.level, turns, scientist))
+  }
+  if (partnerId === 'deck') return win * more(e, levels)
+  const x = ctx.g.empires[partnerId]
+  const theirs = more(x, 1 + (e.level > x.level ? 1 : 0))
+  return win * more(e, levels) - (1 - win) * (x.owner === e.owner ? -theirs : A_RIVAL * theirs)
+}
+
+/** The same against the deck, which is all an empire with nobody in Range can trade with (05.001): one card is drawn, whatever it is worth. */
+export function deckOdds(ctx: Ctx, empireId: EmpireId, card: number): TradeOdds {
+  const mine = tradeValue(ctx, ctx.g.empires[empireId]).total + card
+  return { win: (shareUpTo(mine, true) + shareUpTo(mine, false)) / 2, mine, theirs: WEIGHTS.averageCard, levels: 2 }
+}
+
 /** The same with the glory it promises. `ctx` is changed while it is asked, and put back. */
 export function tradeOutlook(ctx: Ctx, ev: Evaluator, empireId: EmpireId, partnerId: EmpireId, card: number): TradeOutlook {
   const [e, x] = [ctx.g.empires[empireId], ctx.g.empires[partnerId]]
@@ -66,7 +111,7 @@ export function tradeOutlook(ctx: Ctx, ev: Evaluator, empireId: EmpireId, partne
   x.level += more
   const lost = ev.value(ctx) - now
   x.level -= more
-  return { ...odds, won, gain: win * won + (1 - win) * (lost + 0.03 * WEIGHTS.averageCard) }
+  return { ...odds, won, gain: win * won + (1 - win) * (lost + 0.03 * WEIGHTS.averageCard) + (WEIGHTS.sense ? progressAhead(ctx, ev.turns, empireId, partnerId, odds) : 0) }
 }
 
 /** Glory the trade being made promises this side, the cards played on it counted (rules version 62: they are played once the partner is known). `ctx` is changed while it is asked, and put back. */

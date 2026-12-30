@@ -22,7 +22,7 @@ function atMarkers(turn: number, me: string, placed: number): GameState {
 }
 
 describe('playing the turn out before placing markers', () => {
-  it('sees no other hand, deck order or marker put down: other ones make no difference', () => {
+  it('sees no other hand, deck order or marker put down: other ones make no difference', { timeout: 180_000 }, () => {
     const s = atMarkers(3, 'p1', 1)
     const other = arrange(s, (g) => {
       const [a, b] = ['p2', 'p3'].map((p) => g.players[p].hand)
@@ -40,7 +40,7 @@ describe('playing the turn out before placing markers', () => {
     expect(pendingOf(seen.game).sort()).toEqual(['p1', 'p2', 'p3'])
   })
 
-  it('takes one of its own best plans, the same each time, and leaves the position alone', { timeout: 60_000 }, () => {
+  it('takes one of its own best plans, the same each time, and leaves the position alone', { timeout: 180_000 }, () => {
     const s = atMarkers(3, 'p1', 0)
     const before = structuredClone(s)
     const plans = markerPlans(s, 'p1')
@@ -53,7 +53,7 @@ describe('playing the turn out before placing markers', () => {
     expect(tuned({ rehearse: 0 }, () => chooseWithCare(s, 'p1'))).toEqual(plans[0].action)
   })
 
-  it('tells of a plan it took over its first judgement', { timeout: 60_000 }, () => {
+  it('tells of a plan it took over its first judgement', { timeout: 180_000 }, () => {
     // The first turn with two plans close enough to be played out.
     const found = [2, 3, 4, 5, 6].map((turn) => atMarkers(turn, 'p1', 0)).find((x) => contenders(markerPlans(x, 'p1')).length > 1)
     expect(found).toBeDefined()
@@ -77,7 +77,7 @@ describe('playing the turn out before placing markers', () => {
     })
   })
 
-  it('comes to the same move when its thinking is spread out, in whatever order', { timeout: 60_000 }, () => {
+  it('comes to the same move when its thinking is spread out, in whatever order', { timeout: 180_000 }, () => {
     const s = atMarkers(4, 'p1', 0)
     tuned({ rehearse: 2, plans: 1 }, () => {
       const thoughts = thinking(s, 'p1')

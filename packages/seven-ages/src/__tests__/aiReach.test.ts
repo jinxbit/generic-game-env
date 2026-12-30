@@ -50,7 +50,8 @@ function reachOf(type: string, sea: boolean, theirs: 'none' | 'every sea zone' |
     })
     const ctx = contextFor(s, null)
     expect(gloryCategoriesOf(ctx, ctx.g.empires[empireId]).some((c) => c.kind === 'areas')).toBe(true)
-    return tuned({ reach: 1 }, () => new Evaluator(ctx, me).parts(ctx).get('reach') ?? 0)
+    // By the places alone: the ones it has already aren't taken off (WEIGHTS.won).
+    return tuned({ reach: 1, won: 0 }, () => new Evaluator(ctx, me).parts(ctx).get('reach') ?? 0)
   }
   expect(at(['spear'])).toBe(0)
   return at(['spear', type])

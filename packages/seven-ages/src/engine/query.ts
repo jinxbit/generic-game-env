@@ -223,6 +223,21 @@ export function unitsIn(ctx: Ctx, area: AreaId, empireId?: EmpireId | 'kingdom')
 }
 
 export function unitsOf(ctx: Ctx, empireId: EmpireId | 'kingdom'): Unit[] {
+  const kept = ctx.unitsByArea && ctx.known?.units
+  if (kept) {
+    // Sorted once for all empires: the computer player asks for each of them, many times a position.
+    if (kept.of !== ctx.g.units) {
+      const by = new Map<EmpireId | 'kingdom', Unit[]>()
+      for (const id in ctx.g.units) {
+        const u = ctx.g.units[id]
+        const own = by.get(u.empireId)
+        if (own) own.push(u)
+        else by.set(u.empireId, [u])
+      }
+      Object.assign(kept, { of: ctx.g.units, by })
+    }
+    return kept.by.get(empireId)?.slice() ?? []
+  }
   return Object.values(ctx.g.units).filter((u) => u.empireId === empireId)
 }
 
@@ -280,19 +295,51 @@ function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingd
  */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
   const kept = ctx.unitsByArea && ctx.known?.areas
-  const known = kept?.get(empireId)
-  if (known) return known.slice()
+  if (kept) {
+    // For all empires at once: whoever sorts a position ranks them all.
+    if (!kept.size) everybodysAreas(ctx, kept)
+    return kept.get(empireId)?.slice() ?? []
+  }
   const { units, areas, map } = ctx.g
   /** Where it stands, and whether somebody else does too. */
   const own = new Map<AreaId, boolean>()
   for (const id in units) if (units[id].empireId === empireId) own.set(units[id].area, false)
-  if (own.size) for (const id in units) if (units[id].empireId !== empireId && own.has(units[id].area)) own.set(units[id].area, true)
+  // Whether others are there too only matters where it doesn't hold the area.
+  let unsure = false
+  for (const id of own.keys()) if (areas[id]?.heldBy !== empireId) unsure = true
+  if (unsure) for (const id in units) if (units[id].empireId !== empireId && own.has(units[id].area)) own.set(units[id].area, true)
   const order = mapOrder(map)
   const out: AreaId[] = []
   for (const [id, shared] of own) if (order.has(id) && (!shared || areas[id]?.heldBy === empireId)) out.push(id)
   out.sort((a, b) => order.get(a)! - order.get(b)!)
-  kept?.set(empireId, out.slice())
   return out
+}
+
+/** `areasOf` for every empire with units, into `out`. */
+function everybodysAreas(ctx: Ctx, out: Map<EmpireId, readonly AreaId[]>): void {
+  const { units, areas, map } = ctx.g
+  /** Who stands in each area: one empire, or several. */
+  const there = new Map<AreaId, EmpireId | 'kingdom' | Set<EmpireId | 'kingdom'>>()
+  for (const id in units) {
+    const { area, empireId } = units[id]
+    const who = there.get(area)
+    if (who === undefined) there.set(area, empireId)
+    else if (typeof who !== 'string') who.add(empireId)
+    else if (who !== empireId) there.set(area, new Set([who, empireId]))
+  }
+  const order = mapOrder(map)
+  const by = new Map<EmpireId, AreaId[]>()
+  for (const [area, who] of there) {
+    const held = areas[area]?.heldBy
+    const id = typeof who === 'string' ? who : held && who.has(held) ? held : null
+    if (id === null || !order.has(area)) continue
+    const own = by.get(id)
+    if (own) own.push(area)
+    else by.set(id, [area])
+  }
+  for (const [id, own] of by) out.set(id, own.sort((a, b) => order.get(a)! - order.get(b)!))
+  // Nothing found is an answer too.
+  if (!out.size) out.set('', [])
 }
 
 const MAP_ORDER = new WeakMap<GameData['map'], Map<AreaId, number>>()
@@ -410,9 +457,27 @@ export function artefactMarkers(ctx: Ctx, empireId: EmpireId): string[] {
   return out
 }
 
+/** Where the markers of an artefact lie on the map, on a sorted context, where they are looked up once for all; else undefined. */
+export function markersOf(ctx: Ctx, id: string): readonly { area: AreaId; empireId: unknown }[] | undefined {
+  const kept = ctx.unitsByArea && ctx.known?.markers
+  if (!kept) return undefined
+  if (kept.of !== ctx.g.areas) {
+    kept.of = ctx.g.areas
+    kept.by = new Map()
+    for (const [area, st] of areaEntries(ctx.g)) for (const mk of st.artefacts) {
+      const all = kept.by.get(mk.id)
+      if (all) all.push({ area, empireId: mk.empireId })
+      else kept.by.set(mk.id, [{ area, empireId: mk.empireId }])
+    }
+  }
+  return kept.by.get(id) ?? []
+}
+
 /** Whether `artefactMarkers(ctx, e.id)` includes `id`, without building the list. */
 function holdsMarker(ctx: Ctx, e: Empire, id: string): boolean {
   if (e.cardArtefacts.includes(id)) return true
+  const kept = markersOf(ctx, id)
+  if (kept) return kept.some((x) => x.empireId === e.id)
   const areas = areaEntries(ctx.g)
   for (let k = 0; k < areas.length; k++) {
     const markers = areas[k][1].artefacts
@@ -958,9 +1023,14 @@ export function removeUnit(ctx: Ctx, unitId: string): void {
 
 /** A leader is lost when no unit of its empire is in its area (13.004). */
 export function removeLoneLeaders(ctx: Ctx): void {
-  for (const l of Object.values(ctx.g.leaders)) {
-    if (!Object.values(ctx.g.units).some((u) => u.area === l.area && u.empireId === l.empireId)) loseLeader(ctx, l.id, 'left without troops')
+  const { units } = ctx.g
+  const alone = new Set(Object.values(ctx.g.leaders))
+  for (const id in units) {
+    if (!alone.size) return
+    const { area, empireId } = units[id]
+    for (const l of alone) if (l.area === area && l.empireId === empireId) alone.delete(l)
   }
+  for (const l of alone) loseLeader(ctx, l.id, 'left without troops')
 }
 
 /** Named leaders leave the game; unnamed go back to the cup (06.041, 08.024). */

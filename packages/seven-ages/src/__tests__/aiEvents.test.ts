@@ -8,8 +8,10 @@ import { Evaluator, winChance } from '../ai/evaluate.ts'
 import { judge } from '../ai/goals/index.ts'
 import { after, holds, planBuilds, planCivilise, planMoves, promising, startable, unwanted } from '../ai/plans.ts'
 import { chooseMove, tuned } from '../ai/player.ts'
+import { WEIGHTS } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { CE_CARDS } from '../data/cards/ce/index.ts'
+import { harvestScoring } from '../engine/harvest.ts'
 import { ix, landAreasOf } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
@@ -77,6 +79,30 @@ describe('its own events', () => {
     const move = chooseMove(s, me)
     expect(move.type).toBe('PLAY_EVENT')
     expect(s.game.empires[(move as { target: string }).target].owner).toBe(me)
+  })
+
+  it('doubles everybody’s glory only when it gains more by it than the player in front', () => {
+    const { s } = civilising([cardNamed('Glorious Glory!')], (g, player) => {
+      g.window = { moment: 'harvest', marker: null, empireId: null, asked: [player], played: [] }
+      g.step = { kind: 'buyGlory', player }
+    })
+    const then = contextFor(s, null)
+    harvestScoring(then)
+    const gains = Object.fromEntries(Object.keys(s.game.players).map((p) => [p, then.g.players[p].glory - s.game.players[p].glory]))
+    const order = Object.keys(gains).sort((a, b) => gains[b] - gains[a])
+    /** Whether a player holding the card plays it while another one leads by far. */
+    const plays = (player: string, leader: string) => {
+      const x = arrange(s, (g) => {
+        for (const p of Object.values(g.players)) p.hand = p.id === player ? [cardNamed('Glorious Glory!')] : []
+        g.players[leader].glory += 40
+        g.window = { moment: 'harvest', marker: null, empireId: null, asked: [player], played: [] }
+        g.step = { kind: 'buyGlory', player }
+      })
+      return tuned({ ...WEIGHTS, sense: 1, whole: 1 }, () => chooseMove(x, player)).type === 'PLAY_EVENT'
+    }
+    expect(gains[order[0]]).toBeGreaterThan(gains[order[1]])
+    expect(plays(order[1], order[0])).toBe(false)
+    expect(plays(order[0], order[2])).toBe(true)
   })
 })
 

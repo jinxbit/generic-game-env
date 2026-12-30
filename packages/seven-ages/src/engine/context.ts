@@ -6,7 +6,7 @@
 
 import type { Random } from '@game-platform/sdk'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData, GameOptions, PlayerId, Unit } from '../types.ts'
+import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData, GameOptions, GloryCategory, PlayerId, Unit } from '../types.ts'
 
 /**
  * A refusal by the rules: only ever read for its message. The planner and the
@@ -52,6 +52,14 @@ interface Known {
   pools: Map<string, number>
   models: Map<EmpireId, Empire[]>
   contests: Map<string, Map<EmpireId, number>>
+  /** The units of each empire, in the game's order, and the units they were sorted from. */
+  units: { of: GameData['units'] | null; by: Map<EmpireId | 'kingdom', readonly Unit[]> }
+  /** The glory categories of each empire, and the game they were read from (engine/harvest.ts). */
+  categories: Map<Empire, { g: Pick<GameData, 'empires' | 'areas' | 'leaders' | 'units' | 'turn'>; cats: readonly GloryCategory[] }>
+  /** Where the artefact markers on the map lie, by artefact, and the areas they were found in. */
+  markers: { of: GameData['areas'] | null; by: Map<string, { area: AreaId; empireId: EmpireId | 'kingdom' | null | undefined }[]> }
+  /** What each area pays an empire, by its city and temple, and what it was worked out from (engine/production.ts `areaIncome`). */
+  incomes: Map<Empire, { areas: GameData['areas']; leaders: GameData['leaders']; level: number; artefacts: string[]; by: Map<AreaId, number[]> }>
 }
 
 /** The position with its units sorted by area, for a reader that asks about many areas and changes nothing while it does. */
@@ -65,8 +73,9 @@ export function sorted(ctx: Ctx): Ctx {
     if (here) here.push(u)
     else unitsByArea.set(u.area, [u])
   }
-  return { ...ctx, unitsByArea, known: { areas: new Map(), pools: new Map(), models: new Map(), contests: new Map() } }
+  return { ...ctx, unitsByArea, known: nothingKnown() }
 }
+export const nothingKnown = (): Known => ({ areas: new Map(), pools: new Map(), models: new Map(), contests: new Map(), units: { of: null, by: new Map() }, categories: new Map(), incomes: new Map(), markers: { of: null, by: new Map() } })
 
 /**
  * A deep copy, exactly as a JSON round trip would make it (keys in the same
@@ -177,6 +186,14 @@ function cloneAreas(areas: GameData['areas']): GameData['areas'] {
     if (st.temple) copy.temple = { ...st.temple }
     out[id] = copy
   }
+  return out
+}
+
+/** The areas with a new state for each, its temple and artefacts still shared: for a position only tried (ai/goals/prize.ts). A dictionary, copied and read about four times as fast as one from `Object.fromEntries` (29 Dec 2026). With `of` only that empire's may be changed. */
+export function areasToTry(areas: GameData['areas'], of?: EmpireId): GameData['areas'] {
+  const ids = Object.keys(areas)
+  const out = (ids.length >= DICTIONARY_KEYS ? emptyDictionary() : {}) as GameData['areas']
+  for (const id of ids) out[id] = of === undefined || areas[id].heldBy === of ? { ...areas[id] } : areas[id]
   return out
 }
 

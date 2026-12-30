@@ -71,7 +71,7 @@ export function desiresOf(ctx: Ctx, me: PlayerId, asked: Map<EmpireId, Set<AreaI
     const own = stacks.get(id)!
     let judge = judges.get(rival.owner)
     if (!judge) {
-      const ev = new Evaluator(trial.ctx, rival.owner)
+      const ev = new Evaluator(trial.ctx, rival.owner, true)
       judges.set(rival.owner, (judge = { ev, now: ev.value(trial.ctx) }))
     }
     const targets = new Map<AreaId, Target>()

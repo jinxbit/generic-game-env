@@ -24,7 +24,7 @@
 // the empire is named in `fresh`. ai.test.ts checks it against the rules.
 
 import { sorted, type Ctx } from '../engine/context.ts'
-import { ambitionExtras, categoryValue, countsAsArea, gloryCategoriesOf, religiousValue, resourceCounts } from '../engine/harvest.ts'
+import { categoryValue, countsAsArea, extrasGlory, gloryCategoriesOf, religiousValue, resourceCounts } from '../engine/harvest.ts'
 import { crossingDefence } from '../engine/manoeuvre.ts'
 import { inRegion } from '../engine/map.ts'
 import { effectiveTerrain, ROUGH_TERRAIN, terrainRow } from '../data/terrain.ts'
@@ -33,6 +33,9 @@ import { ageOfEmpire, allied, fortifiedFor, ix, religionsOf, stackOf, statsOf, u
 import { gloryPrice, maxEmpires } from '../engine/turn.ts'
 import type { Assessment, GoalId } from './goals/goal.ts'
 import { Reach } from './reach.ts'
+import { potentialOf, type Potential } from './analysis/potential.ts'
+import { Room } from './room.ts'
+import { counts, holders, jobsOf, worthOf, type Job } from './units.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, AreaState, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
 
@@ -44,7 +47,9 @@ export function turnsLeft(ctx: Ctx): number {
   const levels = Object.values(g.empires).map((e) => e.level)
   const top = Math.max(1, ...levels)
   // The leading empire's own pace, kept within what empires usually make in a turn.
-  const pace = Math.min(3, Math.max(1.5, top / Math.max(1, g.turn)))
+  // Once a game has its pace it keeps it: one of 55 turns took 0.9 levels a turn, and with 1.5 at the least it looked half as long on turn 30.
+  const least = WEIGHTS.whole && g.turn >= 8 ? 0.8 : 1.5
+  const pace = Math.min(3, Math.max(least, top / Math.max(1, g.turn)))
   const byLevel = Math.ceil((50 - top) / pace)
   const byTurn = ctx.opts.endAfterTurn > 0 ? ctx.opts.endAfterTurn - g.turn + 1 : Infinity
   return Math.max(1, Math.min(byLevel, byTurn))
@@ -261,7 +266,7 @@ export class Evaluator {
     const rates = this.harvest(ctx, census, new Set(), { near, reach })
     for (const { id, startedTurn } of mine) {
       const f = { rate: rates.get(id) ?? 0, near: near.get(id) ?? 0, reach: reach.get(id) ?? 0, income: this.sumsOf(ctx, ctx.g.empires[id], census.held.get(id) ?? new Map()).income, units: census.units.get(id)?.all ?? 0 }
-      seen.set(id, { ...f, doneFor: ctx.g.turn - startedTurn >= SETTLED && f.rate + f.near + 0.7 * f.reach < WEIGHTS.doneFor && f.income - f.units <= SURPLUS })
+      seen.set(id, { ...f, doneFor: ctx.g.turn - startedTurn >= SETTLED && f.rate + f.near + 0.7 * f.reach < WEIGHTS.doneFor && f.income - f.units <= SURPLUS && ((!WEIGHTS.foresee && !WEIGHTS.greedy) || this.potentialOf(id).near < WEIGHTS.doneFor) })
     }
     return seen
   }
@@ -269,6 +274,64 @@ export class Evaluator {
   /** Whether one of the player's empires is done for. */
   doneFor(id: EmpireId): boolean {
     return this.futures.get(id)?.doneFor ?? false
+  }
+
+  /** The position the decision starts from. */
+  get start(): Ctx {
+    return this.base
+  }
+
+  private readonly open: boolean
+  private readonly potentials = new Map<EmpireId, Potential>()
+
+  /** What an empire could still earn from the position the decision starts from, and by which actions (./analysis/potential.ts). */
+  potentialOf(id: EmpireId): Potential {
+    let known = this.potentials.get(id)
+    if (!known) this.potentials.set(id, (known = potentialOf(this.base, id, this.turns, !this.open)))
+    return known
+  }
+
+  private readonly work = new Map<EmpireId, { jobs: Job[]; hold: number }>()
+  private room?: Room
+
+  /** What the units of one of the player's empires could do in the position the decision starts from (./units.ts). Null for an empire that is only being set up. */
+  workOf(id: EmpireId): { jobs: readonly Job[]; hold: number } | null {
+    const e = this.base.g.empires[id]
+    if (!e || e.owner !== this.me || (this.base.g.step.kind === 'setup' && this.base.g.step.empireId === id)) return null
+    let known = this.work.get(id)
+    if (!known) {
+      const ctx = this.base
+      const census = this.census(ctx)
+      const early = this.early()
+      const horizon = Math.min(this.turns, WEIGHTS.horizon)
+      const others = Object.values(ctx.g.empires).filter((x) => x.id !== id)
+      const none = new Set<EmpireId>()
+      const modern = Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)
+      const contests = this.categoriesOf(ctx, e, none)
+        .filter((c) => ['areas', 'nonEuropean', 'resource', 'homeland', 'ships', 'cavalry', 'landUnits'].includes(c.kind))
+        .filter((c) => c.kind !== 'homeland' || (e.homeland && ctx.g.areas[e.homeland]?.heldBy !== id))
+        .map((category) => {
+          const alone = category.kind === 'homeland' || category.kind === 'resource'
+          const of = (x: Empire) => (alone ? 0 : this.categoryOf(ctx, census, x, category, keyOf(category), none, this.holdingOf(ctx, census, x, modern)))
+          return { category, value: of(e) ?? 0, rivals: alone ? [] : others.flatMap((x) => { const value = of(x); return value === null ? [] : [{ empire: x, value }] }) }
+        })
+      const worth = (v: number, rivals: number[], places: number) => horizon * expectedPlaces(v, rivals, places) + WEIGHTS.approach * early * nearPlaces(v, rivals, places)
+      const wanted = contests.map((c) => c.category)
+      const next = new Set(this.steps.within(ctx, e, census.held.get(id)?.keys() ?? [], (a) => (wanted.some((c) => counts(ctx, e, c, a)) ? 1 : 0)))
+      const land = 0.5 * early * (WEIGHTS.land + 2 * WEIGHTS.income + (landAreas(ctx, id) < 4 ? WEIGHTS.foothold : 0))
+      const defence = (a: AreaId, who: EmpireId) => stackStrength(ctx, a, who, this.me) + defences(ctx, a, who, ageOfEmpire(ctx.g.empires[who])) + edge(ctx.g.empires[who], e)
+      known = { hold: holders(ctx, id), jobs: jobsOf(ctx, e, this.me, contests, worth, horizon, (this.room ??= new Room(ctx)), next, defence, land) }
+      this.work.set(id, known)
+    }
+    return known
+  }
+
+  /** What `gone` of an empire's units and what they could have done are worth, one of them holding an area if `area` goes with them. */
+  unitsLost(id: EmpireId, gone: number, area = false): number {
+    const work = WEIGHTS.useful ? this.workOf(id) : null
+    if (!work) return gone * WEIGHTS.unit * this.early()
+    const spare = (this.base.g.empires[id] ? Object.values(this.base.g.units).filter((u) => u.empireId === id).length : 0) - work.hold
+    return Math.max(0, worthOf(work.jobs, spare) - worthOf(work.jobs, spare - gone + (area ? 1 : 0)))
   }
 
   /** The chance that a Destiny finds an empire to start, once that is worked out (./player.ts `destinyWorth`). */
@@ -300,7 +363,9 @@ export class Evaluator {
   }
 
   /** `base` is the position the decision starts from; the ones compared with it differ by a move or a few. */
-  constructor(position: Ctx, me: PlayerId) {
+  /** `open`: judged as anyone at the table could, without the cards in the player's hand: for what others are taken to want, and for what is shown. */
+  constructor(position: Ctx, me: PlayerId, open = false) {
+    this.open = open
     const base = sorted(position)
     this.base = base
     this.me = me
@@ -392,7 +457,7 @@ export class Evaluator {
   }
 
   /** What all the other empires would take at a Harvest now: the player's own in full, less the rivals' share. */
-  elsewhere(ctx: Ctx, than: EmpireId): number {
+  elsewhere(ctx: Ctx, than: EmpireId | null): number {
     let n = 0
     for (const [id, glory] of this.harvest(ctx)) {
       const owner = ctx.g.empires[id].owner
@@ -428,7 +493,9 @@ export class Evaluator {
       let n = 0
       let nearer = 0
       for (const c of this.categoriesOf(ctx, e, fresh)) {
-        if (c.kind === 'homeland') n += 2 * (e.homeland ? census.held.get(e.id)?.get(e.homeland) ?? 0 : 0) - 1
+        // It gets its homeland with its capital, at the end of its set-up.
+        if (c.kind === 'homeland' && !e.homeland && WEIGHTS.settle) n += 1
+        else if (c.kind === 'homeland') n += 2 * (e.homeland ? census.held.get(e.id)?.get(e.homeland) ?? 0 : 0) - 1
         else if (c.kind === 'resource') for (const sure of this.resourcesOf(ctx, e, c, holdings[i])) n += sure
         else {
           const col = column(c)
@@ -635,8 +702,10 @@ export class Evaluator {
     const purse = this.turns <= 2 ? (e.money / price) * 0.9 : spend * Math.max(WEIGHTS.money * early, 0.9 / price) + (e.money - spend) * (0.9 / price)
     add('land', early * (WEIGHTS.land * lands + WEIGHTS.foothold * Math.min(4, lands)))
     add('cities', early * WEIGHTS.city * cities)
-    add('income', early * WEIGHTS.income * (income - Math.max(0, units - income)))
-    add('units', early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
+    // Units are worth what they could still do from here, less their upkeep; one that has nothing to do is only that (./units.ts).
+    const work = WEIGHTS.useful ? this.workOf(e.id) : null
+    add('income', early * WEIGHTS.income * (income - Math.max(0, units - income) - (work ? units : 0)))
+    add('units', work ? (units ? (worthOf(work.jobs, units - work.hold) * might) / units : 0) : early * WEIGHTS.unit * (units ? (useful * might) / units : 0))
     // On an island nothing goes anywhere without a ship, and one alone is soon lost to a storm or a rival's fleet.
     if (WEIGHTS.spareShip && ships && this.cutOff(ctx, held)) add('units', early * WEIGHTS.spareShip * Math.min(2, ships))
     add('progress', early * WEIGHTS.level * e.level)
@@ -756,6 +825,8 @@ export class Evaluator {
   }
 }
 
+const landAreas = (ctx: Ctx, id: EmpireId): number => Object.keys(ctx.g.areas).filter((a) => ctx.g.areas[a].heldBy === id && ix(ctx).area.get(a)!.kind === 'land').length
+
 /** Whether an area counts in a category of areas, or of areas outside Europe. */
 const scoresAs = (c: GloryCategory, x: Pick<Counted, 'land' | 'counts' | 'regions'>, europe: string | undefined): boolean =>
   x.counts && !(c.areaKind === 'land' && !x.land) && !(c.areaKind === 'sea' && x.land) && !(c.kind === 'nonEuropean' ? europe && inside(x, europe) : c.region && !inside(x, c.region))
@@ -767,7 +838,8 @@ const devotionOf = (ctx: Ctx, e: Empire): string => religionsOf(e).map((r) => (e
 
 /** Glory beyond the card's categories: temples, holy sites, Hinduism (engine/harvest.ts). */
 function extrasOf(ctx: Ctx, e: Empire): number {
-  return ambitionExtras(ctx, e).reduce((n, x) => n + x.glory, 0)
+  const { religion, hinduism } = extrasGlory(ctx, e)
+  return religion + hinduism
 }
 
 /**
@@ -775,11 +847,12 @@ function extrasOf(ctx: Ctx, e: Empire): number {
  * the most, the next, …: the place each rival leaves it, by how far apart they
  * are. Nothing for a value of 0 (11.005).
  */
-export function expectedPlaces(v: number, rivals: number[], places: number): number {
+export function expectedPlaces(v: number, rivals: number[], places: number, more: [number, number][] = []): number {
   if (v <= 0 || places <= 0) return 0
   const blur = Math.max(0.35, 0.1 * v)
   let ahead = 0
   for (const r of rivals) if (r > 0) ahead += sigmoid((r - v) / blur)
+  for (const [r, n] of more) ahead += n * sigmoid((r - v) / blur)
   const x = places - ahead
   // max(0, x), rounded off at the corner.
   const soft = 0.3
@@ -808,5 +881,7 @@ export function nearPlaces(v: number, rivals: number[], places: number): number 
   let ahead = 0
   for (const r of rivals) if (r > 0) ahead += sigmoid((r - v) / (0.5 + 0.3 * Math.max(r, v)))
   const x = places - ahead
-  return x > 20 ? x : Math.log1p(Math.exp(x))
+  const near = x > 20 ? x : Math.log1p(Math.exp(x))
+  // A place it already has is paid at the Harvests: only the way to the next one is left to count.
+  return WEIGHTS.won ? Math.max(0, near - WEIGHTS.won * expectedPlaces(v, rivals, places)) : near
 }

@@ -56,7 +56,8 @@ export function stacksOf(ctx: Ctx): Map<EmpireId, Stacks> {
   const out = new Map<EmpireId, Stacks>()
   const { unitsByArea } = sorted(ctx)
   for (const u of Object.values(ctx.g.units)) {
-    if (u.empireId === 'kingdom') continue
+    // What sails aboard a ship is no stack of its own. Counted as one it left an empty stack, and thinking about any position with such a unit broke off.
+    if (u.empireId === 'kingdom' || u.aboard) continue
     let areas = out.get(u.empireId)
     if (!areas) out.set(u.empireId, (areas = new Map()))
     if (!areas.has(u.area)) areas.set(u.area, stackOf(ctx.g, u.area, u.empireId, unitsByArea!.get(u.area)))

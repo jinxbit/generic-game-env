@@ -43,7 +43,9 @@ const likelihood = (danger: number) => (WEIGHTS.calm ? 0.4 * danger * danger : d
  * The same for a force no stronger than the defence, which is no threat but not nothing either: more units may come, or a good card. Counted in 9 games
  * (28 Dec 2026): of 192 capitals whom nobody was strong enough to take, 7% fell within three turns where a rival was just short, 2% where it was far from it.
  */
-const slight = (lead: number) => (lead > 0 ? 0 : WEIGHTS.nearly * winOdds(lead))
+const slight = (lead: number, home: boolean) => (lead > 0 ? 0 : Math.max(WEIGHTS.nearly, home && WEIGHTS.useful ? AT_HOME : 0) * winOdds(lead))
+/** That chance for a homeland or capital where units are worth what they do: "security of the homeland may want to have units as well" (Lior, 28 Dec 2026). */
+const AT_HOME = 0.12
 
 /** Glory likely to be lost to these dangers. `chance`: that of one too weak to be a threat (`slight`). */
 function expectedLoss(dangers: { rival: EmpireId; capacity: number; desire: Pick<Desire, 'value'>; loss: number; chance?: number }[]): number {
@@ -134,11 +136,11 @@ export const security: Goal = {
           const loss = d.soon === undefined ? d.loss : d.loss + (Math.min(d.loss, d.soon) - d.loss) * WEIGHTS.alike
           const defence = defenceAgainst(next, d.area, holder.id, d.strike, rival, me)
           const lead = attack + edgeOf(next, rival, holder) - defence
-          const [capacity, chance] = [capacityOf(lead), slight(lead)]
+          const [capacity, chance] = [capacityOf(lead), slight(lead, d.area === holder.homeland || d.area === holder.capital)]
           if (!WEIGHTS.tempted) return [{ rival: d.rival, capacity, chance, desire: d.desire, loss }]
           // With fewer at home the area tempts the rival more, but those who left aren't lost with it.
           const gone = d.ifLeft ? 0 : home.get(d.area)! - own.at(holder.id, d.area).length
-          return [{ rival: d.rival, capacity, chance, desire: { value: d.desire.against(defence) }, loss: Math.max(0, loss - gone * WEIGHTS.unit * ev.early()) }]
+          return [{ rival: d.rival, capacity, chance, desire: { value: d.desire.against(defence) }, loss: Math.max(0, loss - ev.unitsLost(d.empireId, gone)) }]
         })
         return -expectedLoss(left)
       },

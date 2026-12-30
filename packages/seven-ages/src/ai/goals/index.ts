@@ -38,13 +38,13 @@ export interface RankedFinding extends Finding {
 /** How long each of the player's empires is likely to go on earning glory, the longest-lived and best placed first. */
 export function livesOf(state: GameState, me: PlayerId): [EmpireId, Life][] {
   const ctx = contextFor(state, null)
-  return [...prospectsOf(ctx, me, new Evaluator(ctx, me)).lives].sort(([, a], [, b]) => b.harvests - a.harvests || a.rank - b.rank)
+  return [...prospectsOf(ctx, me, new Evaluator(ctx, me, true)).lives].sort(([, a], [, b]) => b.harvests - a.harvests || a.rank - b.rank)
 }
 
 /** What the computer player makes of its goals in this position: verdicts that call for something first, then by the glory at stake. */
 export function rankedGoals(state: GameState, me: PlayerId, goals: Goal[] = GOALS): RankedFinding[] {
   const ctx = contextFor(state, null)
-  const ev = new Evaluator(ctx, me)
+  const ev = new Evaluator(ctx, me, true)
   return goals
     .flatMap((goal) => goal.assess(ctx, me, ev).findings.map((f) => ({ ...f, goal, answer: goal.verdicts.find((v) => v.id === f.verdict)! })))
     .sort((a, b) => Number(b.answer.tone !== 'calm') - Number(a.answer.tone !== 'calm') || b.stake - a.stake)

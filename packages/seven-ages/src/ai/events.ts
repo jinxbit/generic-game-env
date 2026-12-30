@@ -23,13 +23,15 @@ import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, eventMoment, MOMENT_TIMING, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
+import { actionEffect, ageOfEmpire, areaEntries, empiresOf, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
+import { maxEmpires } from '../engine/turn.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
+import { sharesOf } from './analysis/potential.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
-import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts } from './plans.ts'
+import { cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts, startable } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
 
 type EventPlay = Extract<GameAction, { type: 'PLAY_EVENT' }>
@@ -59,7 +61,14 @@ function attempt(state: GameState, action: GameAction, seed: number): GameState 
 }
 
 /** What an event has to bring to be worth its card: less and less as the turns left to use the card run out. */
-const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId)
+const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => (WEIGHTS.sense && toStart(state, me, cardId) ? Infinity : WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId))
+
+/** Whether a card is needed to fill a free place: no other in the hand could start in its stead. The Akkadians were once played for a small event with the Start marker already down for them. */
+function toStart(state: GameState, me: PlayerId, cardId: number): boolean {
+  const ctx = readingContext(state)
+  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
+  return free > 0 && startable(ctx, cardId) && ctx.g.players[me].hand.filter((id) => startable(ctx, id)).length <= free
+}
 
 let glancing = false
 
@@ -286,9 +295,20 @@ class Table {
       const ctx = contextFor(this.state, null)
       if (gloryMods) ctx.g.gloryMods = gloryMods
       else delete ctx.g.gloryMods
-      const before = this.ev.glory(ctx)
+      if (!WEIGHTS.whole) {
+        const before = this.ev.glory(ctx)
+        harvestScoring(ctx)
+        return this.ev.glory(ctx) - before
+      }
+      // What it brings the player in front counts in full: in Lior's second game (29 Dec 2026) Glorious Glory! brought the computer that played it 4 glory and the
+      // one that went on to lead 8.
+      // Set against the average of the others, the leader most of all: with each counted by itself a loss for everybody was a gain, and Glory? Humbug! was
+      // played at 10 glory of one's own for 11 of the leader's (review of 29 Dec 2026).
+      const shares = sharesOf(this.ctx, this.me)
+      const all = Math.max(1, [...shares.values()].reduce((a, b) => a + b, 0))
+      const before = Object.fromEntries(Object.entries(ctx.g.players).map(([p, x]) => [p, x.glory]))
       harvestScoring(ctx)
-      return this.ev.glory(ctx) - before
+      return Object.entries(ctx.g.players).reduce((n, [p, x]) => n + (p === this.me ? 1 : -(shares.get(p) ?? 0) / all) * (x.glory - before[p]), 0)
     }
     return scored(then) - (this.harvest ??= scored(now))
   }

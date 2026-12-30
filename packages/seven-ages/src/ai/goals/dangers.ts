@@ -78,7 +78,7 @@ export function dangersOf(ctx: Ctx, me: PlayerId, ev: Evaluator, rates: Readonly
   // empire's whole life: that would keep an army at home from every conquest. And those who marched away aren't lost with it.
   const risked = (d: { area: AreaId; empireId: EmpireId }): Change => {
     const gone = stackOf(ctx.g, d.area, d.empireId).length - 1
-    return { means: Math.min(0, trial.without(d.area, () => ev.plain(trial.ctx)) - now + gone * WEIGHTS.unit * ev.early()) }
+    return { means: Math.min(0, trial.without(d.area, () => ev.plain(trial.ctx)) - now + ev.unitsLost(d.empireId, gone)) }
   }
   const risks = new Map([...new Map(found.filter((d) => d.ifLeft).map((d) => [d.area, d]))].map(([area, d]) => [area, risked(d)]))
   const soon = new Map(WEIGHTS.alike ? [...losses.keys()].map((area) => [area, Math.max(0, now - trial.without(area, () => ev.plain(trial.ctx)))]) : [])
@@ -91,5 +91,5 @@ function lossOf(ctx: Ctx, trial: Trial, area: AreaId, ev: Evaluator, rates: Read
   const left = trial.without(area, () => ev.harvest(trial.ctx).get(e.id) ?? 0)
   const units = stackOf(ctx.g, area, e.id).length
   const leaders = Object.values(ctx.g.leaders).filter((l) => l.area === area && l.empireId === e.id).length
-  return { glory: left - (rates.get(e.id) ?? 0), income: -trial.income(e, area), means: -(units * WEIGHTS.unit + leaders * WEIGHTS.leader + (e.capital === area ? WEIGHTS.capital : 0)) * ev.early() }
+  return { glory: left - (rates.get(e.id) ?? 0), income: -trial.income(e, area), means: -ev.unitsLost(e.id, units, true) - (leaders * WEIGHTS.leader + (e.capital === area ? WEIGHTS.capital : 0)) * ev.early() }
 }

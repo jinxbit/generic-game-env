@@ -3,7 +3,7 @@
 // attack (./desire.ts) and what the player's own empires could gain
 // (./opportunities.ts) are both read from it.
 
-import type { Ctx } from '../../engine/context.ts'
+import { areasToTry, type Ctx } from '../../engine/context.ts'
 import { areaIncome, waterIncome } from '../../engine/production.ts'
 import { ix } from '../../engine/query.ts'
 import type { AreaId, AreaState, Empire, EmpireId, Unit, UnitId } from '../../types.ts'
@@ -11,15 +11,24 @@ import type { AreaId, AreaState, Empire, EmpireId, Unit, UnitId } from '../../ty
 export class Trial {
   /** The position being tried; the game itself is never touched. */
   readonly ctx: Ctx
-  private readonly at = new Map<AreaId, Unit[]>()
+  /** The units by area, sorted once somebody asks: most trials are only read. */
+  private sorted: Map<AreaId, Unit[]> | null = null
+  private readonly units: Record<UnitId, Unit>
 
   /** `units`: them as whoever is judging sees them. */
   constructor(ctx: Ctx, units: Record<UnitId, Unit> = ctx.g.units) {
     const { g } = ctx
-    const areas = Object.fromEntries(Object.entries(g.areas).map(([id, a]) => [id, { ...a }]))
     const empires = Object.fromEntries(Object.entries(g.empires).map(([id, e]) => [id, { ...e }]))
-    this.ctx = { ...ctx, unitsByArea: undefined, g: { ...g, units: { ...units }, areas, empires } }
-    for (const u of Object.values(units)) this.at.set(u.area, [...(this.at.get(u.area) ?? []), u])
+    this.ctx = { ...ctx, unitsByArea: undefined, g: { ...g, units: { ...units }, areas: areasToTry(g.areas), empires } }
+    this.units = units
+  }
+
+  private get at(): Map<AreaId, Unit[]> {
+    if (!this.sorted) {
+      this.sorted = new Map()
+      for (const u of Object.values(this.units)) this.sorted.set(u.area, [...(this.sorted.get(u.area) ?? []), u])
+    }
+    return this.sorted
   }
 
   /** What `read` says with a unit of the empire's, from `from`, alone in the area. */

@@ -150,9 +150,9 @@ async function main(): Promise<void> {
     const written = writeMoveReports(await readMoveReports(local.client), rest[0] ?? join(runs, 'bad-moves'))
     if (!written.length) console.log('No moves have been reported on the local Supabase.')
     for (const { file, report, isNew } of written) {
-      const { playerId } = report.moves[0].action
+      const playerId = report.player ?? report.moves[0].action.playerId
       const who = report.position.players.find((p) => p.id === playerId)?.displayName ?? playerId
-      console.log(`${isNew ? 'new ' : '    '}${file}\n      turn ${report.position.turn}, ${who}, ${report.moves.map((m) => m.action.type).join(' + ')}: ${report.comment || '(no comment)'}`)
+      console.log(`${isNew ? 'new ' : '    '}${file}\n      ${report.best ? `best move (${report.best}), ` : ''}turn ${report.position.turn}, ${who}, ${report.moves.map((m) => m.action.type).join(' + ')}: ${report.comment || '(no comment)'}`)
     }
     return
   }

@@ -93,6 +93,15 @@ export function ThumbDownIcon({ className }: { className?: string }) {
   )
 }
 
+/** A star: the best move. */
+export function StarIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="m8 1.8 1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5Z" />
+    </Icon>
+  )
+}
+
 /** A clock turning back: what happened. */
 export function PastIcon({ className }: { className?: string }) {
   return (

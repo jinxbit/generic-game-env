@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chooseMove, explain } from '@game-platform/seven-ages/ai'
 import type { GameState as SevenAges } from '@game-platform/seven-ages/rules'
-import { newGame, play } from '@game-platform/seven-ages/testing'
+import { applyLoggedAction } from '@game-platform/sdk'
+import { newGame, play, simplestMove } from '@game-platform/seven-ages/testing'
 import { createClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readMoveReports, writeMoveReports, type ReportedMove } from '../../../packages/chronicle-lab/src/moveReports.ts'
@@ -74,6 +75,26 @@ describe('reporting a computer player’s bad move', () => {
     expect(explain(kept.position, playerId as string, kept.moves[0].action as never).same).toBe(true)
     // Written once: a second look leaves the file, and what was added to it, alone.
     expect(writeMoveReports(await readMoveReports(service()), dir)[0].isNew).toBe(false)
+  })
+
+  it('keeps a best move played on the side, which is in no log, and writes it apart from the bad ones', async () => {
+    client.current = stack.clientFor(ALICE)
+    const player = before.pendingPlayerIds[0]
+    const aside = play(before, simplestMove(before, 1), 99)
+    const from = after.actionHistory.length - 1
+    const notes = { best: 'replayed', player, instead: after.actionHistory.slice(-1) }
+    expect(await saveMoveReport(GAME, ALICE, { from, to: from - 1, comment: 'Safer.', notes }, before, after, aside.actionHistory.slice(-1))).toEqual({ ok: true })
+    const [written] = writeMoveReports(await readMoveReports(service()), join(dir, 'bad-moves'))
+    expect(written.file).toContain('/best-moves/')
+    const kept = JSON.parse(readFileSync(written.file, 'utf8')) as ReportedMove
+    expect(kept).toMatchObject({ best: 'replayed', player, comment: 'Safer.' })
+    // The very same position again, dice and all.
+    const again = kept.moves.reduce((s, x) => {
+      const r = applyLoggedAction(s, x)
+      if (!r.ok) throw new Error(r.error)
+      return r.state as SevenAges
+    }, kept.position)
+    expect(again.game).toEqual(JSON.parse(JSON.stringify(aside.game)))
   })
 
   it('outlives its room', async () => {

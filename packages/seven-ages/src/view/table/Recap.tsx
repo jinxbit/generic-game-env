@@ -23,9 +23,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import type { AreaId, GameData } from '../../types.ts'
 import { unitColour, type PlannedArrow } from '../Board.tsx'
 import { empireBand } from '../empireButton.ts'
-import { PastIcon, PlayerIcon, ThumbDownIcon } from '../icons.tsx'
+import { PastIcon, PlayerIcon, StarIcon, ThumbDownIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { BadMove, type Report } from './BadMove.tsx'
+import { meantBy } from './bestMove.ts'
+import { BestMove } from './BestMove.tsx'
 import type { Table } from './context.ts'
 import { entryHeading } from './GameLog.tsx'
 import { capital, gameLogOnce, signed, type LogEntry } from './gameLog.ts'
@@ -249,6 +251,8 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
   // By step: its report ("Bad move") as written so far, and the one whose box is open.
   const [reports, setReports] = useState<Record<string, Report>>({})
   const [reporting, setReporting] = useState<string | null>(null)
+  // The step whose "Best move" is open; one of the two at a time.
+  const [starred, setStarred] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0
@@ -261,10 +265,12 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
   const badMove = theirs && platform?.reportMove && reporting === key && (
     <BadMove key={key} platform={platform} {...movesOf(step)} report={reports[key] ?? { text: '', saved: false }} onChange={(report) => setReports((x) => ({ ...x, [key]: report }))} onClose={() => setReporting(null)} />
   )
+  const meant = step && (platform?.reportMove || platform?.startReplay) ? meantBy(step) : null
+  const bestMove = meant && platform && starred === key && <BestMove key={key} t={t} platform={platform} meant={meant} onClose={() => setStarred(null)} />
   return (
     <section aria-label="Since your turn" hidden={hidden} className="shrink-0 border-t border-neutral-700 bg-neutral-950 text-sm text-neutral-200">
       <div ref={body} className={`overflow-y-auto overscroll-contain p-2 ${compact ? 'h-[24dvh]' : 'h-44'}`}>
-        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} badMove={badMove || null} /> : <Opening t={t} recap={recap} />}
+        {step ? <StepStory t={t} recap={recap} platform={platform} step={step} details={details} why={why && theirs} marking={bestMove || badMove || null} /> : <Opening t={t} recap={recap} />}
       </div>
       {recap.failed && (
         <p role="alert" className="flex items-center gap-2 px-2 pb-1 text-xs text-amber-300">
@@ -274,7 +280,14 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
           </button>
         </p>
       )}
-      <TurnRow recap={recap} count={recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''} />
+      <TurnRow recap={recap} count={recap.loading && !recap.shown ? 'Reading…' : step ? counted(recap, at) : ''}>
+        {meant && (
+          <button type="button" aria-pressed={starred === key} aria-label="Best move" title="Say what the best move was here" className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border text-sm ${compact ? 'w-11' : 'px-3'} ${starred === key ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setStarred(starred === key ? null : key)}>
+            <StarIcon className="h-4 w-4" />
+            {!compact && 'Best move'}
+          </button>
+        )}
+      </TurnRow>
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <button type="button" aria-label="Back" className={`${NAV} w-11 border-neutral-600 text-neutral-200 hover:bg-neutral-800`} disabled={!recap.back} onClick={() => recap.back?.()}>
           <PlayerIcon kind="back" className="h-4 w-4" />
@@ -294,7 +307,7 @@ export function RecapPanel({ t, recap, platform, compact = false, hidden = false
           </button>
         )}
         {theirs && platform?.reportMove && (
-          <button type="button" aria-pressed={reporting === key} aria-label="Bad move" title="Say that this was a bad move" className={`${NAV} ${compact ? 'w-11' : 'px-3'} ${reporting === key ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => setReporting(reporting === key ? null : key)}>
+          <button type="button" aria-pressed={reporting === key} aria-label="Bad move" title="Say that this was a bad move" className={`${NAV} ${compact ? 'w-11' : 'px-3'} ${reporting === key ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-300'}`} onClick={() => (setStarred(null), setReporting(reporting === key ? null : key))}>
             <ThumbDownIcon className="h-4 w-4" />
             {!compact && 'Bad move'}
           </button>
@@ -313,7 +326,7 @@ const movesOf = ({ beat }: RecapStep) => (beat.choice ? { from: beat.choice.at, 
 const turnName = (turn: number) => (turn < 1 ? 'Set-up' : `Turn ${turn}`)
 
 /** Which turn it is, to jump to another, and where the step stands in what is shown. */
-function TurnRow({ recap, count }: { recap: Recap; count: string }) {
+function TurnRow({ recap, count, children }: { recap: Recap; count: string; children?: ReactNode }) {
   const { turn, turns, toTurn } = recap
   const i = turns.indexOf(turn)
   const arrow = (to: number | undefined, label: string, kind: 'first' | 'last') => (
@@ -332,6 +345,7 @@ function TurnRow({ recap, count }: { recap: Recap; count: string }) {
         ))}
       </select>
       {arrow(turns[i + 1], 'The turn after', 'last')}
+      {children}
       <span role="status" className="ml-auto text-xs whitespace-nowrap text-neutral-500">
         {count}
       </span>
@@ -380,7 +394,7 @@ function Opening({ t, recap }: { t: Table; recap: Recap }) {
   )
 }
 
-function StepStory({ t, recap, platform, step, details, why, badMove }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean; badMove: ReactNode }) {
+function StepStory({ t, recap, platform, step, details, why, marking }: { t: Table; recap: Recap; platform?: PlatformSlots; step: RecapStep; details: boolean; why: boolean; marking: ReactNode }) {
   const { entry, beat, part } = step
   const { who, what, player } = beat.choice ? { who: t.name(beat.choice.player), what: 'Choice of actions', player: null } : entryHeading(t, entry)
   const yours = yoursIn(step, t.g, t.me)
@@ -399,7 +413,7 @@ function StepStory({ t, recap, platform, step, details, why, badMove }: { t: Tab
         </span>
       </h3>
       {yours.length > 0 && <p className="my-0.5 inline-block rounded bg-rose-900 px-1.5 py-0.5 text-xs font-semibold text-rose-100">Your {yours.map((id) => t.empireName(id).replace(/^The /, '')).join(' and ')}</p>}
-      {badMove}
+      {marking}
       {why && <Why key={beat.from} t={t} platform={platform} {...movesOf(step)} turn={entry.turn} chosen={recap.steps[recap.at - 1]?.entry !== entry ? entry : null} />}
       <ol className="mt-1 flex flex-col gap-1">
         {beat.bits.map((bit, i) => (

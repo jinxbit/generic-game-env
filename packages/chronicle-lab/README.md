@@ -86,7 +86,11 @@ redone (writing would discard it). `src/localGames.ts`.
 called bad ("Bad move" in the game's "What happened") on this machine's
 Supabase to `<runs>/bad-moves/`, one JSON file each: the position it was made
 in, the moves as logged, the comment, and what the computer player was
-thinking. A file already there is left alone. `src/moveReports.ts`.
+thinking. "Best move" goes to `<runs>/best-moves/` instead: the whole action, or
+choice of actions, that was best in the position, as it was played or as a
+person played it again on the side (`best`, `player`, and `instead` for what the
+game had there). Positions of a game still being played stay out of this
+repository, which is public. A file already there is left alone. `src/moveReports.ts`.
 
 **Slices** narrow what the annals tell, cut once at stage 1 so every later
 stage sees the same cut. Several narrow together.

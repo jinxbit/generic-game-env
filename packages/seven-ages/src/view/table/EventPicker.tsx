@@ -195,8 +195,8 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const offers = choices.some((c) => c.sum) ? [...choices].sort((a, b) => (b.sum?.saved ?? 0) - (a.sum?.saved ?? 0)) : choices
   const offer = choices.find((c) => c.sum && c.sum.prefix === from)?.sum ?? null
   const ev = playing !== null ? cardById(playing).event : null
-  // Vizier (from the hand only): the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
-  const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
+  // Vizier (from the hand, or on an empire's card through Infiltration): the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
+  const takes = playing !== null ? vizierTakes(state, playing) : undefined
   const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object, side?: EventSide) => {
     if (!ids.length) return null
     const button = (id: string) => (
@@ -327,12 +327,13 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
             {sources.map((id) => {
               const c = cardById(state.game.empires[id].cardId)
               const look = pickLook(t, id, source === id)
-              const summary = eventSummary(c)
+              const taken = vizierTakes(state, c.id)
+              const summary = taken ? `Take the ${cardById(taken).empire.name} card (${cardById(taken).event.name}) from the discard pile` : eventSummary(c)
               return (
                 <Fragment key={id}>
                   <button type="button" {...look} className={`${look.className} text-left`} aria-pressed={source === id} disabled={t.submitting} onClick={() => reset(source === id ? null : id)} {...cardHover(t, c.id)} aria-label={`${c.event.name} (on the ${t.empireName(id)}’ card)`} aria-description={summary}>
                     <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] opacity-75">· {t.empireName(id)}</span>
-                    {summary && <span className="block text-[11px] opacity-90">{summary}</span>}
+                    {taken ? <span className="block text-[11px]">Take <TakenCard t={t} id={taken} /></span> : summary && <span className="block text-[11px] opacity-90">{summary}</span>}
                   </button>
                   {source === id && ev && (
                     <div ref={throughRef} className="col-span-full flex flex-col gap-1.5 border-l-2 border-amber-400/60 pl-2" role="group" aria-label={`${ev.name}: details`}>

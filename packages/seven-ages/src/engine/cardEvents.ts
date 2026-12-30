@@ -67,6 +67,8 @@ export interface CeEventPlay {
   marker: string | null
   /** It was played earlier and waited for the others' answers: whether this is its moment was settled then, by the rules of then (engine/rulesUpdates.ts). */
   answered?: boolean
+  /** The card that went to the discard pile for it, when that isn't `cardId`: the Infiltration that plays the event on an empire's card. */
+  played?: number
   /** Efficient Mines raises this mine (rules version 55). */
   richer?: boolean
 }

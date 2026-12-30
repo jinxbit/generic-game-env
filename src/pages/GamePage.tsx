@@ -5,7 +5,7 @@ import { RulesUpdatePanel } from '../components/RulesUpdatePanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
-import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, availableRules, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, undoStepsTo, type BuiltGameLog, type GameEvent, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { MoveReport, PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -15,6 +15,7 @@ import { useComputerPlayer } from '../hooks/useComputerPlayer'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { useWarmGameFunctions } from '../hooks/useWarmGameFunctions'
+import { isLateMove, LATE_MOVE_ERROR, type MovePosition } from '../lib/movePosition'
 import { createMovesAhead, type MovesAhead } from '../lib/movesAhead'
 import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
@@ -72,6 +73,16 @@ import { setPendingRedirect } from '../lib/pendingRedirect'
 const MAX_WRITE_RETRIES = 3
 
 const NO_COMPUTER_PLAYERS: string[] = []
+
+/** What came of a move, an undo or a redo; `conflict`: refused only because the game had gone on meanwhile. */
+type SendResult = { ok: true; state: EngineGameState } | { ok: false; error: string; conflict?: boolean }
+
+const LATE_MOVE: SendResult = { ok: false, error: LATE_MOVE_ERROR, conflict: true }
+
+/** The message for a refusal. None for a computer player's move (one with a `position`) that came too late: it is simply thought of again. */
+function refusalToShow(result: SendResult, position?: MovePosition): AppError | null {
+  return result.ok || (position && result.conflict) ? null : simpleError(result.error)
+}
 
 /** The log of a game that can't be told: one array, so memos over it hold. */
 const NO_EVENTS: GameEvent[] = []
@@ -205,12 +216,16 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   /** The last move sent without being shown ahead, while it is on its way (movesLanded). */
   const sendingRef = useRef<Promise<boolean> | null>(null)
   /** Sends the moves shown at once, in order (src/lib/movesAhead.ts). Built once; its handlers only touch refs and state setters. */
-  const movesAheadRef = useRef<MovesAhead<{ gameId: string; action: Action }> | null>(null)
+  const movesAheadRef = useRef<MovesAhead<{ gameId: string; action: Action; position?: MovePosition }> | null>(null)
   if (!movesAheadRef.current) {
-    movesAheadRef.current = createMovesAhead<{ gameId: string; action: Action }, { state: EngineGameState; base?: EngineGameState; version: number }>({
-      send: ({ gameId, action }) => applyActionEnforced(gameId, action, latestBaseRef.current, deltaContextRef.current ?? undefined),
+    movesAheadRef.current = createMovesAhead<{ gameId: string; action: Action; position?: MovePosition }, { state: EngineGameState; base?: EngineGameState; version: number }>({
+      send: async ({ gameId, action, position }) => {
+        const result = await applyActionEnforced(gameId, action, latestBaseRef.current, deltaContextRef.current ?? undefined, position)
+        // A computer player's move that came too late is simply thought of again: nothing for a person to know or do.
+        return result.ok ? result : { ...result, quiet: Boolean(position && result.conflict) }
+      },
       confirmed: (result) => applyGameStateSnapshot({ state: result.state, base: result.base, version: result.version }),
-      refused: (error) => setActionError(typeof error === 'string' ? simpleError(error) : toAppError(error, 'Failed to send the move')),
+      refused: (error, quiet) => !quiet && setActionError(typeof error === 'string' ? simpleError(error) : toAppError(error, 'Failed to send the move')),
       settled: () => {
         if (confirmedStateRef.current) showState(confirmedStateRef.current)
       },
@@ -747,7 +762,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * The Edge Function did its own compare-and-swap, so there's no retry loop
    * here — a 409 surfaces as an ordinary error.
    */
-  async function runEnforced(call: () => Promise<GameEnforcementResult>): Promise<ActionResult> {
+  async function runEnforced(call: () => Promise<GameEnforcementResult>): Promise<SendResult> {
     const guardError = writeGuardError()
     if (guardError) return { ok: false, error: guardError }
     const result = await call()
@@ -764,7 +779,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * Yields one macrotask first so the "Sending…" badge paints before any
    * expensive rules evaluation blocks the thread.
    */
-  async function writeWithRetry(computeNext: (state: EngineGameState) => ActionResult): Promise<ActionResult> {
+  async function writeWithRetry(computeNext: (state: EngineGameState) => SendResult): Promise<SendResult> {
     const guardError = writeGuardError()
     if (guardError) return { ok: false, error: guardError }
     if (!game || !gameState || version === null) return { ok: false, error: 'Game not loaded yet' } // narrows for TS
@@ -795,20 +810,23 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * Submits one action. A rule-enforced game posts the raw Action to
    * apply-action, which re-derives the result server-side; every other game
    * runs applyAction() locally and writes the result directly. Answers whether
-   * it was accepted.
+   * it was accepted. A computer player's move comes with the `position` it was
+   * worked out for, and is refused, without a message, once the game has gone
+   * on from there (src/lib/movePosition.ts).
    */
-  async function submitAction(action: Action): Promise<boolean> {
+  async function submitAction(action: Action, position?: MovePosition): Promise<boolean> {
     // One already being sent isn't on screen yet, so a move shown now would be shown without it, and a computer player would make it
     // again: this one waits for the answer.
     while (sendingRef.current) await sendingRef.current
+    if (isLateMove((shownStateRef.current ?? gameState)?.actionHistory ?? [], position)) return false
     if (game?.settings.ruleEnforcementEnabled && showsMovesAhead && !writeGuardError()) {
       const shown = shownStateRef.current ?? gameState
       // No random source: a move that draws one (dice, a shuffle) can't be
       // known before the server rolls it, and is sent the ordinary way.
       const ahead = shown && !isFrameworkAction(action) ? applyAction(shown, action) : null
-      if (ahead?.ok) return submitShownAhead(action, ahead.state)
+      if (ahead?.ok) return submitShownAhead(action, ahead.state, position)
     }
-    const sending = sendInTurn(action)
+    const sending = sendInTurn(action, position)
     sendingRef.current = sending
     try {
       return await sending
@@ -826,15 +844,15 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   }
 
   /** A move that can't be shown ahead: waits for moves already on their way, so it is sent against the state they lead to. */
-  async function sendInTurn(action: Action): Promise<boolean> {
+  async function sendInTurn(action: Action, position?: MovePosition): Promise<boolean> {
     if (!game) return false
     await movesAheadRef.current?.idle()
     setSubmitting(true)
     try {
       const result = game?.settings.ruleEnforcementEnabled
-        ? await runEnforced(() => applyActionEnforced(game.id, action, latestBaseRef.current, deltaContextRef.current ?? undefined))
-        : await writeWithRetry((state) => applyAction(state, action, { random: cryptoRandomSource }))
-      setActionError(result.ok ? null : simpleError(result.error))
+        ? await runEnforced(() => applyActionEnforced(game.id, action, latestBaseRef.current, deltaContextRef.current ?? undefined, position))
+        : await writeWithRetry((state) => (isLateMove(state.actionHistory, position) ? LATE_MOVE : applyAction(state, action, { random: cryptoRandomSource })))
+      setActionError(refusalToShow(result, position))
       return result.ok
     } catch (err) {
       setActionError(toAppError(err, 'Failed to send the move'))
@@ -856,11 +874,11 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * information view could make the rules read a placeholder and show the
    * wrong result.
    */
-  async function submitShownAhead(action: Action, next: EngineGameState): Promise<boolean> {
+  async function submitShownAhead(action: Action, next: EngineGameState, position?: MovePosition): Promise<boolean> {
     if (!game || !movesAheadRef.current) return false
     setActionError(null)
     showState(next)
-    return movesAheadRef.current.submit({ gameId: game.id, action })
+    return movesAheadRef.current.submit({ gameId: game.id, action, position })
   }
 
   /** Toggles room admin mode. `playerId` is narration-only: the signed-in owner/admin's own seat, not admin mode's `me`. */
@@ -953,21 +971,21 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     void handleUndo({ from, historyLength: history.length })
   }
 
-  /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). */
-  async function handleRedo(): Promise<boolean> {
+  /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). `position`: when a computer player redoes its own move, as for submitAction. */
+  async function handleRedo(position?: MovePosition): Promise<boolean> {
     if (!game) return false
     setRedoing(true)
     try {
       await movesLanded()
       if (game.settings.ruleEnforcementEnabled) {
-        const result = await runEnforced(() => redoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined))
-        setActionError(result.ok ? null : simpleError(result.error))
+        const result = await runEnforced(() => redoActionEnforced(game.id, latestBaseRef.current, deltaContextRef.current ?? undefined, position))
+        setActionError(refusalToShow(result, position))
         return result.ok
       }
       const result = await writeWithRetry((state) =>
-        !canChangeRules && movesRulesChange(state.actionHistory, 'redo') ? { ok: false, error: RULES_CHANGE_OWNER_ONLY } : applyRedoAction(buildGenesisState(game, players, state.setupRandom), state, me?.id ?? null),
+        isLateMove(state.actionHistory, position) ? LATE_MOVE : !canChangeRules && movesRulesChange(state.actionHistory, 'redo') ? { ok: false, error: RULES_CHANGE_OWNER_ONLY } : applyRedoAction(buildGenesisState(game, players, state.setupRandom), state, me?.id ?? null),
       )
-      setActionError(result.ok ? null : simpleError(result.error))
+      setActionError(refusalToShow(result, position))
       return result.ok
     } catch (err) {
       setActionError(toAppError(err, 'Failed to redo'))

@@ -4,7 +4,7 @@
 // undo-action/redo-action/get-game-state/start-game.
 //
 // Request body: `{ gameId: string, action: Action }` (see
-// packages/sdk/src/actions.ts). UNDO_ACTION/REDO_ACTION are rejected here (same as
+// packages/sdk/src/actions.ts), with a `position` for a computer player's move. UNDO_ACTION/REDO_ACTION are rejected here (same as
 // applyAction() itself) — submit those to undo-action/redo-action, which
 // replay from genesis rather than stepping forward. SET_ADMIN_MODE IS
 // handled here — an ordinary forward step, just with its own owner-or-admin
@@ -20,6 +20,7 @@
 // action just produced. See redactedResponseState.
 import { definitionFor, type Action, type ChangeRulesAction } from '@game-platform/sdk'
 import { hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
+import { isLateMove, LATE_MOVE_ERROR, type MovePosition } from '../../../src/lib/movePosition.ts'
 import {
   applyActionEnforced,
   getCallerUserId,
@@ -41,6 +42,8 @@ import {
 interface ApplyActionRequest {
   gameId: string
   action: Action
+  /** A computer player's move: the position it was worked out for. It is refused (409) once the game has gone on from there (src/lib/movePosition.ts). */
+  position?: MovePosition
   /**
    * The caller's own cached `actionHistory` prefix length, and which delta
    * contract it speaks — both forwarded straight to `respondWithState`
@@ -66,7 +69,7 @@ serveGameEndpoint('apply-action', async (req) => {
   } catch {
     return jsonResponse(400, { ok: false, error: 'Invalid JSON body.' })
   }
-  const { gameId, sinceActionIndex, protocol, fallbackReason, viewLog } = body
+  const { gameId, position, sinceActionIndex, protocol, fallbackReason, viewLog } = body
   let { action } = body
   if (!gameId || !action || typeof action.type !== 'string') {
     return jsonResponse(400, { ok: false, error: 'Request body must be { gameId, action }.' })
@@ -136,6 +139,8 @@ serveGameEndpoint('apply-action', async (req) => {
       })
     }
   }
+
+  if (isLateMove(ctx.gameState.state.actionHistory, position)) return jsonResponse(409, { ok: false, error: LATE_MOVE_ERROR })
 
   const randomSeed = existingSeed ?? (await loadRandomSeed(supabase, gameId))
   const result = applyActionEnforced(ctx.gameState.state, action, randomSeed, ctx)

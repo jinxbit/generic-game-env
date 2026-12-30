@@ -14,14 +14,14 @@
  * Pure of React and of the network: GamePage supplies `send` and the
  * reactions, and src/lib/__tests__/movesAhead.test.ts drives it directly.
  */
-export type SendResult<R> = ({ ok: true } & R) | { ok: false; error: string }
+export type SendResult<R> = ({ ok: true } & R) | { ok: false; error: string; quiet?: boolean }
 
 export interface MovesAheadHandlers<A, R> {
   send(action: A): Promise<SendResult<R>>
   /** The server accepted a move; `remaining` is how many are still on their way after it. */
   confirmed(result: { ok: true } & R, remaining: number): void
-  /** The server refused a move, or sending it failed; the moves after it are dropped. */
-  refused(error: string | unknown): void
+  /** The server refused a move, or sending it failed; the moves after it are dropped. `quiet`: `send` said nobody needs to hear of it, and no other move was dropped with it. */
+  refused(error: string | unknown, quiet: boolean): void
   /** Nothing is on its way any more. `refused`: whether the run ended in a refusal. */
   settled(refused: boolean): void
   /** `pending` changed. */
@@ -61,7 +61,7 @@ export function createMovesAhead<A, R>(handlers: MovesAheadHandlers<A, R>): Move
           const result = await handlers.send(action)
           if (!result.ok) {
             refused = true
-            handlers.refused(result.error)
+            handlers.refused(result.error, Boolean(result.quiet) && pending === 1)
             return false
           }
           done()
@@ -70,7 +70,7 @@ export function createMovesAhead<A, R>(handlers: MovesAheadHandlers<A, R>): Move
           return true
         } catch (error) {
           refused = true
-          handlers.refused(error)
+          handlers.refused(error, false)
           return false
         } finally {
           if (!answered) done()

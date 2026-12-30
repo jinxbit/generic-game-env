@@ -17,6 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveHistory, type Action, type GameState } from '@game-platform/sdk'
 import { buildGenesisState } from '../../lib/gameGenesis.ts'
+import { movePosition } from '../../lib/movePosition.ts'
 import type { GameSettings } from '../../lib/dbTypes.ts'
 import { encodeGameStateExport, decodeGameStateExport } from '../../lib/gameStateExport.ts'
 import type { CompressedGameState } from '../../lib/gameStateCompression.ts'
@@ -538,6 +539,49 @@ describe('production Supabase stack', () => {
     if (!accepted.ok) throw new Error(accepted.error)
     expect(gameData(accepted.state).picks['seat-bob']).toBe(2)
     expect(accepted.state.pendingPlayerIds).toEqual(['seat-alice'])
+  })
+
+  /** A game open on two devices works each computer player's move out twice (src/lib/movePosition.ts). */
+  describe('a move that names the position it was made for', () => {
+    const send = (name: 'apply-action' | 'redo-action', body: Record<string, unknown>) => stack.rawInvoke(ALICE, name, { gameId: GAME_ID, ...body })
+    const read = async () => (await stack.readGameState(ALICE, GAME_ID))!.state
+    async function seedHotseat() {
+      const players = PLAYERS.map((player) => ({ ...player, user_id: ALICE }))
+      const game = gameRow(testGameSettings(), 'hotseat')
+      const genesis = buildGenesisState(game, players)
+      await stack.seedStartedGame({ game, players, genesis })
+      return genesis
+    }
+
+    it('is refused once the same player has moved, though the rules would take it for their next', async () => {
+      const genesis = await seedHotseat()
+      const late = { action: pickAction('seat-alice', 3), position: movePosition(genesis, 'seat-alice') }
+      expect((await send('apply-action', late)).status).toBe(200)
+      // Bob's pick ends the round, so that Alice is to pick again.
+      expect((await send('apply-action', { action: pickAction('seat-bob', 2), position: movePosition(genesis, 'seat-bob') })).status).toBe(200)
+      expect((await read()).pendingPlayerIds).toContain('seat-alice')
+      expect(await send('apply-action', late)).toMatchObject({ status: 409, body: { ok: false } })
+      expect((await read()).actionHistory).toHaveLength(2)
+      // A page from before the change names no position: as it always was.
+      expect((await send('apply-action', { action: late.action })).status).toBe(200)
+    })
+
+    it('is refused after an Undo, whose Redo it would put out of reach', async () => {
+      const genesis = await seedHotseat()
+      expect((await send('apply-action', { action: pickAction('seat-bob', 2) })).status).toBe(200)
+      expect((await stack.undoAction(ALICE, GAME_ID)).ok).toBe(true)
+      expect((await send('apply-action', { action: pickAction('seat-alice', 3), position: movePosition(genesis, 'seat-alice') })).status).toBe(409)
+    })
+
+    it('redoes once when two devices redo the same move', async () => {
+      await seedHotseat()
+      for (const seat of ['seat-alice', 'seat-bob']) expect((await send('apply-action', { action: pickAction(seat, 2) })).status).toBe(200)
+      for (let i = 0; i < 2; i++) expect((await stack.undoAction(ALICE, GAME_ID)).ok).toBe(true)
+      const position = movePosition(await read(), 'seat-alice')
+      expect((await send('redo-action', { position })).status).toBe(200)
+      expect((await send('redo-action', { position })).status).toBe(409)
+      expect((await read()).pendingPlayerIds).toEqual(['seat-bob'])
+    })
   })
 
   /**

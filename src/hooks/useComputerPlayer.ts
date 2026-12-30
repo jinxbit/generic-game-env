@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, GameState } from '@game-platform/sdk'
 import { accepts, redoesOwnMove, startThought, stillWanted, type Thought } from '../lib/computerPlayers'
+import { movePosition, type MovePosition } from '../lib/movePosition'
 
 /** The least time between a computer player's moves, so that they can be followed on the board. */
 const PAUSE_MS = 400
@@ -28,9 +29,11 @@ export const RETRY_MS = [1000, 3000, 10_000, 30_000]
  * the server: what the page showed may have been wrong or old, and a game with
  * only computers to move would otherwise stand still until a reload.
  * A tab in the background waits, so that a game left open on two devices
- * isn't played by both.
+ * isn't usually played by both. Where both are on screen, each move and redo
+ * says which position it was made for (movePosition.ts), and the later one is
+ * refused.
  */
-export function useComputerPlayer(params: { state: GameState | null; playerId: string | null; alongside?: string[]; playing: boolean; submit: (action: Action) => Promise<boolean>; redo: () => Promise<boolean>; refresh: () => Promise<void>; fail: (message: string) => void }): void {
+export function useComputerPlayer(params: { state: GameState | null; playerId: string | null; alongside?: string[]; playing: boolean; submit: (action: Action, position: MovePosition) => Promise<boolean>; redo: (position: MovePosition) => Promise<boolean>; refresh: () => Promise<void>; fail: (message: string) => void }): void {
   const { state, playerId, playing } = params
   const latest = useRef(params)
   latest.current = params
@@ -110,7 +113,7 @@ export function useComputerPlayer(params: { state: GameState | null; playerId: s
       ([action]) => {
         if (dropped) return
         tried.current.add(here)
-        const made = action ? latest.current.submit(action) : latest.current.redo()
+        const made = action ? latest.current.submit(action, movePosition(state, playerId)) : latest.current.redo(movePosition(state, playerId))
         void made.catch(() => false).then((ok) => {
           if (!ok) failedAt(here, playerId)
         })

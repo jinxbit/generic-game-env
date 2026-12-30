@@ -95,7 +95,7 @@ function ExtraTipCard({ t, peek, extra }: { t: Table; peek: AmbitionPeek; extra:
         <strong className="text-sm text-amber-200">{a.label}</strong>
         <ExtraDots x={x} />
         <div className="text-neutral-400">{a.pays}</div>
-        <div className="text-amber-300/90">✚ Added to the card’s icons{extra === 'Hinduism' ? ' by Hinduism' : ' by its religion'}</div>
+        {extra !== 'Hinduism' && <div className="text-amber-300/90">✚ Added to the card’s icons by its religion</div>}
         <div className={STATUS_TEXT[a.status]}>{a.now}</div>
         <TieLines t={t} s={x} />
       </div>

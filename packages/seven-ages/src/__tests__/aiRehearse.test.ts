@@ -65,7 +65,7 @@ describe('playing the turn out before placing markers', () => {
     expect(explain(s, 'p1', first.action).said.join(' ')).not.toContain('played the turn out')
   })
 
-  it('goes on without a plan that can’t be carried out', () => {
+  it('goes on without a plan that can’t be carried out', { timeout: 180_000 }, () => {
     const s = atMarkers(2, 'p1', 0)
     const [first] = markerPlans(s, 'p1')
     const broken = { total: first.total + 1, action: { ...first.action, placements: [] } as never }

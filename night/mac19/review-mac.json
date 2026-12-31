@@ -1,0 +1,26 @@
+{
+  "id": "review-mac",
+  "title": "Farther dangers and thrift, five players",
+  "code": "7a2c8786",
+  "first": 9670001,
+  "deals": 40,
+  "players": 5,
+  "turns": 20,
+  "cut": 21,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "farther": 1,
+    "thrift": 1,
+    "rehearse": 0,
+    "govern": 0
+  },
+  "b": {
+    "farther": 0,
+    "thrift": 0,
+    "rehearse": 0,
+    "govern": 0
+  }
+}

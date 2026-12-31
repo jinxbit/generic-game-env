@@ -207,30 +207,32 @@ export function CombatRounds({ rounds, names }: { rounds: ConflictRound[]; names
   )
 }
 
-/** The event cards played in a battle: who played each, and what it did. Nothing when none was. */
+/** The event cards played in a battle: numbered in the order they were played, with who played each and what it did. Nothing when none was. */
 export function BattleCards({ event, chronicle, playerName }: { event: ChronicleEvent; chronicle: readonly ChronicleEvent[]; playerName: (id: PlayerId) => string }) {
   const cards = battleCardLines(event, chronicle)
   if (!cards.length) return null
   return (
     <section aria-label="Cards played" className="mb-2 flex flex-col gap-1">
       <h4 className="text-xs font-semibold text-neutral-300">Cards played</h4>
-      {cards.map((c, i) => (
-        <div key={i} className={`rounded border-l-2 bg-neutral-900 px-2 py-1 text-xs ${c.changed === 'yes' ? 'border-emerald-600' : c.changed === 'no' ? 'border-neutral-600' : 'border-amber-600'}`}>
-          <div className="text-neutral-400">
-            <strong className="text-amber-200" title={cardById(c.cardId).event.text}>
-              {c.name}
-            </strong>
-            {c.player && ` · played by ${playerName(c.player)}`}
-            {c.on && ` on ${c.on}`}
-            {c.when && `, ${c.when}`}
-          </div>
-          {c.lines.map((l, k) => (
-            <div key={k} className="text-neutral-200">
-              {l}
+      <ol className="list-decimal space-y-1 pl-5 text-xs marker:text-neutral-400">
+        {cards.map((c, i) => (
+          <li key={i} className={`rounded border-l-2 bg-neutral-900 px-2 py-1 ${c.changed === 'yes' ? 'border-emerald-600' : c.changed === 'no' ? 'border-neutral-600' : 'border-amber-600'}`}>
+            <div className="text-neutral-400">
+              <strong className="text-amber-200" title={cardById(c.cardId).event.text}>
+                {c.name}
+              </strong>
+              {c.player && ` · played by ${playerName(c.player)}`}
+              {c.on && ` on ${c.on}`}
+              {c.when && `, ${c.when}`}
             </div>
-          ))}
-        </div>
-      ))}
+            {c.lines.map((l, k) => (
+              <div key={k} className="text-neutral-200">
+                {l}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

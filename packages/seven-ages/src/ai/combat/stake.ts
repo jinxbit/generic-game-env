@@ -52,16 +52,14 @@ export interface Aims {
   pain: number
 }
 
-/** Null for a side the judge can't speak for, and once a side has nobody left. */
-export function pricesOf(ctx: Ctx, c: Conflict, me: PlayerId): Prices | null {
+/** Null for a side the judge can't speak for, and once a side has nobody left. The judge is one without the goals: they change little here, and asking them takes thirty times as long. */
+export function pricesOf(ctx: Ctx, c: Conflict, me: PlayerId, ev = new Evaluator(ctx, me)): Prices | null {
   const side = c.active.player === me && c.active.empireId !== 'kingdom' ? c.active : c.defender
   const other = side === c.active ? c.defender : c.active
   if (side.empireId === 'kingdom' || ctx.g.empires[side.empireId]?.owner !== me) return null
   const [own, theirs] = [unitsIn(ctx, c.area, side.empireId), unitsIn(ctx, c.area, other.empireId)]
   // A side whose last unit was a nuke just destroyed.
   if (!own.length || !theirs.length) return null
-  // Without the goals: they change little here, and asking them takes thirty times as long.
-  const ev = new Evaluator(ctx, me)
   /** The map with these units of the battle left, its own perhaps gone next door. */
   const value = (left: Unit[], holder: EmpireId | 'kingdom', to?: Map<Unit, AreaId>) => {
     const units = { ...ctx.g.units }
@@ -85,6 +83,14 @@ export function pricesOf(ctx: Ctx, c: Conflict, me: PlayerId): Prices | null {
   const away = [...ways.keys()]
   const saved = away.length ? (value([...away, theirs[0]], other.empireId, ways) - lost) / worth(away) : 0
   return { area: alone - lost, single: worth([first]), held: Math.max(FLOOR, held), saved: Math.max(FLOOR, saved, away.length ? usual : 0), enemy: Math.max(FLOOR, usual) * grudge(ctx, c.area, me, other.empireId) }
+}
+
+/** The map's worth with this side's army gone and the area the other's: what a battle can't do worse than. */
+export function worthLost(ctx: Ctx, c: Conflict, me: PlayerId, ev: Evaluator): number {
+  const [side, other] = c.active.player === me && c.active.empireId !== 'kingdom' ? [c.active, c.defender] : [c.defender, c.active]
+  const units = { ...ctx.g.units }
+  for (const u of unitsIn(ctx, c.area, side.empireId)) delete units[u.id]
+  return ev.value({ ...ctx, unitsByArea: undefined, g: { ...ctx.g, units, areas: { ...ctx.g.areas, [c.area]: { ...ctx.g.areas[c.area], heldBy: other.empireId } } } })
 }
 
 /** How much a player minds this enemy's units: more those of a player in front, and those that stand next to its own land once the battle is over. */

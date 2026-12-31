@@ -1549,15 +1549,19 @@ export function resumeLastStand(ctx: Ctx): void {
 /** After a round's losses: the conflict is over when a side has nobody left, else another round starts. */
 function nextRound(ctx: Ctx, c: Conflict): void {
   if (oneSideGone(ctx, c)) return endConflict(ctx)
-  // 06.044: everything committed → conflict disorder and start over.
+  startOver(ctx, c)
+  c.round += 1
+  startRound(ctx)
+}
+
+/** 06.044: a side that has committed everything takes conflict disorder and starts over. The computer player asks it of a copy (ai/combat). */
+export function startOver(ctx: Ctx, c: Conflict): void {
   for (const side of [c.active, c.defender]) {
     if (uncommitted(ctx, c, side).length === 0) {
       side.conflictDisorder += 1
       side.setAside = []
     }
   }
-  c.round += 1
-  startRound(ctx)
 }
 
 /** A side that lost the round loses the Tactician it committed. */

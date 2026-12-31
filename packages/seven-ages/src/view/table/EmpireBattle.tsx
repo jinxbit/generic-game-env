@@ -11,7 +11,7 @@
 
 import { unitWords } from '../../engine/context.ts'
 import type { ChronicleEvent, ConflictRound, EmpireId } from '../../types.ts'
-import { battleCardLines } from '../battleCards.ts'
+import { battleCardLines, battleEndings } from '../battleCards.ts'
 import { unitColour } from '../Board.tsx'
 import { swatch } from '../counterStripes.tsx'
 import type { Table } from './context.ts'
@@ -27,18 +27,8 @@ interface BattleData {
 }
 
 /** What ended this battle and no followed empire tells of itself: a retreat, a nuke. */
-function ending(chronicle: ChronicleEvent[], event: ChronicleEvent, ids: EmpireId[]): string[] {
-  const out: string[] = []
-  for (let i = chronicle.findIndex((e) => e.seq === event.seq) - 1; i >= 0; i--) {
-    const e = chronicle[i]
-    if (!['retreat', 'nuke', 'leaderLost', 'eliteLost', 'event'].includes(e.kind)) break
-    // Scorched Earth tells of a retreat even where nobody was left to make it.
-    const { to, pursued, stranded } = (e.data ?? {}) as { to?: Record<string, number>; pursued?: number; stranded?: number }
-    if (e.kind === 'retreat' && to && !Object.keys(to).length && !pursued && !stranded) continue
-    if ((e.kind === 'retreat' || e.kind === 'nuke') && e.areas?.[0] === event.areas?.[0] && !e.empires?.some((x) => ids.includes(x))) out.unshift(e.text)
-  }
-  return out
-}
+const ending = (chronicle: ChronicleEvent[], event: ChronicleEvent, ids: EmpireId[]): string[] =>
+  battleEndings(event, chronicle).filter((e) => !e.empires?.some((x) => ids.includes(x))).map((e) => e.text)
 
 /** `army`: missing for a battle from before the units were recorded. `ids`: every empire followed. */
 export function EmpireBattle({ t, event, army, ids }: { t: Table; event: ChronicleEvent; army: Armies[number] | undefined; ids: EmpireId[] }) {

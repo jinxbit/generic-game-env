@@ -850,7 +850,7 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   const soon = startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
   // With every place taken a card may wait long, but not where an old empire could make way: in the long game (29 Dec 2026) Turkey and Saudi Arabia were given
   // up on turn 44, with their modern units, a turn before a place would have been free.
-  const chance = empiresOf(ctx, me).length < maxEmpires(ctx) ? soon : empiresOf(ctx, me).some((e) => goesByRecord(ctx, e.id)) ? Math.max(0.3, 0.7 * soon) : 0.3
+  const chance = freePlaces(ctx, me) > 0 ? soon : empiresOf(ctx, me).some((e) => goesByRecord(ctx, e.id)) ? Math.max(0.3, 0.7 * soon) : 0.3
   return card.value / 7 + chance * (0.5 + glory / 12)
 }
 
@@ -858,10 +858,17 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
 export const cardWithEvent = (state: GameState, me: PlayerId, cardId: number): number =>
   cardWorth(state, me, cardId) + (WEIGHTS.thrift ? eventWorth(cardId, turnsLeft(readingContext(state))) / A_CARD : 0)
 
+/**
+ * Places the player has for another empire, with those that are about to be: of the empires whose Discard marker is down. The Irish and the Mauryans were spent
+ * with the Hittites' already placed, and the place then stayed empty for two turns.
+ */
+export const freePlaces = (ctx: Ctx, me: PlayerId): number =>
+  maxEmpires(ctx) - empiresOf(ctx, me).filter((e) => !(WEIGHTS.thrift && ctx.g.markers.some((m) => m.owner === me && m.empireId === e.id && m.face === 'discard'))).length
+
 /** Whether a card is needed to fill a free place: no other in the hand could start in its stead. The Akkadians were once played for a small event with the Start marker already down for them. */
 export function toStart(state: GameState, me: PlayerId, cardId: number): boolean {
   const ctx = readingContext(state)
-  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
+  const free = freePlaces(ctx, me)
   return free > 0 && startable(ctx, cardId) && ctx.g.players[me].hand.filter((id) => startable(ctx, id)).length <= free
 }
 
@@ -907,7 +914,7 @@ export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[
     .map((id) => ({ id, worth: searching && startable(ctx, id) ? cardById(id).value / 7 : cardWithEvent(state, me, id) }))
     .sort((a, b) => b.worth - a.worth)
     .slice(searching ? 2 : usual ? 0 : 3)
-    .filter((c) => c.worth < least)
+    .filter((c) => c.worth < least && !(WEIGHTS.thrift && !searching && toStart(state, me, c.id)))
     .map((c) => c.id)
 }
 

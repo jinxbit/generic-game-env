@@ -62,7 +62,7 @@ import { artefactsGlory, faithGlory, gloryNow, moneyGlory } from './goals/source
 import { standingsOf } from './goals/standing.ts'
 import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWithEvent, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
+import { after, cardWithEvent, cardWorth, drawsFor, freePlaces, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
 
@@ -1964,22 +1964,29 @@ function couldReplace(state: GameState, me: PlayerId): boolean {
 /** Turns a new empire takes to earn more than its start costs, the one spent giving up the old one counted. */
 const NEWCOMER_NEEDS = 4
 
+/**
+ * Turns that a free place stays free, and how often it is so later than that: of one free place 89 of 100 were taken by the next turn where the hand could fill
+ * it and 73 to 85 two turns on, of two within three turns, of three within five, of four in no case within six (358 cases in games of two, 31 Dec 2026).
+ */
+const PLACE_LASTS = 1.5
+const STILL_FREE = 0.1
 /** Turns until the next age comes, for each level the most advanced empire has to go: with 2 players and with 5 (240 and 120 turns of games of 31 Dec 2026). */
 const TURNS_A_LEVEL = [1, 0.75]
 
 /**
  * Glory lost with a card whose empire can't start yet but could in the next age, with a place free for it: what it would bring in the turns left by then, less
  * what the best other card of the hand would bring in that place. Alice played the Romans for a small event on turn 4, and on turn 7, when age 2 came, started
- * the Inuits for want of a better card: 8 glory in 8 Harvests. In games of two that happened once a game, and the place was always still free.
+ * the Inuits for want of a better card: 8 glory in 8 Harvests. It only matters with several places free (`PLACE_LASTS`), so in games of two or three.
  */
 function waiting(state: GameState, me: PlayerId, ev: Evaluator, cardId: number): number {
   const ctx = readingContext(state)
   const age = gameAge(ctx)
-  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
+  const free = freePlaces(ctx, me)
   const top = Object.values(ctx.g.empires).find((e) => e.level === mostAdvancedLevel(ctx))
   if (!WEIGHTS.thrift || !WEIGHTS.greedy || !top || free < 1 || startable(ctx, cardId) || !cardById(cardId).empire.ages.includes(age + 1)) return 0
   const level = firstLevelOf(age + 1)
-  const left = Math.floor(ev.turns - (level - top.level) * TURNS_A_LEVEL[Object.keys(ctx.g.players).length > 2 ? 1 : 0])
+  const wait = (level - top.level) * TURNS_A_LEVEL[Object.keys(ctx.g.players).length > 2 ? 1 : 0]
+  const left = Math.floor(ev.turns - wait)
   if (left < NEWCOMER_NEEDS) return 0
   const { hand } = ctx.g.players[me]
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
@@ -1991,7 +1998,7 @@ function waiting(state: GameState, me: PlayerId, ev: Evaluator, cardId: number):
   const mine = brings(cardId)
   if (!mine) return 0
   const others = [...new Set(hand)].filter((c) => c !== cardId && comingSoon(ctx, c)).map(brings).sort((a, b) => b - a)
-  return Math.max(0, mine - (others[free - 1] ?? 0))
+  return (wait < PLACE_LASTS * free ? 1 : STILL_FREE) * Math.max(0, mine - (others[free - 1] ?? 0))
 }
 
 /** The player's empires that earn too little, whose plans are worth playing ahead. */

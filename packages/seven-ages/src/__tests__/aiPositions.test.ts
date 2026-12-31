@@ -45,6 +45,7 @@ import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 
 import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
 import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
 import tradeEvent from './fixtures/positions/review-trade-event.json' with { type: 'json' }
+import placeComing from './fixtures/positions/review-place-coming.json' with { type: 'json' }
 import nextAge from './fixtures/positions/review-next-age.json' with { type: 'json' }
 import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
@@ -510,5 +511,16 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('an empire of the next age isn’t spent on a small event', () => {
     WEIGHTS.thrift = 1
     expect(chooseMove(replayed(nextAge), 'p1')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 11: the Hittites' Discard marker was down, and the Mauryans were thrown away and the Irish spent as an artefact. Their place then stayed empty for two turns.
+  it.each([
+    [733, 'DESTINY', 1017],
+    [742, 'CIVILISE', 1087],
+  ])('a card for a place that is about to be free stays in the hand (%i)', (n, type, card) => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(placeComing, 14, n), 'p1')
+    expect(move.type).toBe(type)
+    expect(JSON.stringify(move)).not.toContain(String(card))
   })
 })

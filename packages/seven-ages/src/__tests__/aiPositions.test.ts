@@ -13,6 +13,7 @@ import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
 import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
+import { cardById } from '../data/cards/index.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
@@ -43,6 +44,8 @@ import celtsRich from './fixtures/positions/governments-celts.json' with { type:
 import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 'json' }
 import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
 import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
+import tradeEvent from './fixtures/positions/review-trade-event.json' with { type: 'json' }
+import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -484,5 +487,21 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   // Vitesse! played on a rival's empire: a second Production for the Egyptians next door.
   it('nobody makes a rival a present of a second action', () => {
     expect(chooseMove(replayed(gift), 'p4')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 8: Ride to Glory went for the low number on its card, and whoever got it played it at once, for 6 to 11 glory to every rival.
+  it('a card with a strong event isn’t traded away', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(tradeEvent), 'p1')
+    if (move.type !== 'TRADE_CARD') throw new Error(move.type)
+    expect(cardById(Number(move.cardId)).event.name).not.toBe('Ride to Glory')
+  })
+
+  // Turn 10, level 7, where nothing rises by itself: Destiny, though nothing else was worth doing, as the trade was charged for what they would go without.
+  it('Teotihuacán trades its way out of a Dark age', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(darkTrade), 'p3')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e17')).toMatchObject({ face: 'trade' })
   })
 })

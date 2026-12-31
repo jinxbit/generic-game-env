@@ -62,7 +62,7 @@ import { artefactsGlory, faithGlory, gloryNow, moneyGlory } from './goals/source
 import { standingsOf } from './goals/standing.ts'
 import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
-import { after, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
+import { after, cardWithEvent, cardWorth, drawsFor, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
 
@@ -313,7 +313,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
   const s = g.step
   const hand = g.players[me].hand
   const ev = judge(ctx, me)
-  const worst = () => [...hand].sort((a, b) => cardWorth(state, me, a) - cardWorth(state, me, b))
+  const worst = () => [...hand].sort((a, b) => cardWithEvent(state, me, a) - cardWithEvent(state, me, b))
   // A card worth playing is played by itself, and the action planned again with what it brought.
   yield playEvent(state, me, ev)
   switch (s.kind) {
@@ -389,7 +389,7 @@ function* wishes(state: GameState, me: PlayerId, seed: number, made: GameAction 
         said(() => 'It offers the lowest card that should still win the trade, or its lowest where none would: the other side is paid the card’s value.')
         for (const cardId of tradeCards(state, me, s.trade)) yield { type: 'TRADE_CARD', playerId: me, prompt: s.trade.prompt, cardId }
       } else {
-        const keep = [...(s.trade.scientistDraw ?? [])].sort((a, b) => cardWorth(state, me, b) - cardWorth(state, me, a))[0]
+        const keep = [...(s.trade.scientistDraw ?? [])].sort((a, b) => cardWithEvent(state, me, b) - cardWithEvent(state, me, a))[0]
         yield { type: 'TRADE_SETTLE', playerId: me, gift: 0, ...(keep !== undefined ? { keep } : {}) }
       }
       return
@@ -556,7 +556,7 @@ function tradeCards(state: GameState, me: PlayerId, trade: { empireId: EmpireId;
   const mine = ctx.g.empires[trade.empireId].owner === me ? trade.empireId : trade.partner
   const other = mine === trade.empireId ? trade.partner : trade.empireId
   if (mine === 'deck') return hand
-  if (WEIGHTS.handed && other !== 'deck' && state.game.step.kind === 'trade') return offers(ctx, turnsLeft(ctx), state.game.step.trade, mine, hand, (player, c) => cardWorth(state, player, c))
+  if (WEIGHTS.handed && other !== 'deck' && state.game.step.kind === 'trade') return offers(ctx, turnsLeft(ctx), state.game.step.trade, mine, hand, (player, c) => cardWithEvent(state, player, c))
   const lead = tradeValue(ctx, ctx.g.empires[mine]).total - (other === 'deck' ? 0 : tradeValue(ctx, ctx.g.empires[other]).total)
   // Beating a card somewhat better than the average wins most trades. Gazumped! doubles the card.
   const times = actionEffect(ctx, ctx.g.empires[mine], 'gazumped') ? 2 : 1
@@ -1766,6 +1766,12 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     const ahead = act === 'production' && WEIGHTS.greedy ? marchTo(then, empireId, judged) - marchTo(ctx, empireId, judged) : 0
     if (WEIGHTS.greedy) worth.set(act, judged(then, act) + ahead - idle + (act === 'civilise' && leadersOf(ctx, empireId).length === 0 ? A_LEADER : 0) + WEIGHTS.towards * SETTLES * step + WEIGHTS.means * (worth.get(act) ?? 0))
     else worth.set(act, (worth.get(act) ?? 0) + share * SETTLES * ((potential.first.find((x) => x.act === act)?.value ?? wait) - wait))
+  }
+  // What it goes without is no more than its best other action brings: Teotihuacán stood seven turns on level 7, where nothing rises by itself, and played Destiny (31 Dec 2026).
+  if (WEIGHTS.thrift && WEIGHTS.greedy && WEIGHTS.sense && WEIGHTS.darkness && worth.has('trade')) {
+    const charge = INSTEAD * Math.min(ev.turns, 5)
+    const other = Math.max(0, ...(['manoeuvre', 'production', 'civilise'] as const).map((act) => worth.get(act) ?? 0))
+    worth.set('trade', worth.get('trade')! + charge - Math.min(charge, other))
   }
   // The guard first here as well: an action that leaves open what another one would hold is judged with that lost.
   if (WEIGHTS.guard && WEIGHTS.greedy) {

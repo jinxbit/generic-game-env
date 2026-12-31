@@ -24,6 +24,7 @@ import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'j
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
+import finnsOpen from './fixtures/positions/early-finns-open.json' with { type: 'json' }
 import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
 import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
@@ -533,6 +534,12 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
     if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
     expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  // Turn 9: five turns old, they had earned 0, 0, 0, 0 and 1, and stayed for land in Europe hoped for "within two turns", with two empires waiting in the hand.
+  it('a young empire that has earned nothing makes way in a full game', () => {
+    WEIGHTS.earned = 1
+    expect(plan(replayed(finnsOpen, 0), 'p2', 'Early Finns')).toBe('discard')
   })
 
   // Ten full games went on for 14 turns on average from level 43, where 7 or 8 were expected, and for up to 14 turns at level 49, where it was one.

@@ -1799,7 +1799,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
-  const sober = (hoped: number, turns: number) => (long ? (hoped + NEWCOMERS * turns) / 2 : hoped)
+  const sober = (hoped: number, turns: number) => (long ? (hoped + newcomer(turns)) / 2 : hoped)
   const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
   const goesOn = () => {
     const hoped = survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
@@ -1818,7 +1818,7 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     const poorest = Boolean(WEIGHTS.whole) && empiresOf(ctx, me).every((e) => e.id === empireId || ev.potentialOf(e.id).first[0].value > potential.first[0].value)
     if (WEIGHTS.greedy && (goesByRecord(ctx, empireId) || poorest)) {
       const found = 1 - (1 - startChance(state, me)) ** ctx.g.players[me].hand.length
-      worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * ((long ? NEWCOMERS : NEWCOMERS_SHORT) * Math.min(TRIED, ev.turns - 2) - goesOn() * Math.min(1, TRIED / ev.turns) - patience)))
+      worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * ((long ? newcomer(Math.min(TRIED, ev.turns - 2)) : NEWCOMERS_SHORT * Math.min(TRIED, ev.turns - 2)) - goesOn() * Math.min(1, TRIED / ev.turns) - patience)))
     }
     return null
   }
@@ -1856,6 +1856,8 @@ const SETTLED_BY = 10
 
 /** Glory a Harvest that empires started from turn 15 on earned over their first ten (one game of 55 turns, 29 Dec 2026). */
 const NEWCOMERS = 2.8
+/** What a new empire usually earns over so many turns. With `earned`: 162 started after turn 1 (8 full games up to turn 30, 31 Dec 2026) earned 1.9 a Harvest in their first ten turns, and 3 to 4 from then on. */
+const newcomer = (turns: number): number => (WEIGHTS.earned ? 1.9 * Math.min(TRIED, turns) + 3.3 * Math.max(0, turns - TRIED) : NEWCOMERS * turns)
 const TRIED = 10
 /** The same over the first six in games of 14 turns (1,250 starts in 77 games). */
 const NEWCOMERS_SHORT = 2.4

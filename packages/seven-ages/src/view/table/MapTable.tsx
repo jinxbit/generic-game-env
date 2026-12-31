@@ -1312,7 +1312,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    2026) the row is trimmed: no Plan tab (the markers and their Lock in
  *    button are all in the Orders), the Empires right left of the Orders
  *    (Combat moves out past the Events), and no Harvest tab: the Harvest is
- *    laid over the whole map instead (HarvestOnMap), ✕ folding it away.
+ *    laid over the whole map instead (HarvestOnMap), ✕ or a press anywhere in
+ *    the Orders folding it away.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
@@ -1324,7 +1325,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    empire's last move waits on the Rate empires tab, it sends the ratings
  *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
- * in an online game, the panel opens on the Orders by itself (useHandover).
+ * in an online game, the panel opens on the Orders by itself (useHandover),
+ * and so it does when another of your own empires comes up to act.
  * It does so too when a Manoeuvre's moves are sent and disorder can still be
  * removed, for the question about it (./useDisorderAsk.ts).
  * A sideways swipe on the panel's content moves to the next or previous tab,
@@ -1396,7 +1398,7 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
   useEffect(() => {
     if (combatKey) setOpen(null)
   }, [combatKey])
-  // The turn passing on to whoever holds the device opens the Orders (Lior, 24 Dec 2026). Under a battle board they are only
+  // The turn passing on to whoever holds the device opens the Orders (Lior, 24 Dec 2026), and so does the next of their empires coming up to act (Lior, 31 Dec 2026). Under a battle board they are only
   // put on show, for when the panel is opened; a battle's result and the computers' moves being shown (./Live.tsx) are waited out; and the History map is left to whoever is in it.
   const [handover, handoverDone] = useHandover(t)
   const resultUp = t.battleResult !== null
@@ -1443,6 +1445,9 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
   // Choosing actions (placing or drafting markers; Lior, 20 Dec 2026): no Plan tab (the markers and their Lock in button are all in the Orders),
   // and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
   const choosing = t.g.step.kind === 'markers' || t.g.step.kind === 'draft'
+  // The Harvest folded away, by its ✕ or by a press anywhere in the Orders (Lior, 31 Dec 2026).
+  const harvestSeq = choosing ? (harvestEvents(t.g).at(-1)?.seq ?? null) : null
+  const [harvestFolded, setHarvestFolded] = useState<number | null>(null)
   const harvestTab: SheetTab = { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> }
   // The game above the Orders, nearest last; the turn below them. The Empires are right before the Orders at every step (Lior, 23 Dec 2026), the Progress next to them (Lior, 25 Dec 2026).
   const all: (SheetTab | false)[] = [
@@ -1552,10 +1557,10 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
     () => (
       <>
         <MapStage t={t} history={history} recap={recap} live={live} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
-        {choosing && !history.on && !recap.on && <HarvestOnMap t={t} />}
+        {choosing && !history.on && !recap.on && <HarvestOnMap t={t} last={harvestSeq} folded={harvestFolded} setFolded={setHarvestFolded} />}
       </>
     ),
-    [t, history, recap, live, api, platform, render, choosing, pickArea],
+    [t, history, recap, live, api, platform, render, choosing, pickArea, harvestSeq, harvestFolded],
   )
   const topBar = useMemo(() => <TopBar t={t} platform={platform} />, [t, platform])
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
@@ -1666,7 +1671,7 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
               {tabs.map((x) => {
                 const side = x.id === current ? 0 : pager.beside?.id === x.id ? pager.beside.side : null
                 return (
-                  <div key={x.id} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:pr-9 [&_h3]:text-sm!">
+                  <div key={x.id} onClick={choosing && x.id === 'orders' ? () => setHarvestFolded(harvestSeq) : undefined} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:pr-9 [&_h3]:text-sm!">
                     {contents.get(x.id)}
                   </div>
                 )
@@ -1707,12 +1712,12 @@ function readTabsSide(): 'left' | 'right' {
  * A phone's Harvest while actions are chosen (Lior, 20 Dec 2026: "in mobile, the
  * Harvest panel should be laid on the map"): the Harvest panel over the whole map
  * space the panel below leaves, as wide as that panel, scrolling on its own. ✕
- * folds it to a small Harvest button that opens it again; the next Harvest opens
- * it by itself.
+ * folds it to a small Harvest button that opens it again, and so does a press
+ * anywhere in the Orders, where the actions are chosen (Lior, 31 Dec 2026); the
+ * next Harvest opens it by itself. `last` is the last Harvest, `folded` the one
+ * folded away.
  */
-function HarvestOnMap({ t }: { t: Table }) {
-  const last = harvestEvents(t.g).at(-1)?.seq ?? null
-  const [folded, setFolded] = useState<number | null>(null)
+function HarvestOnMap({ t, last, folded, setFolded }: { t: Table; last: number | null; folded: number | null; setFolded: (seq: number | null) => void }) {
   if (last === null) return null
   if (folded === last) {
     return (
@@ -1864,24 +1869,34 @@ function usePager(track: RefObject<HTMLDivElement | null>, current: string, prev
 }
 
 /**
- * Who was last to act at this device, by game (null: nobody here). Kept outside the table, because the
- * platform's "pass the device" screen takes the table away between two players.
+ * Who was last to act at this device, by game (`who` null: nobody here), and the last action of
+ * theirs that came up. Kept outside the table, because the platform's "pass the device" screen takes the
+ * table away between two players.
  */
-const lastToAct = new Map<string, string | null>()
+const lastToAct = new Map<string, { who: string | null; action: string | null }>()
 
-/** Whether the turn has just come to the player at this device — not on opening the game — and how to say it was dealt with. */
+/**
+ * Whether the turn has just come to the player at this device, or their next action has come up (an
+ * empire to act with or to start, or the choice of which goes next) — not on opening the game — and how to say it was dealt with.
+ */
 function useHandover(t: Table): [boolean, () => void] {
   const [due, setDue] = useState(false)
   const game = t.state.gameId
   const { me, myTurn } = t
+  const { step, turn } = t.g
+  const mine = myTurn && 'player' in step && step.player === me
+  const action = !mine ? null : step.kind === 'flip' ? `${turn}:flip ${step.action}` : 'marker' in step && step.marker ? `${turn}:${step.marker}` : null
   useEffect(() => {
     // Nobody's seat: the history is being reviewed, and the turn hasn't moved.
     if (!me) return
     const now = myTurn ? me : null
     const before = lastToAct.get(game)
-    lastToAct.set(game, now)
-    if (before !== undefined && before !== now) setDue(now !== null)
-  }, [game, me, myTurn])
+    // A question put to them in between is no action of theirs: the one before goes on after it.
+    lastToAct.set(game, { who: now, action: action ?? before?.action ?? null })
+    if (!before) return
+    if (before.who !== now) setDue(now !== null)
+    else if (action && action !== before.action) setDue(true)
+  }, [game, me, myTurn, action])
   const done = useCallback(() => setDue(false), [])
   return [due, done]
 }

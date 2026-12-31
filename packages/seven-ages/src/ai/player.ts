@@ -58,7 +58,7 @@ import { doneForText } from './goals/future.ts'
 import { judge } from './goals/index.ts'
 import { lasting, prospectsOf } from './goals/life.ts'
 import { Trial } from './goals/prize.ts'
-import { faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
+import { artefactsGlory, faithGlory, gloryNow, moneyGlory } from './goals/sources.ts'
 import { standingsOf } from './goals/standing.ts'
 import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type Guess, type MarkerPlan, type Rehearsal } from './rehearse.ts'
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
@@ -811,6 +811,13 @@ function fought(then: Ctx, me: PlayerId, id: EmpireId): { ctx: Ctx; chance: numb
 const ctxOwner = (ctx: Ctx, id: EmpireId | 'kingdom'): PlayerId | null => (id === 'kingdom' ? null : (ctx.g.empires[id]?.owner ?? null))
 
 /**
+ * What an empire loses in artefacts at one Harvest it has mostly back a few later: against those that kept their place, of one glory 0.64 was still gone at the
+ * next, 0.31 and 0.11 after that, 2.8 in all over 14 Harvests and 4.3 for one gained (93 cases in 18 games of the computer player with itself, 31 Dec 2026).
+ * Land taken lasts 5 to 8, about what `lasting` says.
+ */
+const ARTEFACTS_FADE = 0.7
+const fading = (n: number, by: number) => (1 - by ** n) / (1 - by)
+/**
  * Glory at a Harvest that rivals lose from one position to another, each player's by what it counts for (./analysis/potential.ts `sharesOf`). It is counted
  * over the `turns` left, but a place in Money taken from them lasts one Harvest: an empire that saves to hold it builds nothing (the Celts of the review).
  */
@@ -819,9 +826,11 @@ function weapon(ctx: Ctx, me: PlayerId, turns: number): (then: Ctx) => number {
   const brief = WEIGHTS.sense * (1 - 1 / Math.max(1, lasting(turns)))
   // What a religion hands them lasts, as the forecast has it for the empire's own part: counted for less here, an adoption that feeds the leader more than itself passed.
   const lasts = WEIGHTS.sense * Math.max(0, (SETTLES * turns) / Math.max(1, lasting(turns)) - 1)
+  // A place in artefacts is soon won back by the next one: a government taken up for that alone cost its own empire far more.
+  const passing = WEIGHTS.govern ? 1 - fading(turns, ARTEFACTS_FADE) / Math.max(1, lasting(turns)) : 0
   const paid = (at: Ctx) => {
     const by = new Map<PlayerId, number>()
-    for (const e of Object.values(at.g.empires)) if (shares.has(e.owner)) by.set(e.owner, (by.get(e.owner) ?? 0) + gloryNow(at, e) - brief * moneyGlory(at, e) + (lasts ? lasts * faithGlory(at, e) : 0))
+    for (const e of Object.values(at.g.empires)) if (shares.has(e.owner)) by.set(e.owner, (by.get(e.owner) ?? 0) + gloryNow(at, e) - brief * moneyGlory(at, e) - (passing ? passing * artefactsGlory(at, e) : 0) + (lasts ? lasts * faithGlory(at, e) : 0))
     return by
   }
   const now = paid(sorted(ctx))
@@ -964,7 +973,7 @@ function keeps(before: Ctx, then: Ctx, id: EmpireId, turns: number): number {
 interface Losses {
   least: Map<AreaId, number>
   /** A position is asked about up to four times, and to tell that it is the same one by its content takes about as long as a small forecast. */
-  known: WeakMap<Ctx, { ctx: Ctx; own: Unit[]; all: number; danger: ReturnType<typeof weakest>; lost: number[] }>
+  known: WeakMap<Ctx, { ctx: Ctx; own: Unit[]; all: number; governed: number; danger: ReturnType<typeof weakest>; lost: number[] }>
 }
 const noLosses = (): Losses => ({ least: new Map(), known: new WeakMap() })
 /** What an empire could earn from a position it can't act in any more this turn. */
@@ -983,10 +992,13 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
   if (!known) {
     const ctx = sorted(position)
     const own = Object.values(ctx.g.units).filter((u) => u.empireId === id)
-    known = { ctx, own, all: own.length ? future(ctx, id, turns) : 0, danger: own.length ? dangers(ctx, id, turns) : [], lost: [] }
+    // As the empire stands, whatever falls: a halved income costs less with every area gone, and with four in danger, each looked at by itself, that made the most of
+    // Autocracy's price disappear for the Shang, who earned 60 (30 Dec 2026).
+    const governed = WEIGHTS.govern && own.length ? governmentPays(ctx, id, turns, Math.min(FAR_OFF, turns)) : 0
+    known = { ctx, own, all: own.length ? future(ctx, id, turns) : 0, governed, danger: own.length ? dangers(ctx, id, turns) : [], lost: [] }
     losses.known.set(position, known)
   }
-  const { ctx, own, all, danger, lost } = known
+  const { ctx, own, all, governed, danger, lost } = known
   if (!own.length) return 0
   /** The area taken, with those who took it standing there: it isn't free land to walk back into. */
   const taken = (area: AreaId, by: Attack): number => {
@@ -1003,7 +1015,7 @@ function leftBeside(position: Ctx, id: EmpireId, turns: number, losses: Losses, 
     const gift = hurt ? Math.max(0, hurt(position) - hurt(trial)) : 0
     return Math.max(Math.min(0, all), future(sorted(trial), id, turns)) - gift
   }
-  return all - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
+  return all + governed - WEIGHTS.beside * danger.reduce((n, { area, chance, by }, i) => {
     // With what a taker gains counted an area can cost 32 in one plan and nothing in the next: by the least so far the plan that kept Mesopotamia was passed over
     // for one worth 2 less (30 Dec 2026). No loss is below nothing there, so that is what one not looked at yet counts for.
     if (i >= looked) return WEIGHTS.takers ? n : n + chance * ((losses.least.get(area) ?? 0) - SLACK)
@@ -1028,9 +1040,9 @@ function survives(ctx: Ctx, id: EmpireId, turns: number): number {
 const dangers = (ctx: Ctx, id: EmpireId, turns: number) => onceFor(ctx, ['danger', id, turns], () => weakest(ctx, id, turns, inDanger()))
 /** How many areas in danger are looked at. With three a march to a fourth area pushed the capital off the list, and looked safer than it was. */
 const inDanger = () => (WEIGHTS.takers ? 4 : 3)
-/** What an empire could earn if nothing of it falls. */
+/** What an empire could earn if nothing of it falls, beside what its government brings (`leftBeside`). */
 const future = (ctx: Ctx, id: EmpireId, turns: number): number => onceFor(ctx, ['future', id, turns], () =>
-  SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns) + (WEIGHTS.govern ? governmentPays(ctx, id, turns, Math.min(FAR_OFF, turns)) : 0))
+  SETTLES * potentialOf(ctx, id, turns, true, 'wait').value + (ctx.g.turn - empire(ctx, id).startedTurn < YOUNG ? 1 : WEIGHTS.army) * footing(ctx, id, turns))
 /**
  * Turns in which an empire's units and income count for all they usually lead to, beyond the goals in sight: its first units decide how far it can spread.
  * The same empire in the same deal earned 4 glory more where its second action was a Production, and 6 less without one in its first five (150 games of the

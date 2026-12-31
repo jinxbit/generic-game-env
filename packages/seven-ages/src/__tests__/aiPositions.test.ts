@@ -39,6 +39,7 @@ import elamites from './fixtures/positions/elamites-desert.json' with { type: 'j
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
+import celtsRich from './fixtures/positions/governments-celts.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -450,5 +451,14 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     let then = s
     for (let i = 0; i < 30 && then.pendingPlayerIds.includes('p1') && then.game.turn === s.game.turn; i++) then = play(then, chooseMove(then, 'p1'), i)
     expect(standing(then, 'Sumerians')).toEqual(standing(s, 'Sumerians'))
+  })
+
+  // Turn 15 of 30: the Celts earn 15 and pay no upkeep. They took up Autocracy, half their income gone, as one more artefact put two rivals a place behind for a Harvest or two.
+  it('an empire without upkeep leaves Autocracy alone', () => {
+    WEIGHTS.govern = 1
+    const s = replayed(celtsRich, 30)
+    expect(s.game.step).toMatchObject({ kind: 'civilise' })
+    const { cardArtefacts } = Object.values(carriedOut(s, s.pendingPlayerIds[0]).game.empires).find((e) => e.name === 'Celts, Gauls')!
+    expect(cardArtefacts).not.toContain('autocracy')
   })
 })

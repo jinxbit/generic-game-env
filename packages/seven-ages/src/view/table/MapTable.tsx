@@ -1306,7 +1306,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    2026) the row is trimmed: no Plan tab (the markers and their Lock in
  *    button are all in the Orders), the Empires right left of the Orders
  *    (Combat moves out past the Events), and no Harvest tab: the Harvest is
- *    laid over the whole map instead (HarvestOnMap), ✕ folding it away.
+ *    laid over the whole map instead (HarvestOnMap), ✕ or a press anywhere in
+ *    the Orders folding it away.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    above it is a Battle button while a battle is being fought with its board
@@ -1437,6 +1438,9 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
   // Choosing actions (placing or drafting markers; Lior, 20 Dec 2026): no Plan tab (the markers and their Lock in button are all in the Orders),
   // and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
   const choosing = t.g.step.kind === 'markers' || t.g.step.kind === 'draft'
+  // The Harvest folded away, by its ✕ or by a press anywhere in the Orders (Lior, 31 Dec 2026).
+  const harvestSeq = choosing ? (harvestEvents(t.g).at(-1)?.seq ?? null) : null
+  const [harvestFolded, setHarvestFolded] = useState<number | null>(null)
   const harvestTab: SheetTab = { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> }
   // The game above the Orders, nearest last; the turn below them. The Empires are right before the Orders at every step (Lior, 23 Dec 2026), the Progress next to them (Lior, 25 Dec 2026).
   const all: (SheetTab | false)[] = [
@@ -1546,10 +1550,10 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
     () => (
       <>
         <MapStage t={t} history={history} recap={recap} live={live} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={pickArea} />
-        {choosing && !history.on && !recap.on && <HarvestOnMap t={t} />}
+        {choosing && !history.on && !recap.on && <HarvestOnMap t={t} last={harvestSeq} folded={harvestFolded} setFolded={setHarvestFolded} />}
       </>
     ),
-    [t, history, recap, live, api, platform, render, choosing, pickArea],
+    [t, history, recap, live, api, platform, render, choosing, pickArea, harvestSeq, harvestFolded],
   )
   const topBar = useMemo(() => <TopBar t={t} platform={platform} />, [t, platform])
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
@@ -1660,7 +1664,7 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
               {tabs.map((x) => {
                 const side = x.id === current ? 0 : pager.beside?.id === x.id ? pager.beside.side : null
                 return (
-                  <div key={x.id} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:pr-9 [&_h3]:text-sm!">
+                  <div key={x.id} onClick={choosing && x.id === 'orders' ? () => setHarvestFolded(harvestSeq) : undefined} hidden={open !== 'tabs' || side === null} style={side ? { left: `${side * 100}%` } : undefined} className="absolute inset-y-0 left-0 w-full overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:pr-9 [&_h3]:text-sm!">
                     {contents.get(x.id)}
                   </div>
                 )
@@ -1701,12 +1705,12 @@ function readTabsSide(): 'left' | 'right' {
  * A phone's Harvest while actions are chosen (Lior, 20 Dec 2026: "in mobile, the
  * Harvest panel should be laid on the map"): the Harvest panel over the whole map
  * space the panel below leaves, as wide as that panel, scrolling on its own. ✕
- * folds it to a small Harvest button that opens it again; the next Harvest opens
- * it by itself.
+ * folds it to a small Harvest button that opens it again, and so does a press
+ * anywhere in the Orders, where the actions are chosen (Lior, 31 Dec 2026); the
+ * next Harvest opens it by itself. `last` is the last Harvest, `folded` the one
+ * folded away.
  */
-function HarvestOnMap({ t }: { t: Table }) {
-  const last = harvestEvents(t.g).at(-1)?.seq ?? null
-  const [folded, setFolded] = useState<number | null>(null)
+function HarvestOnMap({ t, last, folded, setFolded }: { t: Table; last: number | null; folded: number | null; setFolded: (seq: number | null) => void }) {
   if (last === null) return null
   if (folded === last) {
     return (

@@ -6,7 +6,7 @@
 //
 // The card: who owns the empire, level, age and treasury (and a Dark age, ../DarkAge.tsx), its areas, cities
 // and leaders, religion and government, whether it is Barbarian and what it
-// can't build (../Limits.tsx), whether its units cost half (./HalfPrice.tsx), its artefacts, those from the Progress
+// can't build (../Limits.tsx), whether its units cost half (./HalfPrice.tsx), its elite markers and one on its way (./EliteComing.tsx), its artefacts, those from the Progress
 // track included (./ArtefactLine.tsx), its ambitions (what it scores glory
 // for at Harvest, ../Ambitions.tsx), its action token, and its trade value
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
@@ -41,6 +41,7 @@ import { ArtefactLine } from './ArtefactLine.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { artefactTitle } from '../ArtefactBadge.tsx'
 import type { Table } from './context.ts'
+import { EliteComingLine, EliteFigure } from './EliteComing.tsx'
 import { HalfPriceLine } from './HalfPrice.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { PlayerTipBody } from './PlayerTip.tsx'
@@ -105,6 +106,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       </div>
       <div className="text-neutral-300">
         Age <strong>{ageOf(e.level)}</strong> · Level <strong>{e.level}</strong> · <strong className="text-amber-300">${e.money}</strong>
+        <EliteFigure g={t.g} e={e} />
         <DarkAgeBadge dark={dark} className="ml-1.5" />
       </div>
       {dark.dark && <div className={dark.lifted ? 'text-violet-300/70' : 'text-violet-200'}>{dark.text}</div>}
@@ -114,6 +116,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       </div>
       <LimitsLine limits={empireLimits(ctx, e)} />
       <HalfPriceLine t={t} e={e} />
+      <EliteComingLine g={t.g} e={e} />
       <ArtefactLine t={t} e={e} />
       {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">

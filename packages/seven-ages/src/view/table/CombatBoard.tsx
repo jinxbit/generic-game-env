@@ -24,7 +24,7 @@
 // units may fall back to are lit, each kind of unit has its destination
 // (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
 // brings the board back. When the battle ends, the board stays up with its
-// result (BattleResult: winner, losses, the cards played and what each did, every round) until Close or Esc.
+// result (BattleResult: winner, losses, an elite marker it earned, the cards played and what each did, every round) until Close or Esc.
 // On a phone both stop above the corner button (./MapTable.tsx MobileTable).
 //
 // Every decision of a battle is made here (Lior, 26 Dec 2026: two windows to
@@ -54,6 +54,7 @@ import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
+import { BattleElite } from './EliteComing.tsx'
 import { battleEndings } from '../battleCards.ts'
 import { areaHover } from './areaHover.ts'
 import { cardAsked } from './Orders.tsx'
@@ -478,6 +479,7 @@ function BattleResult({ t, event, practice }: { t: BattleTable; event: Chronicle
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+        <BattleElite g={t.g} event={event} />
         <BattleCards event={event} chronicle={t.g.chronicle} playerName={t.name} />
         {battleEndings(event, t.g.chronicle).map((e) => (
           <p key={e.seq} className="mb-2 rounded border-l-2 border-sky-600 bg-neutral-900 px-2 py-1 text-neutral-200">

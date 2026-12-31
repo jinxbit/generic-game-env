@@ -11,7 +11,7 @@ import { potentialOf } from '../ai/analysis/potential.ts'
 import { sorted, turnsLeft } from '../ai/evaluate.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { startable, without } from '../ai/plans.ts'
-import { deckOdds, progressAhead } from '../ai/trades.ts'
+import { deckOdds, progressAhead, tradeOdds } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
 import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, contextFor, type GameState } from '../rules.ts'
@@ -535,6 +535,22 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
     if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
     expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  // A test game stood still from turn 51 to 94, as nobody rises by itself in a World war and a trade brings one level: the AI went on counting on both.
+  it('a World war is known to stop progress', () => {
+    WEIGHTS.lasts = 1
+    const s = at(2380)
+    const war: GameState = { ...s, game: { ...s.game, worldWar: 30 } }
+    const of = (x: GameState) => {
+      const ctx = sorted(contextFor(x, null))
+      const [e, partner] = Object.values(ctx.g.empires)
+      const odds = tradeOdds(ctx, e.id, partner.id, 7)
+      return { turns: turnsLeft(ctx), levels: odds.levels, ahead: progressAhead(ctx, 10, e.id, 'deck', { ...odds, win: 1 }) }
+    }
+    expect(of(war).turns).toBe(of(s).turns + 3)
+    expect(of(war).levels).toBe(1)
+    expect(of(war).ahead).toBeCloseTo(0.9)
   })
 
   // Turn 9: five turns old, they had earned 0, 0, 0, 0 and 1, and stayed for land in Europe hoped for "within two turns", with two empires waiting in the hand.

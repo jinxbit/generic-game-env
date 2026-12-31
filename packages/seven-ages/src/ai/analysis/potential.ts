@@ -39,7 +39,7 @@ import { hostsOf, MARCHES, strengthBy } from './campaign.ts'
 import { conquestPrice, INCOME, MEASURED, paysUpkeep } from './governments.ts'
 import { paces } from './paces.ts'
 import { Room } from '../room.ts'
-import { tradeOdds } from '../trades.ts'
+import { tradeOdds, warStops } from '../trades.ts'
 import { counts } from '../units.ts'
 import { WEIGHTS } from '../weights.ts'
 
@@ -560,7 +560,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const goodsAt = (s: Sketch): Goods => {
     if (!scarce || (!s.age && !s.trades)) return goodsNow
     let level = Math.min(LAST_LEVEL, e.level + Math.round(levels * s.trades))
-    for (let t = 0; t < s.age && !isDark(level) && level < LAST_LEVEL; t++) level++
+    for (let t = 0; !warStops(ctx) && t < s.age && !isDark(level) && level < LAST_LEVEL; t++) level++
     const key = level + (s.trades ? 1000 : 0)
     let goods = known.get(key)
     if (!goods) {

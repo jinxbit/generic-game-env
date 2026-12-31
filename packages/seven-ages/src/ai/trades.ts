@@ -51,7 +51,7 @@ export function tradeOdds(ctx: Ctx, empireId: EmpireId, partnerId: EmpireId, car
   // Crack Trader doubles what the winner makes, Joint Venture adds one to less than three.
   // An Autocracy makes one less of a trade it starts.
   const plain = 2 + (x.level > e.level ? 1 : 0) - (WEIGHTS.govern && hasEffect(ctx, e.id, 'autocracy') ? 1 : 0)
-  const levels = plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
+  const levels = warStops(ctx) ? 1 : plain * (actionEffect(ctx, e, 'crackTrader') ? 2 : 1) + (plain < 3 && actionEffect(ctx, e, 'jointVenture') ? 1 : 0)
   return { win, mine, theirs, levels }
 }
 
@@ -67,18 +67,25 @@ const A_RIVAL = 0.25
 /** The same by the players there are: between two, all of it is lost to the other. */
 const aRival = (ctx: Ctx): number => (WEIGHTS.handed ? 1 / Math.max(1, Object.keys(ctx.g.players).length - 1) : A_RIVAL)
 
+/**
+ * Whether a World war keeps everybody where they are: nobody rises by itself (10.005), and a trade brings one level. One began on turn 51 of a test game, and on
+ * turn 94 nobody had reached the end: the highest had risen by one (31 Dec 2026).
+ */
+export const warStops = (ctx: Ctx): boolean => Boolean(WEIGHTS.lasts) && Boolean(ctx.opts.artefactEffects) && ctx.g.worldWar !== null
+
 /** Glory a level more brings an empire over the turns ahead, one after another. */
 const more = (ctx: Ctx, turns: number, y: Empire, up: number): number => {
   const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
-  return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + up), turns, scientist) - climb(y.level, turns, scientist))
+  const still = warStops(ctx)
+  return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + (still ? Math.min(1, up) : up)), turns, scientist, still) - climb(y.level, turns, scientist, still))
 }
 
-/** The levels an empire stands on in the turns ahead, added up. One comes by itself each turn, but in a Dark age, unless a Scientist sees through it (10.002). */
-function climb(level: number, turns: number, scientist: boolean): number {
+/** The levels an empire stands on in the turns ahead, added up. One comes by itself each turn, but in a Dark age, unless a Scientist sees through it (10.002), or while a World war lasts (10.005). */
+function climb(level: number, turns: number, scientist: boolean, still: boolean): number {
   let sum = 0
   for (let t = 0, at = level; t < Math.min(turns, SEEN); t++) {
     sum += at
-    if (at < LAST_LEVEL && (scientist || !isDark(at))) at++
+    if (!still && at < LAST_LEVEL && (scientist || !isDark(at))) at++
   }
   return sum
 }

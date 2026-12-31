@@ -1827,7 +1827,10 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const most = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   // Where a sister takes the marker for its best action, that is put off, not lost: the Zhou, two marches from winning their homeland back, were given up
   // because two sisters marched that turn, as if they could never march again. Played on, keeping them brought 24 more (31 Dec 2026).
-  const best = WEIGHTS.putOff ? Math.min(most, Math.max(0, potential.first[0].value - wait)) : most
+  // So does a trade that makes for the end of the game: with that marker gone, the empire on level 49 isn't to go.
+  const others = Math.max(...[...worth].filter(([act]) => act !== 'discard' && act !== 'trade').map(([, n]) => n))
+  const kept = WEIGHTS.finish && empire(ctx, empireId).level > LAST_LEVEL - 7 ? Math.min(most, Math.max(0, others)) : most
+  const best = WEIGHTS.putOff ? Math.min(kept, Math.max(0, potential.first[0].value - wait)) : kept
   // A good empire stays whoever could follow it, and to work that out took up to five seconds for each (29 Dec 2026): who could follow another of the
   // player's is mostly the same one, for about as much.
   if (follower !== null && instead(MUCH_BETTER * Math.max(0, follower) + SETTLED_BY) < -SETTLED_BY) {

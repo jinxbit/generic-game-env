@@ -553,6 +553,19 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(of(war).ahead).toBeCloseTo(0.9)
   })
 
+  // Games stood on level 49, a Dark age that only a won trade leads out of, for up to 14 turns: the 7 glory for passing it and the game won counted for nothing.
+  it('the leader of a long game makes for its end, a close second doesn’t', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const english = Object.values(s.game.empires).find((e) => e.name === 'English')!
+    const most = Math.max(...['p1', 'p2', 'p3', 'p4'].map((p) => s.game.players[p].glory))
+    const ahead = (by: number): GameState => ({ ...s, game: { ...s.game, empires: { ...s.game.empires, [english.id]: { ...english, level: 49 } }, players: { ...s.game.players, p5: { ...s.game.players.p5, glory: most + by } } } })
+    WEIGHTS.lasts = 1
+    expect(plan(ahead(20), 'p5', 'English')).not.toBe('trade')
+    WEIGHTS.finish = 1
+    expect(plan(ahead(20), 'p5', 'English')).toBe('trade')
+    expect(plan(ahead(-15), 'p5', 'English')).not.toBe('trade')
+  })
+
   // Turn 9: five turns old, they had earned 0, 0, 0, 0 and 1, and stayed for land in Europe hoped for "within two turns", with two empires waiting in the hand.
   it('a young empire that has earned nothing makes way in a full game', () => {
     WEIGHTS.earned = 1

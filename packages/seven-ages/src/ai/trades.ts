@@ -4,7 +4,7 @@
 
 import type { Ctx } from '../engine/context.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
-import { isDark, LAST_LEVEL } from '../data/progress.ts'
+import { END_GLORY, isDark, LAST_LEVEL } from '../data/progress.ts'
 import { actionEffect, hasEffect, leaderTypeCount } from '../engine/query.ts'
 import { levelsIfWon, tradeValue } from '../engine/trade.ts'
 import type { Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
@@ -73,11 +73,35 @@ const aRival = (ctx: Ctx): number => (WEIGHTS.handed ? 1 / Math.max(1, Object.ke
  */
 export const warStops = (ctx: Ctx): boolean => Boolean(WEIGHTS.lasts) && Boolean(ctx.opts.artefactEffects) && ctx.g.worldWar !== null
 
+/** What it counts for to win the game, beside the glory: about what lies between first and last after a full game. */
+const VICTORY = 50
+/** By how much the lead of the first player over the second changes in a turn; it goes with the root of the turns: 17, 22 and 28 over three, five and eight (13, 21 and 29 in 24 games of five, turns 22 to 30, 31 Dec 2026). */
+const SWING = 10
+/** Won trades away from the end from which one is made for it. */
+const IN_SIGHT = 4
+/**
+ * What levels that lead past the last one are worth to an empire's player: the glory for it (12.001), and the game won or lost as it stands, against the
+ * chance of winning it if it goes on. The leader wants it over, the others don't. One further off is a part of the way. Without this games stood on level 49, a
+ * Dark age that only a trade leads out of, for up to 14 turns: a won trade there counted for nothing (31 Dec 2026).
+ */
+function finishing(ctx: Ctx, turns: number, y: Empire, up: number): number {
+  if (y.level > LAST_LEVEL || up <= 0) return 0
+  const trades = Math.ceil((LAST_LEVEL + 1 - y.level) / up)
+  if (trades > IN_SIGHT) return 0
+  const { players } = ctx.g
+  const lead = (players[y.owner]?.glory ?? 0) - Math.max(0, ...Object.keys(players).filter((p) => p !== y.owner).map((p) => players[p].glory))
+  const paid = END_GLORY * (hasEffect(ctx, y.id, 'moonLanding') ? 2 : 1)
+  const stays = 1 / (1 + Math.exp((-1.7 * lead) / (SWING * Math.sqrt(Math.max(1, turns)))))
+  const worth = paid + VICTORY * ((lead + paid > 0 ? 1 : 0) - stays)
+  return trades === 1 ? worth : Math.max(0, worth) / trades
+}
+
 /** Glory a level more brings an empire over the turns ahead, one after another. */
 const more = (ctx: Ctx, turns: number, y: Empire, up: number): number => {
   const scientist = leaderTypeCount(ctx, y.id, 'scientist') > 0
   const still = warStops(ctx)
-  return A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + (still ? Math.min(1, up) : up)), turns, scientist, still) - climb(y.level, turns, scientist, still))
+  const on = A_LEVEL * (climb(Math.min(LAST_LEVEL, y.level + (still ? Math.min(1, up) : up)), turns, scientist, still) - climb(y.level, turns, scientist, still))
+  return on + (WEIGHTS.finish ? finishing(ctx, turns, y, still ? Math.min(1, up) : up) : 0)
 }
 
 /** The levels an empire stands on in the turns ahead, added up. One comes by itself each turn, but in a Dark age, unless a Scientist sees through it (10.002), or while a World war lasts (10.005). */

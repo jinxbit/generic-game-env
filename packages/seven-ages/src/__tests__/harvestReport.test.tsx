@@ -7,9 +7,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { templeGlory } from '../data/artefacts.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
 import { harvestScoring, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
+import { siteReligions } from '../engine/map.ts'
 import { empireGlory } from '../engine/query.ts'
 import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
@@ -183,6 +185,35 @@ describe('the Harvest report', () => {
     const missed = [...screen.getByLabelText('Romans harvest').querySelectorAll('tr')].slice(1).map((x) => x.hasAttribute('data-missed'))
     expect(missed).toEqual([...missed].sort((a, b) => Number(a) - Number(b)))
     expect(missed).toContain(true)
+  })
+
+  it('Empires tab: dots for temples and religious sites, hollow up to what they could have paid', () => {
+    const { s, ctx, ev } = scored()
+    const site = ctx.g.map.areas.find((a) => siteReligions(a).length)!
+    const religion = siteReligions(site)[0]
+    const printed = ctx.g.map.areas.filter((a) => siteReligions(a).includes(religion)).length
+    const data = ev.data as unknown as HarvestData
+    // 2nd of 6 faithful: 1st place would have paid templeGlory(6, 0).
+    const rivals = { a: 9, b: 1, c: 0, d: 0, e: 0 }
+    data.lines!.push({ empireId: 'e12', what: `temples of ${religion}`, glory: 1, value: 2, rank: 2, rivals }, { empireId: 'e12', what: `religious sites of ${religion}`, glory: 1, value: 1 })
+    const most = templeGlory(6, 0)
+    expect(most).toBeGreaterThan(1)
+    const dots = () => {
+      const { unmount } = render(<HarvestReport t={table(ctx, s)} event={ev} initialTab="empires" />)
+      const rome = within(screen.getByLabelText('Romans harvest'))
+      const out = [/^Temples of/, /^Religious sites of/].map((name) => rome.getByRole('rowheader', { name }).textContent!.replace(/^[^●○]*/, ''))
+      unmount()
+      return out
+    }
+    const row = (n: number) => (n > 5 ? `●×1 ○×${n - 1}` : `●${'○'.repeat(n - 1)}`)
+    expect(dots()).toEqual([row(most), row(printed)])
+    // A Great Temple makes one more site, at the latest Harvest.
+    ctx.opts.artefactEffects = true
+    const other = ctx.g.map.areas.find((a) => a.kind === 'land' && !siteReligions(a).includes(religion))!
+    Object.assign(ctx.g.areas[other.id], { greatTemple: religion, artefacts: [{ id: 'greatTemple', empireId: 'e12' }] })
+    expect(dots()[1]).toBe(row(printed + 1))
+    ctx.g.chronicle.push({ ...ev, seq: ev.seq + 1, turn: ev.turn + 1, data: { ...ev.data } })
+    expect(dots()[1]).toBe(row(printed))
   })
 
   it('lists bought glory by the empire that paid, in the Empires tab and the preview', () => {

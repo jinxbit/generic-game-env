@@ -204,7 +204,7 @@ function TieDot({ won }: { won: boolean }) {
  * of the hollow ones those only a tie-breaker loses struck through. Past MAX_DOTS, how
  * many of each: ●×2 ○×5.
  */
-function DotRow({ glory, most, status, ties }: { glory: number; most: number; ties?: TieOutcome; status?: AmbitionStanding['status'] }) {
+export function DotRow({ glory, most, status, ties }: { glory: number; most: number; ties?: TieOutcome; status?: AmbitionStanding['status'] }) {
   const filled = Math.max(0, Math.min(most, glory))
   const won = Math.min(filled, ties?.wonByTie?.glory ?? 0)
   const lost = Math.min(most - filled, ties?.lostByTie?.glory ?? 0)

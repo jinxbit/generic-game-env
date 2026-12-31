@@ -57,6 +57,7 @@ import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
+import { HighlightAreas } from './AreaList.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
@@ -257,9 +258,12 @@ function AreaList({ t, e, unfolded = false }: { t: Table; e: Empire; unfolded?: 
   if (!areas.length) return null
   return (
     <div className="mt-1">
-      <button type="button" className="text-[11px] text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? '▾' : '▸'} Areas ({areas.length})
-      </button>
+      <div className="flex items-center gap-2">
+        <button type="button" className="text-[11px] text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? '▾' : '▸'} Areas ({areas.length})
+        </button>
+        {open && <HighlightAreas t={t} areas={areas} of={`areas of the ${e.name}`} />}
+      </div>
       {open && (
         <ul className="mt-0.5 flex flex-col text-[11px]">
           {areas.map((a) => {

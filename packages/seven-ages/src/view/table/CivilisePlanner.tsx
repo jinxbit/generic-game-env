@@ -28,6 +28,7 @@ import { ReligionStandings } from './Religions.tsx'
 import { FertileIcon } from '../landMarks.tsx'
 import { groupAreasByRegion } from '../areaGroups.ts'
 import { AreaButton, AreaTag } from './AreaButton.tsx'
+import { HighlightAreas } from './AreaList.tsx'
 import { areaHover } from './areaHover.ts'
 import { holyWarAreas } from './holyWarAreas.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -483,6 +484,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       )}
       {card && target && onMap && !treaty && (
         <PickStep key={`in-${card.id}-${target.id}`} n={3} question={`${def?.name}: in which ${target.name} area?`}>
+          <HighlightAreas t={t} areas={where} of="where it can go" />
           {where.map((a) => (
             <AreaButton key={a} t={t} area={a} label={`${def?.name} in ${t.areaName(a)}`} onClick={() => placeAt(t, a)} />
           ))}
@@ -493,6 +495,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       {card && target && treaty && (
         <>
           <PickStep key={`area-${target.id}`} n={3} question={`Which ${target.name} area?`} answer={pick.area ? t.areaName(pick.area) : undefined} onChange={() => setPick({ ...pick, area: null, second: null })}>
+            <HighlightAreas t={t} areas={treatyAreas.ok} of={`${target.name} areas`} />
             {treatyAreas.ok.map((a) => (
               <AreaButton key={a} t={t} area={a} label={`${def?.name} in ${t.areaName(a)}`} onClick={() => setPick({ ...pick, area: a })} />
             ))}
@@ -515,6 +518,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           )}
           {pick.area && pick.second && (
             <PickStep key={`theirs-${pick.second}`} n={5} question={`In which ${g.empires[pick.second]?.name} area?`}>
+              <HighlightAreas t={t} areas={theirAreas.ok} of={`${g.empires[pick.second]?.name} areas`} />
               {theirAreas.ok.map((a) => (
                 <Add key={a} t={t} part={part(pick.area!, pick.second!, a)} place={{ area: a, label: `${def?.name} in ${t.areaName(a)}` }} />
               ))}
@@ -730,6 +734,7 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
             {cap(religion)} score now {standing} (income of your undisordered temple areas of it).
           </p>
           <PickStep key={`area-${religion}`} n={2} question={`In which area? (temple of ${cap(religion)})`}>
+            <HighlightAreas t={t} areas={areas.map((x) => x.a)} of="where the temple can go" />
             {areas.map(({ a, c }) => {
               const part: CivilisePart = { type: 'BUILD_TEMPLE', area: a, religion }
               const disorders = partDisorder(t, part).map((x) => t.areaName(x)).join(', ')
@@ -772,6 +777,7 @@ function HolyWarPicker({ t, areas, insteadOfAdopting }: { t: Table; areas: AreaI
         <button type="button" className={btn} onClick={() => t.setHolyWarPassed(true)} aria-label="Pass: no holy war">
           Pass
         </button>
+        <HighlightAreas t={t} areas={areas} of="where the holy war can go" />
         <span>Pick an area here or on the map{insteadOfAdopting ? ', instead of adopting' : ''}.</span>
       </div>
       {groupAreasByRegion(t.g.map, areas, t.areaName, (a) => t.g.areas[a]?.heldBy ?? '').map((grp) => (
@@ -820,6 +826,7 @@ function UrbanisePicker({ t }: { t: Table }) {
     )
   return (
     <div className="flex w-full flex-wrap gap-1">
+      <HighlightAreas t={t} areas={[...new Set(options.map((o) => o.area))]} of="where you can urbanise" />
       {options.some((o) => o.oneOfTwo) && (
         <p className="w-full text-xs text-neutral-400">
           <FertileIcon />
@@ -872,6 +879,7 @@ function DisorderPicker({ t, areas }: { t: Table; areas: AreaId[] }) {
   if (!offers.length) return paid.length ? null : <span className="text-xs text-neutral-500">The treasury can’t pay off any disorder.</span>
   return (
     <div className="flex w-full flex-wrap gap-1">
+      <HighlightAreas t={t} areas={offers.map((o) => o.a)} of="disordered areas" />
       {offers.map((o) => (
         <button key={o.a} type="button" {...areaHover(t, o.a)} className={btn} onClick={() => (planned ? plan.swap(planned, o.part) : plan.add(o.part))} aria-label={`Pay off disorder in ${t.areaName(o.a)}: $${o.cost}`}>
           {t.areaName(o.a)} <span className="text-neutral-400">· pay ${o.cost}</span>
@@ -939,6 +947,7 @@ function LeaderPicker({ t, leaders, named, max }: { t: Table; leaders: Leader[];
       {picking && (
         <div className="flex flex-wrap items-center gap-1 pl-2">
           <span className="text-[11px] text-neutral-500">{picking.name} to</span>
+          <HighlightAreas t={t} areas={where} of={`where ${picking.name} can go`} />
           {where.map((a) => (
             <AreaButton key={a} t={t} area={a} label={`${picking.name} to ${t.areaName(a)}`} onClick={() => placeAt(t, a)} />
           ))}
@@ -987,6 +996,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
         <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units, or return it.' : 'A “no leader” marker goes back to the cup.'}</p>
         {where.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Keep it in">
+            <HighlightAreas t={t} areas={where} of="where the leader can go" />
             {where.map((a) => (
               <AreaButton key={a} t={t} area={a} label={`Keep in ${t.areaName(a)}`} disabled={t.submitting} onClick={() => placeAt(t, a)} />
             ))}
@@ -1176,6 +1186,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                 {temples.length > 0 && (
                   <div className="mt-3 flex w-full flex-wrap items-center gap-1.5 border-t border-neutral-800 pt-2" role="group" aria-label="Tear down a temple">
                     <div className="w-full text-xs font-semibold text-neutral-300">Tear down a temple</div>
+                    <HighlightAreas t={t} areas={temples} of="temples to tear down" />
                     {temples.map((a) => (
                       <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
                         <ReligionPick t={t} e={pe} religion={g.areas[a].temple!.religion} inButton /> in {t.areaName(a)}

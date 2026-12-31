@@ -107,7 +107,7 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     pressArea(from)
     pickUnit(s, unit)
     expect(screen.getByRole('heading', { name: 'Which area does it convert?' })).toBeTruthy()
-    const dest = within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button')
+    const dest = within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button', { name: /^(?!Highlight on the map)/ })
     const sendsTo = (b: HTMLElement) => b.getAttribute('aria-label')!.replace('Send to ', '').replace(' (its kingdom may resist)', '').replace(/, .*$/, '') // then who holds it and its terrain
     expect(dest.map(sendsTo).sort()).toEqual(areas.map(name).sort())
     fireEvent.click(dest[0])
@@ -143,7 +143,7 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
       const plan = () => {
         pressArea(s.game.units[unit].area)
         pickUnit(s, unit)
-        fireEvent.click(within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button')[0])
+        fireEvent.click(within(screen.getByRole('group', { name: 'Send it to' })).getAllByRole('button', { name: /^(?!Highlight on the map)/ })[0])
       }
       plan()
       // The move planned stands in the Orders too, and can be taken back there.

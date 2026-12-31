@@ -119,7 +119,7 @@ export interface History {
 export function pastTable(t: Table, m: Pick<WorldMoment, 'game'>): Table {
   const state = { ...t.state, game: m.game }
   const q = makeQueries(state, t.players)
-  return { ...t, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null }
+  return { ...t, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null, lit: null }
 }
 
 /** Changes whenever the past has something new for a panel: a chronicle event, money moved, a turn, an Undo. */

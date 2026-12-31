@@ -36,10 +36,10 @@ export function groupAreasByContinent(map: MapData, ids: AreaId[], nameOf: (a: A
 
 /**
  * Land areas under the smallest region each is in (Italy, India…), or its continent where it is in none; every continent followed
- * by its regions, in the map's order (Lior, 26 Dec 2026: "they should be arranged by region"). Inside a group, areas with the same
- * `holder` stay together, A to Z.
+ * by its regions, in the map's order (Lior, 26 Dec 2026: "they should be arranged by region"). A sea goes with the region it is
+ * printed in. Inside a group, areas with the same `holder` stay together, A to Z; with neither, they keep the order given.
  */
-export function groupAreasByRegion(map: MapData, ids: AreaId[], nameOf: (a: AreaId) => string, holder: (a: AreaId) => string): AreaGroup[] {
+export function groupAreasByRegion(map: MapData, ids: AreaId[], nameOf?: (a: AreaId) => string, holder?: (a: AreaId) => string): AreaGroup[] {
   const ix = indexMap(map)
   const order = map.regions.filter((r) => r.isContinent).flatMap((c) => [c, ...map.regions.filter((r) => !r.isContinent && r.continent === c.id)])
   const groups = new Map<string, AreaId[]>()
@@ -47,8 +47,8 @@ export function groupAreasByRegion(map: MapData, ids: AreaId[], nameOf: (a: Area
     const key = regionsOfArea(ix, a)[0]?.id ?? 'other'
     groups.set(key, [...(groups.get(key) ?? []), a])
   }
-  const sorted = (areas: AreaId[]) => [...areas].sort((x, y) => holder(x).localeCompare(holder(y)) || nameOf(x).localeCompare(nameOf(y)))
+  const sorted = (areas: AreaId[]) => (nameOf && holder ? [...areas].sort((x, y) => holder(x).localeCompare(holder(y)) || nameOf(x).localeCompare(nameOf(y))) : areas)
   const out = order.filter((r) => groups.has(r.id)).map((r): AreaGroup => ({ name: r.name, areas: sorted(groups.get(r.id)!) }))
-  if (groups.has('other')) out.push({ name: 'Elsewhere', areas: sorted(groups.get('other')!) })
+  if (groups.has('other')) out.push({ name: 'Oceans and islands', areas: sorted(groups.get('other')!) })
   return out
 }

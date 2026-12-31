@@ -6,7 +6,11 @@
 //    or a button here: every area some movable unit can reach
 //    (../movePlanner.ts reachers, the engine's move() for each kind of unit in
 //    each area), grouped: a conflict (another empire stands there), elsewhere,
-//    your areas last (../destinationOrder.ts). Each button wears its holder's
+//    your areas (../destinationOrder.ts), and last the areas only units already
+//    planned to go elsewhere can reach, by rerouting them (Lior, 31 Dec 2026).
+//    A long group goes by region, and each can be highlighted on the map
+//    (./AreaList.tsx). A button counts the units that would go without
+//    rerouting any, in the last group those to reroute. It wears its holder's
 //    colour and its terrain (./AreaButton.tsx).
 // 2. Origins: the areas with units that can get there, as buttons and outlined
 //    on the map. Each one picked adds a box with its own units, and can be
@@ -33,8 +37,9 @@ import { DESTINATION_COLOUR } from '../Board.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
 import { LeaderTags } from '../LeaderTags.tsx'
 import { movesLeft, sendAll, sendOneMore, sentTo, setSent } from '../movePlanner.ts'
-import { AreaButton } from './AreaButton.tsx'
+import { AreaButton, AreaTag } from './AreaButton.tsx'
 import { areaHover } from './areaHover.ts'
+import { AreasByRegion, HighlightAreas } from './AreaList.tsx'
 import type { Table } from './context.ts'
 import { UnitChoice, unitChoiceTitle, UnitMark } from './UnitChoice.tsx'
 
@@ -58,29 +63,36 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
 
   if (!target) {
     const reach = p.reachable()
-    const count = (a: AreaId) => reach.get(a)!.reduce((n, r) => n + r.unitIds.length, 0)
+    // Units not in the plan yet; an area none of them reaches is there only for those already going elsewhere.
+    const free = (a: AreaId) => reach.get(a)!.filter((r) => !r.redirect)
+    const count = (a: AreaId) => (free(a).length ? free(a) : reach.get(a)!).reduce((n, r) => n + r.unitIds.length, 0)
     const all = orderDestinations([...reach.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => count(b) - count(a) })
-    const sections: [string, AreaId[]][] = [
-      ['Conflict ⚔', all.filter(conflictAt)],
-      ['Elsewhere', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy !== mover)],
-      ['Your areas', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy === mover)],
+    const now = all.filter((a) => free(a).length)
+    const sections: { title: string; areas: AreaId[]; reroute?: boolean }[] = [
+      { title: 'Conflict ⚔', areas: now.filter(conflictAt) },
+      { title: 'Elsewhere', areas: now.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy !== mover) },
+      { title: 'Your areas', areas: now.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy === mover) },
+      { title: 'Only by rerouting planned units', areas: all.filter((a) => !free(a).length), reroute: true },
     ]
     return (
       <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label="Move to">
         {!all.length && <span className="text-xs text-neutral-500">Nothing left can move.</span>}
         {sections
-          .filter(([, areas]) => areas.length)
-          .map(([title, areas]) => (
-            <div key={title}>
-              <div className="mb-1 text-[11px] text-neutral-400">{title}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {areas.map((a) => (
-                  <AreaButton key={a} t={t} area={a} onClick={() => p.setTarget(a)} label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it`}>
-                    {' '}
-                    <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
-                  </AreaButton>
-                ))}
+          .filter(({ areas }) => areas.length)
+          .map(({ title, areas, reroute }) => (
+            <div key={title} role="group" aria-label={title} className={reroute ? 'border-t border-neutral-800 pt-1.5' : ''}>
+              <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
+                {title}
+                <HighlightAreas t={t} areas={areas} of={title} />
               </div>
+              <AreasByRegion t={t} areas={areas}>
+                {(a) => (
+                  <AreaButton t={t} area={a} onClick={() => p.setTarget(a)} label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it${reroute ? ' if rerouted' : ''}`}>
+                    <AreaTag>{count(a)}</AreaTag>
+                    {reroute && conflictAt(a) && <AreaTag className="text-rose-300">⚔</AreaTag>}
+                  </AreaButton>
+                )}
+              </AreasByRegion>
             </div>
           ))}
       </div>
@@ -192,7 +204,10 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
       ) : (
         <>
           <div role="group" aria-label="Move from">
-            <div className="mb-1 text-[11px] text-neutral-400">From (here or outlined on the map)</div>
+            <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
+              From (here or outlined on the map)
+              <HighlightAreas t={t} areas={starts} of="where units can come from" />
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {starts.map((a) => {
                 const n = rowsOf(a).reduce((k, r) => k + r.unitIds.length, 0)

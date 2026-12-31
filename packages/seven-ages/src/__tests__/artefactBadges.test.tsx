@@ -206,9 +206,9 @@ describe('artefacts on cards', () => {
     // Step 3: its own question, only the areas the rules take, and the map lights them.
     const step3 = within(screen.getByRole('group', { name: `Forum: in which ${e.name} area?` }))
     const areaName = (x: string) => s.game.map.areas.find((m) => m.id === x)!.name
-    expect(step3.getAllByRole('button').map((x) => x.textContent)).toEqual([areaName(a)])
+    expect(step3.getAllByRole('button', { name: /^(?!Highlight on the map)/ }).map((x) => x.textContent)).toEqual([areaName(a)])
     // The standard area button (Lior, 26 Dec 2026): the holder's colour and the terrain; the question names the artefact.
-    const place = step3.getByRole('button')
+    const place = step3.getByRole('button', { name: /^(?!Highlight on the map)/ })
     expect(place.getAttribute('aria-label')).toMatch(new RegExp(`^Forum in ${areaName(a)}, held by `))
     expect(place.style.background).not.toBe('')
     expect(place.querySelector('[data-terrain]')).not.toBeNull()

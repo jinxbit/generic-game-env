@@ -2,6 +2,7 @@
 // selection and mode, and the plans being made (a manoeuvre, a hand pick).
 // Built once per render in MapTable.tsx and handed down as one prop.
 
+import type { Dispatch, SetStateAction } from 'react'
 import type { HistoryAsk } from './historyLink.tsx'
 import type { EmpirePeek } from './EmpireTip.tsx'
 import type { CardPeek } from './CardTip.tsx'
@@ -27,6 +28,12 @@ export interface EventAreaPick {
   picked: AreaId[]
   label: string
   pick: (area: AreaId) => void
+}
+
+/** A list's areas highlighted on the map, and whose: the button that did (./AreaList.tsx HighlightAreas). */
+export interface Lit {
+  by: string
+  areas: AreaId[]
 }
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'contents' | 'history'
@@ -110,6 +117,9 @@ export interface Table {
   showAreas: (areas: AreaId[]) => void
   /** Areas lit for a moment by showAreas. */
   flash: AreaId[]
+  /** The list of areas highlighted now, everything else darkened; null for none. */
+  lit: Lit | null
+  setLit: Dispatch<SetStateAction<Lit | null>>
   /** The last areas asked for (goTo, centre, showAreas); `n` counts the asks, so the same area glides again. */
   areaFocus: { areas: AreaId[]; n: number } | null
   /** While placing markers: the empire row clicked last (./Orders.tsx MarkersFlow); its card is pinned and the map turns to it. Resets when the game moves on. */

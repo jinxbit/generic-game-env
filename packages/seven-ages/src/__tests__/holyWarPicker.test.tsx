@@ -105,4 +105,15 @@ describe('groupAreasByRegion', () => {
       ['China', ['Honan']],
     ])
   })
+
+  it('keeps the order given when not told how to sort, a sea with the region it lies in, the rest last', () => {
+    const id = (n: string) => CE_MAP.areas.find((a) => a.name === n)!.id
+    const nameOf = (a: string) => CE_MAP.areas.find((x) => x.id === a)!.name
+    const out = groupAreasByRegion(CE_MAP, ['Hawaii', 'Pandya', 'Bay of Bengal', 'Deccan', 'Yemen'].map(id))
+    expect(out.map((g) => [g.name, g.areas.map(nameOf)])).toEqual([
+      ['Asia', ['Yemen']],
+      ['India', ['Pandya', 'Bay of Bengal', 'Deccan']],
+      ['Oceans and islands', ['Hawaii']],
+    ])
+  })
 })

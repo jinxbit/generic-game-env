@@ -138,7 +138,7 @@ describe('map table', () => {
     expect(screen.getAllByText('1 to raise').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Raise ${named.name} `) }))
     const to = screen.getByText(`${named.name} to`).parentElement!
-    const area = to.querySelector('button')!
+    const area = to.querySelector<HTMLElement>('button:has([data-terrain])')!
     const areaName = area.textContent
     fireEvent.click(area)
     const plan = screen.getByRole('region', { name: 'Your plan' })
@@ -929,7 +929,7 @@ describe('map table', () => {
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     // The targets are the areas units can reach, each with how many can.
-    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')
+    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button', { name: /^Move to / })
     expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual([...reach.keys()].map(name).sort())
     const [target, rs] = [...reach].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))

@@ -835,7 +835,8 @@ function UrbanisePicker({ t }: { t: Table }) {
       )}
       {options.map((o) => (
         <AreaButton
-          key={`${o.area}-${o.kind}`}
+          // The part's type too: an area's plain city and its Builder's city are both of kind 'city', and two buttons with one key are left behind on the screen as the plan changes.
+          key={`${o.area}-${o.kind}-${o.part.type}`}
           t={t}
           area={o.area}
           onClick={() => (o.kind === 'pair' && planned ? plan.swap(planned, o.part) : plan.add(o.part))}

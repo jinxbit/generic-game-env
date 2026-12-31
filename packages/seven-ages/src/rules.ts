@@ -1563,12 +1563,14 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * colour until its three sets are used (`GameData.secondColour`, AMBIG-300).
  * Version 67 deals no age 1 cards beside Total History's two
  * (`GameData.twoAge1Cards`, AMBIG-320).
+ * Version 68 refuses an Urbanise in an area whose city a Builder built or
+ * improved in the same action (`GameData.oneCityStep`, AMBIG-340).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V66`), so a game replays exactly as it was played.
+ * `V6`-`V67`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 67,
+  rulesVersion: 68,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1651,6 +1653,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 65) game.infiltratedVizier = true
     if (lobby.rulesVersion >= 66) game.secondColour = true
     if (lobby.rulesVersion >= 67) game.twoAge1Cards = true
+    if (lobby.rulesVersion >= 68) game.oneCityStep = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1904,3 +1907,6 @@ export const gameDefinitionV65: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 66 — with Total history, the random cards of an opening hand could hold more age 1 empires beside the two. Kept registered so games started under it still replay. */
 export const gameDefinitionV66: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 66 }
+
+/** Rules version 67 — an empire could urbanise the area whose city its Builder had just built or improved. Kept registered so games started under it still replay. */
+export const gameDefinitionV67: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 67 }

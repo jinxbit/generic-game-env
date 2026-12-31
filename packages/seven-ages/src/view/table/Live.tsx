@@ -187,7 +187,36 @@ export function useLive(t: Table, platform: PlatformSlots | undefined, recap: Re
   }
 }
 
-/** The seconds left before the next step, in a ring that empties. */
+/** How each half of the ring turns out of its own side: the left one first, then the right one. */
+const TURNS = {
+  left: [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-180deg)' }, { transform: 'rotate(-180deg)' }],
+  right: [{ transform: 'rotate(0deg)' }, { transform: 'rotate(0deg)' }, { transform: 'rotate(-180deg)' }],
+}
+
+/**
+ * Half of the countdown's ring, seen only on its own side. It is turned rather
+ * than redrawn, since the browser does that apart from the page's own work: the
+ * ring keeps running evenly while a step's board is drawn or the map scrolls.
+ */
+function HalfRing({ side }: { side: 'left' | 'right' }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    // Not there in the tests' DOM.
+    const turning = ref.current?.animate?.(TURNS[side], { duration: COUNT * 1000, fill: 'forwards' })
+    return () => turning?.cancel()
+  }, [side])
+  return (
+    <span aria-hidden className={`absolute inset-y-0 w-4 overflow-hidden ${side === 'left' ? 'left-0' : 'right-0'}`}>
+      <span ref={ref} className={`absolute top-0 h-8 w-8 will-change-transform ${side === 'left' ? 'left-0' : 'right-0'}`}>
+        <svg viewBox="0 0 32 32" className="h-8 w-8 fill-none stroke-amber-500" strokeWidth={2.5}>
+          <path d={side === 'left' ? 'M16 30A14 14 0 0 1 16 2' : 'M16 2A14 14 0 0 1 16 30'} />
+        </svg>
+      </span>
+    </span>
+  )
+}
+
+/** The seconds left before the next step, in a ring that empties evenly. */
 function Countdown() {
   const [left, setLeft] = useState(COUNT)
   useEffect(() => {
@@ -197,10 +226,11 @@ function Countdown() {
   }, [left])
   return (
     <span className="relative grid h-8 w-8 place-items-center font-semibold tabular-nums">
-      <svg aria-hidden viewBox="0 0 32 32" className="absolute inset-0 -rotate-90 fill-none stroke-amber-500" strokeWidth={2.5}>
-        <circle cx={16} cy={16} r={14} className="stroke-neutral-700" />
-        <circle cx={16} cy={16} r={14} pathLength={COUNT} strokeDasharray={`${left} ${COUNT}`} />
+      <svg aria-hidden viewBox="0 0 32 32" className="absolute inset-0 fill-none stroke-neutral-700" strokeWidth={2.5}>
+        <circle cx={16} cy={16} r={14} />
       </svg>
+      <HalfRing side="left" />
+      <HalfRing side="right" />
       {left}
     </span>
   )

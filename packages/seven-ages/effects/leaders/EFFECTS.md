@@ -77,7 +77,7 @@ In the game (`builder`)
 | LBU-4 | One of the two in each Civilise. | LBU-1a |
 | LBU-5 | Also in a Barbarian empire. | LBU-5a |
 | LBU-6 | Not in an area in disorder. | LBU-6a |
-| LBU-7 | Not on a city built or improved in the same action. | LBU-3a, LBU-7a |
+| LBU-7 | Not on a city built or improved in the same action. | LBU-3a, LBU-7a, LBU-7b |
 | LBU-8 | He improves a city as if the empire were an age further. | LBU-8a, LBU-8b |
 | LBU-9 | A city his army liberates isn't reduced. | LBU-9a |
 | LBU-10 | Nor is one in an empty area he enters. | LBU-10a, LBU-10b |

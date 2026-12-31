@@ -1773,6 +1773,11 @@ export interface GameData {
    */
   twoAge1Cards?: boolean
   /**
+   * Rules version 68 (RULES.md AMBIG-340): a city takes one step in a Civilise,
+   * also when the Builder's comes before the empire's Urbanise.
+   */
+  oneCityStep?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

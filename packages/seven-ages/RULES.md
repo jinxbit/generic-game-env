@@ -1272,6 +1272,13 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - A redemption (Option 3) keeps to the same limit when it refills the hand.
   - Cards drawn after the set-up are not limited. Without Option 1 nothing
     changes.
+- **AMBIG-340 (one step for each city, rules version 68).** The printed Builder
+  "can't be a city that was built or improved in the same action". Up to version
+  67 that was checked only when the Builder came after the empire's Urbanise, so
+  a Builder's city could grow a second time by an Urbanise after it. From
+  version 68 (`GameData.oneCityStep`; Lior, 31 Dec 2026) the order no longer
+  matters. A fort by the Builder and an Urbanise in the same area still go
+  together.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

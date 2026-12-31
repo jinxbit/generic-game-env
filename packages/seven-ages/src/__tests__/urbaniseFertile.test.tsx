@@ -3,14 +3,15 @@
 // what the land is to the empire (forest from age 6), and only where there is
 // a second such area to build in.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { landAreasOf } from '../engine/query.ts'
-import { contextFor, type GameState } from '../rules.ts'
+import { contextFor, gameDefinition, type GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
-import type { Terrain } from '../types.ts'
+import type { GameAction, Terrain } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -148,5 +149,24 @@ describe('Urbanise: one button per outcome (Lior, 31 Dec 2026)', () => {
     show(s)
     pick(new RegExp(`^Urbanise ${areas[0]}: New city`))
     expect(offers(areas[0])).toEqual([])
+  }, 60000)
+})
+
+describe('One step for each city in a Civilise (AMBIG-340)', () => {
+  /** A Builder's city, then an Urbanise of the same area, in an age that allows both steps. */
+  const twice = (v: number) => {
+    const { s } = withBuilders()
+    const st = s.game.step as { empireId: string; player: string }
+    const [a] = landAreasOf(contextFor(s, null), st.empireId)
+    s.rulesVersion = v
+    s.game.oneCityStep = v >= 68 || undefined
+    s.game.areas[a].city = 0
+    const parts = [{ type: 'BUILDER', area: a, what: 'city' }, { type: 'URBANISE', areas: [a] }]
+    return gameDefinition.applyAction(s, { type: 'CIVILISE', playerId: st.player, parts, end: false } as GameAction, createRandom('twice', 0))
+  }
+
+  it('refuses the second step from version 68, and still replays it before', () => {
+    expect(twice(68)).toMatchObject({ ok: false, error: expect.stringMatching(/already built or improved/) })
+    expect(twice(67).ok).toBe(true)
   }, 60000)
 })

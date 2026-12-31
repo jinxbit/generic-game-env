@@ -47,11 +47,11 @@ const weight = (k: string): keyof Weights & string => {
   return k as keyof Weights & string
 }
 
-/** Room options given as totalHistory,maxEmpires=3 */
+/** Room options given as totalHistory,maxEmpires=3; fromAge=2 begins the games in that age (begin.ts) */
 const optionsOf = (given: string): Round['options'] => Object.fromEntries(given.split(',').map((part) => {
   const [k, v] = part.split('=')
   const value = v === undefined ? true : Number(v)
-  if (typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== typeof value || Number.isNaN(value)) throw new Error(`A room has no option "${k}" that can be ${v ?? 'switched on'}.`)
+  if (k !== 'fromAge' && typeof NEW_ROOM_OPTIONS[k as keyof typeof NEW_ROOM_OPTIONS] !== typeof value || Number.isNaN(value) || (k === 'fromAge' && !(Number(v) >= 1))) throw new Error(`A room has no option "${k}" that can be ${v ?? 'switched on'}.`)
   return [k, value]
 }))
 

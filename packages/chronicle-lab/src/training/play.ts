@@ -8,12 +8,12 @@
 // plain object it reads as it thinks) are set before each move and put back
 // after the game.
 import { gzipSync } from 'node:zlib'
-import { newGame, play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
+import { play, simplestMove, testRandom } from '@game-platform/seven-ages/testing'
 import { chooseWithCare, explain, holds, pendingOf, WEIGHTS, type Weights } from '@game-platform/seven-ages/training'
 import type { EmpireRow, GameResult, Round, TurnRow } from './types.ts'
 import { lookAt } from './look.ts'
 import type { KeptThought } from './thoughts.ts'
-import { NEW_ROOM_OPTIONS } from '@game-platform/seven-ages/rules'
+import { beginGame, beginningIn, settled } from './begin.ts'
 
 export interface Job {
   n: number
@@ -36,7 +36,8 @@ export function playGame(job: Job): GameResult {
   // Playing turns out in its head takes ten times as long as all the rest: only where the round asks for it.
   const quick = { ...today, rehearse: 0 }
   const random = testRandom(job.seed)
-  let s = newGame({ players: job.seats.length, seed: job.seed, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...job.options, endAfterTurn: job.turns } })
+  let s = beginGame({ players: job.seats.length, seed: job.seed, turns: job.turns, options: job.options })
+  const fromAge = Number(job.options?.fromAge ?? 0)
   const ids = Object.keys(s.game.players).sort()
   const curve: number[][] = []
   const looks: TurnRow[] = []
@@ -61,13 +62,14 @@ export function playGame(job: Job): GameResult {
       const seat = ids.indexOf(me)
       Object.assign(WEIGHTS, quick, job.seats[seat])
       const at = s.actionHistory.length
+      const seen = fromAge ? beginningIn(s, me, fromAge) : s
       // It takes its notes as it chooses, which costs nothing. Only where it plays ahead or rehearses is it asked afterwards.
       const ahead = WEIGHTS.plans || WEIGHTS.rehearse
-      const first = ahead ? null : explain(s, me, null, job.seed)
+      const first = ahead ? null : explain(seen, me, null, job.seed)
       // Its first idea that the rules take is its move only if it holds with other draws too; else it goes on to its next, as always.
-      const noted = first && holds(s, first.action) ? first : null
-      const wish = noted?.action ?? chooseWithCare(s, me, job.seed)
-      const thought = noted ?? (wish.type === 'PASS_WINDOW' ? null : explain(s, me, wish, job.seed))
+      const noted = first && holds(seen, first.action) ? first : null
+      const wish = noted?.action ?? chooseWithCare(seen, me, job.seed)
+      const thought = noted ?? (wish.type === 'PASS_WINDOW' ? null : explain(seen, me, wish, job.seed))
       try {
         s = play(s, wish, random)
         // Passing by what it could react to is most of its moves, and says nothing.
@@ -75,8 +77,9 @@ export function playGame(job: Job): GameResult {
       } catch (error) {
         // It tried its move with draws of its own; with the game's, the rules can refuse it. The page and `show` count these.
         refused.push(`${wish.type}: ${error instanceof Error ? error.message : String(error)}`)
-        s = play(s, simplestMove(s, job.seed), random)
+        s = play(s, simplestMove(seen, job.seed), random)
       }
+      s = settled(s, job.options)
       for (const e of Object.values(s.game.empires)) if (!owners.has(e.id)) owners.set(e.id, { seat: ids.indexOf(e.owner), name: e.name, card: e.cardId, age: e.startAge, started: s.game.turn })
     }
   } finally {

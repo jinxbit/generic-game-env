@@ -1,0 +1,22 @@
+{
+  "id": "governments-30b",
+  "title": "Governments that fit how it plays, games of 30 turns",
+  "code": "c3c98b16",
+  "first": 9730001,
+  "deals": 20,
+  "players": 5,
+  "turns": 30,
+  "cut": 31,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "govern": 1,
+    "rehearse": 0
+  },
+  "b": {
+    "govern": 0,
+    "rehearse": 0
+  }
+}

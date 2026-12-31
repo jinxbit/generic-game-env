@@ -13,6 +13,7 @@ import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
 import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
+import { cardById } from '../data/cards/index.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
@@ -39,6 +40,14 @@ import elamites from './fixtures/positions/elamites-desert.json' with { type: 'j
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
+import celtsRich from './fixtures/positions/governments-celts.json' with { type: 'json' }
+import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 'json' }
+import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
+import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
+import tradeEvent from './fixtures/positions/review-trade-event.json' with { type: 'json' }
+import placeComing from './fixtures/positions/review-place-coming.json' with { type: 'json' }
+import nextAge from './fixtures/positions/review-next-age.json' with { type: 'json' }
+import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -450,5 +459,68 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     let then = s
     for (let i = 0; i < 30 && then.pendingPlayerIds.includes('p1') && then.game.turn === s.game.turn; i++) then = play(then, chooseMove(then, 'p1'), i)
     expect(standing(then, 'Sumerians')).toEqual(standing(s, 'Sumerians'))
+  })
+
+  // Turn 15 of 30: the Celts earn 15 and pay no upkeep. They took up Autocracy, half their income gone, as one more artefact put two rivals a place behind for a Harvest or two.
+  it('an empire without upkeep leaves Autocracy alone', () => {
+    WEIGHTS.govern = 1
+    const s = replayed(celtsRich, 30)
+    expect(s.game.step).toMatchObject({ kind: 'civilise' })
+    const { cardArtefacts } = Object.values(carriedOut(s, s.pendingPlayerIds[0]).game.empires).find((e) => e.name === 'Celts, Gauls')!
+    expect(cardArtefacts).not.toContain('autocracy')
+  })
+
+  // Turn 8: five Galleys in two places, and a card that pays 2 for the most seas. One sea more alone wins nothing, so none was taken for three turns.
+  it('the Minoans spread their Galleys over the seas', () => {
+    WEIGHTS.farther = 1
+    const move = chooseMove(replayed(minoans), 'p2')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e13')).toMatchObject({ face: 'manoeuvre' })
+  })
+
+  // Four of five Spears marched off as nobody stood in danger's way, and three Galleys from Egypt took Rome in the same turn.
+  it('Rome sees the Galleys two seas away', () => {
+    WEIGHTS.farther = 1
+    const s = replayed({ ...rome, players: 2, maxEmpires: 5 })
+    expect(standing(s, 'Romans').rome).toBeGreaterThanOrEqual(4)
+    expect(standing(play(s, chooseMove(s, 'p1')), 'Romans').rome).toBeGreaterThanOrEqual(2)
+  })
+
+  // Vitesse! played on a rival's empire: a second Production for the Egyptians next door.
+  it('nobody makes a rival a present of a second action', () => {
+    expect(chooseMove(replayed(gift), 'p4')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 8: Ride to Glory went for the low number on its card, and whoever got it played it at once, for 6 to 11 glory to every rival.
+  it('a card with a strong event isn’t traded away', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(tradeEvent), 'p1')
+    if (move.type !== 'TRADE_CARD') throw new Error(move.type)
+    expect(cardById(Number(move.cardId)).event.name).not.toBe('Ride to Glory')
+  })
+
+  // Turn 10, level 7, where nothing rises by itself: Destiny, though nothing else was worth doing, as the trade was charged for what they would go without.
+  it('Teotihuacán trades its way out of a Dark age', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(darkTrade), 'p3')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e17')).toMatchObject({ face: 'trade' })
+  })
+
+  // Turn 4, places free: the Romans went for a small event, and when age 2 came on turn 7 the Inuits had to start in their stead.
+  it('an empire of the next age isn’t spent on a small event', () => {
+    WEIGHTS.thrift = 1
+    expect(chooseMove(replayed(nextAge), 'p1')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 11: the Hittites' Discard marker was down, and the Mauryans were thrown away and the Irish spent as an artefact. Their place then stayed empty for two turns.
+  it.each([
+    [733, 'DESTINY', 1017],
+    [742, 'CIVILISE', 1087],
+  ])('a card for a place that is about to be free stays in the hand (%i)', (n, type, card) => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(placeComing, 14, n), 'p1')
+    expect(move.type).toBe(type)
+    expect(JSON.stringify(move)).not.toContain(String(card))
   })
 })

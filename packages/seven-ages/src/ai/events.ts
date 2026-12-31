@@ -24,9 +24,8 @@ import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, eventMoment, MOMENT_TIMING, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { actionEffect, ageOfEmpire, areaEntries, empiresOf, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
+import { actionEffect, ageOfEmpire, areaEntries, fortifiedFor, ix, stackOf, unitType } from '../engine/query.ts'
 import { cancellers, modifierOf, modifiers } from '../engine/reactions.ts'
-import { maxEmpires } from '../engine/turn.ts'
 import { windowCards } from '../engine/windows.ts'
 import { contextFor, gameDefinition, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, Conflict, ConflictSide, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
@@ -34,7 +33,7 @@ import { sharesOf } from './analysis/potential.ts'
 import { foreseen } from './combat/index.ts'
 import { worthLost } from './combat/stake.ts'
 import { Evaluator, winOdds } from './evaluate.ts'
-import { after, cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts, startable } from './plans.ts'
+import { after, cardWorth, guess, pastWindows, planBuilds, planMoves, rankStarts, toStart } from './plans.ts'
 import { WEIGHTS } from './weights.ts'
 
 type EventPlay = Extract<GameAction, { type: 'PLAY_EVENT' }>
@@ -51,6 +50,8 @@ export interface Judges {
   outlook: (state: GameState, empireId: EmpireId, action: ActionKind) => number
   /** Glory the best trade open to it promises, or the trade it is making. */
   trade: (state: GameState) => number
+  /** Glory lost with a card whose empire could be started as soon as the next age comes. */
+  waiting: (state: GameState, cardId: number) => number
 }
 
 /** The position after an action, or why the rules refuse it. */
@@ -65,13 +66,6 @@ function attempt(state: GameState, action: GameAction, seed: number): GameState 
 
 /** What an event has to bring to be worth its card: less and less as the turns left to use the card run out. */
 const price = (state: GameState, me: PlayerId, ev: Evaluator, cardId: number) => (WEIGHTS.sense && toStart(state, me, cardId) ? Infinity : WEIGHTS.playAtLeast + WEIGHTS.keepCard * ev.early() * cardWorth(state, me, cardId))
-
-/** Whether a card is needed to fill a free place: no other in the hand could start in its stead. The Akkadians were once played for a small event with the Start marker already down for them. */
-function toStart(state: GameState, me: PlayerId, cardId: number): boolean {
-  const ctx = readingContext(state)
-  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
-  return free > 0 && startable(ctx, cardId) && ctx.g.players[me].hand.filter((id) => startable(ctx, id)).length <= free
-}
 
 let glancing = false
 
@@ -107,7 +101,9 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
   for (const cardId of new Set(cards)) {
     const found = table.bestPlay(cardId)
     if (!found) continue
-    const gain = found.gain - price(state, me, ev, cardId)
+    let gain = found.gain - price(state, me, ev, cardId)
+    // Last, as it takes a start played out: only for a card that would be played otherwise.
+    if (gain > (best?.gain ?? 0)) gain -= judges.waiting(state, cardId)
     if (gain > 0 && (!best || gain > best.gain)) best = { play: found.play, gain }
   }
   return best
@@ -366,16 +362,21 @@ class Table {
     return change * (without(defender) - without(active))
   }
 
-  /** At the end of one of the player's own actions: what acting again would bring (Rare Conjunction, Vitesse!). */
+  /** At the end of an action: what acting again would bring (Rare Conjunction, Vitesse!). Given to a rival it is a loss: it once made the Egyptians next door a present of a second Production. */
   private again(next: GameState): number {
     const g = next.game
     const again = g.turnCards?.turn === g.turn ? g.turnCards.again : undefined
     const empireId = again && this.state.game.turnCards?.again?.marker !== again.marker ? g.markers.find((m) => m.id === again.marker)?.empireId : null
-    if (!again || !empireId || g.empires[empireId]?.owner !== this.me) return 0
+    const owner = empireId && g.empires[empireId]?.owner
+    if (!again || !empireId || !owner) return 0
+    if (owner !== this.me) return WEIGHTS.sense ? -GIFT : 0
     const { window: _, ...rest } = g
     return this.judges.outlook({ ...next, game: rest }, empireId, again.action)
   }
 }
+
+/** What a second action of a rival's is taken to cost: any loss at all keeps the card in the hand. */
+const GIFT = 1
 
 const battleOf = (s: GameState): Conflict | null => (s.game.step.kind === 'conflicts' ? s.game.step.conflict : null)
 

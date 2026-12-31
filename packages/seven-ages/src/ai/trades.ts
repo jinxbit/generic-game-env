@@ -165,4 +165,4 @@ export function offers(ctx: Ctx, turns: number, trade: TradeState, mine: EmpireI
   return [...cards].sort((a, b) => told.get(b)! - told.get(a)!)
 }
 /** Glory that goes with a card in the hand, for each point it is worth keeping: 0.9 over six Harvests for one of 0.6 on average (3,900 turns in 100 games, 29 Dec 2026). */
-const A_CARD = 1.5
+export const A_CARD = 1.5

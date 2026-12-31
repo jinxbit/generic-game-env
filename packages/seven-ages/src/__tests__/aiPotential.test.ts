@@ -87,7 +87,8 @@ describe('an army', () => {
 describe('an artefact in hand', () => {
   it('is a sure step for an empire whose card scores them, and is played', () => {
     const egypt = ALL_CARDS.find((c) => c.empire.name === 'Pharaonic Egyptians')!
-    const forum = ALL_CARDS.find((c) => c.artefact === 'forum')!
+    // One of a late empire: a card whose empire could start now is kept for the free place.
+    const forum = ALL_CARDS.find((c) => c.artefact === 'forum' && Math.min(...c.empire.ages) > 2)!
     const scoring = (card: number[]) => alone(2, (g, id, home) => {
       g.empires[id].cardId = egypt.id
       g.areas[home].city = 2

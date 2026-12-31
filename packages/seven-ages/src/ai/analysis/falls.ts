@@ -8,8 +8,9 @@
 import type { Ctx } from '../../engine/context.ts'
 import { landCost } from '../../engine/manoeuvre.ts'
 import { productionOutlook, unitCost } from '../../engine/production.ts'
-import { areasOf, ix, statsOf, unitType } from '../../engine/query.ts'
-import type { ActionKind, AreaId, EmpireId, PlayerId, Step, Unit } from '../../types.ts'
+import { isOcean } from '../../engine/map.ts'
+import { areasOf, hasEffect, ix, specialsOf, statsOf, unitType } from '../../engine/query.ts'
+import type { ActionKind, AreaId, Empire, EmpireId, PlayerId, Step, Unit } from '../../types.ts'
 import { sorted, winChance } from '../evaluate.ts'
 import { faithGlory } from '../goals/sources.ts'
 import { bound, wayIn } from '../goals/strike.ts'
@@ -41,7 +42,7 @@ interface Comers { from: AreaId; over: 'land' | 'river' | 'arrow' | 'sea'; far: 
  * holds, and over the sea with the ships there are, which fight on a coast as well. Only the first were seen at first: of 30 areas lost in three games of the review (29 Dec 2026) the odds
  * had said less than half for 14, and in 7 of those nobody of the attacker's stood next door.
  */
-function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]> {
+function comersTo(ctx: Ctx, area: AreaId, id: EmpireId, farther = false): Map<EmpireId, Comers[]> {
   const m = ix(ctx)
   const { empires } = ctx.g
   const { owner } = empires[id]
@@ -60,6 +61,18 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
   }
   /** Without the one that stays: the weakest. */
   const free = (stack: Unit[]) => [...stack].sort((a, b) => statsOf(b).front - statsOf(a).front || statsOf(b).support - statsOf(a).support).slice(0, -1)
+  /** Those three areas away, through `b` and `a`: 27 of 299 homelands that fell in 118 games went to somebody not seen at all, many of them from there (31 Dec 2026). */
+  const riders = (a: AreaId, b: AreaId, there: EmpireId | 'kingdom' | null | undefined) => {
+    const between = ctx.g.areas[b]?.heldBy ?? here(b)[0]?.empireId
+    for (const c of m.neighbours.get(b) ?? []) {
+      if (c === area || c === a || !land(c) || near.includes(c)) continue
+      for (const [rival, stack] of from(c)) {
+        if ((there && there !== rival) || (between && between !== rival) || out.get(rival)?.has(c)) continue
+        const cost = landCost(ctx, empires[rival], b, false) + landCost(ctx, empires[rival], a, false) + landCost(ctx, empires[rival], area, false)
+        join(rival, { from: c, over: wayIn(ctx, a, area), far: true, units: free(stack).filter((u) => statsOf(u).move >= cost) })
+      }
+    }
+  }
   const near = m.neighbours.get(area) ?? []
   for (const a of near) {
     if (!land(a)) continue
@@ -75,6 +88,7 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
           const cost = landCost(ctx, empires[rival], a, false) + landCost(ctx, empires[rival], area, false)
           join(rival, { from: b, over: wayIn(ctx, a, area), far: true, units: free(stack).filter((u) => statsOf(u).move >= cost) })
         }
+        if (farther) riders(a, b, there)
       }
       continue
     }
@@ -102,8 +116,60 @@ function comersTo(ctx: Ctx, area: AreaId, id: EmpireId): Map<EmpireId, Comers[]>
       }
     }
   }
+  if (WEIGHTS.afar && farther) for (const { sea, steps } of seaWays(ctx, area)) {
+    for (const b of [sea, ...(m.neighbours.get(sea) ?? []).filter((x) => x !== area && land(x))]) {
+      const port = b !== sea
+      const fleets = new Map<EmpireId, Unit[]>()
+      for (const u of here(b)) {
+        if (u.empireId === 'kingdom' || !empires[u.empireId] || empires[u.empireId].owner === owner || unitType(u.type).cls !== 'ship') continue
+        const way = steps[oceanGoing(ctx, empires[u.empireId], u) ? 'open' : 'coastal'] + (port ? 1 : 0)
+        // Those that sail through one sea at most were seen above.
+        if (way > (port ? 2 : 1) && statsOf(u).move >= way) fleets.set(u.empireId, [...(fleets.get(u.empireId) ?? []), u])
+      }
+      for (const [rival, fleet] of fleets) {
+        if (out.get(rival)?.has(`${b}~` as AreaId)) continue
+        const ashore = port ? here(b).filter((u) => u.empireId === rival && unitType(u.type).cls !== 'ship') : []
+        const able = port && !ashore.length ? fleet.slice(1) : fleet
+        join(rival, { from: `${b}~` as AreaId, over: 'sea', far: true, units: able })
+        // They take along who stands in the port with them.
+        if (ashore.length > 1 && !out.get(rival)?.has(b)) join(rival, { from: b, over: 'sea', far: true, units: free(ashore).slice(0, able.length) })
+      }
+    }
+  }
   return new Map([...out].map(([rival, x]) => [rival, [...x.values()]]))
 }
+
+/** Movement points it takes a ship to come ashore from a sea: by any seas, and without the oceans, closed to Galleys and to whoever has no Rutters. */
+interface SeaWay { sea: AreaId; steps: { open: number; coastal: number } }
+/** No ship moves further than this. */
+const SAILS = 5
+const SEA_WAYS = new WeakMap<object, Map<AreaId, SeaWay[]>>()
+/**
+ * The seas an area can be reached from in one Manoeuvre. Only ships in the sea next to it counted at first: Rome sent off four of its five Spears, 0% in
+ * danger as the forecast had it, and three Galleys from Egypt took it the same turn (31 Dec 2026).
+ */
+function seaWays(ctx: Ctx, area: AreaId): SeaWay[] {
+  const m = ix(ctx)
+  let known = SEA_WAYS.get(m)
+  if (!known) SEA_WAYS.set(m, (known = new Map()))
+  let ways = known.get(area)
+  if (!ways) {
+    const far = (closed: (a: AreaId) => boolean) => {
+      const at = new Map<AreaId, number>()
+      let rim = [area]
+      for (let n = 1; n <= SAILS && rim.length; n++) {
+        rim = [...new Set(rim.flatMap((a) => m.neighbours.get(a) ?? []))].filter((b) => m.area.get(b)!.kind !== 'land' && !at.has(b) && !closed(b))
+        for (const b of rim) at.set(b, n)
+      }
+      return at
+    }
+    const [open, coastal] = [far(() => false), far((a) => isOcean(m, a))]
+    known.set(area, (ways = [...open].map(([sea, n]) => ({ sea, steps: { open: n, coastal: coastal.get(sea) ?? Infinity } }))))
+  }
+  return ways
+}
+/** Whether a ship may enter oceans (06.014), as ../../engine/manoeuvre.ts has it. */
+export const oceanGoing = (ctx: Ctx, e: Empire, ship: Unit): boolean => (!ctx.opts.artefactEffects || hasEffect(ctx, e.id, 'rutters')) && (!unitType(ship.type).galley || Boolean(specialsOf(ctx, e).galleysInOcean))
 
 /** What each empire has to spend at its next Production, roughly, while its own lot stays as it is. */
 const SPARE = new WeakMap<object, number>()
@@ -125,13 +191,28 @@ const HIRED = 3
  */
 const ARMING = 0.4
 
+/**
+ * How much of the odds counts that only units from further off give: riders from three areas away and ships from more than one sea (`WEIGHTS.farther`). Of
+ * capitals and homelands that nobody nearer could take (under 25%) 7 of 100 fell within three turns, 10 where those from further off had 50 to 90%, 17 where
+ * they had more, against 36 where units nearby had. Other areas fell no more often for it, 4 of 100 against 3 (45,000 areas in 18 games, 31 Dec 2026).
+ */
+const FARTHER = 0.3
+
 /** The attack to fear most on an area; with `arming`, once the rivals have spent their money next door. */
 export function attackOn(position: Ctx, area: AreaId, id: EmpireId, arming = false): Attack {
   const ctx = position.unitsByArea ? position : sorted(position)
+  const near = attackBy(ctx, area, id, arming, false)
+  const e = ctx.g.empires[id]
+  if (!WEIGHTS.farther || !WEIGHTS.afar || (e.capital !== area && e.homeland !== area)) return near
+  const far = attackBy(ctx, area, id, arming, true)
+  return far.odds > near.odds ? { ...(near.odds >= FARTHER * far.odds ? near : far), odds: near.odds + FARTHER * (far.odds - near.odds) } : near
+}
+
+function attackBy(ctx: Ctx, area: AreaId, id: EmpireId, arming: boolean, farther: boolean): Attack {
   const { empires } = ctx.g
   let most: Attack = { odds: 0, units: [] }
   const here = ctx.unitsByArea!.get(area) ?? []
-  for (const [rival, comers] of comersTo(ctx, area, id)) {
+  for (const [rival, comers] of comersTo(ctx, area, id, farther)) {
     if (bound(ctx, rival, id)) continue
     const next = arming ? comers.find((x) => !x.far) : undefined
     if (next) next.units = [...next.units, ...hired(ctx, rival, next.from)]

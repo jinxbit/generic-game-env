@@ -122,10 +122,11 @@ export function gloryNow(ctx: Ctx, e: Empire): number {
   return categoriesGlory(ctx, e) + religion + hinduism
 }
 
+const gloryBy = (kind: GloryCategory['kind']) => (ctx: Ctx, e: Empire): number => gloryCategoriesOf(ctx, e).filter((c) => c.kind === kind).reduce((n, c) => n + categoryGlory(ctx, e, c).glory, 0)
 /** What the money it holds pays an empire at a Harvest now. */
-export function moneyGlory(ctx: Ctx, e: Empire): number {
-  return gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'money').reduce((n, c) => n + categoryGlory(ctx, e, c).glory, 0)
-}
+export const moneyGlory = gloryBy('money')
+/** What its artefacts pay an empire at a Harvest now. */
+export const artefactsGlory = gloryBy('artefacts')
 
 const LABEL: Partial<Record<GloryCategory['kind'], string>> = { cities: 'Cities', ships: 'Ships', cavalry: 'Cavalry', landUnits: 'Land units', artefacts: 'Artefacts', progress: 'Progress', money: 'Money', homeland: 'Homeland' }
 

@@ -1,0 +1,25 @@
+{
+  "id": "governments-open-mac",
+  "title": "Governments, the first 30 turns of a full game",
+  "code": "cd91a23d",
+  "first": 9810001,
+  "deals": 20,
+  "players": 5,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "govern": 1,
+    "order": 1,
+    "rehearse": 0
+  },
+  "b": {
+    "govern": 0,
+    "order": 1,
+    "rehearse": 0
+  }
+}

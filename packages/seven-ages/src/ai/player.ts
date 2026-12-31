@@ -1467,7 +1467,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
     if (bySea.length) tried.push([...moves, ...bySea.flat()], ...bySea.map((x) => [...moves, ...x]), ...(byLand.length ? [[...moves, ...byLand.flat()]] : []))
     if (WEIGHTS.storms) for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
-  if (WEIGHTS.campaign && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
+  if ((WEIGHTS.campaign || WEIGHTS.homes) && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
   // Free land needs one unit, the rest stay at home: the Etruscans sent three to empty Gaul, and the Romans took the capital from the two left.
   const empty = (x: PlanMove) => x.unitIds.length > 1 && !Object.values(start.game.units).some((u) => u.area === x.path[x.path.length - 1])
   if (WEIGHTS.sense && moves.some(empty)) tried.push(moves.map((x) => (empty(x) ? { ...x, unitIds: x.unitIds.slice(0, 1) } : x)))
@@ -1655,6 +1655,7 @@ function marchedOn(then: Ctx, id: EmpireId): Ctx | null {
 /**
  * The first march of every stack that could come to an area worth fighting for: to its lost homeland, to land its card scores, or to the capital of the
  * player in front. Those who are there already wait for the others unless they can win alone. No single unit's move told of such a way, so none was thought of.
+ * With WEIGHTS.homes alone only the homeland: going for the others as well cost more temples than the areas were worth.
  */
 function campaigns(start: GameState, id: EmpireId): PlanMove[][] {
   const ctx = sorted(readingContext(start))
@@ -1667,7 +1668,7 @@ function campaigns(start: GameState, id: EmpireId): PlanMove[][] {
   const goals: { area: AreaId; by: number; worth: number }[] = []
   for (const area of new Set(hosts.flatMap((h) => [...h.way.keys()]))) {
     const holder = ctx.g.areas[area]?.heldBy ?? ctx.unitsByArea!.get(area)?.[0]?.empireId
-    if (!holder || holder === id || (holder !== 'kingdom' && (ctx.g.empires[holder].owner === e.owner || bound(ctx, id, holder)))) continue
+    if (!holder || holder === id || (!WEIGHTS.campaign && area !== e.homeland) || (holder !== 'kingdom' && (ctx.g.empires[holder].owner === e.owner || bound(ctx, id, holder)))) continue
     const worth = (area === e.homeland ? 2 : 0) + 0.3 * scored.filter((c) => countsFor(ctx, e, c, area)).length + (hearts.get(area) ?? 0)
     if (!worth) continue
     const by = strengthBy(ctx, e, hosts, area, holder).findIndex((x) => x.units && winOdds(x.lead) >= LIKELY) + 1
@@ -1819,7 +1820,10 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   }
   /** Giving the empire up for one that would bring this much. */
   const instead = (glory: number) => share * (sober(glory, ev.turns - 1) - goesOn() - patience * doubt(ctx, ev, empireId))
-  const best = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
+  const most = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
+  // Where a sister takes the marker for its best action, that is put off, not lost: the Zhou, two marches from winning their homeland back, were given up
+  // because two sisters marched that turn, as if they could never march again. Played on, keeping them brought 24 more (31 Dec 2026).
+  const best = WEIGHTS.putOff ? Math.min(most, Math.max(0, potential.first[0].value - wait)) : most
   // A good empire stays whoever could follow it, and to work that out took up to five seconds for each (29 Dec 2026): who could follow another of the
   // player's is mostly the same one, for about as much.
   if (follower !== null && instead(MUCH_BETTER * Math.max(0, follower) + SETTLED_BY) < -SETTLED_BY) {

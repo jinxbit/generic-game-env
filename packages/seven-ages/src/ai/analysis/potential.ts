@@ -146,7 +146,7 @@ export interface Aim {
 }
 
 /** `steps`: from any area of its own, where new units may come up; `far`: from the nearest with a unit to spare now. */
-/** `force`: with WEIGHTS.campaign, what it could bring against who holds it by its first, second, … march (./campaign.ts); `way`: what a crossing leaves of the chance. */
+/** `force`: with WEIGHTS.campaign, or WEIGHTS.homes for its homeland, what it could bring against who holds it by its first, second, … march (./campaign.ts); `way`: what a crossing leaves of the chance. */
 /** `goes`: the chance each turn that somebody else takes it first. */
 interface Target { area: AreaId; steps: number; far: number; units: number; chance: number; goes: number; worth: number; land: boolean; income: number; holder?: EmpireId | 'kingdom'; sister?: boolean; force?: { lead: number; units: number }[]; way?: number; /** Glory it costs a Democracy to take it. */ price?: number }
 
@@ -252,7 +252,7 @@ function targetsOf(ctx: Ctx, e: Empire, wants: (a: AreaId) => number, front: num
     if (other?.owner === e.owner) out.push({ ...base, units: Infinity, chance: 0, goes: 0, holder, sister: true })
     else {
       const defence = stackStrength(ctx, a, holder, e.owner) + defences(ctx, a, holder, ageOfEmpire(other ?? e)) - (other ? edge(e, other) : 0)
-      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder, ...(WEIGHTS.govern && land(a) ? { price: conquestPrice(ctx, e, holder) } : {}), ...(WEIGHTS.campaign && land(a) && base.worth > 0.02 ? { force: strengthBy(ctx, e, (hosts ??= hostsOf(ctx, e)), a, holder), way } : {}) })
+      out.push({ ...base, units: Math.max(1, Math.ceil((defence + 2) / front)), chance: way * MODEL.fought, goes: 0, holder, ...(WEIGHTS.govern && land(a) ? { price: conquestPrice(ctx, e, holder) } : {}), ...((WEIGHTS.campaign || (WEIGHTS.homes && a === e.homeland)) && land(a) && base.worth > 0.02 ? { force: strengthBy(ctx, e, (hosts ??= hostsOf(ctx, e)), a, holder), way } : {}) })
     }
     return false
   }
@@ -711,7 +711,15 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
       // Whoever is on the way to a place worth more doesn't settle by the road.
       const goal = goalOf(s, next.marches)
       const kept = goal && goal.at > next.marches ? { worth: goal.t.worth, units: armed(s, goal.t, goal.at).units } : null
-      for (const plain of [...open(s, next.marches), ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
+      // A homeland to be won now comes before free land, though it takes more units, if it brings more than all the land those could settle.
+      const near = open(s, next.marches)
+      const home = WEIGHTS.homes ? near.find((t) => t.force && t.area === e.homeland) : undefined
+      if (home) {
+        const { units: n, chance } = armed(s, home, next.marches)
+        const instead = near.filter((t) => t !== home && t.land && !t.force).slice(0, n).reduce((x, t) => x + t.worth * t.chance, 0)
+        if (home.worth * chance >= instead) near.unshift(...near.splice(near.indexOf(home), 1))
+      }
+      for (const plain of [...near, ...poor.filter((t) => reached(s, t, next.marches) && !took(s, t))]) {
         const t = armed(s, plain, next.marches)
         const left = t.land ? next.land : next.ships
         if (t.units > left - (kept && t.land && t.worth < kept.worth && next.land >= kept.units ? kept.units : 0)) continue

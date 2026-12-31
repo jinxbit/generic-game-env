@@ -7,12 +7,14 @@
 import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { potentialOf } from '../ai/analysis/potential.ts'
+import { sorted, turnsLeft } from '../ai/evaluate.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { without } from '../ai/plans.ts'
 import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
-import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
+import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, contextFor, type GameState } from '../rules.ts'
 import { cardById } from '../data/cards/index.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
@@ -48,6 +50,7 @@ import tradeEvent from './fixtures/positions/review-trade-event.json' with { typ
 import placeComing from './fixtures/positions/review-place-coming.json' with { type: 'json' }
 import nextAge from './fixtures/positions/review-next-age.json' with { type: 'json' }
 import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
+import zhouLater from './fixtures/positions/review-zhou-later.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -372,8 +375,8 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
 
   // Turn 38: nine units stood on Sikhote for 20 turns while one Knight held Shansi, the homeland they had lost, three marches away. Played on from here
   // for six turns, taking up the march brought their player 74 glory against 50. Over 91 whole games' deals `campaign` cost 2.4 glory a player, so it stays off.
-  it('the Zhou set out for their homeland though it takes three marches', () => {
-    WEIGHTS.campaign = 1
+  it.each(['campaign', 'homes'] as const)('the Zhou set out for their homeland though it takes three marches (%s)', (weight) => {
+    WEIGHTS[weight] = 1
     const s = at(2575)
     const zhou = Object.values(s.game.empires).find((e) => e.name.startsWith('Zhou'))!
     const marker = { id: 'zhou-now', owner: zhou.owner, face: 'manoeuvre', empireId: zhou.id, flipped: false, usedAs: null }
@@ -522,5 +525,21 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed(placeComing, 14, n), 'p1')
     expect(move.type).toBe(type)
     expect(JSON.stringify(move)).not.toContain(String(card))
+  })
+
+  // Turn 8: two marches from winning their homeland back they were given up, because two sisters marched that turn. Kept, they brought 24 more.
+  it('an empire whose best action a sister takes isn’t given up for it', () => {
+    WEIGHTS.putOff = 1
+    const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  it('a homeland two marches away counts as one to be won back', () => {
+    const ctx = sorted(contextFor(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), null))
+    const goals = () => potentialOf(ctx, 'e36', turnsLeft(ctx), true).aims.map((x) => x.label)
+    expect(goals()).not.toContain('Homeland')
+    WEIGHTS.homes = 1
+    expect(goals()).toContain('Homeland')
   })
 })

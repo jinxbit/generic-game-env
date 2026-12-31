@@ -214,7 +214,7 @@ describe('artefacts on cards', () => {
     expect(place.querySelector('[data-terrain]')).not.toBeNull()
     expect(screen.getAllByText('+ Forum').length).toBeGreaterThan(0)
     // Picking the area adds it to the plan, and the picker starts over.
-    fireEvent.click(step3.getByRole('button'))
+    fireEvent.click(step3.getByRole('button', { name: /^(?!Highlight on the map)/ }))
     expect(screen.queryByRole('group', { name: `Forum: in which ${e.name} area?` })).toBeNull()
     expect(screen.getAllByText(new RegExp(`Play Forum on ${e.name} in ${areaName(a)}`)).length).toBeGreaterThan(0)
   }, 60000)

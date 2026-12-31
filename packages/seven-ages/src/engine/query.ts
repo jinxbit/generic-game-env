@@ -976,8 +976,12 @@ function collectCards(v: unknown, out: Set<number>): void {
   else if (v && typeof v === 'object' && 'cards' in v) collectCards((v as { cards: unknown }).cards, out)
 }
 
-/** Draw one card at random from the deck (reshuffling the discards when it runs out), or null if there are no cards at all. */
-export function drawCard(ctx: Ctx): number | null {
+/**
+ * Draw one card at random from the deck (reshuffling the discards when it runs
+ * out), or null if there are no cards at all. `wanted` narrows the draw to the
+ * cards it holds for, while the deck has any.
+ */
+export function drawCard(ctx: Ctx, wanted?: (cardId: number) => boolean): number | null {
   let pool = deck(ctx)
   if (pool.length === 0 && ctx.g.discard.length > 0) {
     ctx.g.discard = []
@@ -985,13 +989,14 @@ export function drawCard(ctx: Ctx): number | null {
     say(ctx, 'The deck ran out; the discard pile is shuffled into a new deck.')
   }
   if (pool.length === 0) return null
-  return ctx.rng.pick(pool)
+  const fit = wanted ? pool.filter(wanted) : pool
+  return ctx.rng.pick(fit.length ? fit : pool)
 }
 
-export function drawInto(ctx: Ctx, player: PlayerId, count: number): number[] {
+export function drawInto(ctx: Ctx, player: PlayerId, count: number, wanted?: (cardId: number) => boolean): number[] {
   const drawn: number[] = []
   for (let i = 0; i < count; i++) {
-    const c = drawCard(ctx)
+    const c = drawCard(ctx, wanted)
     if (c === null) break
     ctx.g.players[player].hand.push(c)
     drawn.push(c)

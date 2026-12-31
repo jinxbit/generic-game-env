@@ -74,7 +74,7 @@ import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, mayAnswerWith, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
-import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
+import { infiltratedEmpire, playedChoice, reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
@@ -396,7 +396,12 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
-  const summary = eventSummary(cardById(top.cardId))
+  // Infiltration plays the event on an empire's card: that event is what there is to answer (Lior, 31 Dec 2026).
+  const source = base.artefact ? null : infiltratedEmpire(t.g, base)
+  const told = cardById(source && top === base ? source.cardId : top.cardId)
+  const summary = eventSummary(told)
+  const played = `${playName(base)}${source ? ` for ${ev(source.cardId)}` : ''}`
+  const choice = playedChoice(t.ctx, base)
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
   const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top) && mayAnswerWith(r, t.me!, id)) : []
@@ -407,8 +412,8 @@ function ReactionFlow({ t }: { t: Table }) {
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
-        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${played}${target ? ` on ${target}` : ''}${choice ? ` (${choice})` : ''}.` : base.artefact ? undefined : <>{source && <span {...cardHover(t, source.cardId)}><strong className="font-medium text-amber-100">{told.event.name}</strong>, on the {source.name}’ card: </span>}{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{told.event.text}{choice && <span className="mt-1 block text-neutral-300">Chosen: <strong className="font-medium text-amber-100">{choice}</strong></span>}</>}>
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'changed it with' : 'cancelled with') : 'played'} {r.plays.length > 1 ? ev(top.cardId) : played}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">

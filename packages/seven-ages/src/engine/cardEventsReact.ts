@@ -3,10 +3,10 @@
 // own-moment ones that needed the same engine work. Readings: RULES.md
 // AMBIG-22. Card numbers are the printed ones.
 
-import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
+import type { AreaId, Conflict, Empire, GameData, ReactionPlay, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, barredByJustRule, beforeBuilding, onlyHelpsMover, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
+import { addActionEffect, barredByJustRule, beforeBuilding, chosenSum, onlyHelpsMover, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
 import { chronicle, fail, laterDid, list, playerName, RuleError, say, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -341,6 +341,41 @@ export function infiltrable(ctx: Ctx, moment: EventMoment, asking?: { player: Pl
 function infiltrationParts(choice: string | undefined): [string, string | undefined] {
   const [empire, ...rest] = (choice ?? '').split('>')
   return [empire, rest.length ? rest.join('>') : undefined]
+}
+
+/** Events whose choices name the cards in a player's hand: never told to the others. */
+const HAND_CHOICES = ['Counterspy', 'Eavesdropper']
+
+/** The choice made with an event that waits for answers, as its option is worded (Treachery: "Etruscans win"; through Infiltration, that of the event it plays): what the others need to decide on an answer. Null if it has none, or none that may be told. */
+export function playedChoice(ctx: Ctx, play: ReactionPlay): string | null {
+  const source = infiltratedEmpire(ctx.g, play)
+  const cardId = source?.cardId ?? play.cardId
+  const choice = source ? infiltrationParts(play.choice)[1] : play.choice
+  if (!choice || play.artefact || HAND_CHOICES.includes(cardById(cardId).event.name)) return null
+  let offered: EventChoice[]
+  try {
+    offered = ceEventEffect(ctx.g, cardId)?.choices?.(ctx, { ...play, cardId, choice, played: play.cardId, acting: play.acting ? (ctx.g.empires[play.acting] ?? null) : null }) ?? []
+  } catch (err) {
+    if (!(err instanceof RuleError)) throw err
+    return null
+  }
+  const words = choiceWords(ctx.g, offered, choice)
+  return words === choice ? null : words
+}
+
+/** A choice in words, from the options offered (several joined); one no longer among them is its id. */
+export function choiceWords(g: Pick<GameData, 'empires'>, offered: EventChoice[], choice: string): string {
+  for (const o of offered) {
+    const n = chosenSum(o, choice)
+    if (n !== null) return n ? `take $${n} from the ${g.empires[o.sum!.empire].name}, who keep $${n}` : `take nothing, the ${g.empires[o.sum!.empire].name} lose all their money`
+  }
+  return choice.split('|').map((id) => offered.find((o) => o.id === id)?.label ?? id).join(', ')
+}
+
+/** The empire whose card's event a played Infiltration plays, so the others are told which one it is; null for any other card. */
+export function infiltratedEmpire(g: Pick<GameData, 'empires'>, play: { cardId: number; choice?: string }): Empire | null {
+  if (cardById(play.cardId).event.name !== 'Infiltration') return null
+  return g.empires[infiltrationParts(play.choice)[0]] ?? null
 }
 
 

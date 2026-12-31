@@ -1260,6 +1260,18 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - The other players leave that colour alone while another one is free, so
     that its other shades are still there. With no other colour left, they share.
   - New Dynasty's new counters follow the same choice.
+- **AMBIG-320 (only two age 1 cards, rules version 67).** Option 1 deals each
+  player 2 gold cards and the rest of the hand at random, so up to version 66 a
+  hand could hold more empires to begin with than another. Lior, 31 Dec 2026:
+  "force only 2 age 1 cards". From version 67 (`GameData.twoAge1Cards`):
+  - Once a hand holds two cards with age 1 among their printed ages, the rest of
+    it is drawn from the other cards. That leaves out the "any age" cards too,
+    the Pirate, Free and Successor States (AMBIG-260) among them.
+  - Cards of age 2 that may start in age 1 under a condition ("2 (& 1 if …)",
+    as the Romans) are not age 1 cards, and can be dealt.
+  - A redemption (Option 3) keeps to the same limit when it refills the hand.
+  - Cards drawn after the set-up are not limited. Without Option 1 nothing
+    changes.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

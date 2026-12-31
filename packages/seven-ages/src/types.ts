@@ -1768,6 +1768,11 @@ export interface GameData {
    */
   secondColour?: boolean
   /**
+   * Rules version 67 (RULES.md AMBIG-320): with Total history (Option 1) an
+   * opening hand holds two age 1 cards and no more.
+   */
+  twoAge1Cards?: boolean
+  /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what
    * waits for them, when something does.

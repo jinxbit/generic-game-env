@@ -1561,12 +1561,14 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * AMBIG-280).
  * Version 66 keeps a player who has run out of their own colour to one second
  * colour until its three sets are used (`GameData.secondColour`, AMBIG-300).
+ * Version 67 deals no age 1 cards beside Total History's two
+ * (`GameData.twoAge1Cards`, AMBIG-320).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V65`), so a game replays exactly as it was played.
+ * `V6`-`V66`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 66,
+  rulesVersion: 67,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1648,6 +1650,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 64) game.unconditionalGold = true
     if (lobby.rulesVersion >= 65) game.infiltratedVizier = true
     if (lobby.rulesVersion >= 66) game.secondColour = true
+    if (lobby.rulesVersion >= 67) game.twoAge1Cards = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1898,3 +1901,6 @@ export const gameDefinitionV64: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 65 — a player out of their own colour could take any free set of a colour that is nobody's, the strongest shade each time. Kept registered so games started under it still replay. */
 export const gameDefinitionV65: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 65 }
+
+/** Rules version 66 — with Total history, the random cards of an opening hand could hold more age 1 empires beside the two. Kept registered so games started under it still replay. */
+export const gameDefinitionV66: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 66 }

@@ -134,9 +134,9 @@ describe('playing the turn out before placing markers', () => {
   })
 
   it('plays the turn out before a march as well, knowing no marker and no hand of the others', { timeout: 180_000 }, () => {
-    /** The first march with an army of somebody else's near that may still march in the same turn: only then is it played out. */
+    /** The first march with an army of somebody else's near that may still march in the same turn: only then is it played out. The seed is one where that march has two plans close enough to compare. */
     const random = testRandom(5)
-    let s = newGame({ players: 3, seed: 5, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3 } })
+    let s = newGame({ players: 3, seed: 7, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, totalHistory: true, maxEmpires: 3 } })
     for (let i = 0; i < 3000 && !(s.game.turn >= 2 && s.game.step.kind === 'move' && armyInWait(s, s.game.step.player)); i++) {
       const who = pendingOf(s.game)[0]
       s = play(s, chooseMove(s, who), random)

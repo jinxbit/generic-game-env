@@ -29,7 +29,7 @@ const unpaid = (told: GloryStory) =>
   told.turns.filter((t) => !told.told.some((x) => x.turn === t.turn && x.kind === 'event')).flatMap((t) => Object.entries(t.endGlory).filter(([id, s]) => totalOf(s) !== (t.harvest!.paid[id] ?? 0)).map(([id]) => `turn ${t.turn}: ${id}`))
 
 beforeAll(async () => {
-  story = await storyOf(5)
+  story = await storyOf(6)
 }, 120_000)
 
 describe('what each move did to the glory', () => {

@@ -1,0 +1,24 @@
+{
+  "id": "governments-age2b",
+  "title": "Governments from neighbours, games that begin in age 2, Autocracy repaired",
+  "code": "5a919055",
+  "first": 9650001,
+  "deals": 40,
+  "players": 5,
+  "turns": 20,
+  "cut": 21,
+  "options": {
+    "maxEmpires": 3,
+    "fromAge": 2
+  },
+  "a": {
+    "govern": 1,
+    "rehearse": 0,
+    "drops": 3
+  },
+  "b": {
+    "govern": 0,
+    "rehearse": 0,
+    "drops": 3
+  }
+}

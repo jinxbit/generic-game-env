@@ -50,7 +50,9 @@ export function turnsLeft(ctx: Ctx): number {
   // Once a game has its pace it keeps it: one of 55 turns took 0.9 levels a turn, and with 1.5 at the least it looked half as long on turn 30.
   const least = WEIGHTS.whole && g.turn >= 8 ? 0.8 : 1.5
   const pace = Math.min(3, Math.max(least, top / Math.max(1, g.turn)))
-  const byLevel = Math.ceil((50 - top) / pace)
+  // The highest level stands still for turns, at the end of an age and at 49: ten full games (31 Dec 2026) went on for 14 turns from level 43, where 7.6 were expected, and
+  // for 4 from 49, up to 14, where it was one. With fewer than four turns to go nobody is replaced any more.
+  const byLevel = WEIGHTS.lasts && g.turn >= 8 ? Math.ceil(3 + (50 - top) / 0.85) : Math.ceil((50 - top) / pace)
   const byTurn = ctx.opts.endAfterTurn > 0 ? ctx.opts.endAfterTurn - g.turn + 1 : Infinity
   return Math.max(1, Math.min(byLevel, byTurn))
 }

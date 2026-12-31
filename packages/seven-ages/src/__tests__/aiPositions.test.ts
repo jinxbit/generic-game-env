@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { potentialOf } from '../ai/analysis/potential.ts'
 import { sorted, turnsLeft } from '../ai/evaluate.ts'
 import { chooseMove, explain } from '../ai/player.ts'
-import { without } from '../ai/plans.ts'
+import { startable, without } from '../ai/plans.ts'
 import { deckOdds, progressAhead } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
@@ -533,6 +533,32 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
     if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
     expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  // Ten full games went on for 14 turns on average from level 43, where 7 or 8 were expected, and for up to 14 turns at level 49, where it was one.
+  it('a game whose highest level stands still is expected to go on', () => {
+    const s = at(2380)
+    const levels = (top: number): GameState => ({ ...s, game: { ...s.game, turn: 45, empires: Object.fromEntries(Object.values(s.game.empires).map((e, i) => [e.id, { ...e, level: i ? Math.min(e.level, top) : top }])) } })
+    const left = (top: number) => turnsLeft(sorted(contextFor(levels(top), null)))
+    expect([left(43), left(49)]).toEqual([8, 1])
+    WEIGHTS.lasts = 1
+    expect([left(43), left(49)]).toEqual([12, 5])
+  })
+
+  // An old empire went on losing glory at every Harvest, as giving it up with nobody to follow it counted as if it earned nothing.
+  it('an old empire that only loses glory is given up with nobody to follow it', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const amazons = Object.values(s.game.empires).find((e) => e.name === 'Amazons')!
+    const chronicle = s.game.chronicle.map((ev) => (ev.kind === 'harvest' ? { ...ev, data: { ...ev.data, lines: [...(ev.data as { lines: { empireId: string }[] }).lines.filter((l) => l.empireId !== amazons.id), { empireId: amazons.id, glory: -3 }] } } : ev))
+    const hand = s.game.players.p5.hand.filter((id) => !startable(sorted(contextFor(s, null)), id))
+    const losing = { ...s, game: { ...s.game, chronicle, players: { ...s.game.players, p5: { ...s.game.players.p5, hand } } } } as GameState
+    const faceOf = () => {
+      const move = chooseMove(losing, 'p5')
+      return move.type === 'PLACE_MARKERS' ? move.placements.filter((x) => x.empireId === amazons.id).map((x) => x.plan ?? x.face)[0] : null
+    }
+    expect(faceOf()).not.toBe('discard')
+    WEIGHTS.lasts = 1
+    expect(faceOf()).toBe('discard')
   })
 
   it('a homeland two marches away counts as one to be won back', () => {

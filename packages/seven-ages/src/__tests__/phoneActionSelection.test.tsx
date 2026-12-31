@@ -167,6 +167,25 @@ describe('phone action selection', () => {
     expect(screen.getByRole('region', { name: 'Harvest on the map' })).toBeTruthy()
   })
 
+  it('folds the Harvest away on a press anywhere in the Orders, which still does what it does', () => {
+    render(view(afterHarvest()))
+    const shown = () => screen.queryByRole('region', { name: 'Harvest on the map' }) !== null
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    // Another tab leaves it up.
+    fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Orders' }))
+    expect(shown()).toBe(true)
+    // A plain text in the Orders, no button.
+    fireEvent.click(screen.getByText('Place your markers'))
+    expect(shown()).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Harvest' }))
+    expect(shown()).toBe(true)
+    const destiny = within(screen.getAllByRole('region', { name: /^Marker for / })[0]).getByLabelText(/^Destiny \(/)
+    fireEvent.click(destiny)
+    expect(shown()).toBe(false)
+    expect(destiny.getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('runs the tabs down the side of the panel, under the buttons that raise and close it', () => {
     render(view(afterHarvest()))
     fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))

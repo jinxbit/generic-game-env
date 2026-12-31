@@ -34,10 +34,10 @@ import { gloryCategoriesOf } from '../engine/harvest.ts'
 import { inRegion, isOcean } from '../engine/map.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
-import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, religionsOf, unitsIn, unitsOf, unitType, statsOf } from '../engine/query.ts'
+import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, mostAdvancedLevel, religionsOf, unitsIn, unitsOf, unitType, statsOf } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { areaIncome, productionOutlook, unitCost } from '../engine/production.ts'
-import { ageOf, LAST_LEVEL } from '../data/progress.ts'
+import { ageOf, firstLevelOf, LAST_LEVEL } from '../data/progress.ts'
 import { rankedTradePartners, tradeValue } from '../engine/trade.ts'
 import { gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance } from '../engine/turn.ts'
 import { contextFor, pendingOf, readingContext, type GameState } from '../rules.ts'
@@ -494,6 +494,7 @@ function eventNow(state: GameState, me: PlayerId, ev: Evaluator, tied = false): 
       const e = empire(ctx, s.game.step.empireId)
       return Math.max(0, ...rankedTradePartners(ctx, e).map((id) => tradeGain(s, me, ev, e.id, id)))
     },
+    waiting: (s, cardId) => waiting(s, me, ev, cardId),
   }, tied)
 }
 
@@ -1962,6 +1963,36 @@ function couldReplace(state: GameState, me: PlayerId): boolean {
 }
 /** Turns a new empire takes to earn more than its start costs, the one spent giving up the old one counted. */
 const NEWCOMER_NEEDS = 4
+
+/** Turns until the next age comes, for each level the most advanced empire has to go: with 2 players and with 5 (240 and 120 turns of games of 31 Dec 2026). */
+const TURNS_A_LEVEL = [1, 0.75]
+
+/**
+ * Glory lost with a card whose empire can't start yet but could in the next age, with a place free for it: what it would bring in the turns left by then, less
+ * what the best other card of the hand would bring in that place. Alice played the Romans for a small event on turn 4, and on turn 7, when age 2 came, started
+ * the Inuits for want of a better card: 8 glory in 8 Harvests. In games of two that happened once a game, and the place was always still free.
+ */
+function waiting(state: GameState, me: PlayerId, ev: Evaluator, cardId: number): number {
+  const ctx = readingContext(state)
+  const age = gameAge(ctx)
+  const free = maxEmpires(ctx) - empiresOf(ctx, me).length
+  const top = Object.values(ctx.g.empires).find((e) => e.level === mostAdvancedLevel(ctx))
+  if (!WEIGHTS.thrift || !WEIGHTS.greedy || !top || free < 1 || startable(ctx, cardId) || !cardById(cardId).empire.ages.includes(age + 1)) return 0
+  const level = firstLevelOf(age + 1)
+  const left = Math.floor(ev.turns - (level - top.level) * TURNS_A_LEVEL[Object.keys(ctx.g.players).length > 2 ? 1 : 0])
+  if (left < NEWCOMER_NEEDS) return 0
+  const { hand } = ctx.g.players[me]
+  const marker: ActionMarker = { id: 'ai-now', owner: me, face: 'start', empireId: null, flipped: false, usedAs: null }
+  const { window: _, reaction: __, ...g } = ctx.g
+  const brings = (card: number): number => {
+    const then: GameState = { ...state, pendingPlayerIds: [me], game: { ...g, empires: { ...g.empires, [top.id]: { ...top, level } }, players: { ...g.players, [me]: { ...g.players[me], hand: [card] } }, markers: [marker, { ...marker, id: 'ai-later', face: 'discard' }], step: { kind: 'startEmpire', marker: 'ai-now', player: me } } }
+    return Math.max(0, onceFor(ctx, ['waiting', card, left], () => quietly(() => bestStart(then, me, ev, left, true)))?.glory ?? 0)
+  }
+  const mine = brings(cardId)
+  if (!mine) return 0
+  const others = [...new Set(hand)].filter((c) => c !== cardId && comingSoon(ctx, c)).map(brings).sort((a, b) => b - a)
+  return Math.max(0, mine - (others[free - 1] ?? 0))
+}
 
 /** The player's empires that earn too little, whose plans are worth playing ahead. */
 function needPlans(state: GameState, me: PlayerId): EmpireId[] {

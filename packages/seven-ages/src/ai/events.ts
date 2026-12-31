@@ -50,6 +50,8 @@ export interface Judges {
   outlook: (state: GameState, empireId: EmpireId, action: ActionKind) => number
   /** Glory the best trade open to it promises, or the trade it is making. */
   trade: (state: GameState) => number
+  /** Glory lost with a card whose empire could be started as soon as the next age comes. */
+  waiting: (state: GameState, cardId: number) => number
 }
 
 /** The position after an action, or why the rules refuse it. */
@@ -99,7 +101,9 @@ export function bestEvent(state: GameState, me: PlayerId, ev: Evaluator, judges:
   for (const cardId of new Set(cards)) {
     const found = table.bestPlay(cardId)
     if (!found) continue
-    const gain = found.gain - price(state, me, ev, cardId)
+    let gain = found.gain - price(state, me, ev, cardId)
+    // Last, as it takes a start played out: only for a card that would be played otherwise.
+    if (gain > (best?.gain ?? 0)) gain -= judges.waiting(state, cardId)
     if (gain > 0 && (!best || gain > best.gain)) best = { play: found.play, gain }
   }
   return best

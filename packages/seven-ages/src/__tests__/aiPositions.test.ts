@@ -45,6 +45,7 @@ import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 
 import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
 import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
 import tradeEvent from './fixtures/positions/review-trade-event.json' with { type: 'json' }
+import nextAge from './fixtures/positions/review-next-age.json' with { type: 'json' }
 import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
@@ -503,5 +504,11 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed(darkTrade), 'p3')
     if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
     expect(move.placements.find((p) => p.empireId === 'e17')).toMatchObject({ face: 'trade' })
+  })
+
+  // Turn 4, places free: the Romans went for a small event, and when age 2 came on turn 7 the Inuits had to start in their stead.
+  it('an empire of the next age isn’t spent on a small event', () => {
+    WEIGHTS.thrift = 1
+    expect(chooseMove(replayed(nextAge), 'p1')).toMatchObject({ type: 'PASS_WINDOW' })
   })
 })

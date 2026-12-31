@@ -11,8 +11,10 @@ import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import { areaTypeColour, KINGDOM_FILL, unitColour } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
-import { reachers } from '../view/movePlanner.ts'
+import { reachers, sendAll } from '../view/movePlanner.ts'
+import { groupAreasByRegion } from '../view/areaGroups.ts'
 import { destinationGroup } from '../view/destinationOrder.ts'
+import { BY_REGION_OVER } from '../view/table/AreaList.tsx'
 import { gridFor } from '../view/grid/gridLayout.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -53,21 +55,24 @@ function view(s: GameState) {
   return st
 }
 
+const destinations = () => within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button', { name: /^Move to / })
 const label = (b: HTMLElement) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')
 
 describe('Manoeuvre planning order', () => {
-  it('the destinations list conflicts, then elsewhere, the empire’s own areas last, in map order in each (left, then top)', () => {
+  it('the destinations list conflicts, then elsewhere, the empire’s own areas last, a long group by region, in map order in each (left, then top)', () => {
     const s = manoeuvre()
     const st = view(s)
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
-    const shown = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button').map((b) => byName.get(label(b))!)
+    const shown = destinations().map((b) => byName.get(label(b))!)
     expect(shown.map(name).sort()).toEqual([...reachers(s, st.player, []).keys()].map(name).sort())
     const rank = { conflict: 0, elsewhere: 1, own: 2 }
     const grid = gridFor(s.game.map.id)
     const at = (a: string) => grid?.anchor.get(a) ?? [s.game.map.areas.find((x) => x.id === a)!.x, s.game.map.areas.find((x) => x.id === a)!.y]
-    const keys = shown.map((a) => [rank[destinationGroup(s.game, st.empireId, a)], at(a)[0], at(a)[1]])
-    const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+    const groups = ['conflict', 'elsewhere', 'own'].map((k) => shown.filter((a) => destinationGroup(s.game, st.empireId, a) === k))
+    const region = new Map(groups.flatMap((ids) => (ids.length > BY_REGION_OVER ? groupAreasByRegion(s.game.map, ids).flatMap((x, i) => x.areas.map((a): [string, number] => [a, i])) : ids.map((a): [string, number] => [a, 0]))))
+    const keys = shown.map((a) => [rank[destinationGroup(s.game, st.empireId, a)], region.get(a)!, at(a)[0], at(a)[1]])
+    const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3])
     expect(keys).toEqual(sorted)
     expect(rank[destinationGroup(s.game, st.empireId, shown[shown.length - 1])]).toBe(2)
   })
@@ -82,7 +87,7 @@ describe('Manoeuvre planning order', () => {
     view(s)
     const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
     const seen = new Set<string>()
-    for (const b of within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')) {
+    for (const b of destinations()) {
       const holder = s.game.areas[byName.get(label(b))!]?.heldBy
       const fill = !holder ? '' : holder === 'kingdom' ? KINGDOM_FILL : unitColour(s.game.empires[holder].counterSet)
       const want = document.createElement('i')
@@ -106,7 +111,7 @@ describe('Manoeuvre planning order', () => {
       const s = manoeuvre()
       view(s)
       fireEvent.click(screen.getByRole('button', { name: /^Open the orders/ }))
-      const b = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')[0]
+      const b = destinations()[0]
       // What a phone's tap on the map sends: the mouse enters an area and never leaves.
       fireEvent.mouseEnter(document.querySelector('[data-area]')!)
       fireEvent.touchStart(b, { touches: [{ clientX: 50, clientY: 500 }] })
@@ -120,6 +125,57 @@ describe('Manoeuvre planning order', () => {
       vi.useRealTimers()
       window.innerWidth = wide
     }
+  })
+
+  it('areas only units already planned to go elsewhere can reach are in a group of their own, last (Lior, 31 Dec 2026)', () => {
+    const s = manoeuvre()
+    const st = view(s)
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const REROUTE = 'Only by rerouting planned units'
+    expect(screen.queryByRole('group', { name: REROUTE })).toBeNull()
+    // Everyone who can get to one area goes there: whatever nobody else reaches is left to them.
+    const [target] = [...reachers(s, st.player, [])].find(([, x]) => !x[0].byShip)!
+    press(target)
+    fireEvent.click(screen.getByRole('button', { name: 'Add all units' }))
+    press(target)
+    const plan = sendAll(s, st.player, [], target, reachers(s, st.player, []).get(target)!).plan
+    expect(plan.length).toBeGreaterThan(0)
+    const after = reachers(s, st.player, plan)
+    const only = [...after].filter(([, rs]) => rs.every((r) => r.redirect)).map(([a]) => name(a))
+    expect(only.length).toBeGreaterThan(0)
+    const group = screen.getByRole('group', { name: REROUTE })
+    const inGroup = within(group).getAllByRole('button', { name: /^Move to / })
+    expect(inGroup.map(label).sort()).toEqual(only.sort())
+    for (const b of inGroup) expect(b.getAttribute('aria-label')).toContain('can reach it if rerouted')
+    const all = destinations()
+    expect(all.slice(-inGroup.length)).toEqual(inGroup)
+    // The others count only the units that need no rerouting.
+    for (const b of all.slice(0, -inGroup.length)) {
+      const free = [...after].find(([a]) => name(a) === label(b))![1].filter((r) => !r.redirect)
+      expect(b.getAttribute('aria-label')).toContain(`: ${free.reduce((n, r) => n + r.unitIds.length, 0)} unit`)
+    }
+  })
+
+  it('a list is highlighted on the map by its button, everything else darkened, until it is pressed again or the list is gone (Lior, 31 Dec 2026)', () => {
+    const s = manoeuvre()
+    view(s)
+    const id = (n: string) => s.game.map.areas.find((x) => x.name === n)!.id
+    const group = screen.getByRole('group', { name: 'Your areas' })
+    const own = within(group).getAllByRole('button', { name: /^Move to / }).map((b) => id(label(b)))
+    const button = () => screen.getByRole('button', { name: 'Highlight on the map: Your areas' })
+    const dark = (a: string) => [...document.querySelectorAll(`[data-area="${a}"]`)].some((x) => Number(x.getAttribute('opacity') ?? 1) <= 0.3)
+    const land = s.game.map.areas.filter((a) => a.kind === 'land').map((a) => a.id)
+    const darkened = () => land.filter(dark)
+    expect(darkened()).toEqual([])
+    fireEvent.click(button())
+    expect(button().getAttribute('aria-pressed')).toBe('true')
+    expect(darkened()).toEqual(land.filter((a) => !own.includes(a)))
+    fireEvent.click(button())
+    expect(darkened()).toEqual([])
+    // A destination chosen: its list is gone, and the highlight with it.
+    fireEvent.click(button())
+    fireEvent.click(within(group).getAllByRole('button', { name: /^Move to / })[0])
+    expect(darkened()).toEqual([])
   })
 
   const open = (n: string) => {
@@ -244,7 +300,7 @@ describe('Manoeuvre planning order', () => {
     fireEvent.click(chips(box)[0])
     fireEvent.click(screen.getByRole('button', { name: '← Other area' }))
     let found = false
-    for (const n of within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button').map(label)) {
+    for (const n of destinations().map(label)) {
       if (n === name(target)) continue
       const at = open(n)
       const from = within(at).queryByRole('button', { name: new RegExp(`^From ${name(rs[0].start)}: `) })

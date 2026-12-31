@@ -59,7 +59,7 @@ import { useBuildPlan } from './useBuildPlan.ts'
 import { mapArrows, useMovePlan } from '../useMovePlan.ts'
 import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
-import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
+import { defaultMode, makeQueries, type ActionBody, type EventAreaPick, type Lit, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, EmpiresPreview, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { type EmpirePeek } from './EmpireTip.tsx'
 import { type CardPeek } from './CardTip.tsx'
@@ -138,6 +138,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
   const [markerFocus, setMarkerFocus] = useState<{ at: string; id: EmpireId | null }>({ at, id: null })
   const [flash, setFlash] = useState<AreaId[]>([])
+  const [lit, setLit] = useState<Lit | null>(null)
   useEffect(() => {
     if (!flash.length) return
     const id = setTimeout(() => setFlash([]), 1600)
@@ -258,6 +259,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
       setFlash([...areas])
     },
     flash,
+    lit,
+    setLit,
     areaFocus,
     markerFocus: markerFocus.at === at ? markerFocus.id : null,
     setMarkerFocus: (id) => setMarkerFocus({ at, id }),
@@ -398,6 +401,8 @@ function stepMarks(t: Table, focus: number | null) {
   }
   const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
+  // A list highlighted by its button (./AreaList.tsx): its areas alone, each with its own outline, the rest darkened (`dimOthers`); an area pointed at still shows.
+  if (t.lit) return { highlight: [...new Set([...t.lit.areas, ...(t.peek ? [t.peek.area] : [])])], choosable, mergeHighlight: [], dimmed: [], badges, focusAreas }
   return { highlight: [...highlight], choosable, mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
@@ -1064,6 +1069,7 @@ function MapStage({ t, history, recap, live, api, platform, render, focus, compa
           destination={looking ? undefined : (t.moving?.target ?? undefined)}
           rings={rings}
           dimmed={dimmed}
+          dimOthers={!looking && t.lit !== null}
           badges={badges}
           focus={glide.areas}
           focusKey={glide.key}

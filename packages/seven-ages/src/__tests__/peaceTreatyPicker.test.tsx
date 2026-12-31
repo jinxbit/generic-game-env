@@ -48,7 +48,7 @@ function treatyMoment(): { s: GameState; blocked: string; free: string[] } {
 }
 
 const step = (n: number) => document.querySelector(`[data-pick-step="${n}"]`) as HTMLElement
-const buttons = (n: number) => within(step(n)).queryAllByRole('button').map((b) => b.textContent ?? '')
+const buttons = (n: number) => within(step(n)).queryAllByRole('button', { name: /^(?!Highlight on the map)/ }).map((b) => b.textContent ?? '')
 
 describe('Peace treaty areas in the Civilise planner', () => {
   it('leaves out an area that already has an artefact, with the reason, and every offered area leads to areas of the second empire', () => {

@@ -62,7 +62,7 @@ describe('Temples in the Civilise planner', () => {
     expect(within(religionStep).getAllByRole('button').map((b) => b.textContent)).toEqual(['Christianity', 'Islam'])
     fireEvent.click(within(religionStep).getByRole('button', { name: 'Islam' }))
     const areaStep = temples.querySelector('[data-pick-step="2"]') as HTMLElement
-    const labels = within(areaStep).getAllByRole('button').map((b) => b.textContent ?? '')
+    const labels = within(areaStep).getAllByRole('button', { name: /^(?!Highlight on the map)/ }).map((b) => b.textContent ?? '')
     expect(labels.length).toBe(areas.length)
     // The score each area shows is the temple value the plan would leave.
     for (const a of areas) {
@@ -123,7 +123,7 @@ describe('Temples in the Civilise planner', () => {
     expect(step().hasAttribute('data-answered')).toBe(true)
     hold(within(step()).getByText('Islam'), 'islam')
     // A temple to tear down: its religion's name shows the religion, the rest of the button still the area's card.
-    const tear = within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getAllByRole('button')[0]
+    const tear = within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getAllByRole('button', { name: /^(?!Highlight on the map)/ })[0]
     const area = s.game.map.areas.find((a) => a.id === areas[0])!.name
     const areaCard = () => [...document.querySelectorAll('body > .fixed')].some((x) => x.textContent?.includes(area))
     fireEvent.mouseMove(tear, { clientX: 50, clientY: 50 })
@@ -157,7 +157,7 @@ describe('Temples in the Civilise planner', () => {
     const temples = [...document.querySelectorAll('section')].find((x) => x.firstElementChild?.textContent?.includes('Temples'))!
     fireEvent.click(within(temples.querySelector('[data-pick-step="1"]') as HTMLElement).getByRole('button', { name: 'Islam' }))
     const areaStep = temples.querySelector('[data-pick-step="2"]') as HTMLElement
-    for (const b of within(areaStep).getAllByRole('button')) {
+    for (const b of within(areaStep).getAllByRole('button', { name: /^(?!Highlight on the map)/ })) {
       const a = areas.find((x) => (b.textContent ?? '').startsWith(name(x)))
       if (!a) continue
       const hit = disorders({ type: 'BUILD_TEMPLE', area: a, religion: 'islam' })

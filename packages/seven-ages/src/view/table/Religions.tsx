@@ -25,6 +25,7 @@ import { unitColour } from '../Board.tsx'
 import { RELIGION_COLOUR, religionName } from '../MapPieces.tsx'
 import { ReligionSign } from '../religionSigns.tsx'
 import { areaHover } from './areaHover.ts'
+import { HighlightAreas } from './AreaList.tsx'
 import { homeArea } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { defaultMode, type Table } from './context.ts'
@@ -74,11 +75,12 @@ export function Disc({ religion }: { religion: Religion }) {
 }
 
 /** Areas by name with who holds each: a click glides the map there. */
-function Places({ t, label, areas }: { t: Table; label: string; areas: AreaId[] }) {
+function Places({ t, label, areas, of }: { t: Table; label: string; areas: AreaId[]; of: string }) {
   if (!areas.length) return null
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" role="group" aria-label={label}>
       <span className="text-neutral-500">{label}</span>
+      <HighlightAreas t={t} areas={areas} of={`${label}, ${of}`} />
       {areas.map((a) => {
         const st = t.g.areas[a]
         const holder = st.heldBy === 'kingdom' ? 'a kingdom' : st.heldBy ? t.empireName(st.heldBy) : null
@@ -133,9 +135,9 @@ function Faith({ t, religion, followers, temples, sites, inPlay }: { t: Table; r
       ) : (
         <p className="text-neutral-500">No empire follows it now.</p>
       )}
-      <Places t={t} label="Temples" areas={temples} />
-      <Places t={t} label="Holy sites" areas={sites} />
-      {war && <Places t={t} label="Holy war on" areas={[war.area]} />}
+      <Places t={t} label="Temples" areas={temples} of={religionName(religion)} />
+      <Places t={t} label="Holy sites" areas={sites} of={religionName(religion)} />
+      {war && <Places t={t} label="Holy war on" areas={[war.area]} of={religionName(religion)} />}
     </section>
   )
 }
@@ -268,7 +270,7 @@ export function ReligionsPanel({ t }: { t: Table }) {
                     · {artefactAgesText(def)}
                     {def.condition ? ` · ${def.condition}` : ''}
                   </span>
-                  <Places t={t} label="Holy sites" areas={holy} />
+                  <Places t={t} label="Holy sites" areas={holy} of={religionName(religion)} />
                 </div>
               </div>
             )

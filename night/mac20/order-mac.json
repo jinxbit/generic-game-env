@@ -1,0 +1,22 @@
+{
+  "id": "order-mac",
+  "title": "Who moves first next turn, five players",
+  "code": "c3c98b16",
+  "first": 9690001,
+  "deals": 40,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "order": 1,
+    "rehearse": 2
+  },
+  "b": {
+    "order": 0,
+    "rehearse": 2
+  }
+}

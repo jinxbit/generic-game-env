@@ -98,3 +98,55 @@ describe('Urbanise: the areas that can be one of two', () => {
     expect(marked()).toHaveLength(2)
   }, 60000)
 })
+
+/** `civilising` with cities of 1 in every area and a Builder in the first two, in an age that allows a city of 3. */
+function withBuilders(): { s: GameState; areas: string[] } {
+  const s = civilising(3, ['fertile', 'fertile', 'fertile'])
+  const st = s.game.step as { empireId: string }
+  const areas = landAreasOf(contextFor(s, null), st.empireId)
+  for (const a of areas) s.game.areas[a].city = 1
+  s.game.leaders = {}
+  for (const a of areas.slice(0, 2)) s.game.leaders[`b-${a}`] = { id: `b-${a}`, counter: 'test', name: 'Builder', types: ['builder'], named: false, empireId: st.empireId, area: a }
+  return { s, areas: areas.map((a) => s.game.map.areas.find((x) => x.id === a)!.name) }
+}
+
+const offers = (area?: string) =>
+  screen
+    .getAllByRole('button', { name: /^Urbanise / })
+    .map((b) => b.getAttribute('aria-label')!.replace(/, held by.*/, ''))
+    .filter((l) => !area || l.startsWith(`Urbanise ${area}:`))
+const pick = (label: RegExp) => fireEvent.click(screen.getByRole('button', { name: label }))
+
+describe('Urbanise: one button per outcome (Lior, 31 Dec 2026)', () => {
+  it("offers a Builder's city once, and leaves no button behind as the plan changes", () => {
+    const { s, areas } = withBuilders()
+    const [one, two, three] = areas
+    show(s)
+    for (const a of [one, two]) expect(offers(a)).toEqual([`Urbanise ${a}: City 1 → 3 (Builder)`, `Urbanise ${a}: Fort (Builder)`])
+    expect(offers(three)).toHaveLength(1)
+    expect(new Set(offers()).size).toBe(offers().length)
+
+    pick(new RegExp(`^Urbanise ${one}: City`))
+    expect(offers(one)).toEqual([])
+    expect(offers(two)).toHaveLength(2)
+    pick(new RegExp(`^Urbanise ${three}: City`))
+    expect(offers(three)).toEqual([])
+    expect(offers(two)).toHaveLength(2)
+    expect(new Set(offers()).size).toBe(offers().length)
+  }, 60000)
+
+  it('offers the plain city again once the Builder raises a fort there', () => {
+    const { s, areas } = withBuilders()
+    show(s)
+    pick(new RegExp(`^Urbanise ${areas[0]}: Fort`))
+    expect(offers(areas[0])).toEqual([`Urbanise ${areas[0]}: City 1 → 3, fertile`])
+  }, 60000)
+
+  it('never offers a second step in a city built this Civilise', () => {
+    const { s, areas } = withBuilders()
+    for (const a of Object.values(s.game.areas)) if (a.city) a.city = 0
+    show(s)
+    pick(new RegExp(`^Urbanise ${areas[0]}: New city`))
+    expect(offers(areas[0])).toEqual([])
+  }, 60000)
+})

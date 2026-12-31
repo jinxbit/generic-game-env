@@ -175,9 +175,14 @@ describe('map table', () => {
     const fort = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: Fort (Builder)`))
     expect(fort).toBeTruthy()
     expect(fort!.querySelector('[title*="Builder"]')).toBeTruthy()
-    // One click adds a plain Urbanise to the plan.
-    const city = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: `) && !b.getAttribute('aria-label')!.includes('Builder'))!
-    fireEvent.click(city)
+    // The city there is one button, the Builder's (the plain Urbanise is left for another area), until he raises the fort: then one click adds the plain Urbanise to the plan.
+    const cities = () => offers().filter((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: `) && !b.getAttribute('aria-label')!.includes('Fort'))
+    expect(cities()).toHaveLength(1)
+    expect(cities()[0].getAttribute('aria-label')).toContain('(Builder)')
+    fireEvent.click(fort!)
+    expect(cities()).toHaveLength(1)
+    expect(cities()[0].getAttribute('aria-label')).not.toContain('(Builder)')
+    fireEvent.click(cities()[0])
     const plan = screen.getByRole('region', { name: 'Your plan' })
     expect(plan.textContent).toContain(`Urbanise ${name(calm)}: city`)
     expect(sent).toHaveLength(0)

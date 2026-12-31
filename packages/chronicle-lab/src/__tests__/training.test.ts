@@ -64,6 +64,12 @@ describe('a training game', () => {
     const n = [0, 6, 12, 18, 24].find((k) => Math.min(...ages(k)) > 1)!
     expect(Math.min(...ages(n, { totalHistory: true }))).toBe(1)
   })
+
+  it('cuts a game off that has no last turn', { timeout: 60_000 }, () => {
+    const options = { endAfterTurn: 0 }
+    expect(beginGame({ players: 3, seed: 1, turns: 30, options }).options.endAfterTurn).toBe(0)
+    expect(playGame({ n: 0, seed: 1, turns: 30, cut: 2, seats: [{}, {}, {}], options })).toMatchObject({ turns: 2, finished: true })
+  })
 })
 
 describe('the design of a round', () => {

@@ -676,7 +676,8 @@ npm run train -- decide r1-test --kept yes --text "…"
   when its 95% range stays above nothing.
 - Games last `--turns` turns (12 unless said otherwise) and the AI knows it: like Lior's "3 ages can be treated as a full game".
   `--cut 8 --carry 3` stops them after turn 8 and counts three times the last Harvest on top, which orders the seats
-  nearly as the whole game does for a fraction of the time. `--against name=number,…` starts from other numbers than today's.
+  nearly as the whole game does for a fraction of the time. With the room option `endAfterTurn: 0` a game that is cut has no
+  last turn to reckon with, as a full game. `--against name=number,…` starts from other numbers than today's.
 - A round is a folder in `$AI_TRAINING_DIR` (`<runs>/.ai-training` unless set): `round.json`, and `games*.jsonl`, one
   line per game as it ends. A game is a function of its round and number, so nothing is lost when the program stops,
   and two machines can play one round (`--machine <name> --from <n> --to <n>`), their files put side by side.

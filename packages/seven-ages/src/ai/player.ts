@@ -31,10 +31,10 @@ import { plagueOptions } from '../engine/cardEventsMore.ts'
 import { commitChoices, marchToll, pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
 import { APPEND_ONLY, sorted, type Ctx } from '../engine/context.ts'
 import { gloryCategoriesOf } from '../engine/harvest.ts'
-import { inRegion } from '../engine/map.ts'
+import { inRegion, isOcean } from '../engine/map.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
-import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, religionsOf, unitsIn, unitsOf, unitType } from '../engine/query.ts'
+import { actionEffect, areasOf, empire, empiresOf, gameAge, governmentOf, inRangeOfEmpire, ix, landAreasOf, leadersOf, religionsOf, unitsIn, unitsOf, unitType, statsOf } from '../engine/query.ts'
 import { availablePreActions, christianityTargets, oracleTargets, type PrePower } from '../engine/powers.ts'
 import { areaIncome, productionOutlook, unitCost } from '../engine/production.ts'
 import { ageOf, LAST_LEVEL } from '../data/progress.ts'
@@ -49,7 +49,7 @@ import { onceFor } from './memo.ts'
 import { conquestPrice, governmentPays, MEASURED } from './analysis/governments.ts'
 import { countsFor, FAR_OFF, type Aim, foothold, footing, forecast, goesByRecord, homeless, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
-import { type Attack, attackOn, dearTo, falls, tooOpen, urgency, weakest } from './analysis/falls.ts'
+import { type Attack, attackOn, dearTo, falls, oceanGoing, tooOpen, urgency, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
 import { bound, wayIn } from './goals/strike.ts'
@@ -1460,6 +1460,10 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
   if (WEIGHTS.sense && step.kind === 'move' && step.empireId) {
     const to = spreading(sorted(readingContext(start)), step.empireId, moves, (area) => movableUnits(start.game, area))
     for (const n of new Set([to.length, Math.ceil(to.length / 2), 1])) if (n && n <= to.length) tried.push([...moves, ...to.slice(0, n).flat()])
+    // By land and by sea for themselves too: one step the rules forbid spoils a whole plan.
+    const afloat = (x: PlanMove[]) => unitType(start.game.units[x[0].unitIds[0]].type).cls === 'ship'
+    const [bySea, byLand] = [to.filter(afloat), to.filter((x) => !afloat(x))]
+    if (bySea.length) tried.push([...moves, ...bySea.flat()], ...bySea.map((x) => [...moves, ...x]), ...(byLand.length ? [[...moves, ...byLand.flat()]] : []))
     if (WEIGHTS.storms) for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
   if (WEIGHTS.campaign && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
@@ -1577,7 +1581,45 @@ function spreading(ctx: Ctx, id: EmpireId, moves: PlanMove[], able: (area: AreaI
       out.push(chain)
     }
   }
+  if (WEIGHTS.farther) sail(ctx, id, going, taken, able, out)
   return out
+}
+
+/**
+ * The same with ships, to free seas the card scores: a card that pays 2 for the most seas needs two or three more at once, and one alone wins nothing, so the
+ * Minoans kept five Galleys in two places for three turns (31 Dec 2026).
+ */
+function sail(ctx: Ctx, id: EmpireId, going: Set<UnitId>, taken: Set<AreaId>, able: (area: AreaId) => Unit[], out: PlanMove[][]): void {
+  const m = ix(ctx)
+  const e = empire(ctx, id)
+  const scored = gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean')
+  const good = (a: AreaId) => m.area.get(a)!.kind !== 'land' && !taken.has(a) && !ctx.g.areas[a]?.heldBy && !(ctx.unitsByArea!.get(a) ?? []).length && scored.some((c) => countsFor(ctx, e, c, a))
+  if (!scored.length) return
+  for (const area of areasOf(ctx, id)) {
+    const here = (ctx.unitsByArea!.get(area) ?? []).filter((u) => u.empireId === id && !going.has(u.id))
+    const ships = able(area).filter((u) => u.empireId === id && !going.has(u.id) && unitType(u.type).cls === 'ship').slice(0, here.length - 1)
+    for (const u of ships) {
+      const back = new Map<AreaId, AreaId | null>([[area, null]])
+      let rim = [area]
+      let to: AreaId | undefined
+      for (let n = 0; n < statsOf(u).move && rim.length && !to; n++) {
+        rim = rim.flatMap((a) => (m.neighbours.get(a) ?? []).filter((b) => {
+          if (back.has(b) || m.area.get(b)!.kind === 'land' || (isOcean(m, b) && !oceanGoing(ctx, e, u))) return false
+          back.set(b, a)
+          return true
+        }))
+        to = rim.find(good)
+        // Past nobody else's ships.
+        rim = rim.filter((a) => !(ctx.unitsByArea!.get(a) ?? []).some((x) => x.empireId !== id))
+      }
+      if (!to) break
+      const path: AreaId[] = []
+      for (let a: AreaId | null = to; a && a !== area; a = back.get(a) ?? null) path.unshift(a)
+      taken.add(to)
+      going.add(u.id)
+      out.push([{ unitIds: [u.id], path }])
+    }
+  }
 }
 
 /** Through how many of its own areas a unit's place is handed on. */
@@ -1602,8 +1644,9 @@ function marchedOn(then: Ctx, id: EmpireId): Ctx | null {
   if (!steps.length) return null
   const { ctx: trial } = new Trial(ctx)
   for (const { unitIds, path } of steps.flat()) {
-    for (const u of unitIds) trial.g.units[u] = { ...trial.g.units[u], area: path[0] }
-    if (!trial.g.areas[path[0]].heldBy) trial.g.areas[path[0]].heldBy = id
+    const to = path[path.length - 1]
+    for (const u of unitIds) trial.g.units[u] = { ...trial.g.units[u], area: to }
+    if (!trial.g.areas[to].heldBy) trial.g.areas[to].heldBy = id
   }
   return sorted(trial)
 }

@@ -366,16 +366,21 @@ class Table {
     return change * (without(defender) - without(active))
   }
 
-  /** At the end of one of the player's own actions: what acting again would bring (Rare Conjunction, Vitesse!). */
+  /** At the end of an action: what acting again would bring (Rare Conjunction, Vitesse!). Given to a rival it is a loss: it once made the Egyptians next door a present of a second Production. */
   private again(next: GameState): number {
     const g = next.game
     const again = g.turnCards?.turn === g.turn ? g.turnCards.again : undefined
     const empireId = again && this.state.game.turnCards?.again?.marker !== again.marker ? g.markers.find((m) => m.id === again.marker)?.empireId : null
-    if (!again || !empireId || g.empires[empireId]?.owner !== this.me) return 0
+    const owner = empireId && g.empires[empireId]?.owner
+    if (!again || !empireId || !owner) return 0
+    if (owner !== this.me) return WEIGHTS.sense ? -GIFT : 0
     const { window: _, ...rest } = g
     return this.judges.outlook({ ...next, game: rest }, empireId, again.action)
   }
 }
+
+/** What a second action of a rival's is taken to cost: any loss at all keeps the card in the hand. */
+const GIFT = 1
 
 const battleOf = (s: GameState): Conflict | null => (s.game.step.kind === 'conflicts' ? s.game.step.conflict : null)
 

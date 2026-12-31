@@ -40,6 +40,9 @@ import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
 import celtsRich from './fixtures/positions/governments-celts.json' with { type: 'json' }
+import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 'json' }
+import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
+import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
 import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
@@ -460,5 +463,26 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(s.game.step).toMatchObject({ kind: 'civilise' })
     const { cardArtefacts } = Object.values(carriedOut(s, s.pendingPlayerIds[0]).game.empires).find((e) => e.name === 'Celts, Gauls')!
     expect(cardArtefacts).not.toContain('autocracy')
+  })
+
+  // Turn 8: five Galleys in two places, and a card that pays 2 for the most seas. One sea more alone wins nothing, so none was taken for three turns.
+  it('the Minoans spread their Galleys over the seas', () => {
+    WEIGHTS.farther = 1
+    const move = chooseMove(replayed(minoans), 'p2')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e13')).toMatchObject({ face: 'manoeuvre' })
+  })
+
+  // Four of five Spears marched off as nobody stood in danger's way, and three Galleys from Egypt took Rome in the same turn.
+  it('Rome sees the Galleys two seas away', () => {
+    WEIGHTS.farther = 1
+    const s = replayed({ ...rome, players: 2, maxEmpires: 5 })
+    expect(standing(s, 'Romans').rome).toBeGreaterThanOrEqual(4)
+    expect(standing(play(s, chooseMove(s, 'p1')), 'Romans').rome).toBeGreaterThanOrEqual(2)
+  })
+
+  // Vitesse! played on a rival's empire: a second Production for the Egyptians next door.
+  it('nobody makes a rival a present of a second action', () => {
+    expect(chooseMove(replayed(gift), 'p4')).toMatchObject({ type: 'PASS_WINDOW' })
   })
 })

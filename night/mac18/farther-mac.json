@@ -1,0 +1,24 @@
+{
+  "id": "farther-mac",
+  "title": "Farther marches, five players",
+  "code": "8dde89e1",
+  "first": 9660001,
+  "deals": 40,
+  "players": 5,
+  "turns": 14,
+  "cut": 15,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3
+  },
+  "a": {
+    "farther": 1,
+    "rehearse": 0,
+    "govern": 0
+  },
+  "b": {
+    "farther": 0,
+    "rehearse": 0,
+    "govern": 0
+  }
+}

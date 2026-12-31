@@ -22,6 +22,7 @@ import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
 import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'json' }
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
+import mitanniKept from './fixtures/positions/mitanni-kept.json' with { type: 'json' }
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
 import finnsOpen from './fixtures/positions/early-finns-open.json' with { type: 'json' }
@@ -540,6 +541,14 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('a young empire that has earned nothing makes way in a full game', () => {
     WEIGHTS.earned = 1
     expect(plan(replayed(finnsOpen, 0), 'p2', 'Early Finns')).toBe('discard')
+  })
+
+  // Turn 19: 3 glory a Harvest, given up as if they stood still while a new empire would grow. In 48 games what followed such empires earned no more than they did.
+  it('an old empire that earns well isn’t given up in a full game', () => {
+    const s = replayed(mitanniKept, 0)
+    expect(plan(s, 'p1', 'Mitanni')).toBe('discard')
+    WEIGHTS.earned = 1
+    expect(plan(s, 'p1', 'Mitanni')).not.toBe('discard')
   })
 
   // Ten full games went on for 14 turns on average from level 43, where 7 or 8 were expected, and for up to 14 turns at level 49, where it was one.

@@ -1318,7 +1318,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    empire's last move waits on the Rate empires tab, it sends the ratings
  *    and that move.
  * When the turn passes to the next player at a shared device, or comes to you
- * in an online game, the panel opens on the Orders by itself (useHandover).
+ * in an online game, the panel opens on the Orders by itself (useHandover),
+ * and so it does when another of your own empires comes up to act.
  * It does so too when a Manoeuvre's moves are sent and disorder can still be
  * removed, for the question about it (./useDisorderAsk.ts).
  * A sideways swipe on the panel's content moves to the next or previous tab,
@@ -1390,7 +1391,7 @@ function MobileTable({ t, history, recap, live, api, platform, render }: { live:
   useEffect(() => {
     if (combatKey) setOpen(null)
   }, [combatKey])
-  // The turn passing on to whoever holds the device opens the Orders (Lior, 24 Dec 2026). Under a battle board they are only
+  // The turn passing on to whoever holds the device opens the Orders (Lior, 24 Dec 2026), and so does the next of their empires coming up to act (Lior, 31 Dec 2026). Under a battle board they are only
   // put on show, for when the panel is opened; a battle's result and the computers' moves being shown (./Live.tsx) are waited out; and the History map is left to whoever is in it.
   const [handover, handoverDone] = useHandover(t)
   const resultUp = t.battleResult !== null
@@ -1858,24 +1859,34 @@ function usePager(track: RefObject<HTMLDivElement | null>, current: string, prev
 }
 
 /**
- * Who was last to act at this device, by game (null: nobody here). Kept outside the table, because the
- * platform's "pass the device" screen takes the table away between two players.
+ * Who was last to act at this device, by game (`who` null: nobody here), and the last action of
+ * theirs that came up. Kept outside the table, because the platform's "pass the device" screen takes the
+ * table away between two players.
  */
-const lastToAct = new Map<string, string | null>()
+const lastToAct = new Map<string, { who: string | null; action: string | null }>()
 
-/** Whether the turn has just come to the player at this device — not on opening the game — and how to say it was dealt with. */
+/**
+ * Whether the turn has just come to the player at this device, or their next action has come up (an
+ * empire to act with or to start, or the choice of which goes next) — not on opening the game — and how to say it was dealt with.
+ */
 function useHandover(t: Table): [boolean, () => void] {
   const [due, setDue] = useState(false)
   const game = t.state.gameId
   const { me, myTurn } = t
+  const { step, turn } = t.g
+  const mine = myTurn && 'player' in step && step.player === me
+  const action = !mine ? null : step.kind === 'flip' ? `${turn}:flip ${step.action}` : 'marker' in step && step.marker ? `${turn}:${step.marker}` : null
   useEffect(() => {
     // Nobody's seat: the history is being reviewed, and the turn hasn't moved.
     if (!me) return
     const now = myTurn ? me : null
     const before = lastToAct.get(game)
-    lastToAct.set(game, now)
-    if (before !== undefined && before !== now) setDue(now !== null)
-  }, [game, me, myTurn])
+    // A question put to them in between is no action of theirs: the one before goes on after it.
+    lastToAct.set(game, { who: now, action: action ?? before?.action ?? null })
+    if (!before) return
+    if (before.who !== now) setDue(now !== null)
+    else if (action && action !== before.action) setDue(true)
+  }, [game, me, myTurn, action])
   const done = useCallback(() => setDue(false), [])
   return [due, done]
 }

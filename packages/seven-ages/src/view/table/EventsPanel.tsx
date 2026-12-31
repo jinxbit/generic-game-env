@@ -27,6 +27,7 @@
 import { useState } from 'react'
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import type { ChronicleEvent, GameData, PlayedEvent } from '../../types.ts'
+import { infiltratedEmpire } from '../../engine/cardEventsReact.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import { cardHover } from './CardTip.tsx'
 import type { Table } from './context.ts'
@@ -89,7 +90,7 @@ export function turnedBy(g: GameData, play: ChronicleEvent, rec: PlayedEvent | u
 const chip = 'rounded px-1.5 py-px text-[10px] font-medium'
 
 function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent | undefined }) {
-  const d = ev.data as { cardId: number; event?: string; target?: string | null; cancels?: number; changes?: number }
+  const d = ev.data as { cardId: number; event?: string; target?: string | null; choice?: string; cancels?: number; changes?: number }
   const card = hasCard(d.cardId) ? cardById(d.cardId) : null
   const name = d.event ?? card?.event.name ?? 'An event'
   const who = ev.players?.[0] ? t.name(ev.players[0]) : null
@@ -100,6 +101,8 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
   const base = d.event === 'Blowback' && d.changes !== undefined ? answeredPlay(t.g, ev) : undefined
   const baseRec = base && t.g.playedEvents?.find((r) => r.seq === base.seq)
   const turned = base && turnedBy(t.g, base, baseRec)?.seq === ev.seq ? { from: targetName(t, base.data!.target as string | null), to: targetName(t, baseRec!.target) } : null
+  // Infiltration: the event it plays, also while it waits for answers or once cancelled (afterwards its result says so; an empire since gone is not named).
+  const source = card ? infiltratedEmpire(t.g, d) : null
   const answer = d.cancels !== undefined || d.changes !== undefined
   const lasting = rec ? stillInEffect(t.g, rec) : null
   const summary = card ? eventSummary(card) : undefined
@@ -121,6 +124,11 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
           </>
         ) : null}
       </div>
+      {source && !rec?.did?.length && (
+        <p className="mt-0.5 text-xs text-neutral-300" {...cardHover(t, source.cardId)}>
+          Plays <span className="font-semibold">{cardById(source.cardId).event.name}</span>, on the {source.name}’ card.
+        </p>
+      )}
       {turner && struck && (
         <p className="mt-0.5 text-xs text-sky-300">
           {turner.players?.[0] ? t.name(turner.players[0]) : 'Someone'} turned it on <span className="font-semibold">{struck}</span> with Blowback.

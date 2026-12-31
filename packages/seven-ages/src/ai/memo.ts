@@ -13,6 +13,11 @@ let base: GameData | null = null
 let answers = new Map<string, unknown>()
 /** Answers kept at most. The same position may come up again a thousand questions later. */
 const MOST = 6000
+/**
+ * Log entries beyond the first game's before the answers start afresh. A program that plays whole games keeps the logs it began with otherwise: on turn 65 every
+ * position was written out with 4.8 million letters of history, thirty times the position itself, and one march took two hours (31 Dec 2026).
+ */
+const LONGEST = 400
 
 /** What a log has more than the first game's, or null if it doesn't begin like it. Entries are never changed, only copied by reference (engine/context.ts `cloneGame`). */
 function more(log: unknown, first: unknown): unknown {
@@ -31,7 +36,7 @@ function logsOf(g: GameData): unknown[] | null {
     if (x === null) return null
     out.push(x)
   }
-  return out
+  return out.reduce<number>((n, x) => n + (x as unknown[]).length, 0) > LONGEST ? null : out
 }
 
 /** A text of 100 KB, as a position is, in two numbers of 32 bits and its length (MurmurHash3's mixing): too many for two positions of a decision to share them by chance, and thousands can be kept. */

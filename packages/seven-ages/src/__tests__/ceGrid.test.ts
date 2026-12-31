@@ -86,7 +86,7 @@ describe('CE grid map', () => {
   /** Whether a point lies inside a shape (even-odd). */
   const inside = (edges: Seg[], x: number, y: number) => edges.filter(([x1, y1, x2, y2]) => y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)).length % 2 === 1
 
-  it('draws every land area as a tile on its own square, straight or at 45 degrees, with room for its contents', () => {
+  it('draws every land area as a tile on its own squares, straight or at 45 degrees, with room for its contents', () => {
     for (const a of CE_MAP.areas) {
       const edges = segments(g.shapes.get(a.id)!)
       for (const [x1, y1, x2, y2] of edges) expect(x1 === x2 || y1 === y2 || Math.abs(Math.abs(x2 - x1) - Math.abs(y2 - y1)) < 1e-6, a.id).toBe(true)
@@ -98,9 +98,10 @@ describe('CE grid map', () => {
           if (!corner) expect(inside(edges, x, y) || inside(edges, x - g.w, y) || inside(edges, x + g.w, y), `${a.id} ${x},${y}`).toBe(true)
         }
       if (a.kind !== 'land') continue
-      // On its own square, at most one arm of a neighbour across it.
-      const [cx, cy] = g.anchor.get(a.id)!
-      expect(r.x >= cx && r.y >= cy && r.x + r.w <= cx + 1 + 1e-9 && r.y + r.h <= cy + 1 + 1e-9, a.id).toBe(true)
+      // On its own squares (one, or two for a long tile), at most one arm of a neighbour across it.
+      const own = g.islands.has(a.id) ? [g.islands.get(a.id)!] : g.cells.get(a.id)!
+      const [xs, ys] = [own.map((c) => c[0]), own.map((c) => c[1])]
+      expect(r.x >= Math.min(...xs) && r.y >= Math.min(...ys) && r.x + r.w <= Math.max(...xs) + 1 + 1e-9 && r.y + r.h <= Math.max(...ys) + 1 + 1e-9, a.id).toBe(true)
       expect(r.w * r.h, a.id).toBeGreaterThanOrEqual(g.islands.has(a.id) ? 0.63 : 0.79)
       // The three copies of the world are drawn one over the next: land across the seam would be cut.
       for (const [x1] of edges) expect(x1 >= 0 && x1 <= g.w, a.id).toBe(true)
@@ -140,7 +141,7 @@ describe('CE grid map', () => {
     const links = borderLinks(g, NOW.borders.filter((b) => land.has(b.a) && land.has(b.b)))
     const pairs = links.map((l) => [l.a, l.b].sort().join('|'))
     // Round another area, and end-on to the neighbour.
-    for (const p of ['egypt|palestine', 'keewatin|northwestTerritories', 'cisalpine|illyria', 'alps|gaul']) expect(pairs).toContain(p)
+    for (const p of ['keewatin|northwestTerritories', 'cisalpine|illyria', 'alps|gaul']) expect(pairs).toContain(p)
     // Tile to tile, across a corner, and between areas of two squares.
     for (const p of ['malaya|siam', 'cambodia|siam', 'burma|siam', 'bengal|yunnan']) expect(pairs).not.toContain(p)
     for (const { a, b, way } of links) {
@@ -151,6 +152,15 @@ describe('CE grid map', () => {
         for (let t = 0.05; t < 1; t += 0.1) expect(inside(both, x1 + (x2 - x1) * t + 0.013, y1 + (y2 - y1) * t + 0.007), `${a}-${b}`).toBe(true)
       })
     }
+  })
+
+  it('draws north-east Africa and Palestine tile to tile, with no arms', () => {
+    const land = new Set(NOW.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+    const borders = NOW.borders.filter((b) => land.has(b.a) && land.has(b.b))
+    const straight = ['tripolitania', 'cyrenaica', 'chad', 'sudan', 'egypt', 'palestine', 'ethiopia', 'somaliland']
+    expect(borderLinks(g, borders).filter((l) => straight.includes(l.a) || straight.includes(l.b))).toEqual([])
+    // Full sides between the long tiles and their neighbours.
+    for (const [a, b] of [['tripolitania', 'cyrenaica'], ['cyrenaica', 'egypt'], ['cyrenaica', 'sudan'], ['ethiopia', 'somaliland']]) expect(sharedEdge(a, b, 0.75), `${a}-${b}`).toBeGreaterThan(0)
   })
 
   it('has room in every area for its name at a readable size', () => {

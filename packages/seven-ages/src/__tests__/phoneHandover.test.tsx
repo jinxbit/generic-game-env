@@ -1,5 +1,6 @@
 // The phone's panel opens on the Orders when the turn passes to the next
-// player (Lior, 24 Dec 2026; ../view/table/MapTable.tsx useHandover).
+// player (Lior, 24 Dec 2026; ../view/table/MapTable.tsx useHandover),
+// and when the next of the same player's empires comes up to act (Lior, 31 Dec 2026).
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -80,4 +81,36 @@ it('opens online when your turn comes, not when it ends or after a look at the h
   expect(screen.queryByRole('tab', { name: 'Orders' })).toBeNull()
   rerender(view(s, a))
   expect(shown()).toContain('Orders')
+})
+
+it('turns to the Orders for each empire of the same player that comes up, and stays put within its action', () => {
+  let s = { ...newGame({ players: 2, playMode: 'hotseat' }), gameId: 'handover-5' }
+  const actionOf = ({ game: { step, turn }, pendingPlayerIds }: GameState) => {
+    if (!('player' in step) || pendingPlayerIds[0] !== step.player) return null
+    return step.kind === 'flip' ? `${turn}:flip ${step.action}` : 'marker' in step && step.marker ? `${turn}:${step.marker}` : null
+  }
+  let turns = 0
+  let stays = 0
+  for (let i = 0; i < 1500 && (!turns || !stays); i++) {
+    const next = play(s, simplestMove(s, 1), i)
+    const [was, now] = [actionOf(s), actionOf(next)]
+    const me = s.pendingPlayerIds[0]
+    if (was && now && me === next.pendingPlayerIds[0] && !(was === now ? stays : turns)) {
+      const gameId = `handover-5-${i}`
+      const { rerender } = render(view({ ...s, gameId }, me))
+      fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      fireEvent.click(screen.getByRole('tab', { name: /^Empires/ }))
+      rerender(view({ ...next, gameId }, me))
+      if (was === now) {
+        stays++
+        expect(shown()).not.toContain('Orders')
+      } else {
+        turns++
+        expect(shown()).toContain('Orders')
+      }
+      cleanup()
+    }
+    s = next
+  }
+  expect([turns, stays]).toEqual([1, 1])
 })

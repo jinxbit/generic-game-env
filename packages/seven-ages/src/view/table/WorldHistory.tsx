@@ -116,10 +116,11 @@ export interface History {
 }
 
 /** The table at a past moment: the game as it was then, and nothing being planned or asked. */
-export function pastTable(t: Table, m: Pick<WorldMoment, 'game'>): Table {
+export function pastTable(t: Table, m: Pick<WorldMoment, 'game'> & { seq?: number }): Table {
   const state = { ...t.state, game: m.game }
   const q = makeQueries(state, t.players)
-  return { ...t, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null, lit: null }
+  const told = () => (m.seq === undefined ? m.game.chronicle : t.g.chronicle.filter((e) => e.seq <= m.seq!))
+  return { ...t, told, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null, lit: null }
 }
 
 /** Changes whenever the past has something new for a panel: a chronicle event, money moved, a turn, an Undo. */

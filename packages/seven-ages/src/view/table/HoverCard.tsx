@@ -35,6 +35,7 @@ import { ageOfEmpire, greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, Leader, Religion, Unit } from '../../types.ts'
 import { Fragment, type ReactNode } from 'react'
 import { coastOf } from '../../engine/coasts.ts'
+import { AreaBattles } from './battleMap.tsx'
 import { BalanceLines, StrengthLine } from './valueModes.tsx'
 import { ink, stackContents, stacksIn } from '../MapPieces.tsx'
 import { forestViews, holderOf, holderSees, resourceAsleep, terrainNow, turnedFrom } from '../landNow.ts'
@@ -303,6 +304,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
       )}
       {t.mode === 'strength' && <StrengthLine t={t} area={area} />}
       {t.mode === 'balance' && <BalanceLines t={t} area={area} />}
+      {t.mode === 'battles' && <AreaBattles t={t} area={area} inline={inline} />}
       <AreaConflict t={t} area={area} />
       {turned && g.climateCollapsed && <div className="text-lime-300">Counts as {terrainNow(g, a)} since the climate collapsed</div>}
       {forestViews(g, a).map((v) => (

@@ -7,7 +7,7 @@
 //   (&view=grid, &view=oldGrid, &view=map or &view=globe picks the grid map, its earlier shapes, the outlined map or the globe; left out, as the device would; &gridZoom=6 zooms it in)
 //
 // Scenes: table, markers, start (two or more cards that can start, none picked), build, setup, undone-setup (a set-up build an Undo gave back, one start area held by another player's stack), move, area (a move out of a disordered area with a mixed stack, for its details), land (forest, grain and oil held by empires of several ages), income (that, with cities, a Populist, a temple, a desert and disorder, for the income by area), arrows (planned moves by land and by sea, for their lines), disorder (moves sent, two areas whose disorder can still be removed), attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, combat-start (that before any unit is picked, over a city and a fort, with disorder and elites; &many gives both sides seven kinds of unit), trade, tradePartner, upkeep, civilise, urbanise (areas to build in, two of them fertile), heresy (Heresy in hand, empires of three faiths and of none), place (a Forum to put in one of several areas), adopt-autocracy, discard-autocracy, half-price (marker placement, the viewer's empires Democracies that lost an area last turn), stacks,
-// leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), past (eleven turns, for the Empire history panel), live (the others are computers and play on by themselves from turn 4, for their moves shown as they happen; &auto also plays the viewer; &case=E41-1a plays that case of ../effects/specials/costs.cases.ts instead, as the first other seat's moves), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, values (those with governments, levels, blue artefacts, cities and forts, for the maps that show them), progress (fourteen empires on the Progress track; &crowded, &early), busy, busy-far, history (seven turns on the History map), battles (the same on the Battles map), past (eleven turns, for the Empire history panel), live (the others are computers and play on by themselves from turn 4, for their moves shown as they happen; &auto also plays the viewer; &case=E41-1a plays that case of ../effects/specials/costs.cases.ts instead, as the first other seat's moves), ahead-act and ahead-markers (a note for an empire's next turn, being written and shown again). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -28,7 +28,7 @@ import { startAge } from '../src/engine/start.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { christianityTargets } from '../src/engine/powers.ts'
 import { newGame, play } from '../src/testing.ts'
-import type { AreaId, BuildPlanPart, GameAction } from '../src/types.ts'
+import type { AreaId, BuildPlanPart, ChronicleEvent, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { COLOURS as COUNTER_COLOURS, SHADES } from '../src/data/units.ts'
 import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
@@ -149,6 +149,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   busy,
   'busy-far': busy,
   history: (s) => s.game.turn >= 8,
+  battles: (s) => s.game.turn >= 8 && s.game.step.kind === 'civilise',
   past: (s) => s.game.turn >= 12 && s.game.step.kind === 'flip',
 }
 
@@ -352,6 +353,14 @@ if (scene === 'realms' || scene === 'values' || scene === 'stripes' || scene ===
     if (i % 3 !== 2) e.cardArtefacts.push(faith.id)
   })
   for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
+}
+// Battles scene: battles of earlier turns beside those the bot fought, some areas fought over more than once, one at sea and one against a kingdom.
+if (scene === 'battles') {
+  const g = state.game
+  const ids = Object.keys(g.empires)
+  const where = ['asiaMinor', 'egypt', 'rome', 'gaul', 'persia', 'asiaMinor', 'greece', 'easternMediterranean', 'egypt', 'palestine', 'asiaMinor'].filter((id) => g.map.areas.some((x) => x.id === id))
+  const fought = where.map((area, i): ChronicleEvent => ({ ...g.chronicle[0], seq: -100 + i, turn: 1 + Math.floor((i * 7) / where.length), kind: 'battle', text: 'A battle.', empires: i === 3 ? [ids[3]] : [ids[i % 5], ids[(i * 2 + 1) % 5 === i % 5 ? 5 : (i * 2 + 1) % 5]], areas: [area], data: { winner: i === 6 ? null : i % 3 ? 'active' : 'defender', losses: { active: i % 3, defender: 1 + (i % 4) } } }))
+  g.chronicle = [...fought, ...g.chronicle].sort((a, b) => a.turn - b.turn)
 }
 // Values scene: on the realms, governments, levels apart, blue artefacts on the track, forts, cities, disorder and stacks of several units, for the Income, Development, Governments, Strength and Balance maps.
 if (scene === 'values') {
@@ -827,12 +836,13 @@ async function script() {
       await wait(150)
     }
   }
-  if (scene === 'history') {
+  if (scene === 'history' || scene === 'battles') {
+    const mode = scene === 'history' ? 'History' : 'Battles'
     const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
     // A phone's mode bar is folded at first.
-    if (!button('History')?.hasAttribute('aria-pressed')) click(document.querySelector('[title="Map view, mode and layers"]'))
+    if (!button(mode)?.hasAttribute('aria-pressed')) click(document.querySelector('[title="Map view, mode and layers"]'))
     await wait(200)
-    click([...document.querySelectorAll('[aria-label="Map mode"] button')].find((b) => b.textContent === 'History'))
+    click([...document.querySelectorAll('[aria-label="Map mode"] button')].find((b) => b.textContent === mode))
   }
   if (scene === 'goals') {
     click(document.querySelector('button[aria-label^="Open the orders"]'))

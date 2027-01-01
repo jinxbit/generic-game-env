@@ -67,6 +67,7 @@ import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { RULES_NOTES, takeOnRules, UPDATES_FROM } from './engine/rulesUpdates.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
+import { playedText } from './playedCard.ts'
 import type { ActionKind, AnnalEntry, AnnalMeta, AreaState, EmpireId, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
@@ -1362,7 +1363,9 @@ const PHASE_LABEL: Record<string, string> = {
 
 function describe(action: GameAction, before: GameState, after: GameState): ActionDescription {
   const who = before.players.find((p) => p.id === action.playerId)?.displayName ?? action.playerId
-  const events = after.game.lastEvents
+  const since = before.game.chronicle.at(-1)?.seq ?? 0
+  const plays = new Map(after.game.chronicle.slice(after.game.chronicle.findLastIndex((e) => e.seq <= since) + 1).filter((e) => e.kind === 'event').map((e) => [e.text, playedText(e)]))
+  const events = after.game.lastEvents.map((x) => plays.get(x) ?? x)
   const head = events.length ? events.join(' ') : `${who}: ${action.type.toLowerCase().replace(/_/g, ' ')}.`
   const area = (id: string) => before.game.map.areas.find((x) => x.id === id)?.name ?? id
   const redacted =

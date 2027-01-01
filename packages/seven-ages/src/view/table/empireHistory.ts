@@ -14,6 +14,7 @@
 // No React, no I/O.
 
 import type { HarvestLine } from '../../engine/harvest.ts'
+import { playedText } from '../../playedCard.ts'
 import type { AreaId, ChronicleEvent, Empire, EmpireId, GameData } from '../../types.ts'
 import { changesText, type WorldMoment } from './worldHistory.ts'
 
@@ -266,5 +267,5 @@ export function told(e: ChronicleEvent, id: EmpireId, name: (id: EmpireId) => st
     const [r] = tradesOf([e], id)
     if (r) return `Trade with ${r.other === 'deck' ? 'distant lands' : name(r.other)}: ${r.outcome === 'won' ? 'gained the most' : r.outcome === 'lost' ? 'the other side gained more' : 'even'}${r.levels ? `, ${count(r.levels, 'level')}` : ''}.`
   }
-  return e.text
+  return playedText(e)
 }

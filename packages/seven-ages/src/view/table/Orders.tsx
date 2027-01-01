@@ -19,6 +19,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { cardOf, eventOnCard } from '../../playedCard.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
@@ -401,7 +402,8 @@ function ReactionFlow({ t }: { t: Table }) {
   const source = base.artefact ? null : infiltratedEmpire(t.g, base)
   const told = cardById(source && top === base ? source.cardId : top.cardId)
   const summary = eventSummary(told)
-  const played = `${playName(base)}${source ? ` for ${ev(source.cardId)}` : ''}`
+  // Which card, by its empire: another of the same name may follow one that was cancelled.
+  const played = `${base.artefact ? `${playName(base).slice(0, -1)}, ${cardOf(base.cardId)})` : eventOnCard(base.cardId)}${source ? ` for ${eventOnCard(source.cardId)}` : ''}`
   const choice = playedChoice(t.ctx, base)
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
@@ -414,7 +416,7 @@ function ReactionFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${played}${target ? ` on ${target}` : ''}${choice ? ` (${choice})` : ''}.` : base.artefact ? undefined : <>{source && <span {...cardHover(t, source.cardId)}><strong className="font-medium text-amber-100">{told.event.name}</strong>, on the {source.name}’ card: </span>}{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{told.event.text}{choice && <span className="mt-1 block text-neutral-300">Chosen: <strong className="font-medium text-amber-100">{choice}</strong></span>}</>}>
-        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'changed it with' : 'cancelled with') : 'played'} {r.plays.length > 1 ? ev(top.cardId) : played}
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'changed it with' : 'cancelled with') : 'played'} {r.plays.length > 1 ? eventOnCard(top.cardId) : played}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -595,7 +597,7 @@ function artefactAsks(t: Table, c: ArtefactChoice): { question: string; sub?: st
     case 'climate':
       return { question: `Halve the income of ${who} for the climate?`, sub: `The climate clock is at ${t.g.climateClock}. Two halved Productions in a row push the collapse back.` }
     case 'censure': {
-      const about = c.event ? `${cardById(c.event.cardId).event.name}, played by ${t.name(c.mover)}` : `${who} for the units in other empires’ areas`
+      const about = c.event ? `${eventOnCard(c.event.cardId)}, played by ${t.name(c.mover)}` : `${who} for the units in other empires’ areas`
       if (c.ask === 'call') return { question: `Call a vote of the United Nations on ${about}?`, sub: 'Every other player must agree; if one doesn’t, you lose 1 glory.' }
       if (c.ask === 'vote') return { question: `Censure ${about}?`, sub: 'It takes every vote.' }
       return { question: `The United Nations censure ${c.event ? 'your card' : 'your empire'}: accept?`, sub: c.event ? `Accepting stops ${about}.` : 'Accepting sends the units back to the last area of yours they left, and none may end in another empire’s area for the rest of this action.' }

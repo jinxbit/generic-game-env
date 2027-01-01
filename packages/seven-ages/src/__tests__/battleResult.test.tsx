@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { eventOnCard } from '../playedCard.ts'
 import { simplestMove } from '../bots.ts'
 import type { GameState } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
@@ -116,10 +117,10 @@ describe('battle result', () => {
     const r = render(<GameView {...props(before)} />)
     act(() => r.rerender(<GameView {...props(withCards)} />))
     const board = within(screen.getByRole('dialog', { name: /Result of the battle/ }))
-    expect(board.getByText('Trained Bands').parentElement?.textContent).toBe(`Trained Bands · played by ${after.players[0].displayName} on Zhou, before round 2`)
+    expect(board.getByText(eventOnCard(1106)).parentElement?.textContent).toBe(`${eventOnCard(1106)} · played by ${after.players[0].displayName} on Zhou, before round 2`)
     const numbered = within(board.getByRole('region', { name: 'Cards played' })).getByRole('list')
     expect(numbered.tagName).toBe('OL')
-    expect([...numbered.children].map((c) => c.querySelector('strong')?.textContent)).toEqual(['Trained Bands', 'Outflank'])
+    expect([...numbered.children].map((c) => c.querySelector('strong')?.textContent)).toEqual([eventOnCard(1106), expect.stringMatching(/^Outflank \(.+ card\)$/)])
     expect(board.getByText('Round 2: Zhou total 16 instead of 13. Zhou won the round; without the card it would have been a draw.')).toBeTruthy()
     expect(board.getByText('No effect: no held-back units were sent round the flank.')).toBeTruthy()
   })
@@ -138,7 +139,7 @@ describe('battle result', () => {
     const r = render(<GameView {...props(before)} />)
     act(() => r.rerender(<GameView {...props({ ...after, game: { ...after.game, chronicle } })} />))
     const board = within(screen.getByRole('dialog', { name: /Result of the battle/ }))
-    expect(board.getByText('Reserves Forward!').parentElement?.textContent).toContain('after round 1')
+    expect(board.getByText(eventOnCard(1020)).parentElement?.textContent).toContain('after round 1')
     expect(board.getByText(fled, { exact: false }).textContent).toBe(`After round 1: ${fled}`)
   })
 
@@ -151,7 +152,7 @@ describe('battle result', () => {
       { ...line, seq: 4, kind: 'event', text: 'Trained Bands: +1 front and support for the infantry.' },
       { ...line, seq: 5, kind: 'battle', text: 'Battle of Honan.', data: {} },
     ]
-    expect(battleCardLines(chronicle[4], chronicle)).toMatchObject([{ name: 'Trained Bands', player: 'p2', lines: ['+1 front and support for the infantry.', 'What it changed was not recorded for this battle.'], changed: 'unknown' }])
+    expect(battleCardLines(chronicle[4], chronicle)).toMatchObject([{ name: eventOnCard(1106), player: 'p2', lines: ['+1 front and support for the infantry.', 'What it changed was not recorded for this battle.'], changed: 'unknown' }])
   })
 
   it('a phone has a Combat tab, that opens the result of a battle again', () => {

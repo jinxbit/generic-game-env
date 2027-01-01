@@ -19,6 +19,7 @@ import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, a
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import { worldPack } from '../chronicleWorldPack.ts'
 import type { GameState } from '../rules.ts'
+import { playedText } from '../playedCard.ts'
 import type { GameAction, PlayerId } from '../types.ts'
 import type { ChronicleChatLine } from '@game-platform/sdk'
 import { entityDirectory } from '../chronicleIndex.ts'
@@ -295,7 +296,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
         <ul className="max-h-48 list-disc overflow-auto pl-5 text-xs text-neutral-300">
           {since.map((e) => (
             <li key={e.seq}>
-              #{e.seq} · turn {e.turn} · {e.text}
+              #{e.seq} · turn {e.turn} · {playedText(e)}
             </li>
           ))}
         </ul>

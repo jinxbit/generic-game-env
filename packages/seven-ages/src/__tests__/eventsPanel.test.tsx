@@ -57,7 +57,7 @@ describe('the Events panel', () => {
     expect(ctx.g.areas.greece.disordered).toBe(true)
     render(<EventsPanel t={t} />)
     expect(entry('Barracks Revolt')).toContain(`${t.name('p1')} played it on the Magyars${t.name('p2')} turned it on the Zhou (Chou) with Blowback.`)
-    expect(entry('Blowback')).toContain(`Took over ${t.name('p1')}’s Barracks Revolt and turned it from the Magyars to the Zhou (Chou).`)
+    expect(entry('Blowback')).toContain(`Took over ${t.name('p1')}’s Barracks Revolt (Incas card) and turned it from the Magyars to the Zhou (Chou).`)
   })
 
   it('leaves the first target when the Blowback was cancelled itself', () => {

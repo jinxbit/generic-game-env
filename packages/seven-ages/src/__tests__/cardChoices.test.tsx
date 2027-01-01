@@ -3,6 +3,7 @@
 // tray), Destiny events, and Civilise events with the targets the rules
 // accept — and a Civilise plan that survives an event played meanwhile.
 
+import { eventOnCard } from '../playedCard.ts'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -278,7 +279,7 @@ describe('cards from the Orders panel', () => {
     render(view(s, other, []))
     const from = `on the ${s.game.empires[flood].name}’ card`
     const name = s.players.find((p) => p.id === me)!.displayName
-    expect(screen.getByText(`${name} played Infiltration for Flood on Egypt. Answer it?`)).toBeTruthy()
+    expect(screen.getByText(`${name} played ${eventOnCard(infiltration)} for ${eventOnCard(CE_ID_BASE + 63)} on Egypt. Answer it?`)).toBeTruthy()
     expect(document.body.textContent).toContain(`Flood, ${from}: `)
     expect(document.body.textContent).toContain(cardById(CE_ID_BASE + 63).event.text)
     expect(document.body.textContent).not.toContain(cardById(infiltration).event.text)

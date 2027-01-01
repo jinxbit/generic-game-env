@@ -7,6 +7,7 @@ import { cardById } from '../data/cards/index.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13 } from '../data/cards/ce/events.ts'
 import { UNIT_TYPES } from '../data/units.ts'
+import { eventOnCard } from '../playedCard.ts'
 import { CE_EVENT_EFFECTS_V12 } from '../engine/cardEventsReact.ts'
 import type { BattleCard, ChronicleEvent, ConflictRound, PlayerId } from '../types.ts'
 
@@ -148,18 +149,18 @@ export function battleCardLines(event: Pick<ChronicleEvent, 'seq' | 'data'>, chr
   if (!d.cards) return fromChronicle(event.seq, chronicle)
   const rounds = d.rounds ?? []
   return d.cards.map((p, i): BattleCardLine => {
-    const name = eventName(p.cardId)
+    const name = eventOnCard(p.cardId)
     const line = { cardId: p.cardId, name, player: p.player, on: p.side ? names[p.side] : null, when: p.onRetreat ? 'as a side retreated' : `${afterRound(p) ? 'after' : 'before'} round ${p.round}` }
     if (p.answers !== undefined) {
-      const what = eventName(p.answers)
+      const what = eventOnCard(p.answers)
       if (p.cancelled) return { ...line, lines: ['No effect: it was cancelled.'], changed: 'no' }
       return { ...line, lines: [p.changes ? `Changed ${what}.` : `Cancelled ${what}.`], changed: 'yes' }
     }
     if (p.cancelled) {
       const by = d.cards!.slice(i + 1).find((x) => x.answers === p.cardId && !x.changes && !x.cancelled)
-      return { ...line, lines: [`No effect: cancelled${by ? ` by ${eventName(by.cardId)}` : ''}.`], changed: 'no' }
+      return { ...line, lines: [`No effect: cancelled${by ? ` by ${eventOnCard(by.cardId)}` : ''}.`], changed: 'no' }
     }
-    const lines = p.text ? [plain(p.text, name)] : []
+    const lines = p.text ? [plain(p.text, eventName(p.cardId))] : []
     const turned = (p.without ?? []).flatMap((w) => {
       const r = rounds.find((x) => x.round === w.round)
       return (r && roundLine(w, r, names)) ?? []
@@ -196,10 +197,10 @@ function fromChronicle(seq: number, chronicle: readonly ChronicleEvent[]): Battl
     }
     const played = data.cancels ?? data.changes ?? data.cardId
     if (battleEvent(played)) {
-      const name = eventName(data.cardId)
+      const name = eventOnCard(data.cardId)
       const cancelled = out.some((x) => x.lines[0] === `Cancelled ${name}.`)
-      const did = data.cancels !== undefined ? `Cancelled ${eventName(data.cancels)}.` : data.changes !== undefined ? `Changed ${eventName(data.changes)}.` : cancelled ? 'No effect: cancelled.' : null
-      out.unshift({ cardId: data.cardId, name, player: e.players?.[0] ?? null, on: null, when: null, lines: did ? [did] : [...(text ? [plain(text, name)] : []), 'What it changed was not recorded for this battle.'], changed: cancelled ? 'no' : did ? 'yes' : 'unknown' })
+      const did = data.cancels !== undefined ? `Cancelled ${eventOnCard(data.cancels)}.` : data.changes !== undefined ? `Changed ${eventOnCard(data.changes)}.` : cancelled ? 'No effect: cancelled.' : null
+      out.unshift({ cardId: data.cardId, name, player: e.players?.[0] ?? null, on: null, when: null, lines: did ? [did] : [...(text ? [plain(text, eventName(data.cardId))] : []), 'What it changed was not recorded for this battle.'], changed: cancelled ? 'no' : did ? 'yes' : 'unknown' })
     }
     if (data.cancels === undefined && data.changes === undefined) text = null
   }

@@ -5,6 +5,7 @@
 
 import { createRandom } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
+import { eventOnCard } from '../playedCard.ts'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
@@ -423,7 +424,7 @@ describe('conflict cards (rules version 12)', () => {
     expect(c?.cards).toBeUndefined()
     expect(c?.played).toMatchObject([{ cardId: card(106), cancelled: true }, { cardId: augury, player: 'p1', answers: card(106) }])
     const lines = battleCardLines({ seq: 1, data: { rounds: [], cards: c!.played } }, [])
-    expect(lines.map((l) => l.lines)).toEqual([['No effect: cancelled by Bad Augury.'], ['Cancelled Trained Bands.']])
+    expect(lines.map((l) => l.lines)).toEqual([[`No effect: cancelled by ${eventOnCard(augury)}.`], [`Cancelled ${eventOnCard(card(106))}.`]])
     void x
   })
 

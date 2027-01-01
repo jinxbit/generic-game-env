@@ -357,7 +357,7 @@ const boot = async () => {
     if (k.startsWith('part:')) begun.add(k.slice(5))
     if (k.startsWith('out:')) { const o = await kept.get(k); if (o) done.set(o.id, o.row) }
   }
-  const late = setTimeout(() => { $('now').textContent = 'The list of rounds could not be loaded yet. Make sure you are signed in to Claude.' }, 15000)
+  const late = setTimeout(() => { $('now').textContent = window.atHome ? 'The list of rounds could not be loaded yet. Is the computer that holds it on?' : 'The list of rounds could not be loaded yet. Make sure you are signed in to Claude.' }, 15000)
   db = await window.claude?.use?.('db')
   if (!db) { $('now').textContent = 'The list of rounds could not be loaded. Open this page signed in to Claude.'; clearTimeout(late); return }
   let a = false, b = false

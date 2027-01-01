@@ -699,6 +699,10 @@ A file put beside the page reloads the pages that are open. To give an open page
 documents the build leaves in `programs-<commit>/` to the collection `programs`, the pieces first, and then add a round
 with `code: 'round-<commit>.js'`. A round whose program doesn't load is passed over and tried again every three minutes.
 
+The same page can come from a computer at home, with its disk in place of the database: `node
+packages/chronicle-lab/browser/round-server.mjs <folder> [port]` (the script's top lists the folder's files; a round is
+added by writing `rounds/<id>.json`, and `import` takes in exported rounds). It has no sign-in.
+
 ### Playing a seat against it
 
 `src/training/seat.ts` lets somebody who isn't the computer player, such as

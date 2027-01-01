@@ -9,6 +9,9 @@
 // "Add all units" moves every unit out of held back at once, in the best front
 // line, and "Clear all" holds them all back again; neither sends anything:
 // Commit does (Lior, 23 Dec 2026).
+// At sea the land units aboard are on the board too, on both sides, and a ship and those it carries go in and are held back together,
+// as the rules ask (06.049); each may still stand in the front line or in support (Lior, 1 Jan 2027: the board left them out, so a
+// laden ship could not be committed at all). Under a shield stands what it carries, or that it is aboard.
 // The front line starts as the engine's own best one (bestFront) and follows
 // your clicks once you move a unit out of it; COMMIT sends `front` only then.
 // Shields show each unit's front and support as it counts here (commitValues:
@@ -64,12 +67,23 @@ import { useKeyHints } from '../keyHints.tsx'
 
 type Zone = 'front' | 'support' | 'held'
 
-/** Units in `ids` grouped by what they look like (type, counter set, values — as they count here when `valueOf` is given). */
-function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: number } = statsOf): Unit[][] {
+/** What is told under a unit's shield in a battle at sea: what it carries, or that it is aboard a ship. */
+const lading = (u: Unit, all: Record<UnitId, Unit>): string => {
+  if (u.aboard) return 'aboard'
+  const n = Object.values(all).filter((x) => x.aboard === u.id).length
+  return n ? `carries ${n}` : ''
+}
+
+function Lading({ text }: { text: string }) {
+  return text ? <span className="block text-center text-[10px] text-neutral-300">{text}</span> : null
+}
+
+/** Units in `ids` grouped by what they look like (type, counter set, what `note` tells of them, values — as they count here when `valueOf` is given). */
+function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: number } = statsOf, note: (u: Unit) => string = () => ''): Unit[][] {
   const out: Unit[][] = []
   for (const u of units) {
     const s = valueOf(u)
-    const hit = out.find((g) => g[0].type === u.type && g[0].set === u.set && valueOf(g[0]).front === s.front && valueOf(g[0]).support === s.support)
+    const hit = out.find((g) => g[0].type === u.type && note(g[0]) === note(u) && g[0].set === u.set && valueOf(g[0]).front === s.front && valueOf(g[0]).support === s.support)
     if (hit) hit.push(u)
     else out.push([u])
   }
@@ -117,7 +131,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
   const retreatTo = retreatPlan.at === at ? retreatPlan.to : (againRetreat?.to ?? {})
   // Esc minimises the board: the table's hotkey registry (TopBar.tsx).
   const mine = c ? ([c.active, c.defender].find((x) => x.player === t.me && !x.ready) ?? null) : null
-  const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
+  const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id)) : []), [c, mine, t.g.units])
   // A battle just fought: its result stays up until closed (before any next battle's board).
   const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
   // A card asked for first (a window before a round or a retreat, a reaction): the board asks that alone meanwhile.
@@ -135,13 +149,24 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
   const zoneOf = (id: UnitId): Zone => (!draft.committed.includes(id) ? 'held' : front.includes(id) ? 'front' : 'support')
   const preview = committing && t.me ? previewCommit(t.ctx, t.me, draft.committed, draft.front ?? undefined) : null
   const choices = committing && t.me ? commitChoices(t.ctx, t.me) : null
+  const note = (u: Unit) => lading(u, t.g.units)
+  /** The unit and those that are sent in, or held back, with it: a ship and the units it carries (before rules version 54 the ship may go alone). */
+  const together = (u: Unit, sending: boolean): UnitId[] => {
+    const ship = u.aboard ?? u.id
+    const all = free.filter((x) => x.id === ship || x.aboard === ship).map((x) => x.id)
+    if (t.g.printedCombat) return all
+    return sending ? [...new Set([ship, u.id])].filter((id) => all.includes(id)) : u.aboard ? [u.id] : all
+  }
   const step = (u: Unit) => {
     const z = zoneOf(u.id)
     if (z === 'held') {
-      const committed = [...draft.committed, u.id]
-      setPlan({ ...draft, committed, front: draft.front ? [...draft.front, u.id] : null })
+      const more = together(u, true).filter((id) => !draft.committed.includes(id))
+      setPlan({ ...draft, committed: [...draft.committed, ...more], front: draft.front ? [...draft.front, ...more] : null })
     } else if (z === 'front') setPlan({ ...draft, front: front.filter((x) => x !== u.id) })
-    else setPlan({ ...draft, committed: draft.committed.filter((x) => x !== u.id), front: draft.front ? draft.front.filter((x) => x !== u.id) : front.filter((x) => x !== u.id) })
+    else {
+      const back = together(u, false)
+      setPlan({ ...draft, committed: draft.committed.filter((x) => !back.includes(x)), front: front.filter((x) => !back.includes(x)) })
+    }
   }
   const cp = cardPlan.at === at ? cardPlan : { at, kamikaze: false, outflank: false, force: [], reinforce: null }
   const reinforce = cp.reinforce ? (choices?.reinforce.find((r) => r.from === cp.reinforce) ?? null) : null
@@ -178,11 +203,12 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
       <div data-key-row={z === 'front' ? 0 : z === 'support' ? 1 : 3} className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
         <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
         <div className="flex flex-wrap gap-1.5">
-          {groups(units, valueOf).map((g) => {
+          {groups(units, valueOf, note).map((g) => {
             const st = valueOf(g[0])
             return (
               <button key={g[0].id} type="button" data-key-corner onClick={() => step(g[0])} className="relative rounded hover:brightness-110" title={z === 'held' ? 'Commit one (to the front line)' : z === 'front' ? 'Move one to support' : 'Hold one back'}>
                 <UnitShield type={g[0].type} set={g[0].set} front={st.front} support={st.support} role={z === 'held' ? undefined : z} />
+                <Lading text={note(g[0])} />
                 {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-xs font-bold text-white ring-1 ring-neutral-600">{g.length}×</span>}
               </button>
             )
@@ -197,7 +223,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
     // I Spy! (c81): the side holding it sees this card before committing.
     const spied = !me && choices?.spyCard === side.card
     const card = (me || spied) && side.card ? cardById(side.card) : null
-    const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard)
+    const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId)
     const leaders = Object.values(t.g.leaders).filter((l) => l.area === c.area && l.empireId === side.empireId)
     return (
       <div className={`flex flex-col gap-2 rounded-lg border p-2 ${practice && me ? 'max-md:order-first' : ''} ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
@@ -244,7 +270,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
           </>
         ) : (
           <div className="flex flex-wrap gap-1">
-            {groups(troops.filter((u) => !side.setAside.includes(u.id))).map((g) => {
+            {groups(troops.filter((u) => !side.setAside.includes(u.id)), statsOf, note).map((g) => {
               // Sun of Austerlitz (c67): click an enemy unit to name it (up to 3).
               const forcing = !me && choices?.force && committing
               const named = g.filter((u) => cp.force.includes(u.id)).length
@@ -262,6 +288,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
                   ) : (
                     <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} />
                   )}
+                  <Lading text={note(g[0])} />
                   {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-xs font-bold text-white ring-1 ring-neutral-600">{g.length}×</span>}
                   {named > 0 && <span className="absolute -right-1 -bottom-1 rounded-full bg-amber-500 px-1 text-[10px] font-bold text-neutral-950">{named}</span>}
                 </span>

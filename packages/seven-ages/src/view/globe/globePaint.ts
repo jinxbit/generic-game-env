@@ -25,6 +25,9 @@ function realmOf(p: MapProps, game: GameData | undefined, id: AreaId): string | 
   return h && (h === 'kingdom' || game?.empires[h]) ? h : null
 }
 
+/** Darkened while others are lit (`dimOthers`). */
+const darkened = (p: MapProps, id: AreaId) => Boolean(p.dimOthers && p.selected !== id && !p.highlight?.includes(id) && !p.dimmed?.includes(id))
+
 /** One fill per owner of the mesh. */
 export function fillsOf(m: GlobeMesh, p: MapProps): Fill[] {
   const { game } = p
@@ -49,7 +52,7 @@ export function fillsOf(m: GlobeMesh, p: MapProps): Fill[] {
     const tone = p.shade?.[id]
     if (tone) over(SHADE[tone].fill, SHADE[tone].opacity)
     if (faded.has(id)) over(FADED, 0.7)
-    if (p.dimOthers && p.selected !== id && !p.highlight?.includes(id) && !p.dimmed?.includes(id)) over(FADED, 0.6)
+    if (darkened(p, id)) over(FADED, 0.6)
     return fill
   })
 }
@@ -84,6 +87,8 @@ export function linesOf(m: GlobeMesh, p: MapProps): Segment[] {
     }
   }
   const rivers: Edge[] = []
+  // A line between two darkened areas is darkened with them, as on the flat maps.
+  const lit = (a: AreaId, b: AreaId) => (darkened(p, a) && darkened(p, b) ? 0.3 : 1)
   for (const e of m.edges) {
     const [a, b] = name(e)
     const [ka, kb] = [kind.get(a), kind.get(b)]
@@ -97,15 +102,15 @@ export function linesOf(m: GlobeMesh, p: MapProps): Segment[] {
     else if (ka === 'land' || kb === 'land') edge(e, '#0b1220', 1.2, 0.9)
     // Two seas that touch here but are no neighbours in the game (the printed map's edges run through the oceans): a wall.
     else if (!border) edge(e, '#0b1220', 3.2, 0.85)
-    else edge(e, '#bae6fd', 1, 0.45)
+    else edge(e, '#bae6fd', 1, 0.45 * lit(a, b))
     if (border?.river) rivers.push(e)
   }
-  for (const e of rivers) edge(e, RIVER_EDGE, 3.6)
-  for (const e of rivers) edge(e, RIVER_COLOUR, 2)
+  for (const e of rivers) edge(e, RIVER_EDGE, 3.6, lit(...name(e)))
+  for (const e of rivers) edge(e, RIVER_COLOUR, 2, lit(...name(e)))
   for (const b of map.borders) {
     if (!b.arrow && !b.canal) continue
     const gap = narrowest(m, b.a, b.b)
-    if (gap) path(greatCircle(...gap), b.canal ? '#facc15' : '#e5e7eb', b.canal ? 3 : 2, b.canal ? 'solid' : 'dash')
+    if (gap) path(greatCircle(...gap), b.canal ? '#facc15' : '#e5e7eb', b.canal ? 3 : 2, b.canal ? 'solid' : 'dash', lit(b.a, b.b))
   }
 
   // Each empire's land outlined in its colour; where two meet, the line is dashed in both.

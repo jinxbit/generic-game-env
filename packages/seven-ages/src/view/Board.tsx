@@ -719,6 +719,8 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
   // Water striped in the holder's colour (mixing the two read as land: orange into blue made brown), with a thick edge in it (HeldSeaLine).
   const seaHolders = political && game ? [...new Set(map.areas.filter((a) => a.kind !== 'land' && inRealm(a.id)).map((a) => `${a.kind}|${game.areas[a.id]!.heldBy}`))] : []
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
+  /** What runs between two areas (a river, a sea border, a crossing) is darkened with them, but not along an area that stays lit (Lior, 1 Jan 2027: the rivers outshone a highlighted list). */
+  const quiet = (l: { a: AreaId; b: AreaId }) => faded(l.a) && faded(l.b)
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -890,7 +892,7 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
       {/* The rivers' dark edges, all before the first river, so none cuts into one it joins. */}
       {map.borders.map((b, i) => {
         const edge = b.river && !b.wrap ? (edges?.[`${b.a}|${b.b}`] ?? edges?.[`${b.b}|${b.a}`]) : undefined
-        return edge ? <path key={`bed-${i}`} d={edge} stroke={RIVER_EDGE} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" /> : null
+        return edge ? <path key={`bed-${i}`} d={edge} opacity={quiet(b) ? 0.3 : undefined} stroke={RIVER_EDGE} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" /> : null
       })}
       {map.borders.map((b, i) => {
         const a = pos.get(b.a)
@@ -900,11 +902,11 @@ function MapDrawing({ map, game, selected, picked, destination, onSelect, highli
         const stroke = b.canal ? '#facc15' : b.river ? RIVER_COLOUR : b.arrow ? '#e5e7eb' : '#475569'
         // A river on an outlined map runs along the two areas' shared edge.
         const edge = b.river ? (edges?.[`${b.a}|${b.b}`] ?? edges?.[`${b.b}|${b.a}`]) : undefined
-        if (edge) return <path key={i} data-river={i} d={edge} stroke={stroke} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+        if (edge) return <path key={i} data-river={i} d={edge} opacity={quiet(b) ? 0.3 : undefined} stroke={stroke} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
         // A crossing or canal spans the narrowest gap between the two areas.
         const link = !b.river ? (links?.[`${b.a}|${b.b}`] ?? links?.[`${b.b}|${b.a}`]) : undefined
-        if (link) return <path key={i} d={link} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />
-        return <line key={i} x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={b.river || b.canal ? 3 : 1.5} strokeDasharray={b.arrow ? '6 4' : undefined} opacity={0.8} />
+        if (link) return <path key={i} d={link} opacity={quiet(b) ? 0.3 : undefined} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />
+        return <line key={i} x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={b.river || b.canal ? 3 : 1.5} strokeDasharray={b.arrow ? '6 4' : undefined} opacity={quiet(b) ? 0.25 : 0.8} />
       })}
       {fronts && fronts.length > 0 && (
         <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">

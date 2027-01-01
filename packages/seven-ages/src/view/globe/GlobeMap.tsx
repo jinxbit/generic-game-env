@@ -294,7 +294,7 @@ function GlobeDrawing(props: MapProps) {
   const queued = useRef(false)
 
   const fills = useMemo(() => fillsOf(mesh, props), [mesh, map, game, props.political, props.contents, props.tint, props.muted, props.shade, props.fade, props.dimOthers, props.selected, props.highlight, props.dimmed]) // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => linesOf(mesh, props), [mesh, map, game, props.political, props.contents, layers, props.rings, props.selected, props.highlight, props.mergeHighlight, props.dimmed, props.picked, props.destination, props.arrows, props.fronts, props.outlined]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => linesOf(mesh, props), [mesh, map, game, props.political, props.contents, layers, props.rings, props.selected, props.highlight, props.mergeHighlight, props.dimmed, props.dimOthers, props.picked, props.destination, props.arrows, props.fronts, props.outlined]) // eslint-disable-line react-hooks/exhaustive-deps
   const moves = useMemo(() => (props.arrows ?? []).map((ar) => movePath(mesh, [ar.from, ...ar.path])), [mesh, props.arrows])
   const pins = useMemo(() => {
     const named = (id: AreaId) => Boolean(props.political && game?.areas[id]?.heldBy && game.areas[id].heldBy !== 'kingdom' && map.areas.find((a) => a.id === id)?.kind === 'land') || Boolean(props.tintNames?.[id])

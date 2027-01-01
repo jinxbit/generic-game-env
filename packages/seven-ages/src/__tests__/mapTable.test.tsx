@@ -1124,6 +1124,41 @@ describe('dark ages on the empire card', () => {
   })
 })
 
+describe('a lifted Dark age on the Progress track', () => {
+  it('marks the counter of an empire on a Dark age space only while a Scientist or a card lifts it', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const e = Object.values(s.game.empires)[0]
+    const track = (change: (g: typeof s.game) => void) => {
+      cleanup()
+      const now = structuredClone(s)
+      for (const l of Object.values(now.game.leaders)) l.types = l.types.filter((x) => x !== 'scientist')
+      for (const x of Object.values(now.game.empires)) x.level = x.id === e.id ? 7 : 8
+      change(now.game)
+      render(<GameView state={now} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={s.pendingPlayerIds[0]} submitting={false} onAction={() => {}} platform={platform} />)
+      fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+      return screen.getAllByLabelText('Progress track')[0]
+    }
+    const marked = (el: HTMLElement) => within(el).queryAllByRole('button', { name: /Dark age lifted/ }).map((b) => b.getAttribute('aria-label'))
+
+    const plain = track(() => {})
+    expect(marked(plain)).toEqual([])
+    expect(within(plain).queryByText('Dark age lifted')).toBeNull()
+
+    // Enlightenment lifts every dark age; the empires on level 8 aren't in one.
+    const light = track((g) => { g.progressMods = { turn: g.turn, light: true } as typeof g.progressMods })
+    expect(marked(light)).toEqual([expect.stringMatching(new RegExp(`^${e.name} .*Dark age lifted by Enlightenment$`))])
+    expect(light.querySelectorAll('button [data-dark-age-lifted]').length).toBe(1)
+    expect(within(light).getByText('Dark age lifted')).toBeTruthy()
+
+    // Last turn's card lifts nothing now.
+    expect(marked(track((g) => { g.progressMods = { turn: g.turn - 1, light: true } as typeof g.progressMods }))).toEqual([])
+  })
+})
+
 describe('the map turns to the empire whose turn it is', () => {
   it('aims at its homeland, else its capital', async () => {
     const { turnFocusArea } = await import('../view/table/EmpiresPanel.tsx')

@@ -4,6 +4,9 @@
 // Free progress does (engine/turn.ts): this turn's Fundamentalism puts every
 // empire in a dark age, and a Scientist, Eureka! or Enlightenment lets a dark
 // empire progress anyway — so the badge says whether the dark age bites now.
+// On the Progress track (./table/ProgressTrack.tsx) an empire's counter carries
+// a struck-out moon while its dark age is lifted (Lior, 1 Jan 2027: "Mark on
+// the empire tokens that the empire dark age is lifted").
 
 import { isDark } from '../data/progress.ts'
 import { leaderTypeCount } from '../engine/query.ts'
@@ -39,5 +42,17 @@ export function DarkAgeBadge({ dark, className = '' }: { dark: DarkAge; classNam
     <span className={`shrink-0 rounded px-1 text-[10px] font-semibold ${dark.lifted ? 'bg-violet-950 text-violet-300/70' : 'bg-violet-800 text-violet-50'} ${className}`} title={dark.text}>
       ☾ Dark age{dark.lifted ? ' (lifted)' : ''}
     </span>
+  )
+}
+
+/** A struck-out moon on a dark disc: this empire's dark age is lifted. Drawn, as it must read at some 10px. */
+export function DarkAgeLiftedIcon({ size, className = '' }: { size: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" className={className} data-dark-age-lifted>
+      <circle cx="6" cy="6" r="5.6" fill="#2e1065" stroke="#fff" strokeWidth="0.8" />
+      <path d="M7 1.9A4.2 4.2 0 1 0 10.1 7.9 4 4 0 0 1 7 1.9Z" fill="#ede9fe" />
+      <path d="M2.2 2.9 9.1 9.8" stroke="#2e1065" strokeWidth="2.4" />
+      <path d="M2.4 2.4 9.6 9.6" stroke="#fbbf24" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
   )
 }

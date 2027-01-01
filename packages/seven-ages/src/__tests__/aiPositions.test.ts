@@ -391,6 +391,16 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     expect(then.buryat).toBeGreaterThanOrEqual(8)
   })
 
+  // Turn 9: who stands beside a rival's best land with an army can take it a turn later. Without `prepare` one Horse archer crossed and the Spears stayed in Sicily.
+  it('the Syracusans cross to the mainland together', () => {
+    const over = (prepare: number) => {
+      WEIGHTS.prepare = prepare
+      return standing(carriedOut(at(442), 'p1'), 'Syracusans').apulia
+    }
+    expect(over(0)).toBe(1)
+    expect(over(0.5)).toBe(3)
+  })
+
   // Turn 1: scored for India, they started in West Siberia in 28 of 35 games, three turns further off, for 6 glory less a game.
   it('the Aryans start where India is in reach', () => {
     const move = chooseMove(replayed(ipad17), 'p1')

@@ -40,6 +40,7 @@ import type { MapFront } from '../fronts.ts'
 import type { MapFigure } from '../mapFigure.tsx'
 import { mixColour } from '../mixColour.ts'
 import { empireArtefacts } from './ArtefactLine.tsx'
+import { battleMap } from './battleMap.tsx'
 import type { MapMode, Table } from './context.ts'
 import { empireHover } from './EmpireTip.tsx'
 
@@ -208,8 +209,8 @@ function balanceMap(t: Table): ValueMap {
   return out
 }
 
-/** The five modes' maps; null in any other mode. */
-export function valueMap(t: Table): ValueMap | null {
+/** The maps of the five modes and of Battles (./battleMap.tsx; `battlesOf`: one empire's alone); null in any other mode. */
+export function valueMap(t: Table, battlesOf: EmpireId | null = null): ValueMap | null {
   switch (t.mode) {
     case 'income':
       return incomeMap(t)
@@ -221,13 +222,15 @@ export function valueMap(t: Table): ValueMap | null {
       return strengthMap(t)
     case 'balance':
       return balanceMap(t)
+    case 'battles':
+      return battleMap(t, battlesOf)
     default:
       return null
   }
 }
 
 /** The modes that write a figure where the units stand. */
-export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength' || mode === 'balance'
+export const isFigureMode = (mode: MapMode): boolean => mode === 'income' || mode === 'development' || mode === 'strength' || mode === 'balance' || mode === 'battles'
 
 /** "Front: Spear 2 ×2 · Support: Archer 1 · Elite markers +1", alike units together. */
 function LineUp({ s }: { s: AreaStrength }) {

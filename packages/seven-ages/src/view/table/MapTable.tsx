@@ -12,7 +12,7 @@
 // panel can move — to a dock, floating over the map, or popped out into a
 // second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
 // Political, Range, Religion, Zones (continents and regions, ./zones.tsx),
-// Income, Development, Governments, Strength and Balance (./valueModes.tsx),
+// Income, Development, Governments, Strength and Balance (./valueModes.tsx), Battles (./battleMap.tsx),
 // Contents, and History: the map as it was, ./WorldHistory.tsx) and layers colour it for the question at hand, on
 // whichever view of it is picked (outlined, grid, or the globe,
 // ../globe/GlobeMap.tsx);
@@ -75,6 +75,7 @@ import { EmpireHistoryPanel, type HistoryPick } from './EmpireHistory.tsx'
 import { GoalsPanel } from './GoalsPanel.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { CardQuestion, Orders, StartPanel } from './Orders.tsx'
+import { BattleKey } from './battleMap.tsx'
 import { groupShades, isFigureMode, ValueKey, valueMap } from './valueModes.tsx'
 import { PhoneOrders, PlanDockTarget } from './PlanDock.tsx'
 import { isNarrative, TurnNoteBox, useTurnNote } from './TurnNote.tsx'
@@ -538,6 +539,7 @@ const MODES: { id: MapMode; label: string; title?: string }[] = [
   { id: 'governments', label: 'Governments', title: 'Each empire’s government' },
   { id: 'strength', label: 'Strength', title: 'How strong the units in each area are, and what defending there adds' },
   { id: 'balance', label: 'Balance', title: 'Borders between rivals: how uneven the units on the two sides are, with their modifiers' },
+  { id: 'battles', label: 'Battles', title: 'Where battles were fought: how many, who won the last one, and how long ago' },
   // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
   { id: 'contents', label: 'Contents' },
   // The political map at any past moment, with a timeline (./WorldHistory.tsx).
@@ -951,7 +953,9 @@ function MapStage({ t, history, recap, live, api, platform, render, focus, compa
   const tint = useMemo(() => modeTint(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(drawn), [t.mode, t.rangeFrom, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
   const tintNames = useMemo(() => modeTintNames(drawn), [t.mode, t.state, drawn.g]) // eslint-disable-line react-hooks/exhaustive-deps
-  const values = useMemo(() => valueMap(drawn), [t.mode, t.state, drawn.g, drawn.view, t.me, t.computers]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Whose battles the Battles map shows; null: everyone's.
+  const [battlesOf, setBattlesOf] = useState<EmpireId | null>(null)
+  const values = useMemo(() => valueMap(drawn, battlesOf), [battlesOf, t.mode, t.state, drawn.g, drawn.view, t.me, t.computers]) // eslint-disable-line react-hooks/exhaustive-deps
   const mapView = mapViewOf(t, api)
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode, mapView), [api.layout.layers, t.mode, mapView])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
@@ -1085,7 +1089,8 @@ function MapStage({ t, history, recap, live, api, platform, render, focus, compa
           <MapModeBar t={t} api={api} history={Boolean(platform?.pastStates)} compact={compact} />
           {t.mode === 'religion' && <ReligionKey t={drawn} compact={compact} />}
           {t.mode === 'zones' && <ZoneKey t={t} compact={compact} />}
-          {values && <ValueKey key={t.mode} t={drawn} map={values} compact={compact} />}
+          {values && t.mode === 'battles' && <BattleKey t={drawn} map={values} of={battlesOf} setOf={setBattlesOf} compact={compact} />}
+          {values && t.mode !== 'battles' && <ValueKey key={t.mode} t={drawn} map={values} compact={compact} />}
           {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
           {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
         </div>

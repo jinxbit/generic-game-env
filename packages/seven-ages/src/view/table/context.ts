@@ -10,7 +10,7 @@ import type { AmbitionPeek } from './AmbitionTip.tsx'
 import type { SeatInfo } from '@game-platform/sdk/ui'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { Ctx } from '../../engine/context.ts'
-import type { ActionKind, AreaId, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
+import type { ActionKind, AreaId, ChronicleEvent, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
 import { hasGrid } from '../grid/gridLayout.ts'
 import type { BuildOptions } from '../buildOptions.ts'
 import type { MovePlan } from '../useMovePlan.ts'
@@ -36,7 +36,7 @@ export interface Lit {
   areas: AreaId[]
 }
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'contents' | 'history'
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'battles' | 'contents' | 'history'
 
 /** The mode a map opens on: Contents, what each area holds, wherever the map has a grid to write it on (Lior, 24 Dec 2026). */
 export const defaultMode = (mapId: string): MapMode => (hasGrid(mapId) ? 'contents' : 'terrain')
@@ -67,6 +67,8 @@ export interface Table {
   computers: readonly PlayerId[]
   /** This table is a past moment of the History map (./WorldHistory.tsx pastTable): nothing in it can be played, so it gives no advice. */
   past?: boolean
+  /** In a past moment: the chronicle as far as that moment, which its game doesn't carry. */
+  told?: () => ChronicleEvent[]
   /** True when the viewer may act right now. */
   myTurn: boolean
   submitting: boolean

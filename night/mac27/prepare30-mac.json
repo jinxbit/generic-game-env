@@ -1,0 +1,23 @@
+{
+  "id": "prepare30-mac",
+  "title": "Attacks prepared over several turns, first 30 turns of a full game",
+  "code": "99c94357",
+  "first": 9990001,
+  "deals": 40,
+  "players": 5,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "prepare": 0.5,
+    "rehearse": 0
+  },
+  "b": {
+    "prepare": 0,
+    "rehearse": 0
+  }
+}

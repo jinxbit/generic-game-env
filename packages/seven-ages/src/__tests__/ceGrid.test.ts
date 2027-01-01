@@ -141,7 +141,7 @@ describe('CE grid map', () => {
     const links = borderLinks(g, NOW.borders.filter((b) => land.has(b.a) && land.has(b.b)))
     const pairs = links.map((l) => [l.a, l.b].sort().join('|'))
     // Round another area, and end-on to the neighbour.
-    for (const p of ['keewatin|northwestTerritories', 'cisalpine|illyria', 'alps|gaul']) expect(pairs).toContain(p)
+    for (const p of ['keewatin|northwestTerritories', 'numidia|sahara', 'alberta|oregon']) expect(pairs).toContain(p)
     // Tile to tile, across a corner, and between areas of two squares.
     for (const p of ['malaya|siam', 'cambodia|siam', 'burma|siam', 'bengal|yunnan']) expect(pairs).not.toContain(p)
     for (const { a, b, way } of links) {
@@ -154,10 +154,12 @@ describe('CE grid map', () => {
     }
   })
 
-  it('draws north-east Africa and Palestine tile to tile, with no arms', () => {
+  it('draws Europe, north-east Africa and Palestine tile to tile, with no arms', () => {
     const land = new Set(NOW.areas.filter((a) => a.kind === 'land').map((a) => a.id))
     const borders = NOW.borders.filter((b) => land.has(b.a) && land.has(b.b))
-    const straight = ['tripolitania', 'cyrenaica', 'chad', 'sudan', 'egypt', 'palestine', 'ethiopia', 'somaliland']
+    const europe = NOW.areas.filter((a) => a.kind === 'land' && a.regions.includes('europe')).map((a) => a.id)
+    expect(europe.length).toBeGreaterThan(30)
+    const straight = [...europe, 'tripolitania', 'cyrenaica', 'chad', 'sudan', 'egypt', 'palestine', 'ethiopia', 'somaliland']
     expect(borderLinks(g, borders).filter((l) => straight.includes(l.a) || straight.includes(l.b))).toEqual([])
     // Full sides between the long tiles and their neighbours.
     for (const [a, b] of [['tripolitania', 'cyrenaica'], ['cyrenaica', 'egypt'], ['cyrenaica', 'sudan'], ['ethiopia', 'somaliland']]) expect(sharedEdge(a, b, 0.75), `${a}-${b}`).toBeGreaterThan(0)

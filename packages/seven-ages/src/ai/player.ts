@@ -1799,11 +1799,15 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
-  const sober = (hoped: number, turns: number) => (long ? (hoped + newcomer(turns)) / 2 : hoped)
+  const sober = (hoped: number, turns: number, age = 0) => {
+    const usual = newcomer(turns, age)
+    // The forecast is the same for each turn, but an empire starts small: what it promises comes later as well.
+    return long ? (hoped * (WEIGHTS.earned ? usual / (GROWN_UP * Math.max(1, turns)) : 1) + usual) / 2 : hoped
+  }
   const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
   const goesOn = () => {
     const hoped = survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
-    return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns)
+    return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn)
   }
   // With nobody to take its place it still earns what it does, or costs it: Saudi Arabia, old and without its homeland, lost 1 glory at each of its last Harvests and
   // stayed for them all, as giving it up counted as if it earned nothing (31 Dec 2026).
@@ -1859,8 +1863,19 @@ const SETTLED_BY = 10
 
 /** Glory a Harvest that empires started from turn 15 on earned over their first ten (one game of 55 turns, 29 Dec 2026). */
 const NEWCOMERS = 2.8
-/** What a new empire usually earns over so many turns. With `earned`: 162 started after turn 1 (8 full games up to turn 30, 31 Dec 2026) earned 1.9 a Harvest in their first ten turns, and 3 to 4 from then on. */
-const newcomer = (turns: number): number => (WEIGHTS.earned ? 1.9 * Math.min(TRIED, turns) + 3.3 * Math.max(0, turns - TRIED) : NEWCOMERS * turns)
+/**
+ * What an empire of so many turns usually earns over the turns ahead, a new one if nothing is said. With `earned` by what 213 empires started on turns 6 to 20 of
+ * 21 full games earned a Harvest, two by two (1 Jan 2027). With few turns left a new one is no way to better an old one that earns 1 or 2: that takes 10 to 15.
+ */
+function newcomer(turns: number, age = 0): number {
+  if (!WEIGHTS.earned) return NEWCOMERS * turns
+  let sum = 0
+  for (let t = age; t < age + turns; t++) sum += FIRST_HARVESTS[t >> 1] ?? GROWN_UP
+  return sum
+}
+const FIRST_HARVESTS = [1.4, 1.6, 2.2, 2.4, 3]
+/** What one earns a Harvest from then on (8 full games). A forecast stands for this size: 2.6 a Harvest was promised of 181 followers, and over their first ten turns 1.9 came. */
+const GROWN_UP = 3.3
 const TRIED = 10
 /** The same over the first six in games of 14 turns (1,250 starts in 77 games). */
 const NEWCOMERS_SHORT = 2.4

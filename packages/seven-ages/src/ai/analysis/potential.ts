@@ -917,7 +917,8 @@ export function forecast(ctx: Ctx, id: EmpireId, value: number, turns: number, y
   if (old && !WEIGHTS.earned) return usual * turns + STEPS * (hoped - usual * turns)
   const each = usual + (old ? STEPS : YOUNG_STEPS) * (hoped / turns - usual)
   // An old empire that earns next to nothing goes on so; from 2 a Harvest on it grows like the young ones.
-  const grows = old ? Math.min(1, Math.max(0, each - 1)) : each > 0 ? 1 : 0
+  // So do few of the poorest young ones: of 235 with under 0.5 a Harvest 70 were still there six turns later, of 2,332 with 1.5 to 2.5 two in three (1 Jan 2027).
+  const grows = Math.min(1, Math.max(0, old ? each - 1 : each / 1.5))
   return each * Math.min(NEXT, turns) + (each + grows * (GROWN - 0.5 * each)) * Math.max(0, turns - NEXT)
 }
 /**

@@ -111,6 +111,20 @@ function dealtAsGold(ctx: Ctx, id: number): boolean {
   return !(ctx.g.unconditionalGold && rule && (rule.neutral || rule.leaderless || rule.pick === 'disorderedOfLeaderlessEmpire'))
 }
 
+/**
+ * Draw cards of an opening hand. With Total history a hand that holds two age 1
+ * cards gets no more of them, from rules version 67 (RULES.md AMBIG-320).
+ */
+function drawOpening(ctx: Ctx, player: PlayerId, count: number): void {
+  const isAge1 = (id: number) => cardById(id).empire.ages.includes(1)
+  const { hand } = ctx.g.players[player]
+  const capped = ctx.opts.totalHistory && ctx.g.twoAge1Cards
+  for (let i = 0; i < count; i++) {
+    const full = capped && hand.filter(isAge1).length >= 2
+    drawInto(ctx, player, 1, full ? (id) => !isAge1(id) : undefined)
+  }
+}
+
 /** Deal hands (00.002), with Option 1's gold empires first (00.003). */
 function deal(ctx: Ctx): void {
   const g = ctx.g
@@ -124,7 +138,7 @@ function deal(ctx: Ctx): void {
       }
     }
   }
-  for (const p of ctx.seats) drawInto(ctx, p, size - g.players[p].hand.length)
+  for (const p of ctx.seats) drawOpening(ctx, p, size - g.players[p].hand.length)
   if (ctx.opts.redemption) {
     g.step = { kind: 'redemption', player: ctx.seats[0] }
     return
@@ -140,7 +154,7 @@ export function redeem(ctx: Ctx, player: PlayerId, discard: number[]): void {
   ctx.g.discard.push(...discard)
   const target = ctx.opts.enhancedStart ? 8 : 6
   const hand = ctx.g.players[player].hand
-  if (discard.length > 0) drawInto(ctx, player, Math.max(0, target - hand.length))
+  if (discard.length > 0) drawOpening(ctx, player, Math.max(0, target - hand.length))
   if (discard.length) chronicle(ctx, { kind: 'redeemed', text: `${playerName(ctx, player)} redeems ${discard.length} card${discard.length === 1 ? '' : 's'}.`, players: [player], data: { count: discard.length } })
   say(ctx, `${playerName(ctx, player)} redeems ${discard.length} card${discard.length === 1 ? '' : 's'}.`)
   const i = ctx.seats.indexOf(player)

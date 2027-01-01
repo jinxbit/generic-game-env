@@ -26,10 +26,11 @@ import { cardById } from '../../data/cards/index.ts'
 import { commitChoices } from '../../engine/conflict.ts'
 import type { Ctx } from '../../engine/context.ts'
 import type { PlayerId, UnitId } from '../../types.ts'
-import { commitments, ENEMY, leaving, mayLeave, utility, type Commitment, type Outcome, type Pair, type Side } from './model.ts'
+import { commitments, ENEMY, leaving, mayLeave, utility, worthOf, type Commitment, type Outcome, type Pair, type Side } from './model.ts'
 import { readBattle, unitsOf, type Read } from './read.ts'
-import { solveRound, type Solution } from './solve.ts'
-import { aimsOf, plainAims, pricesOf, USUAL } from './stake.ts'
+import { solveRound, withRetreats, type Solution } from './solve.ts'
+import type { Evaluator } from '../evaluate.ts'
+import { aimsOf, plainAims, pricesOf, USUAL, worthLost, type Prices } from './stake.ts'
 import { WEIGHTS } from '../weights.ts'
 import { expected } from './worth.ts'
 
@@ -42,10 +43,10 @@ export const HOPELESS = 0.1
 const MOST_PAIN = 4
 
 /** The battle as `me` sees it, and the round thought through. */
-function look(ctx: Ctx, me: PlayerId, side: Side): { read: Read; solution: Solution; hopeless: boolean } | null {
+function look(ctx: Ctx, me: PlayerId, side: Side, known?: Prices): { read: Read; solution: Solution; hopeless: boolean } | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
   if (!c) return null
-  const prices = pricesOf(ctx, c, me)
+  const prices = known ?? pricesOf(ctx, c, me)
   const plain = prices ? plainAims(prices) : { stake: USUAL, pain: ENEMY }
   // What the other side is after is not for it to know: it takes the area to be worth as much to them.
   const read = readBattle(ctx, me, [plain.stake, plain.stake])
@@ -118,6 +119,27 @@ export function leaves(ctx: Ctx, me: PlayerId, side: Side): { leave: boolean; ho
   const { read } = seen
   const outcome = fightingOn(read, side, seen.solution)
   return { leave: read.battle.sides[side].escape && utility(read.battle, side, leaving(read.battle, read.at, side)) > utility(read.battle, side, outcome), hold: outcome[side] }
+}
+
+/**
+ * What the battle is worth from the start of a round, in the judge's glory,
+ * with either side leaving where it would: the map as if all were lost, and on
+ * top the chance to hold the area and the units that live. An event card is
+ * weighed by it (../events.ts), so that none is spent on a battle it would leave
+ * the next moment (Lior, 30 Dec 2026: "why did the ai play cards in this losing
+ * fight?"). Null where the battle is beyond the model.
+ */
+export function foreseen(ctx: Ctx, me: PlayerId, ev: Evaluator): number | null {
+  const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
+  if (!c) return null
+  const side: Side = c.active.player === me && c.active.empireId !== 'kingdom' ? 0 : 1
+  const prices = pricesOf(ctx, c, me, ev)
+  const seen = prices && look(ctx, me, side, prices)
+  if (!seen) return null
+  const { battle, at } = seen.read
+  const o = withRetreats(battle, at, () => seen.solution.outcome)
+  const own = worthOf(battle.sides[side], at.free[side]) + worthOf(battle.sides[side], at.set[side])
+  return worthLost(ctx, c, me, ev) + o[side] * (prices.area - prices.single * prices.held) + prices.held * (own - o[2 + side] + ENEMY * o[3 - side])
 }
 
 /** Whether another card is likely to be better than the one it has (06.033). */

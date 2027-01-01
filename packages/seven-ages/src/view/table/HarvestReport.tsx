@@ -15,7 +15,8 @@
 //   - Standings: players ranked before and after, the glory moved earlier
 //     this turn (marked ◆), bought glory and Harvest scoring;
 //   - Empires: per player, each empire's total and under it its rows — place,
-//     its value, the best rival's, glory (+green, −red); what scored first,
+//     its value, the best rival's, glory (+green, −red), with dots for what it
+//     could pay (temples and religious sites too, Lior, 31 Dec 2026); what scored first,
 //     then dimmed what it missed; and last the glory the player bought, by the
 //     empire that paid. "By glory" puts every player's empires in one ranking
 //     instead (Lior, 24 Dec 2026: "allow ordering by glory rank"), each with
@@ -25,14 +26,19 @@
 //     it by place, how its value was made, and which tie-breaker applied.
 //
 // It reads only the 'harvest' chronicle event (engine/harvest.ts writes the
-// detail into its `data`), never live state, so it shows the same thing in
+// detail into its `data`), never live state (but for a Great Temple's hollow
+// dot, harvestMost), so it shows the same thing in
 // history review and in a redacted view as it did at the time. Older events
 // carry less (no standings before, no contests): the tabs say so.
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { templeGlory } from '../../data/artefacts.ts'
 import type { HarvestCompetitor, HarvestContest, HarvestLine } from '../../engine/harvest.ts'
 import { ordinal } from '../../engine/harvest.ts'
+import { siteReligions } from '../../engine/map.ts'
+import { greatTempleOf } from '../../engine/query.ts'
 import type { ChronicleEvent, EmpireId, GameData, GloryEntry, PlayerId } from '../../types.ts'
+import { DotRow } from '../Ambitions.tsx'
 import type { Table } from './context.ts'
 import { empireHover } from './EmpireTip.tsx'
 
@@ -389,27 +395,51 @@ function StandingsTab({ t, d }: { t: Table; d: HarvestData }) {
   )
 }
 
-/** A ranked category's scoring places as dots, the same as on the empire's card (../Ambitions.tsx): filled for the glory it took. */
-function Places({ l }: { l: HarvestLine }) {
-  if (!l.places) return null
-  const took = Math.max(0, Math.min(l.places, l.glory))
+/**
+ * The most a line could have paid at its Harvest, and why, for its dots: the
+ * places of a ranked category; for temples what 1st place among the religion's
+ * empires pays (11.016b); for religious sites every one on the map, as in the
+ * glory pop-ups (engine/harvest.ts ambitionExtras). The event doesn't keep the
+ * number of sites: the printed ones come from the map, a Great Temple's is
+ * added at the latest Harvest only, as it may be newer than an earlier one.
+ * Null for a line without dots.
+ */
+export function harvestMost(t: Table, d: HarvestData, l: HarvestLine): { most: number; why: string } | null {
+  if (l.places) return { most: l.places, why: `${l.places === 1 ? 'Only 1st place scores' : `The first ${l.places} places score`} here` }
+  if (/^temples of /.test(l.what)) {
+    const faithful = Object.keys(l.rivals ?? {}).length + 1
+    const most = templeGlory(faithful, 0)
+    return { most, why: `1st place pays ${most} with ${faithful} empire${faithful === 1 ? '' : 's'} of this religion` }
+  }
+  const religion = /^religious sites of (\w+)$/.exec(l.what)?.[1]
+  if (!religion) return null
+  const latest = harvestEvents(t.g).at(-1)?.data === d
+  const sites = t.g.map.areas.filter((a) => siteReligions(a).some((r) => r === religion) || (latest && greatTempleOf(t.ctx, a.id) === religion)).length
+  const scored = (d.lines ?? []).filter((x) => x.what === l.what).reduce((n, x) => n + x.glory, 0)
+  const most = Math.max(sites, scored)
+  return { most, why: `${most} religious site${most === 1 ? '' : 's'} on the map, 1 glory each` }
+}
+
+/** What a line could pay as dots, the same as on the empire's card (../Ambitions.tsx): filled for the glory it took. */
+function Places({ t, d, l }: { t: Table; d: HarvestData; l: HarvestLine }) {
+  const m = harvestMost(t, d, l)
+  if (!m) return null
   return (
-    <span className="ml-1 tracking-tighter whitespace-nowrap" title={`${l.places === 1 ? 'Only 1st place scores' : `The first ${l.places} places score`} here`}>
-      <span className="text-emerald-300">{'●'.repeat(took)}</span>
-      <span className="text-neutral-500">{'○'.repeat(l.places - took)}</span>
+    <span className="ml-0.5" title={m.why}>
+      <DotRow glory={l.glory} most={m.most} status="scoring" />
     </span>
   )
 }
 
 /** One category of an empire: its place, its value, the best rival's, and the glory (a dash for none). */
-function LineRow({ t, l }: { t: Table; l: HarvestLine }) {
+function LineRow({ t, d, l }: { t: Table; d: HarvestData; l: HarvestLine }) {
   const rivals = Object.values(l.rivals ?? {})
   const homeland = l.what === 'homeland'
   return (
     <tr className={l.glory === 0 ? 'text-neutral-400' : 'text-neutral-100'} data-missed={l.glory === 0 || undefined}>
       <th scope="row" className="py-0.5 pr-1 pl-2 text-left font-normal">
         {harvestLabel(t, l.what)}
-        <Places l={l} />
+        <Places t={t} d={d} l={l} />
       </th>
       {homeland ? (
         <td colSpan={3} className="px-1 py-0.5 text-right">
@@ -492,7 +522,7 @@ function EmpireRows({ t, d, e, ranked = false, bought = [] }: { t: Table; d: Har
         </tr>
       ))}
       {[...own.filter((l) => l.glory !== 0), ...own.filter((l) => l.glory === 0)].map((l, i) => (
-        <LineRow key={i} t={t} l={l} />
+        <LineRow key={i} t={t} d={d} l={l} />
       ))}
     </tbody>
   )

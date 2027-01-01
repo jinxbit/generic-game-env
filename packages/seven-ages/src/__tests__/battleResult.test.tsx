@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { eventOnCard } from '../playedCard.ts'
 import { simplestMove } from '../bots.ts'
 import type { GameState } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
@@ -116,9 +117,30 @@ describe('battle result', () => {
     const r = render(<GameView {...props(before)} />)
     act(() => r.rerender(<GameView {...props(withCards)} />))
     const board = within(screen.getByRole('dialog', { name: /Result of the battle/ }))
-    expect(board.getByText('Trained Bands').parentElement?.textContent).toBe(`Trained Bands · played by ${after.players[0].displayName} on Zhou, before round 2`)
+    expect(board.getByText(eventOnCard(1106)).parentElement?.textContent).toBe(`${eventOnCard(1106)} · played by ${after.players[0].displayName} on Zhou, before round 2`)
+    const numbered = within(board.getByRole('region', { name: 'Cards played' })).getByRole('list')
+    expect(numbered.tagName).toBe('OL')
+    expect([...numbered.children].map((c) => c.querySelector('strong')?.textContent)).toEqual([eventOnCard(1106), expect.stringMatching(/^Outflank \(.+ card\)$/)])
     expect(board.getByText('Round 2: Zhou total 16 instead of 13. Zhou won the round; without the card it would have been a draw.')).toBeTruthy()
     expect(board.getByText('No effect: no held-back units were sent round the flank.')).toBeTruthy()
+  })
+
+  it('says that a card was played after a round, and how a retreat ended the battle', () => {
+    const [before, after] = aroundBattle()
+    const battle = after.game.chronicle.findLast((e) => e.kind === 'battle')!
+    const fled = 'The Zhou retreat, losing a Spear to the pursuit (06.047).'
+    const round = { round: 1, active: { card: 1, units: ['spear'], total: 17, tactician: false }, defender: { card: 2, units: ['spear'], total: 6, tactician: false }, loser: 'defender' as const }
+    const chronicle = [
+      ...after.game.chronicle.filter((e) => e.seq < battle.seq),
+      { ...battle, seq: battle.seq - 0.5, kind: 'retreat', text: fled, data: { to: {}, pursued: 1, stranded: 0 } },
+      { ...battle, data: { rounds: [round], sides: { active: 'Persia', defender: 'Zhou' }, winner: 'active', cards: [{ cardId: 1020, player: after.players[0].id, round: 1, afterRound: true, effect: 'reservesForward', side: 'defender', text: 'Reserves Forward!: 1 unit stands again.' }] } },
+    ] as GameState['game']['chronicle']
+    const props = (s: GameState) => ({ state: s, players: s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' })), myPlayerId: s.players[0].id, submitting: false, onAction: () => {}, platform })
+    const r = render(<GameView {...props(before)} />)
+    act(() => r.rerender(<GameView {...props({ ...after, game: { ...after.game, chronicle } })} />))
+    const board = within(screen.getByRole('dialog', { name: /Result of the battle/ }))
+    expect(board.getByText(eventOnCard(1020)).parentElement?.textContent).toContain('after round 1')
+    expect(board.getByText(fled, { exact: false }).textContent).toBe(`After round 1: ${fled}`)
   })
 
   it('a battle fought before its cards were recorded shows them from the chronicle', () => {
@@ -130,7 +152,7 @@ describe('battle result', () => {
       { ...line, seq: 4, kind: 'event', text: 'Trained Bands: +1 front and support for the infantry.' },
       { ...line, seq: 5, kind: 'battle', text: 'Battle of Honan.', data: {} },
     ]
-    expect(battleCardLines(chronicle[4], chronicle)).toMatchObject([{ name: 'Trained Bands', player: 'p2', lines: ['+1 front and support for the infantry.', 'What it changed was not recorded for this battle.'], changed: 'unknown' }])
+    expect(battleCardLines(chronicle[4], chronicle)).toMatchObject([{ name: eventOnCard(1106), player: 'p2', lines: ['+1 front and support for the infantry.', 'What it changed was not recorded for this battle.'], changed: 'unknown' }])
   })
 
   it('a phone has a Combat tab, that opens the result of a battle again', () => {

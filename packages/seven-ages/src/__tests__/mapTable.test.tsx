@@ -138,7 +138,7 @@ describe('map table', () => {
     expect(screen.getAllByText('1 to raise').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Raise ${named.name} `) }))
     const to = screen.getByText(`${named.name} to`).parentElement!
-    const area = to.querySelector('button')!
+    const area = to.querySelector<HTMLElement>('button:has([data-terrain])')!
     const areaName = area.textContent
     fireEvent.click(area)
     const plan = screen.getByRole('region', { name: 'Your plan' })
@@ -175,9 +175,14 @@ describe('map table', () => {
     const fort = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: Fort (Builder)`))
     expect(fort).toBeTruthy()
     expect(fort!.querySelector('[title*="Builder"]')).toBeTruthy()
-    // One click adds a plain Urbanise to the plan.
-    const city = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: `) && !b.getAttribute('aria-label')!.includes('Builder'))!
-    fireEvent.click(city)
+    // The city there is one button, the Builder's (the plain Urbanise is left for another area), until he raises the fort: then one click adds the plain Urbanise to the plan.
+    const cities = () => offers().filter((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: `) && !b.getAttribute('aria-label')!.includes('Fort'))
+    expect(cities()).toHaveLength(1)
+    expect(cities()[0].getAttribute('aria-label')).toContain('(Builder)')
+    fireEvent.click(fort!)
+    expect(cities()).toHaveLength(1)
+    expect(cities()[0].getAttribute('aria-label')).not.toContain('(Builder)')
+    fireEvent.click(cities()[0])
     const plan = screen.getByRole('region', { name: 'Your plan' })
     expect(plan.textContent).toContain(`Urbanise ${name(calm)}: city`)
     expect(sent).toHaveLength(0)
@@ -929,7 +934,7 @@ describe('map table', () => {
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     // The targets are the areas units can reach, each with how many can.
-    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')
+    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button', { name: /^Move to / })
     expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual([...reach.keys()].map(name).sort())
     const [target, rs] = [...reach].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
@@ -1116,6 +1121,41 @@ describe('dark ages on the empire card', () => {
     // The tag alone on the card: what it does is its title (and the tooltip's line), not a line of its own.
     expect(tags[0].getAttribute('title')).toMatch(/Level 7 is a Dark age space: no Free progress without a Scientist/)
     expect(screen.queryByText(/Level 7 is a Dark age space/)).toBeNull()
+  })
+})
+
+describe('a lifted Dark age on the Progress track', () => {
+  it('marks the counter of an empire on a Dark age space only while a Scientist or a card lifts it', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const e = Object.values(s.game.empires)[0]
+    const track = (change: (g: typeof s.game) => void) => {
+      cleanup()
+      const now = structuredClone(s)
+      for (const l of Object.values(now.game.leaders)) l.types = l.types.filter((x) => x !== 'scientist')
+      for (const x of Object.values(now.game.empires)) x.level = x.id === e.id ? 7 : 8
+      change(now.game)
+      render(<GameView state={now} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={s.pendingPlayerIds[0]} submitting={false} onAction={() => {}} platform={platform} />)
+      fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+      return screen.getAllByLabelText('Progress track')[0]
+    }
+    const marked = (el: HTMLElement) => within(el).queryAllByRole('button', { name: /Dark age lifted/ }).map((b) => b.getAttribute('aria-label'))
+
+    const plain = track(() => {})
+    expect(marked(plain)).toEqual([])
+    expect(within(plain).queryByText('Dark age lifted')).toBeNull()
+
+    // Enlightenment lifts every dark age; the empires on level 8 aren't in one.
+    const light = track((g) => { g.progressMods = { turn: g.turn, light: true } as typeof g.progressMods })
+    expect(marked(light)).toEqual([expect.stringMatching(new RegExp(`^${e.name} .*Dark age lifted by Enlightenment$`))])
+    expect(light.querySelectorAll('button [data-dark-age-lifted]').length).toBe(1)
+    expect(within(light).getByText('Dark age lifted')).toBeTruthy()
+
+    // Last turn's card lifts nothing now.
+    expect(marked(track((g) => { g.progressMods = { turn: g.turn - 1, light: true } as typeof g.progressMods }))).toEqual([])
   })
 })
 

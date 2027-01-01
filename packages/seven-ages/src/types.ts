@@ -893,6 +893,8 @@ export interface Conflict {
   cards?: { effect: string; side?: 'active' | 'defender' }[]
   /** Every card played during this conflict, with what it did, for the battle's result (engine/battleCards.ts). A record only: no rule reads it. */
   played?: BattleCard[]
+  /** What the battle changed that no chronicle event tells (progress levels fallen, Guerillas), for its result (`data.after` of the 'battle' event). A record only: no rule reads it. */
+  aftermath?: string[]
   /** Unit types each side lost in the last round (Reserves Forward!, c20, rules version 12). */
   lastLost?: { active: string[]; defender: string[] }
   /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
@@ -932,9 +934,11 @@ export interface PlayedEvent {
 export interface BattleCard {
   cardId: number
   player: PlayerId
-  /** The round it was played before (or, with `onRetreat`, in which a side retreated). */
+  /** The round it was played before (with `onRetreat`: in which a side retreated; with `afterRound`: after which it was played). */
   round: number
   onRetreat?: true
+  /** Played after that round, as a side had lost its last units (Reserves Forward!). */
+  afterRound?: true
   /** The event's effect (data/cards/ce/events.ts) and the side it is on (absent = the area). */
   effect?: string
   side?: 'active' | 'defender'
@@ -1765,6 +1769,16 @@ export interface GameData {
    * sets are in use keeps to one second colour until its sets are used too.
    */
   secondColour?: boolean
+  /**
+   * Rules version 67 (RULES.md AMBIG-320): with Total history (Option 1) an
+   * opening hand holds two age 1 cards and no more.
+   */
+  twoAge1Cards?: boolean
+  /**
+   * Rules version 68 (RULES.md AMBIG-340): a city takes one step in a Civilise,
+   * also when the Builder's comes before the empire's Urbanise.
+   */
+  oneCityStep?: boolean
   /**
    * Questions an artefact asks (rules version 46, engine/artefactChoices.ts),
    * answered in this order before anything else goes on; `choiceThen` is what

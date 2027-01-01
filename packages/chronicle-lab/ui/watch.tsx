@@ -20,6 +20,7 @@ import type { PlayerRow } from '../../../src/lib/dbTypes.ts'
 import { replayedPast } from '../../../src/lib/pastStates.ts'
 import type { WatchData } from '../src/training/view.ts'
 import { gloryPage } from './links.ts'
+import { settled } from '../src/training/begin.ts'
 import { genesisOf, ungzip } from './replay.ts'
 import { whyMove } from './thoughts.ts'
 
@@ -73,7 +74,7 @@ function Watch() {
           d.finished = true
           break
         }
-        states.push(result.state as GameState)
+        states.push(settled(result.state as GameState, d.options))
         if (first && i % 10 === 9) {
           setRead(i / log.length)
           await new Promise((go) => setTimeout(go))

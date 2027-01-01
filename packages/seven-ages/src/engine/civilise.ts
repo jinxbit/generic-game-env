@@ -855,6 +855,7 @@ export function unrestAreas(ctx: Ctx, e: Empire, artefact: string): AreaId[] {
 function abandonFaith(ctx: Ctx, e: Empire, artefact: string, cardId: number | undefined): void {
   const g = ctx.g
   const def = ARTEFACT_BY_ID[artefact]
+  let unrest = false
   dropFaith(ctx, e, artefact)
   if (cardId !== undefined) {
     if (cardById(cardId).artefact !== artefact) fail(`That card isn’t ${def.name}.`)
@@ -862,12 +863,12 @@ function abandonFaith(ctx: Ctx, e: Empire, artefact: string, cardId: number | un
     g.discard.push(cardId)
   } else {
     const renounced = ctx.opts.deusVult && def.religion
-    for (const a of unrestAreas(ctx, e, artefact)) disorder(ctx, a, `${def.name} ${renounced ? 'renounced' : 'abandoned'}`)
+    for (const a of unrestAreas(ctx, e, artefact)) unrest = disorder(ctx, a, `${def.name} ${renounced ? 'renounced' : 'abandoned'}`) || unrest
     // It stops counting for that religion's glory.
     if (renounced) e.renouncedReligions.push(renounced)
   }
   if (def.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
-  chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : ', and unrest follows'}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })
+  chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : unrest ? ', and unrest follows' : ''}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })
 }
 
 /**
@@ -1012,7 +1013,11 @@ export function urbanise(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
   if (new Set(areas).size !== areas.length) fail('One city per area (08.042).')
   const ok = (areas.length === 1) || (areas.length === 2 && areas.every((a) => fertileToUrbanise(ctx, e, a)))
   if (!ok) fail('Urbanise either 2 fertile areas or 1 other land area (08.042).')
-  for (const a of areas) urbanisable(ctx, e, a)
+  for (const a of areas) {
+    urbanisable(ctx, e, a)
+    // The Builder may work first (rules version 68, AMBIG-340).
+    if (ctx.g.oneCityStep && step.urbanised.includes(a)) fail(`The city in ${areaName(ctx, a)} was already built or improved this action (08.046).`)
+  }
   for (const a of areas) {
     buildCity(ctx, e, a, false)
     step.urbanised.push(a)

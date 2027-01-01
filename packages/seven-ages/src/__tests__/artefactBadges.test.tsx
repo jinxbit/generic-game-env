@@ -206,15 +206,15 @@ describe('artefacts on cards', () => {
     // Step 3: its own question, only the areas the rules take, and the map lights them.
     const step3 = within(screen.getByRole('group', { name: `Forum: in which ${e.name} area?` }))
     const areaName = (x: string) => s.game.map.areas.find((m) => m.id === x)!.name
-    expect(step3.getAllByRole('button').map((x) => x.textContent)).toEqual([areaName(a)])
+    expect(step3.getAllByRole('button', { name: /^(?!Highlight on the map)/ }).map((x) => x.textContent)).toEqual([areaName(a)])
     // The standard area button (Lior, 26 Dec 2026): the holder's colour and the terrain; the question names the artefact.
-    const place = step3.getByRole('button')
+    const place = step3.getByRole('button', { name: /^(?!Highlight on the map)/ })
     expect(place.getAttribute('aria-label')).toMatch(new RegExp(`^Forum in ${areaName(a)}, held by `))
     expect(place.style.background).not.toBe('')
     expect(place.querySelector('[data-terrain]')).not.toBeNull()
     expect(screen.getAllByText('+ Forum').length).toBeGreaterThan(0)
     // Picking the area adds it to the plan, and the picker starts over.
-    fireEvent.click(step3.getByRole('button'))
+    fireEvent.click(step3.getByRole('button', { name: /^(?!Highlight on the map)/ }))
     expect(screen.queryByRole('group', { name: `Forum: in which ${e.name} area?` })).toBeNull()
     expect(screen.getAllByText(new RegExp(`Play Forum on ${e.name} in ${areaName(a)}`)).length).toBeGreaterThan(0)
   }, 60000)

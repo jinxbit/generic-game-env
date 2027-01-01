@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { applyUndoAction, buildGameLogFrom, createGameLogBuilder, createRandom, replayActions, type GameLogBuilder } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cases as SPECIALS } from '../../effects/specials/costs.cases.ts'
+import { runCase } from '../../effects/kit.ts'
 import { candidateMoves } from '../bots.ts'
 import { gameDefinition, type GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
@@ -132,13 +134,26 @@ describe('the steps', () => {
     expect(marching.length).toBeGreaterThan(2)
     for (const { beat } of marching) {
       const before = stateAfter(beat.from - 1)!.game
-      const arrows = marchArrows(live.actionHistory, beat, before)
+      const after = stateAfter(beat.to)!.game
+      const arrows = marchArrows(live.actionHistory, beat, before, after)
       expect(arrows.length).toBeGreaterThan(0)
       for (const a of arrows) {
         expect(beat.areas).toContain(a.from)
-        expect(before.units[Object.keys(before.units).find((id) => before.units[id].area === a.from)!]).toBeTruthy()
       }
     }
+  })
+
+  // Huns and others may march right after they are set up, all in one step: their units aren't on the board it starts from.
+  it.each(['E19-1a', 'E41-1a'])('draw the marches of an empire that starts and marches off at once (%s)', (id) => {
+    const { frames } = runCase(SPECIALS.find((c) => c.id === id)!)
+    const [first, last] = [frames[0].state, frames[frames.length - 1].state]
+    const beat = { ...steps[0].beat, from: first.actionHistory.length, to: last.actionHistory.length - 1, battles: [] }
+    const moves = last.game.chronicle.filter((e) => e.kind === 'movement').flatMap((e) => e.data!.moves as { from: string; to: string; unitIds: string[] }[])
+    expect(moves.length).toBeGreaterThan(0)
+    expect(moves.every((m) => m.unitIds.every((u) => !first.game.units[u]))).toBe(true)
+    const arrows = marchArrows(last.actionHistory, beat, first.game, last.game)
+    expect(arrows.map((a) => [a.from, a.path[a.path.length - 1]])).toEqual(moves.map((m) => [m.from, m.to]))
+    for (const a of arrows) expect(a).toMatchObject({ count: 1, empireId: expect.any(String), units: [{ type: expect.any(String) }] })
   })
 
   it('give every sub-step a number, on the area it happened in', () => {

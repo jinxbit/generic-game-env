@@ -330,7 +330,7 @@ describe('the Empire history panel', () => {
     expect(text).toContain('Thracians attacked with 5 Spears and 2 Archers')
     expect(text).toContain('lost 2 Spears and 2 Archers, 3 Spears left')
     expect(text).toContain('lost a Spear, none left')
-    expect(text).toContain('Scorched Earth, played by Alice on Celts')
+    expect(text).toContain('Scorched Earth (Tongan card), played by Alice on Celts')
     expect(text).toContain('each side lost half its units there, rounded up')
     expect(text).toContain('No round was fought.')
     // The other side's retreat is told, unless nobody was left to make it.

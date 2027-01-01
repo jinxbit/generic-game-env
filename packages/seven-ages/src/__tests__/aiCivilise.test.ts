@@ -2,6 +2,7 @@
 // religion its card scores, disorder in the way of one, its own leaders.
 
 import { beforeAll, describe, expect, it } from 'vitest'
+import { autocracyPays } from '../ai/analysis/governments.ts'
 import { chooseMove, explain } from '../ai/player.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
@@ -56,6 +57,32 @@ const noDraw = (g: GameData) => {
 }
 
 describe('a Civilise of the computer player', () => {
+  it('takes up a government next door only with its weight on', () => {
+    const adopts = (govern: number) => tuned({ govern }, () => civilise((g, x) => {
+      g.empires[x.rival].cardArtefacts = ['democracy']
+      g.empires[x.empireId].level = levelOf(g, x.empireId, 2)
+      noDraw(g)
+    })).parts.flatMap((p) => (p.type === 'ADOPT' ? [p.artefact] : []))
+    expect(adopts(0)).toEqual([])
+    expect(adopts(1)).toEqual(['democracy'])
+  })
+
+  it('counts Autocracy for an empire whose upkeep eats its income, against one with few units', () => {
+    const { empireId, s } = civilise((g, x) => {
+      g.empires[x.empireId].cardArtefacts = ['autocracy']
+      g.empires[x.empireId].level = levelOf(g, x.empireId, 2)
+      noDraw(g)
+    })
+    const pays = (many: number) => autocracyPays(contextFor(arrange(s, (g) => {
+      const own = Object.values(g.units).filter((u) => u.empireId === empireId)
+      for (const u of own.slice(1)) delete g.units[u.id]
+      g.areas[own[0].area].city = 6
+      for (let i = 1; i < many; i++) g.units[`more${i}`] = { ...own[0], id: `more${i}` }
+    }), null), empireId, 10)
+    expect(pays(1)).toBeLessThan(0)
+    expect(pays(20)).toBeGreaterThan(0)
+  })
+
   it('adopts the religion its card scores, not the first at hand', () => {
     for (const wanted of ['buddhism', 'islam']) {
       const { parts } = civilise((g, { empireId, rival }) => {

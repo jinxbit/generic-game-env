@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
 import { explainAgain } from '@game-platform/seven-ages/training'
 import type { GameAction, PlayerId } from '@game-platform/seven-ages/why'
+import { settled } from './begin.ts'
 import { genesisOf } from '../../ui/replay.ts'
 import { ROUTINE } from './routine.ts'
 import { trainingDir } from './store.ts'
@@ -28,7 +29,7 @@ export function reasonsOf(round: string, n: number, dir = trainingDir()): { aske
     const next = applyLoggedAction(state, entry)
     // Played by other rules than these: what came before still holds.
     if (!next.ok) break
-    state = next.state as typeof state
+    state = settled(next.state as typeof state, data.options)
   }
   keepThoughts(round, n, data.at, found, dir)
   return { asked: Object.keys(found).length, other: Object.values(found).filter((x) => !x.same).length }

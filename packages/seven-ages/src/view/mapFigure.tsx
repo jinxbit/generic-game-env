@@ -1,5 +1,5 @@
-// A figure on an area of the map: what the Income, Development and Strength
-// modes write there (./table/valueModes.tsx), in the units' place. A counter in
+// A figure on an area of the map: what the Income, Development, Strength and
+// Battles modes write there (./table/valueModes.tsx, ./table/battleMap.tsx), in the units' place. A counter in
 // the holder's colour with the number, and beside it, dark, a second one with
 // its sign: a shield (what defending there adds) or a blue artefact's diamond.
 // Drawn the same on the outlined map, the grid and the globe, each giving the

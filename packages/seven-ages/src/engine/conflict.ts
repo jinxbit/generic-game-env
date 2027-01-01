@@ -15,6 +15,7 @@
 // the owner too, but the engine picks to keep the game moving (RULES.md
 // AMBIG-6).
 
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
@@ -1448,7 +1449,7 @@ function resolveRound(ctx: Ctx): void {
         else d.lost++
         removeUnit(ctx, u.id)
       }
-      if (owner && owner !== 'kingdom') setLevel(ctx, g.empires[owner], g.empires[owner].level - 1, 'nuclear devastation')
+      if (owner && owner !== 'kingdom') levelFalls(ctx, c, g.empires[owner], 1, 'nuclear devastation')
       chronicle(ctx, { kind: 'nuke', text: `${ix(ctx).area.get(c.area)!.name} is destroyed by a nuclear strike.`, areas: [c.area] })
       return endConflict(ctx)
     }
@@ -1549,15 +1550,19 @@ export function resumeLastStand(ctx: Ctx): void {
 /** After a round's losses: the conflict is over when a side has nobody left, else another round starts. */
 function nextRound(ctx: Ctx, c: Conflict): void {
   if (oneSideGone(ctx, c)) return endConflict(ctx)
-  // 06.044: everything committed → conflict disorder and start over.
+  startOver(ctx, c)
+  c.round += 1
+  startRound(ctx)
+}
+
+/** 06.044: a side that has committed everything takes conflict disorder and starts over. The computer player asks it of a copy (ai/combat). */
+export function startOver(ctx: Ctx, c: Conflict): void {
   for (const side of [c.active, c.defender]) {
     if (uncommitted(ctx, c, side).length === 0) {
       side.conflictDisorder += 1
       side.setAside = []
     }
   }
-  c.round += 1
-  startRound(ctx)
 }
 
 /** A side that lost the round loses the Tactician it committed. */
@@ -1732,6 +1737,8 @@ function endConflict(ctx: Ctx): void {
     areas: [c.area],
     data: { rounds: c.log, ...(c.played ? { cards: c.played } : {}), ...(c.startUnits ? { units: unitFates(ctx, c.startUnits) } : {}), losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
+  const battle = g.chronicle[g.chronicle.length - 1]
+  const there = { city: g.areas[c.area].city, fort: g.areas[c.area].fort, artefacts: g.areas[c.area].artefacts.map((x) => x.id) }
   // The disorder the fighting leaves comes after the battle, and names it (Lior, 11 Dec 2026: the battle is its cause).
   if (c.active.lost > 0 && c.defender.lost > 0 && after && !veni) disorder(ctx, c.area, `the battle of ${name}`)
   const liberated = after && after !== before ? changeControl(ctx, c, before, after) : null
@@ -1741,12 +1748,34 @@ function endConflict(ctx: Ctx): void {
   if (c.sack && after && after !== 'kingdom') askArtefact(ctx, { kind: 'sack', player: g.empires[after].owner, empireId: after, area: c.area })
   if (after && after !== 'kingdom') replaceLostEnemy(ctx, c, after)
   if (g.moreSpecials) conflictWon(ctx, c, aLeft > 0 && !dLeft ? c.active : dLeft > 0 && !aLeft ? c.defender : null)
+  const changed = [...(c.aftermath ?? []), ...areaLosses(ctx, c.area, there)]
+  battle.data = { ...battle.data, through: g.chronicle[g.chronicle.length - 1].seq, ...(changed.length ? { after: changed } : {}) }
   step.conflict = null
   step.areas = step.areas.filter((a) => a !== c.area)
   // More empires still in the area? Fight the next one.
   if (unitsIn(ctx, c.area, step.empireId).length && presentIn(ctx, c.area).length > 1) step.areas.unshift(c.area)
   endOfAction(ctx)
   nextConflict(ctx)
+}
+
+/** An empire's progress falls through a battle: told in the battle's result too (view/battleCards.ts battleAftermath), since no chronicle event does. */
+function levelFalls(ctx: Ctx, c: Conflict, e: Empire, by: number, why: string): void {
+  const before = e.level
+  setLevel(ctx, e, before - by, why)
+  const fell = before - e.level
+  if (fell > 0) c.aftermath = [...(c.aftermath ?? []), `The ${e.name} fall back ${fell} progress level${fell === 1 ? '' : 's'} to ${e.level} (${why}).`]
+}
+
+/** What a battle did to the area itself, for its result: the city, the fort and the artefacts it had before. A record only. */
+function areaLosses(ctx: Ctx, area: AreaId, before: { city: number; fort: boolean; artefacts: string[] }): string[] {
+  const st = ctx.g.areas[area]
+  const name = areaName(ctx, area)
+  const gone = before.artefacts.filter((id) => !st.artefacts.some((x) => x.id === id)).map((id) => ARTEFACT_BY_ID[id]?.name ?? id)
+  return [
+    ...(st.city < before.city ? [st.city ? `The city in ${name} falls from ${before.city} to ${st.city}.` : `The city in ${name} is destroyed.`] : []),
+    ...(before.fort && !st.fort ? [`The fort in ${name} is destroyed.`] : []),
+    ...(gone.length ? [`Artefacts lost in ${name}: ${list(gone)}.`] : []),
+  ]
 }
 
 /**
@@ -1895,7 +1924,7 @@ export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser:
     else if (p.per === 'city' && land && hadCity) fall = 1
     else if (p.per === 'turn' && land && claimSpecialOnce(winner, `liberation:t${g.turn}:${loser.id}`)) fall = 1
     else if (p.per === 'action' && !c.duringStart && claimSpecialOnce(winner, `liberation:${marker}:${loser.id}`)) fall = 1
-    if (fall) setLevel(ctx, loser, loser.level - fall, `liberated by the ${winner.name}`)
+    if (fall) levelFalls(ctx, c, loser, fall, `liberated by the ${winner.name}`)
   }
   const inf = sp.liberationInfantry
   if (inf && land) {
@@ -1940,10 +1969,10 @@ export function marchToll(ctx: Ctx, e: Empire): Unit[] {
  * Guerillas (c149): an empire it was played on loses its weakest unit in each
  * of these areas, just liberated; a ship with cargo only where it has nothing
  * else. Called as a battle is won, and by endMovement (./manoeuvre.ts) for the
- * areas taken without one.
+ * areas taken without one. Returns what it told.
  */
-export function guerillasStrike(ctx: Ctx, e: Empire, areas: AreaId[]): void {
-  if (!areas.length || !actionEffect(ctx, e, 'guerillas')) return
+export function guerillasStrike(ctx: Ctx, e: Empire, areas: AreaId[]): string[] {
+  if (!areas.length || !actionEffect(ctx, e, 'guerillas')) return []
   const lines: string[] = []
   for (const area of areas) {
     const weakest = guerillasVictim(ctx, e, area)
@@ -1954,6 +1983,7 @@ export function guerillasStrike(ctx: Ctx, e: Empire, areas: AreaId[]): void {
   }
   for (const line of lines) say(ctx, line)
   if (ctx.g.guerillasEverywhere) laterDid(ctx, 'Guerillas:', lines)
+  return lines
 }
 
 /** Control changes hands (06.061-06.072). Returns what was liberated from another empire, for its immediate glory. */
@@ -2004,7 +2034,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   if (ctx.g.templesStay && winner && st.temple) st.temple = { ...st.temple, empireId: winner.id }
   // Guerillas (c149, rules version 12): the winner removes one of its units in each area it liberates this action.
   // From rules version 63 an area won from a neutral kingdom is liberated too (RULES.md AMBIG-240).
-  if (winner && (loser ? winner.id !== loser.id : g.guerillasEverywhere)) guerillasStrike(ctx, winner, [area])
+  if (winner && (loser ? winner.id !== loser.id : g.guerillasEverywhere)) c.aftermath = [...(c.aftermath ?? []), ...guerillasStrike(ctx, winner, [area])]
   c.sack = sack
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
   if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)

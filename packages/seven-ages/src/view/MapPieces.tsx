@@ -71,7 +71,7 @@ export interface StackInfo {
   empireId: EmpireId | 'kingdom'
   colour: string
   name: string
-  /** Top counter first. */
+  /** Top counter first; an own stack's land units aboard its ships come last, drawn like any other unit (Lior, 1 Jan 2027). Another's cargo shows nowhere. */
   units: Unit[]
   leaders: Leader[]
   mine: boolean
@@ -84,13 +84,14 @@ export function stacksIn(g: GameData, area: AreaId, me: PlayerId | null | undefi
   for (const l of Object.values(g.leaders)) if (l.area === area) empires.add(l.empireId)
   const out: StackInfo[] = [...empires].map((id) => {
     const e = id === 'kingdom' ? null : g.empires[id]
+    const mine = Boolean(me && e && e.owner === me)
     return {
       empireId: id,
       colour: id === 'kingdom' ? unitColour('kingdom') : e ? unitColour(e.counterSet) : '#9ca3af',
       name: id === 'kingdom' ? 'Neutral kingdom' : (e?.name ?? 'Fallen empire'),
-      units: stackOf(g, area, id),
+      units: mine ? [...stackOf(g, area, id), ...Object.values(g.units).filter((u) => u.area === area && u.empireId === id && u.aboard)] : stackOf(g, area, id),
       leaders: Object.values(g.leaders).filter((l) => l.area === area && l.empireId === id),
-      mine: Boolean(me && e && e.owner === me),
+      mine,
     }
   })
   return out.sort((a, b) => Number(b.mine) - Number(a.mine))

@@ -133,8 +133,9 @@ In the game (`greatTemple`): “Only on a Religious empire whose religion 2+ emp
 | TEM-2 | It can’t be put on a religious site. | TEM-1a |
 | TEM-3 | Its area is a religious site of that religion while it is there. | TEM-3a |
 | TEM-4 | An empire that takes the area chooses to keep it or to destroy it. | TEM-4a, TEM-4b |
-| TEM-5 | It is discarded at once when fewer than 2 empires have its religion. | TEM-5a |
+| TEM-5 | It is discarded at once when fewer than 2 empires have its religion. | TEM-5a, TEM-5b |
 | TEM-6 | There is one Great Temple for each religion. | TEM-6a |
+| TEM-7 | Whoever takes its area isn’t asked about it if it is discarded with the empire that lost it. | TEM-5b |
 
 ### Great Wall
 

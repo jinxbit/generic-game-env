@@ -14,10 +14,10 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { chosenSum, WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
+import { WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
-import { infiltrable } from '../engine/cardEventsReact.ts'
+import { choiceWords, infiltrable } from '../engine/cardEventsReact.ts'
 import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, eventMoment, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import { controller } from '../engine/query.ts'
@@ -144,11 +144,7 @@ export function eventChoiceLabel(state: GameState, me: PlayerId, cardId: number,
   } catch {
     offered = []
   }
-  for (const o of offered) {
-    const n = chosenSum(o, choice)
-    if (n !== null) return n ? `take $${n} from the ${state.game.empires[o.sum!.empire].name}, who keep $${n}` : `take nothing, the ${state.game.empires[o.sum!.empire].name} lose all their money`
-  }
-  return choice.split('|').map((id) => offered.find((o) => o.id === id)?.label ?? id).join(', ')
+  return choiceWords(state.game, offered, choice)
 }
 
 /** Refused whatever its target: the wrong moment for the card, or a Civilise past its cards. */

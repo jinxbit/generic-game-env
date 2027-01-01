@@ -8,6 +8,10 @@
 // capital one level higher, terrain counted as fertile) carries a tag saying
 // why. Areas that can be one of two cities in the same Urbanise (08.042: two
 // fertile areas, or one of any other) are marked as such (Lior, 26 Dec 2026).
+// A city both the empire's Urbanise and a Builder standing there could build,
+// to the same value, is offered once, as the Builder's: he works nowhere else,
+// so it leaves the Urbanise for another area. Once he raises a fort instead,
+// the plain city is offered again (Lior, 31 Dec 2026).
 
 import { cardById } from '../../data/cards/index.ts'
 import { maxCityValue, nextCityValue } from '../../data/progress.ts'
@@ -82,6 +86,7 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
   const sp = specialsOf(ctx, e)
   const capitalism = hasEffect(ctx, e.id, 'capitalism')
   const m = ix(ctx)
+  const done = urbanisedIn(plan)
   const push = (a: AreaId, o: UrbaniseOption) => out.set(a, [...(out.get(a) ?? []), o])
   // Why a city outcome goes beyond the plain one step up to the age's limit.
   const cityTags = (a: AreaId, before: number, after: number, builder = false): OptionTag[] => {
@@ -100,16 +105,24 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
   const planned = plan.parts.find((p) => p.type === 'URBANISE')
   const golden = goldenBuilder(ctx, e.id)
   const builders = [...Object.values(g.leaders).filter((l) => l.empireId === e.id && l.types.includes('builder')), ...(golden ? [golden] : [])]
+  // Areas each Builder could build a city in (Alexander's may be next to him).
+  const reach = new Map<string, number>()
+  for (const a of landAreasOf(ctx, e.id)) {
+    const b = builders.length ? builderFor(ctx, e, a, 'city', []) : undefined
+    if (b) reach.set(b.id, (reach.get(b.id) ?? 0) + 1)
+  }
   for (const a of landAreasOf(ctx, e.id)) {
     const before = g.areas[a]?.city ?? 0
+    // A city built or improved this Civilise is done: only a Builder's fort can still come there.
+    const cityDone = done.includes(a)
     const single: CivilisePart = { type: 'URBANISE', areas: [a] }
-    const got = plan.outcome(single)
+    const got = cityDone ? null : plan.outcome(single)
     if (got) {
       const after = got.game.areas[a].city
       push(a, { area: a, part: single, kind: 'city', before, after, tags: cityTags(a, before, after) })
     }
     // A second fertile area beside one already planned: one click turns it into the pair.
-    if (planned && planned.type === 'URBANISE' && planned.areas.length === 1 && planned.areas[0] !== a) {
+    if (planned && planned.type === 'URBANISE' && planned.areas.length === 1 && planned.areas[0] !== a && !cityDone) {
       const pair: CivilisePart = { type: 'URBANISE', areas: [planned.areas[0], a] }
       const ok = plan.error ? null : plan.outcomeOf(plan.parts.map((p) => (p === planned ? pair : p)))
       if (ok) {
@@ -125,6 +138,8 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
         const r = plan.outcome(part)
         if (!r) continue
         const after = r.game.areas[a].city
+        // The same city by the plain Urbanise would only be a second button for it (see the top of this file).
+        if (what === 'city' && reach.get(b.id) === 1) out.set(a, (out.get(a) ?? []).filter((o) => o.after !== after))
         const why = what === 'fort' ? `${b.name} (Builder) in ${t.areaName(a)}: builds a fort (08.046)` : `${b.name} (Builder) in ${t.areaName(b.area)}: a city of its own, up to one age early (08.046)`
         push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: b.id === golden?.id ? 'Golden Age' : 'Builder', title: why, ...(b.id === golden?.id ? {} : { leader: b }) }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
       }
@@ -138,6 +153,12 @@ function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empire
       o.tags.push(...fertileTag(o.area).filter((x) => !o.tags.some((y) => y.title === x.title)))
     }
   return out
+}
+
+/** The areas whose city was built or improved this Civilise, the plan so far included (08.046). */
+function urbanisedIn(plan: NonNullable<Table['civilising']>): AreaId[] {
+  const s = plan.preview.game.step
+  return s.kind === 'civilise' ? s.urbanised : []
 }
 
 /**
@@ -159,11 +180,13 @@ export function urbaniseBlocked(t: Table): { area: AreaId | null; why: string }[
   if (s.urbanised.length) return [{ area: null, why: 'The empire has already urbanised this Civilise.' }]
   const options = urbaniseOptions(t)
   const age = ageOfEmpire(e)
+  const done = urbanisedIn(plan)
   const out: { area: AreaId | null; why: string }[] = []
   for (const a of landAreasOf(ctx, e.id)) {
     if (options.has(a)) continue
     const st = g.areas[a]
-    if (st.disordered) {
+    if (done.includes(a)) out.push({ area: a, why: 'its city was built or improved this action (08.046)' })
+    else if (st.disordered) {
       const cost = disorderCost(ctx, e, [a])
       out.push({ area: a, why: `disordered (08.042): removing it costs $${cost}${cost > e.money ? `, the treasury has $${e.money}` : ' (Remove disorder, above)'}` })
     } else if (st.city > 0 && nextCityValue(st.city) > Math.max(maxCityValue(age), st.city)) out.push({ area: a, why: `city ${st.city} is the largest age ${age} allows (08.044)` })

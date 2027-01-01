@@ -2,6 +2,7 @@
 // selection and mode, and the plans being made (a manoeuvre, a hand pick).
 // Built once per render in MapTable.tsx and handed down as one prop.
 
+import type { Dispatch, SetStateAction } from 'react'
 import type { HistoryAsk } from './historyLink.tsx'
 import type { EmpirePeek } from './EmpireTip.tsx'
 import type { CardPeek } from './CardTip.tsx'
@@ -9,7 +10,7 @@ import type { AmbitionPeek } from './AmbitionTip.tsx'
 import type { SeatInfo } from '@game-platform/sdk/ui'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { Ctx } from '../../engine/context.ts'
-import type { ActionKind, AreaId, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
+import type { ActionKind, AreaId, ChronicleEvent, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
 import { hasGrid } from '../grid/gridLayout.ts'
 import type { BuildOptions } from '../buildOptions.ts'
 import type { MovePlan } from '../useMovePlan.ts'
@@ -29,7 +30,13 @@ export interface EventAreaPick {
   pick: (area: AreaId) => void
 }
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'contents' | 'history'
+/** A list's areas highlighted on the map, and whose: the button that did (./AreaList.tsx HighlightAreas). */
+export interface Lit {
+  by: string
+  areas: AreaId[]
+}
+
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'zones' | 'income' | 'development' | 'governments' | 'strength' | 'balance' | 'battles' | 'contents' | 'history'
 
 /** The mode a map opens on: Contents, what each area holds, wherever the map has a grid to write it on (Lior, 24 Dec 2026). */
 export const defaultMode = (mapId: string): MapMode => (hasGrid(mapId) ? 'contents' : 'terrain')
@@ -60,6 +67,8 @@ export interface Table {
   computers: readonly PlayerId[]
   /** This table is a past moment of the History map (./WorldHistory.tsx pastTable): nothing in it can be played, so it gives no advice. */
   past?: boolean
+  /** In a past moment: the chronicle as far as that moment, which its game doesn't carry. */
+  told?: () => ChronicleEvent[]
   /** True when the viewer may act right now. */
   myTurn: boolean
   submitting: boolean
@@ -110,6 +119,9 @@ export interface Table {
   showAreas: (areas: AreaId[]) => void
   /** Areas lit for a moment by showAreas. */
   flash: AreaId[]
+  /** The list of areas highlighted now, everything else darkened; null for none. */
+  lit: Lit | null
+  setLit: Dispatch<SetStateAction<Lit | null>>
   /** The last areas asked for (goTo, centre, showAreas); `n` counts the asks, so the same area glides again. */
   areaFocus: { areas: AreaId[]; n: number } | null
   /** While placing markers: the empire row clicked last (./Orders.tsx MarkersFlow); its card is pinned and the map turns to it. Resets when the game moves on. */

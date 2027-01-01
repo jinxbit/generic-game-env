@@ -7,20 +7,25 @@
 import { gunzipSync } from 'node:zlib'
 import { applyLoggedAction, createNewGame, type LoggedAction } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { potentialOf } from '../ai/analysis/potential.ts'
+import { sorted, turnsLeft } from '../ai/evaluate.ts'
 import { chooseMove, explain } from '../ai/player.ts'
-import { without } from '../ai/plans.ts'
-import { deckOdds, progressAhead } from '../ai/trades.ts'
+import { startable, without } from '../ai/plans.ts'
+import { deckOdds, progressAhead, tradeOdds } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
-import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, type GameState } from '../rules.ts'
+import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, contextFor, type GameState } from '../rules.ts'
+import { cardById } from '../data/cards/index.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
 import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'json' }
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
+import mitanniKept from './fixtures/positions/mitanni-kept.json' with { type: 'json' }
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
+import finnsOpen from './fixtures/positions/early-finns-open.json' with { type: 'json' }
 import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
 import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
@@ -39,6 +44,16 @@ import elamites from './fixtures/positions/elamites-desert.json' with { type: 'j
 import longGame from './fixtures/positions/long-game.json' with { type: 'json' }
 import pirates from './fixtures/positions/pirates-one-galley.json' with { type: 'json' }
 import duel22 from './fixtures/positions/duel-9500022.json' with { type: 'json' }
+import celtsRich from './fixtures/positions/governments-celts.json' with { type: 'json' }
+import minoans from './fixtures/positions/review-minoans-sea.json' with { type: 'json' }
+import rome from './fixtures/positions/review-rome-fleet.json' with { type: 'json' }
+import gift from './fixtures/positions/review-gift.json' with { type: 'json' }
+import tradeEvent from './fixtures/positions/review-trade-event.json' with { type: 'json' }
+import placeComing from './fixtures/positions/review-place-coming.json' with { type: 'json' }
+import nextAge from './fixtures/positions/review-next-age.json' with { type: 'json' }
+import darkTrade from './fixtures/positions/review-dark-trade.json' with { type: 'json' }
+import zhouLater from './fixtures/positions/review-zhou-later.json' with { type: 'json' }
+import duel11 from './fixtures/positions/duel-9500011.json' with { type: 'json' }
 import aryans from './fixtures/positions/aryans-guerillas.json' with { type: 'json' }
 
 interface Position { rulesVersion: number; options: object; setupRandom: number[]; players: string[]; actions: object[] }
@@ -362,8 +377,8 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
 
   // Turn 38: nine units stood on Sikhote for 20 turns while one Knight held Shansi, the homeland they had lost, three marches away. Played on from here
   // for six turns, taking up the march brought their player 74 glory against 50. Over 91 whole games' deals `campaign` cost 2.4 glory a player, so it stays off.
-  it('the Zhou set out for their homeland though it takes three marches', () => {
-    WEIGHTS.campaign = 1
+  it.each(['campaign', 'homes'] as const)('the Zhou set out for their homeland though it takes three marches (%s)', (weight) => {
+    WEIGHTS[weight] = 1
     const s = at(2575)
     const zhou = Object.values(s.game.empires).find((e) => e.name.startsWith('Zhou'))!
     const marker = { id: 'zhou-now', owner: zhou.owner, face: 'manoeuvre', empireId: zhou.id, flipped: false, usedAs: null }
@@ -437,5 +452,168 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   it('Glorious Glory! is not offered for a level at the end', () => {
     const s = replayed(duel22, 14, 427)
     expect(chooseMove(s, 'p2')).not.toMatchObject({ cardId: 1029 })
+  })
+
+  // Turn 5: no capital, no money and more upkeep than income. The Production gave up all three units of the Sumerians, and the empire with them; upkeep is
+  // only paid in a Production, so a marker left face down keeps them (Lior, 30 Dec 2026: "it is better to skip a go").
+  it('a Production that would only cost units is skipped', () => {
+    const s = replayed(duel11, 14, 90)
+    expect(s.game.step).toMatchObject({ kind: 'flip', action: 'production', player: 'p1' })
+    expect(Object.values(standing(s, 'Sumerians')).reduce((a, b) => a + b, 0)).toBe(3)
+    // Another empire of theirs has a Production that pays.
+    let then = s
+    for (let i = 0; i < 30 && then.pendingPlayerIds.includes('p1') && then.game.turn === s.game.turn; i++) then = play(then, chooseMove(then, 'p1'), i)
+    expect(standing(then, 'Sumerians')).toEqual(standing(s, 'Sumerians'))
+  })
+
+  // Turn 15 of 30: the Celts earn 15 and pay no upkeep. They took up Autocracy, half their income gone, as one more artefact put two rivals a place behind for a Harvest or two.
+  it('an empire without upkeep leaves Autocracy alone', () => {
+    WEIGHTS.govern = 1
+    const s = replayed(celtsRich, 30)
+    expect(s.game.step).toMatchObject({ kind: 'civilise' })
+    const { cardArtefacts } = Object.values(carriedOut(s, s.pendingPlayerIds[0]).game.empires).find((e) => e.name === 'Celts, Gauls')!
+    expect(cardArtefacts).not.toContain('autocracy')
+  })
+
+  // Turn 8: five Galleys in two places, and a card that pays 2 for the most seas. One sea more alone wins nothing, so none was taken for three turns.
+  it('the Minoans spread their Galleys over the seas', () => {
+    WEIGHTS.farther = 1
+    const move = chooseMove(replayed(minoans), 'p2')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e13')).toMatchObject({ face: 'manoeuvre' })
+  })
+
+  // Four of five Spears marched off as nobody stood in danger's way, and three Galleys from Egypt took Rome in the same turn.
+  it('Rome sees the Galleys two seas away', () => {
+    WEIGHTS.farther = 1
+    const s = replayed({ ...rome, players: 2, maxEmpires: 5 })
+    expect(standing(s, 'Romans').rome).toBeGreaterThanOrEqual(4)
+    expect(standing(play(s, chooseMove(s, 'p1')), 'Romans').rome).toBeGreaterThanOrEqual(2)
+  })
+
+  // Vitesse! played on a rival's empire: a second Production for the Egyptians next door.
+  it('nobody makes a rival a present of a second action', () => {
+    expect(chooseMove(replayed(gift), 'p4')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 8: Ride to Glory went for the low number on its card, and whoever got it played it at once, for 6 to 11 glory to every rival.
+  it('a card with a strong event isn’t traded away', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(tradeEvent), 'p1')
+    if (move.type !== 'TRADE_CARD') throw new Error(move.type)
+    expect(cardById(Number(move.cardId)).event.name).not.toBe('Ride to Glory')
+  })
+
+  // Turn 10, level 7, where nothing rises by itself: Destiny, though nothing else was worth doing, as the trade was charged for what they would go without.
+  it('Teotihuacán trades its way out of a Dark age', () => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(darkTrade), 'p3')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.find((p) => p.empireId === 'e17')).toMatchObject({ face: 'trade' })
+  })
+
+  // Turn 4, places free: the Romans went for a small event, and when age 2 came on turn 7 the Inuits had to start in their stead.
+  it('an empire of the next age isn’t spent on a small event', () => {
+    WEIGHTS.thrift = 1
+    expect(chooseMove(replayed(nextAge), 'p1')).toMatchObject({ type: 'PASS_WINDOW' })
+  })
+
+  // Turn 11: the Hittites' Discard marker was down, and the Mauryans were thrown away and the Irish spent as an artefact. Their place then stayed empty for two turns.
+  it.each([
+    [733, 'DESTINY', 1017],
+    [742, 'CIVILISE', 1087],
+  ])('a card for a place that is about to be free stays in the hand (%i)', (n, type, card) => {
+    WEIGHTS.thrift = 1
+    const move = chooseMove(replayed(placeComing, 14, n), 'p1')
+    expect(move.type).toBe(type)
+    expect(JSON.stringify(move)).not.toContain(String(card))
+  })
+
+  // Turn 8: two marches from winning their homeland back they were given up, because two sisters marched that turn. Kept, they brought 24 more.
+  it('an empire whose best action a sister takes isn’t given up for it', () => {
+    WEIGHTS.putOff = 1
+    const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
+    if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
+    expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  // A test game stood still from turn 51 to 94, as nobody rises by itself in a World war and a trade brings one level: the AI went on counting on both.
+  it('a World war is known to stop progress', () => {
+    WEIGHTS.lasts = 1
+    const s = at(2380)
+    const war: GameState = { ...s, game: { ...s.game, worldWar: 30 } }
+    const of = (x: GameState) => {
+      const ctx = sorted(contextFor(x, null))
+      const [e, partner] = Object.values(ctx.g.empires)
+      const odds = tradeOdds(ctx, e.id, partner.id, 7)
+      return { turns: turnsLeft(ctx), levels: odds.levels, ahead: progressAhead(ctx, 10, e.id, 'deck', { ...odds, win: 1 }) }
+    }
+    expect(of(war).turns).toBe(of(s).turns + 3)
+    expect(of(war).levels).toBe(1)
+    expect(of(war).ahead).toBeCloseTo(0.9)
+  })
+
+  // Games stood on level 49, a Dark age that only a won trade leads out of, for up to 14 turns: the 7 glory for passing it and the game won counted for nothing.
+  it('the leader of a long game makes for its end, a close second doesn’t', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const english = Object.values(s.game.empires).find((e) => e.name === 'English')!
+    const most = Math.max(...['p1', 'p2', 'p3', 'p4'].map((p) => s.game.players[p].glory))
+    const ahead = (by: number): GameState => ({ ...s, game: { ...s.game, empires: { ...s.game.empires, [english.id]: { ...english, level: 49 } }, players: { ...s.game.players, p5: { ...s.game.players.p5, glory: most + by } } } })
+    WEIGHTS.lasts = 1
+    expect(plan(ahead(20), 'p5', 'English')).not.toBe('trade')
+    WEIGHTS.finish = 1
+    expect(plan(ahead(20), 'p5', 'English')).toBe('trade')
+    expect(plan(ahead(-15), 'p5', 'English')).not.toBe('trade')
+  })
+
+  // Turn 9: five turns old, they had earned 0, 0, 0, 0 and 1, and stayed for land in Europe hoped for "within two turns", with two empires waiting in the hand.
+  it('a young empire that has earned nothing makes way in a full game', () => {
+    WEIGHTS.earned = 1
+    expect(plan(replayed(finnsOpen, 0), 'p2', 'Early Finns')).toBe('discard')
+  })
+
+  // Turn 19: 3 glory a Harvest, given up as if they stood still while a new empire would grow. In 48 games what followed such empires earned no more than they did.
+  it('an old empire that earns well isn’t given up in a full game', () => {
+    const s = replayed(mitanniKept, 0)
+    WEIGHTS.earned = 0
+    expect(plan(s, 'p1', 'Mitanni')).toBe('discard')
+    WEIGHTS.earned = 1
+    expect(plan(s, 'p1', 'Mitanni')).not.toBe('discard')
+  })
+
+  // Ten full games went on for 14 turns on average from level 43, where 7 or 8 were expected, and for up to 14 turns at level 49, where it was one.
+  it('a game whose highest level stands still is expected to go on', () => {
+    const s = at(2380)
+    const levels = (top: number): GameState => ({ ...s, game: { ...s.game, turn: 45, empires: Object.fromEntries(Object.values(s.game.empires).map((e, i) => [e.id, { ...e, level: i ? Math.min(e.level, top) : top }])) } })
+    const left = (top: number) => turnsLeft(sorted(contextFor(levels(top), null)))
+    WEIGHTS.lasts = 0
+    expect([left(43), left(49)]).toEqual([8, 1])
+    WEIGHTS.lasts = 1
+    expect([left(43), left(49)]).toEqual([12, 5])
+  })
+
+  // An old empire went on losing glory at every Harvest, as giving it up with nobody to follow it counted as if it earned nothing.
+  it('an old empire that only loses glory is given up with nobody to follow it', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const amazons = Object.values(s.game.empires).find((e) => e.name === 'Amazons')!
+    const chronicle = s.game.chronicle.map((ev) => (ev.kind === 'harvest' ? { ...ev, data: { ...ev.data, lines: [...(ev.data as { lines: { empireId: string }[] }).lines.filter((l) => l.empireId !== amazons.id), { empireId: amazons.id, glory: -3 }] } } : ev))
+    const hand = s.game.players.p5.hand.filter((id) => !startable(sorted(contextFor(s, null)), id))
+    const losing = { ...s, game: { ...s.game, chronicle, players: { ...s.game.players, p5: { ...s.game.players.p5, hand } } } } as GameState
+    const faceOf = () => {
+      const move = chooseMove(losing, 'p5')
+      return move.type === 'PLACE_MARKERS' ? move.placements.filter((x) => x.empireId === amazons.id).map((x) => x.plan ?? x.face)[0] : null
+    }
+    WEIGHTS.lasts = 0
+    expect(faceOf()).not.toBe('discard')
+    WEIGHTS.lasts = 1
+    expect(faceOf()).toBe('discard')
+  })
+
+  it('a homeland two marches away counts as one to be won back', () => {
+    const ctx = sorted(contextFor(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), null))
+    const goals = () => potentialOf(ctx, 'e36', turnsLeft(ctx), true).aims.map((x) => x.label)
+    expect(goals()).not.toContain('Homeland')
+    WEIGHTS.homes = 1
+    expect(goals()).toContain('Homeland')
   })
 })

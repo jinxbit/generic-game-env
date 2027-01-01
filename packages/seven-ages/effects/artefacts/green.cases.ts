@@ -144,6 +144,18 @@ export const cases: EffectCase[] = [
     ],
   },
   {
+    id: 'TEM-5b',
+    title: 'The Great Temple is gone with the empire it was taken from',
+    covers: ['TEM-5', 'TEM-7'],
+    start: () => world({ red: { areas: ['apulia'], has: ['judaism'], onMap: { apulia: ['greatTemple'] } }, blue: { areas: ['sicily'], units: { sicily: [['spear', 8]] } }, green: { areas: ['egypt'], has: ['judaism'] }, markers: [['blue', 'manoeuvre'], ['green', 'destiny']] }),
+    script: [
+      play('Blue manoeuvres.', flip('blue', 'manoeuvre')),
+      play('Seven units go to Apulia, Red’s only area. Red and Green are the only Jewish empires.', march('blue', 'sicily', ['apulia'], { count: 7 })),
+      play('Blue has finished moving.', endMovement('blue')),
+      until('Blue wins and Red is wiped out. The Great Temple goes with it, so Blue isn’t asked about it and the turn goes on.', battleOver, holds('blue', 'apulia'), hasNot('blue', 'greatTemple'), check('Nothing is asked', (s) => s.game.choices ?? null, null), waitsFor('green')),
+    ],
+  },
+  {
     id: 'TEM-6a',
     title: 'One Great Temple for each religion',
     covers: ['TEM-6'],

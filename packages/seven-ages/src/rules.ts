@@ -27,7 +27,7 @@
 // `.ts` extensions on relative imports and never import React here.
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
-import { answerArtefact } from './engine/artefactChoices.ts'
+import { answerArtefact, dropPointlessChoices } from './engine/artefactChoices.ts'
 import { setCanal } from './engine/coasts.ts'
 import { askReaction, react } from './engine/reactions.ts'
 import { answerNineLives, placeReserve } from './engine/cardEventsReact.ts'
@@ -67,6 +67,7 @@ import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { RULES_NOTES, takeOnRules, UPDATES_FROM } from './engine/rulesUpdates.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
+import { playedText } from './playedCard.ts'
 import type { ActionKind, AnnalEntry, AnnalMeta, AreaState, EmpireId, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
@@ -449,6 +450,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   if (!waitingOnOthers(g)) tradeAfterEvents(ctx)
   sweepTributes(ctx)
   discardSpentArtefacts(ctx)
+  dropPointlessChoices(ctx)
   settleStackTops(g)
   return withEnvelope(state, g)
 }
@@ -1212,6 +1214,7 @@ function eliminate(state: GameState, playerId: PlayerId, random: Random): GameSt
     leaveGame(ctx, playerId, before, { passReaction: (c, p) => answerReaction(c, p, undefined), passWindow: passOn })
     sweepTributes(ctx)
     discardSpentArtefacts(ctx)
+    dropPointlessChoices(ctx)
     settleStackTops(g)
     return withEnvelope({ ...state, turnOrder: ctx.seats }, g)
   }
@@ -1360,7 +1363,9 @@ const PHASE_LABEL: Record<string, string> = {
 
 function describe(action: GameAction, before: GameState, after: GameState): ActionDescription {
   const who = before.players.find((p) => p.id === action.playerId)?.displayName ?? action.playerId
-  const events = after.game.lastEvents
+  const since = before.game.chronicle.at(-1)?.seq ?? 0
+  const plays = new Map(after.game.chronicle.slice(after.game.chronicle.findLastIndex((e) => e.seq <= since) + 1).filter((e) => e.kind === 'event').map((e) => [e.text, playedText(e)]))
+  const events = after.game.lastEvents.map((x) => plays.get(x) ?? x)
   const head = events.length ? events.join(' ') : `${who}: ${action.type.toLowerCase().replace(/_/g, ' ')}.`
   const area = (id: string) => before.game.map.areas.find((x) => x.id === id)?.name ?? id
   const redacted =
@@ -1559,12 +1564,16 @@ function stepData(action: GameAction, before: GameData, after: GameData): StepDa
  * AMBIG-280).
  * Version 66 keeps a player who has run out of their own colour to one second
  * colour until its three sets are used (`GameData.secondColour`, AMBIG-300).
+ * Version 67 deals no age 1 cards beside Total History's two
+ * (`GameData.twoAge1Cards`, AMBIG-320).
+ * Version 68 refuses an Urbanise in an area whose city a Builder built or
+ * improved in the same action (`GameData.oneCityStep`, AMBIG-340).
  * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V65`), so a game replays exactly as it was played.
+ * `V6`-`V67`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 66,
+  rulesVersion: 68,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1646,6 +1655,8 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 64) game.unconditionalGold = true
     if (lobby.rulesVersion >= 65) game.infiltratedVizier = true
     if (lobby.rulesVersion >= 66) game.secondColour = true
+    if (lobby.rulesVersion >= 67) game.twoAge1Cards = true
+    if (lobby.rulesVersion >= 68) game.oneCityStep = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1896,3 +1907,9 @@ export const gameDefinitionV64: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 65 — a player out of their own colour could take any free set of a colour that is nobody's, the strongest shade each time. Kept registered so games started under it still replay. */
 export const gameDefinitionV65: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 65 }
+
+/** Rules version 66 — with Total history, the random cards of an opening hand could hold more age 1 empires beside the two. Kept registered so games started under it still replay. */
+export const gameDefinitionV66: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 66 }
+
+/** Rules version 67 — an empire could urbanise the area whose city its Builder had just built or improved. Kept registered so games started under it still replay. */
+export const gameDefinitionV67: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 67 }

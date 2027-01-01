@@ -19,6 +19,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { cardOf, eventOnCard } from '../../playedCard.ts'
 import { choiceOptions } from '../../engine/artefactChoices.ts'
 import { CANAL_NAMES, canalDeniers, canalNeighbours, canalOwned } from '../../engine/coasts.ts'
 import { availablePreActions, christianityTargets, oracleTargets, satelliteStacks } from '../../engine/powers.ts'
@@ -53,6 +54,7 @@ import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
 import { AreaButton, AreaTag } from './AreaButton.tsx'
+import { AreasByRegion, HighlightAreas } from './AreaList.tsx'
 import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot, WhyNotButton } from './WhyNot.tsx'
@@ -74,7 +76,7 @@ import { AheadReminder } from './AheadNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, mayAnswerWith, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
-import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
+import { infiltratedEmpire, playedChoice, reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
@@ -396,7 +398,13 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
-  const summary = eventSummary(cardById(top.cardId))
+  // Infiltration plays the event on an empire's card: that event is what there is to answer (Lior, 31 Dec 2026).
+  const source = base.artefact ? null : infiltratedEmpire(t.g, base)
+  const told = cardById(source && top === base ? source.cardId : top.cardId)
+  const summary = eventSummary(told)
+  // Which card, by its empire: another of the same name may follow one that was cancelled.
+  const played = `${base.artefact ? `${playName(base).slice(0, -1)}, ${cardOf(base.cardId)})` : eventOnCard(base.cardId)}${source ? ` for ${eventOnCard(source.cardId)}` : ''}`
+  const choice = playedChoice(t.ctx, base)
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
   const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top) && mayAnswerWith(r, t.me!, id)) : []
@@ -407,8 +415,8 @@ function ReactionFlow({ t }: { t: Table }) {
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
-        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${played}${target ? ` on ${target}` : ''}${choice ? ` (${choice})` : ''}.` : base.artefact ? undefined : <>{source && <span {...cardHover(t, source.cardId)}><strong className="font-medium text-amber-100">{told.event.name}</strong>, on the {source.name}’ card: </span>}{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{told.event.text}{choice && <span className="mt-1 block text-neutral-300">Chosen: <strong className="font-medium text-amber-100">{choice}</strong></span>}</>}>
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind && top.kind !== 'cancel' ? 'changed it with' : 'cancelled with') : 'played'} {r.plays.length > 1 ? eventOnCard(top.cardId) : played}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -539,6 +547,7 @@ function ReserveButtons({ t }: { t: Table }) {
             {t.empireName(e.id)}: {e.reserve!.length} unit{e.reserve!.length === 1 ? '' : 's'} in reserve (Secret Mobilisation). Place them all in:
           </p>
           <div className="flex flex-wrap gap-1">
+            <HighlightAreas t={t} areas={areas} of="where the reserve can go" />
             {areas.map((a) => (
               <PlaceIn key={a} t={t} area={a} label={`Place the reserve in ${t.areaName(a)}`} action={{ type: 'PLACE_RESERVE', empireId: e.id, area: a }} />
             ))}
@@ -588,7 +597,7 @@ function artefactAsks(t: Table, c: ArtefactChoice): { question: string; sub?: st
     case 'climate':
       return { question: `Halve the income of ${who} for the climate?`, sub: `The climate clock is at ${t.g.climateClock}. Two halved Productions in a row push the collapse back.` }
     case 'censure': {
-      const about = c.event ? `${cardById(c.event.cardId).event.name}, played by ${t.name(c.mover)}` : `${who} for the units in other empires’ areas`
+      const about = c.event ? `${eventOnCard(c.event.cardId)}, played by ${t.name(c.mover)}` : `${who} for the units in other empires’ areas`
       if (c.ask === 'call') return { question: `Call a vote of the United Nations on ${about}?`, sub: 'Every other player must agree; if one doesn’t, you lose 1 glory.' }
       if (c.ask === 'vote') return { question: `Censure ${about}?`, sub: 'It takes every vote.' }
       return { question: `The United Nations censure ${c.event ? 'your card' : 'your empire'}: accept?`, sub: c.event ? `Accepting stops ${about}.` : 'Accepting sends the units back to the last area of yours they left, and none may end in another empire’s area for the rest of this action.' }
@@ -705,6 +714,7 @@ function PlagueFlow({ t }: { t: Table }) {
     <div>
       <Question sub={`It strikes if the card picked is more than that empire’s leaders.`}>Where does the plague go next?</Question>
       <div className="flex flex-wrap gap-2">
+        <HighlightAreas t={t} areas={options} of="where the plague can go" />
         {options.map((a) => (
           <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLAGUE_AREA', area: a }}>
             {t.areaName(a)}
@@ -1257,12 +1267,14 @@ function PreActionFlow({ t }: { t: Table }) {
       <div className="flex flex-wrap gap-1.5">{powers.map((p) => <span key={p}>{head(p, POWER_LABEL[p] ?? p)}</span>)}</div>
       <div className="mt-2 flex flex-wrap gap-1">
         {converting && <ConvertPlanner t={t} />}
+        {plan.power === 'christianityDisorder' && <HighlightAreas t={t} areas={christian?.disorder ?? []} of="areas to disorder" />}
         {plan.power === 'christianityDisorder' &&
           christian?.disorder.map((a) => (
             <Opt key={a} t={t} kind="chip" area={a} action={{ type: 'PRE_ACTION', power: 'christianityDisorder', area: a }}>
               Disorder {t.areaName(a)}
             </Opt>
           ))}
+        {(plan.power === 'buddhismCalm' || plan.power === 'populistCalm') && <HighlightAreas t={t} areas={disordered} of="areas to calm" />}
         {(plan.power === 'buddhismCalm' || plan.power === 'populistCalm') &&
           disordered.map((a) => (
             <Opt key={a} t={t} kind="chip" area={a} action={{ type: 'PRE_ACTION', power: plan.power as 'buddhismCalm' | 'populistCalm', area: a }}>
@@ -1427,6 +1439,7 @@ function StartAreasPicker({ t, card, counterSet, extra }: { t: Table; card: Card
     <div className="mt-2">
       <div className="text-xs text-neutral-400">Where do the {card.empire.name} start?</div>
       <div className="mt-1 flex flex-wrap gap-1">
+        <HighlightAreas t={t} areas={[...new Set(startOptions(t.ctx, card).flat())]} of="start areas" />
         {startOptions(t.ctx, card).map((o) => (
           <PlaceIn key={o.join('+')} t={t} area={o[0]} label={`Start in ${o.map(t.areaName).join(', ')}`} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts: o, ...extra }}>
             {o.length > 1 && <AreaTag>+ {o.slice(1).map(t.areaName).join(', ')}</AreaTag>}
@@ -1498,12 +1511,15 @@ function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counte
   const partners = chosen ? options.filter((o) => o.length === 2 && o.includes(chosen)).map((o) => o.find((a) => a !== chosen)!) : []
   return (
     <div className="mt-2">
-      <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start?`}</div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+        {chosen ? 'Starts in' : `Where do the ${name} start?`}
+        <HighlightAreas t={t} areas={singles} of="start areas" />
+      </div>
       {/* The padding keeps the picked one's ring inside the scrolling box. */}
-      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto p-1">
-        {singles.map((a) => (
-          <AreaButton key={a} t={t} area={a} label={`Start in ${t.areaName(a)}`} on={a === chosen} onClick={() => setFirst(a === chosen ? null : a)} />
-        ))}
+      <div className="max-h-40 overflow-y-auto p-1">
+        <AreasByRegion t={t} areas={singles}>
+          {(a) => <AreaButton t={t} area={a} label={`Start in ${t.areaName(a)}`} on={a === chosen} onClick={() => setFirst(a === chosen ? null : a)} />}
+        </AreasByRegion>
       </div>
       {chosen && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1526,6 +1542,7 @@ function CapitalFlow({ t }: { t: Table }) {
     <div>
       <Question>Where is {t.empireName(s.empireId)}’s capital?</Question>
       <div className="flex flex-wrap gap-1.5">
+        <HighlightAreas t={t} areas={areas} of="where the capital can be" />
         {areas.map((a) => (
           <PlaceIn key={a} t={t} area={a} label={`Capital in ${t.areaName(a)}`} on={t.selected === a} action={{ type: 'SETUP_CAPITAL', area: a }} />
         ))}
@@ -1544,6 +1561,7 @@ function SetupFortsFlow({ t }: { t: Table }) {
     <div>
       <Question>Build forts in the start areas?</Question>
       <div className="flex flex-wrap gap-1.5">
+        <HighlightAreas t={t} areas={areas} of="where forts can be built" />
         {areas.map((a) => (
           <PlaceIn key={a} t={t} area={a} label={`Fort in ${t.areaName(a)}, $${FORT_COST}`} on={t.selected === a} action={{ type: 'BUILD_FORT', area: a }}>
             <AreaTag>${FORT_COST}</AreaTag>
@@ -1572,6 +1590,7 @@ function SetupSpecialFlow({ t }: { t: Table }) {
         <>
           <div className="text-xs text-neutral-400">Disorder one neighbouring area</div>
           <div className="mt-1 flex flex-wrap gap-1">
+            <HighlightAreas t={t} areas={c.disorder} of="areas to disorder" />
             {c.disorder.map((a) => (
               <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'SETUP_SPECIAL', disorder: a }}>
                 {t.areaName(a)}
@@ -1760,6 +1779,7 @@ function BuildPicker({ t }: { t: Table }) {
     <>
       {picks.length === 0 && <div className="mb-1">{moneyLeft}</div>}
       <div className="flex flex-wrap gap-1.5">
+        <HighlightAreas t={t} areas={b.areas.map((a) => a.id)} of="where you can build" />
         {byMapPosition(t.g.map, b.areas).map((a) => {
           // Nothing at all: struck through. No more units now, though a fort may still go there: greyed, but open,
           // to see why or to take a build back (Lior, 26 Dec 2026).
@@ -2011,7 +2031,8 @@ function Upkeep({ t }: { t: Table }) {
       </p>
       {/* A card has brought the money since: every unit is to be paid, and none may be left. */}
       {short <= 0 && !picked.length && <Act t={t} kind="primary" action={{ type: 'DISBAND', unitIds: [] }}>Pay every unit</Act>}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col items-start gap-1">
+        <HighlightAreas t={t} areas={areas} of="areas with units to pay" />
         {areas.map((a) => (
           <div key={a} className="flex flex-wrap items-center gap-1">
             <span className="w-28 truncate text-neutral-400" {...areaHover(t, a)}>
@@ -2595,6 +2616,7 @@ function DisorderButtons({ t, asked = false }: { t: Table; asked?: boolean }) {
     <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
       <div className="mb-1 text-[11px] text-neutral-400" hidden={asked}>Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
       <div className="flex flex-col items-start gap-2">
+        <HighlightAreas t={t} areas={areas} of="disordered areas" />
         {areas.map((a) => {
           const reason = planned ? 'Submit or clear your plan first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
           // The kinds of unit the policing may cost, the weakest first: more than one, and the player picks (rules: any of them, 06.031).
@@ -2668,14 +2690,17 @@ function ConvertSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
       </div>
       {p.units.length > 0 && (
         <div role="group" aria-label="Send it to">
-          <div className="mb-1 text-[11px] text-neutral-400">Convert</div>
-          <div className="flex flex-wrap gap-1.5">
-            {targets.map((area) => (
-              <AreaButton key={area} t={t} area={area} onClick={() => p.clickArea(area)} label={`Send to ${t.areaName(area)}${resists(area) ? ' (its kingdom may resist)' : ''}`}>
+          <div className="mb-1 flex items-center gap-2 text-[11px] text-neutral-400">
+            Convert
+            <HighlightAreas t={t} areas={targets} of="areas to convert" />
+          </div>
+          <AreasByRegion t={t} areas={targets}>
+            {(area) => (
+              <AreaButton t={t} area={area} onClick={() => p.clickArea(area)} label={`Send to ${t.areaName(area)}${resists(area) ? ' (its kingdom may resist)' : ''}`}>
                 {resists(area) && <AreaTag className="text-rose-300">⚔</AreaTag>}
               </AreaButton>
-            ))}
-          </div>
+            )}
+          </AreasByRegion>
         </div>
       )}
     </div>
@@ -2692,6 +2717,7 @@ function ConflictOrders({ t }: { t: Table }) {
     return (
       <div>
         <Question sub="First round, all units committed, before cards.">Which conflict first?</Question>
+        <HighlightAreas t={t} areas={s.areas} of="conflicts" className="mb-1.5" />
         <div className="flex flex-col gap-1.5">
           {s.areas.map((a) => (
             <ConflictBox key={a} t={t} ctx={t.ctx} area={a}>

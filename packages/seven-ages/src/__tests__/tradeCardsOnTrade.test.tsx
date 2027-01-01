@@ -101,7 +101,9 @@ describe('trade cards on the trade itself (rules version 62)', () => {
   })
 
   it('the computer player, as the partner, plays it on its own empire where a level pays, then puts up its card', () => {
-    const { state, x } = choosing({ p1: [FIVE], p2: [GAZUMPED, FOUR] })
+    const { state: open, x } = choosing({ p1: [FIVE], p2: [GAZUMPED, FOUR] })
+    // With no place left for the empire on the card: it would keep it to start that one.
+    const state = { ...open, options: { ...open.options, maxEmpires: 1 } }
     // On card 28 a level more brings glory; the computer player keeps the card where it doesn't, or where cards count for much more than here.
     const s = arrange(withPartner(state, x.id), (g) => void (g.empires[x.id].cardId = CE_ID_BASE + 28))
     expect(s.game.window).toBeUndefined()

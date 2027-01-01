@@ -127,19 +127,55 @@ describe('other players’ events', () => {
 })
 
 describe('a battle card', () => {
-  it('is played on its own side of an even battle, and kept in one already won', () => {
+  /** The Celts attacked in the Alps, holding only this card: at the window before a round, or as their last units have just fallen. */
+  const alps = (() => {
     let s = at('R5')
     for (let i = 0; i < 20 && s.game.window?.moment !== 'conflict'; i++) s = play(s, simplestMove(s, i))
-    const celts = empireNamed(s, 'Celts, Gauls')
-    const fighting = (units: number) =>
-      arrange(s, (g) => {
-        for (const p of Object.values(g.players)) p.hand = p.id === celts.owner ? [cardNamed('Backbone')] : []
-        g.window!.asked = [celts.owner]
-        for (const u of Object.values(g.units).filter((x) => x.area === 'alps' && x.empireId === celts.id).slice(units)) delete g.units[u.id]
+    return s
+  })()
+  const celts = empireNamed(alps, 'Celts, Gauls')
+  const attacked = (card: string, attackers: string[], defenders: string[], how: { round?: number; fallen?: boolean } = {}) =>
+    arrange(alps, (g) => {
+      const c = g.step.kind === 'conflicts' ? g.step.conflict! : null!
+      for (const p of Object.values(g.players)) p.hand = p.id === celts.owner ? [cardNamed(card)] : []
+      for (const u of Object.values(g.units)) if (u.area === 'alps') delete g.units[u.id]
+      for (const [id, l] of Object.entries(g.leaders)) if (l.area === 'alps') delete g.leaders[id]
+      const put = (empireId: string, types: string[]) => types.map((type, i) => {
+        const id = `${empireId}-${i}`
+        g.units[id] = { id, empireId, type, set: g.empires[empireId].counterSet, area: 'alps', mp: 0 }
+        return id
       })
-    // A card that is worth keeping for more than half a battle's stake stays in hand, so it is taken as cheap here.
-    expect(tuned({ card: 0.12 }, () => chooseMove(fighting(2), celts.owner))).toMatchObject({ type: 'PLAY_EVENT', target: celts.id })
-    expect(chooseMove(fighting(4), celts.owner)).toEqual({ type: 'PASS_WINDOW', playerId: celts.owner })
+      const sent = put(c.active.empireId, attackers)
+      if (!how.fallen) put(celts.id, defenders)
+      g.window!.asked = [celts.owner]
+      if (how.round) c.round = how.round
+      // The attacker sent in everybody in round 1, and may be left.
+      if (how.round === 2) c.active.conflictDisorder = 1
+      if (how.fallen) {
+        g.window!.moment = 'lastStand'
+        c.active.setAside = sent
+        c.lastLost = { active: [], defender: defenders }
+        c.defender.lost = defenders.length
+      }
+    })
+  const persians = ['ltHorse', 'ltHorse', 'ltHorse', 'spear', 'archer']
+  /** Without keeping its only card for the empire on it (the weight `sense`): what the battle makes of it is asked. */
+  const move = (s: GameState) => tuned({ sense: 0 }, () => chooseMove(s, celts.owner))
+  const pass = { type: 'PASS_WINDOW', playerId: celts.owner }
+
+  it('is played on its own side of an even battle, and kept in one already won', () => {
+    expect(tuned({ card: 0.12 }, () => move(attacked('Backbone', ['sword', 'archer', 'ltHorse'], ['sword', 'sword', 'archer'])))).toMatchObject({ type: 'PLAY_EVENT', target: celts.id })
+    expect(move(attacked('Backbone', ['archer'], ['sword', 'sword', 'archer', 'chariot']))).toEqual(pass)
+  })
+
+  // Lior, 30 Dec 2026: Reserves Forward! and Trained Bands for a lone Spear against five units, which then left and was caught.
+  it('is kept in a battle that is lost, before a round and as the last unit has fallen', () => {
+    expect(move(attacked('Trained Bands', persians, ['spear'], { round: 2 }))).toEqual(pass)
+    expect(move(attacked('Reserves Forward!', persians, ['spear'], { fallen: true }))).toEqual(pass)
+  })
+
+  it('brings the fallen back where they can still win', () => {
+    expect(move(attacked('Reserves Forward!', ['archer'], ['sword', 'sword', 'spear'], { fallen: true }))).toMatchObject({ type: 'PLAY_EVENT', target: celts.id })
   })
 })
 

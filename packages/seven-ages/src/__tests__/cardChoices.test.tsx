@@ -3,6 +3,7 @@
 // tray), Destiny events, and Civilise events with the targets the rules
 // accept — and a Civilise plan that survives an event played meanwhile.
 
+import { eventOnCard } from '../playedCard.ts'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -254,6 +255,34 @@ describe('cards from the Orders panel', () => {
     fireEvent.click(off)
     expect(sent).toEqual([])
     expect(screen.getByRole('tooltip').textContent).toContain('has no counter left')
+  }, 30000)
+
+  it('Infiltration: the players asked to answer it are told which event it plays (Lior, 31 Dec 2026)', () => {
+    let s = buildCase(CASES.find((c) => c.id === 'Q1')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('not a flip')
+    const me = st.player
+    s = play(s, { type: 'FLIP', playerId: me, markerId: s.game.markers.find((m) => m.owner === me && !m.flipped && (m.face === 'civilise' || m.face === 'wild'))!.id })
+    for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
+    const infiltration = CE_ID_BASE + 104
+    const badAugury = ALL_CARDS.find((c) => c.id > CE_ID_BASE && c.event.name === 'Bad Augury')!.id
+    const holder = s.game.empires[s.game.areas.egypt.heldBy!].owner
+    const other = holder === me ? s.players.find((p) => p.id !== me)!.id : holder
+    const [flood] = Object.keys(s.game.empires)
+    s = withHand(withHand(arrange(s, (g) => {
+      g.reactions = true
+      g.empires[flood].cardId = CE_ID_BASE + 63
+      for (const e of Object.values(g.empires)) if (e.id === g.areas.egypt.heldBy) e.owner = other
+    }), me, [infiltration]), other, [badAugury])
+    s = play(s, { type: 'PLAY_EVENT', playerId: me, cardId: infiltration, target: 'egypt', choice: flood })
+    expect(s.game.reaction?.asked).toEqual([other])
+    render(view(s, other, []))
+    const from = `on the ${s.game.empires[flood].name}’ card`
+    const name = s.players.find((p) => p.id === me)!.displayName
+    expect(screen.getByText(`${name} played ${eventOnCard(infiltration)} for ${eventOnCard(CE_ID_BASE + 63)} on Egypt. Answer it?`)).toBeTruthy()
+    expect(document.body.textContent).toContain(`Flood, ${from}: `)
+    expect(document.body.textContent).toContain(cardById(CE_ID_BASE + 63).event.text)
+    expect(document.body.textContent).not.toContain(cardById(infiltration).event.text)
   }, 30000)
 
   it('Infiltration: lists the events it can play first, then where the one picked goes (Lior, 30 Dec 2026)', () => {

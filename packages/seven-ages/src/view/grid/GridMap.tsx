@@ -32,7 +32,7 @@ import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { coastOf } from '../../engine/coasts.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
+import { DESTINATION_COLOUR, DESTINATION_EDGE, frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, MOVE_COLOUR, MoveHead, MoveLine, MoveRing, MoveTip, NeutralHatch, REALM_STRIPE, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, RIVER_COLOUR, RIVER_EDGE, SHADE, TERRAIN_FILL, terrainPaint, TurnedTerrain, unitColour, type MapProps } from '../Board.tsx'
 import { terrainNow } from '../landNow.ts'
 import { FertileSign } from '../landMarks.tsx'
 import { Figure } from '../mapFigure.tsx'
@@ -137,7 +137,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     // On both areas' sides of the seam: each copy of the world is drawn over part of the one before.
     const barrier = segPath(g.barriers.flatMap(([a, b]) => [...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]))
     // Rivers run along the two areas' shared edge, as on the map; a river between areas that don't touch colours its connector.
-    const rivers: string[] = []
+    const rivers: { a: string; b: string; d: string }[] = []
     // Each area's river banks: where the outlines beside it step back from the water (bankPath).
     const banks = new Map<string, { other: string; segs: Seg[] }[]>()
     const riverPairs = new Set<string>()
@@ -147,7 +147,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       riverPairs.add(`${b.b}|${b.a}`)
       const segs = sharedEdges(g, b.a, b.b)
       if (!segs.length) continue
-      rivers.push(wavyPath(segs))
+      rivers.push({ a: b.a, b: b.b, d: wavyPath(segs) })
       // The far bank's own segments: across the wrap they are drawn on its side.
       for (const [id, other, own] of [[b.a, b.b, segs], [b.b, b.a, sharedEdges(g, b.b, b.a)]] as const) banks.set(id, [...(banks.get(id) ?? []), { other, segs: own }])
     }
@@ -162,7 +162,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
         }
     // Where two seas meet. Both sides of the wrap, like the barrier.
     const seas = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
-    const seams = segPath(touching(g, seas).flatMap(([a, b]) => [...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]))
+    const seams = touching(g, seas).map(([a, b]) => ({ a, b, d: segPath([...sharedEdges(g, a, b), ...sharedEdges(g, b, a)]) }))
     // Borders reached only by an arm: a line along it from tile to tile.
     const land = (id: string) => byId.get(id)?.kind === 'land'
     const links = g.old ? [] : borderLinks(g, map.borders.filter((b) => land(b.a) && land(b.b)))
@@ -684,6 +684,8 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
   const { byId, outline, tiles, seams, connectors, barrier, crossings, rivers, riverPairs, banks, links } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
+  /** What runs between two areas (a river, a sea border, a crossing) is darkened with them, but not along an area that stays lit (Lior, 1 Jan 2027: the rivers outshone a highlighted list). */
+  const quiet = (l: { a: AreaId; b: AreaId }) => faded(l.a) && faded(l.b)
   const holderColour = (id: AreaId) => {
     const st = game?.areas[id]
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
@@ -873,7 +875,10 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       {seaIds.map((id) => (
         <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} opacity={faded(id) ? 0.3 : 1} />
       ))}
-      <path data-seams d={seams} pointerEvents="none" fill="none" stroke={SEAM_COLOUR} strokeOpacity={0.8} strokeWidth={0.6} strokeLinecap="round" />
+      {[false, true].map((dark) => {
+        const d = seams.filter((s) => quiet(s) === dark).map((s) => s.d).join('')
+        return d && <path key={`seams-${dark}`} data-seams d={d} pointerEvents="none" fill="none" stroke={SEAM_COLOUR} strokeOpacity={0.8} strokeWidth={0.6} strokeLinecap="round" opacity={dark ? 0.3 : undefined} />
+      })}
       {/* An empire's sea: a thick line in its colour just inside its edge, over the stripes and under the land (Lior, 20 Dec 2026). */}
       {political && game && (
         <g pointerEvents="none">
@@ -896,7 +901,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       {/* Land crossings: a strip of land, outlined, showing between the two squares it joins. */}
       <g pointerEvents="none">
         {crossings.map((c) => (
-          <g key={`${c.a}|${c.b}`} opacity={faded(c.a) && faded(c.b) ? 0.3 : 1}>
+          <g key={`${c.a}|${c.b}`} opacity={quiet(c) ? 0.3 : 1}>
             <path d={c.d} stroke="#0b1220" strokeWidth={CROSSING_WIDTH + 1.2} strokeLinecap="round" />
             <path d={c.d} stroke={CROSSING_FILL} strokeWidth={CROSSING_WIDTH} strokeLinecap="round" />
           </g>
@@ -1043,16 +1048,16 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       </g>
       {/* Rivers along the shared edge, as on the map: a wavy light line on a dark bed, so it is told from the straight outlines on both sides by its shape too, whatever their colours (Lior, 24 Dec 2026: the Rhine was lost beside a blue empire). All the beds first, so none cuts into a river it joins. */}
       <g pointerEvents="none">
-        {rivers.map((d, i) => (
-          <path key={`bed-${i}`} d={d} stroke={RIVER_EDGE} strokeWidth={RIVER_WIDTH + 1} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        {rivers.map((r, i) => (
+          <path key={`bed-${i}`} d={r.d} opacity={quiet(r) ? 0.3 : undefined} stroke={RIVER_EDGE} strokeWidth={RIVER_WIDTH + 1} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         ))}
-        {rivers.map((d, i) => (
-          <path key={i} data-river={i} d={d} stroke={RIVER_COLOUR} strokeWidth={RIVER_WIDTH} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        {rivers.map((r, i) => (
+          <path key={i} data-river={i} d={r.d} opacity={quiet(r) ? 0.3 : undefined} stroke={RIVER_COLOUR} strokeWidth={RIVER_WIDTH} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         ))}
       </g>
       {/* The end of the printed map: seas that meet here, with no way across. */}
       {barrier && (
-        <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <g opacity={g.barriers.every(([a, b]) => quiet({ a, b })) ? 0.3 : undefined} pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path data-barrier d={barrier} stroke="#e0f2fe" strokeOpacity={0.55} strokeWidth={BARRIER_WIDTH + 1} />
           <path d={barrier} stroke="#020617" strokeWidth={BARRIER_WIDTH} />
         </g>
@@ -1060,7 +1065,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
       {/* Neighbours one square apart, or across a crossing arrow. */}
       <g pointerEvents="none">
         {connectors.map((c, i) => (
-          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? RIVER_COLOUR : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
+          <line key={i} opacity={quiet(c) ? 0.3 : undefined} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? RIVER_COLOUR : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
         ))}
       </g>
       {fronts && fronts.length > 0 && (
@@ -1112,6 +1117,7 @@ function GridDrawing({ grid: g, map, game, me, selected, picked, destination, on
         if (!a) return null
         return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList grid={g} game={game} area={a} room={g.rooms.get(id)} tile={!g.old} me={me} layers={layers} /> : pieces(a)}</g>
       })}
+      {moves.map(({ ar, i, pts }) => ar.done && <MoveTip key={`tip-${i}`} pts={pts} danger={ar.danger} head="grid-move-head" width={1.1} />)}
       {!contents && fans}
       {badges && (
         <g pointerEvents="none">
@@ -1272,17 +1278,17 @@ interface Chip {
   count?: number
   /** How many more counters lie under this one, another's top counter: drawn as a pile with a "+3" badge (UnitIcon). */
   more?: number
-  /** Plain text after the chip (cargo; how many, where there is no icon to carry it). */
+  /** Plain text after the chip (how many, where there is no icon to carry it). */
   after?: string
   title: string
 }
 
 /**
- * One empire's stack as chips: own stacks by type with counts (and what its
- * ships carry), another's top counter and how many more (all the rules let
+ * One empire's stack as chips: own stacks by type with counts (what its
+ * ships carry included: stacksIn), another's top counter and how many more (all the rules let
  * you see), then its leaders.
  */
-export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+export function stackChips(sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
   const chip = (type: string, count?: number, more?: number): Chip => {
     const t = UNIT_TYPE[type]
@@ -1293,11 +1299,8 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
   }
   const out: Chip[] = []
   if (sk.units.length) {
-    if (sk.mine) {
-      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? g.count : undefined))
-      const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
-      if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
-    } else out.push(chip(sk.units[0].type, undefined, sk.units.length > 1 ? sk.units.length - 1 : undefined))
+    if (sk.mine) for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? g.count : undefined))
+    else out.push(chip(sk.units[0].type, undefined, sk.units.length > 1 ? sk.units.length - 1 : undefined))
   }
   // A leader shows its types' letters, like its counter (Ta·St), so the list says what each one is (Lior, 17 Dec 2026).
   for (const l of sk.leaders) out.push({ text: l.types.length ? l.types.map(leaderAbbr).join('·') : '—', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: l.named ? '#fff' : '#111827', title: `${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}` })
@@ -1423,7 +1426,7 @@ function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: R
   const docked = land ? dockedShips(grid, area.id, stacks) : []
   const atSea = new Set(docked.flatMap((d) => d.ships.map((u) => u.id)))
   const ashore = stacks.map((sk) => ({ ...sk, units: sk.units.filter((u) => !atSea.has(u.id)) }))
-  const rows = ashore.map((sk) => ({ empireId: sk.empireId, dot: sk.colour, chips: stackChips(game, area.id, sk) })).filter((r) => r.chips.length)
+  const rows = ashore.map((sk) => ({ empireId: sk.empireId, dot: sk.colour, chips: stackChips(sk) })).filter((r) => r.chips.length)
   // A count badge reaches about a third of the chip past its right edge, a pile's "+3" more than half (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.more ? (c.more > 9 ? 1.7 : 1.6) : c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */

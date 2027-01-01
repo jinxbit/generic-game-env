@@ -25,7 +25,9 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { destinations, movableUnits } from '../view/movePlanner.ts'
 import type { ActionMarker, AreaId, BuildPlanPart, CivilisePart, Empire, EmpireId, GameAction, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
 import { matchingCounterSet } from './colours.ts'
-import { Evaluator } from './evaluate.ts'
+import { Evaluator, turnsLeft } from './evaluate.ts'
+import { eventWorth } from './analysis/eventWorth.ts'
+import { A_CARD } from './trades.ts'
 import { wayIn } from './goals/strike.ts'
 import { goesByRecord } from './analysis/potential.ts'
 import { WEIGHTS } from './weights.ts'
@@ -696,11 +698,13 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
         const colour = ARTEFACT_BY_ID[cardById(cardId).artefact]?.colour
         // Red ones cost whoever holds them glory (11.009): for the others.
         if (colour === 'red') for (const x of Object.values(g.empires)) { if (x.owner !== me) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: x.id }) }
-        else if (e) for (const area of [undefined, ...lands.slice(0, 3)]) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: e.id, ...(area ? { area } : {}) })
+        // The Egyptians went for Just rule and 1 glory with a place free that nobody else in the hand could fill (31 Dec 2026).
+        else if (e && !(WEIGHTS.thrift && toStart(state, me, cardId))) for (const area of [undefined, ...lands.slice(0, 3)]) out.push({ type: 'PLAY_ARTEFACT', cardId, empireId: e.id, ...(area ? { area } : {}) })
       }
       break
     case 'adopt':
-      if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
+      // A government as well (08.031). In two full games (30 Dec 2026) 172 of 543 Civilises could have taken one up from an empire in Range, and as only religions were tried none did.
+      if (e) for (const x of Object.values(g.empires)) for (const artefact of x.id === e.id ? [] : WEIGHTS.govern ? adoptable(x) : religionsOf(x)) out.push({ type: 'ADOPT', artefact, fromEmpireId: x.id })
       // A Religious leader can start one with no card and nobody else's.
       if (e && leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) for (const x of Object.values(ARTEFACT_BY_ID)) if (x.kind === 'religion') out.push({ type: 'FOUND_RELIGION', artefact: x.id })
       break
@@ -736,6 +740,9 @@ function civiliseIdeas(state: GameState, me: PlayerId, empireId: EmpireId | null
   }
   return out
 }
+
+/** What others can take up from an empire: its religions and its government. */
+const adoptable = (x: Empire): string[] => x.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind)
 
 /** The religions that score on an empire's card. */
 const scoredReligions = (ctx: Ctx, e: Empire): string[] => gloryCategoriesOf(ctx, e).flatMap((c) => (c.kind === 'religion' && c.religion ? [c.religion] : []))
@@ -843,8 +850,26 @@ export function cardWorth(state: GameState, me: PlayerId, cardId: number): numbe
   const soon = startable(ctx, cardId) ? 1 : card.empire.ages.includes(age + 1) ? 0.5 : 0
   // With every place taken a card may wait long, but not where an old empire could make way: in the long game (29 Dec 2026) Turkey and Saudi Arabia were given
   // up on turn 44, with their modern units, a turn before a place would have been free.
-  const chance = empiresOf(ctx, me).length < maxEmpires(ctx) ? soon : empiresOf(ctx, me).some((e) => goesByRecord(ctx, e.id)) ? Math.max(0.3, 0.7 * soon) : 0.3
+  const chance = freePlaces(ctx, me) > 0 ? soon : empiresOf(ctx, me).some((e) => goesByRecord(ctx, e.id)) ? Math.max(0.3, 0.7 * soon) : 0.3
   return card.value / 7 + chance * (0.5 + glory / 12)
+}
+
+/** The same with its event, on the same scale, where the card would leave the hand for good. */
+export const cardWithEvent = (state: GameState, me: PlayerId, cardId: number): number =>
+  cardWorth(state, me, cardId) + (WEIGHTS.thrift ? eventWorth(cardId, turnsLeft(readingContext(state))) / A_CARD : 0)
+
+/**
+ * Places the player has for another empire, with those that are about to be: of the empires whose Discard marker is down. The Irish and the Mauryans were spent
+ * with the Hittites' already placed, and the place then stayed empty for two turns.
+ */
+export const freePlaces = (ctx: Ctx, me: PlayerId): number =>
+  maxEmpires(ctx) - empiresOf(ctx, me).filter((e) => !(WEIGHTS.thrift && ctx.g.markers.some((m) => m.owner === me && m.empireId === e.id && m.face === 'discard'))).length
+
+/** Whether a card is needed to fill a free place: no other in the hand could start in its stead. The Akkadians were once played for a small event with the Start marker already down for them. */
+export function toStart(state: GameState, me: PlayerId, cardId: number): boolean {
+  const ctx = readingContext(state)
+  const free = freePlaces(ctx, me)
+  return free > 0 && startable(ctx, cardId) && ctx.g.players[me].hand.filter((id) => startable(ctx, id)).length <= free
 }
 
 /** Whether the player could take another empire: there is room, or one done for to give up for it. */
@@ -882,14 +907,14 @@ export function unwanted(state: GameState, me: PlayerId, ev: Evaluator): number[
   if (searching && (WEIGHTS.redraw >= 2 || (WEIGHTS.redraw && !empiresOf(ctx, me).length))) return [...hand]
   // A Destiny with a full hand draws only for what is given up, so any card worth less than one from the deck goes: in a full game six Destinies with
   // cards of the third and fourth age in the hand changed nothing.
-  const usual = WEIGHTS.sense && !searching ? ALL_CARDS.reduce((n, c) => n + cardWorth(state, me, c.id), 0) / ALL_CARDS.length : 0
+  const usual = WEIGHTS.sense && !searching ? ALL_CARDS.reduce((n, c) => n + cardWithEvent(state, me, c.id), 0) / ALL_CARDS.length : 0
   const least = searching ? 0.8 : usual || 0.35
   return hand
     // An empire that could be started but had better not be is no reason to keep its card.
-    .map((id) => ({ id, worth: searching && startable(ctx, id) ? cardById(id).value / 7 : cardWorth(state, me, id) }))
+    .map((id) => ({ id, worth: searching && startable(ctx, id) ? cardById(id).value / 7 : cardWithEvent(state, me, id) }))
     .sort((a, b) => b.worth - a.worth)
     .slice(searching ? 2 : usual ? 0 : 3)
-    .filter((c) => c.worth < least)
+    .filter((c) => c.worth < least && !(WEIGHTS.thrift && !searching && toStart(state, me, c.id)))
     .map((c) => c.id)
 }
 

@@ -5,7 +5,7 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { stackChips } from '../view/grid/GridMap.tsx'
 import { UnitIcon } from '../view/unitIcons.tsx'
-import type { GameData, Unit } from '../types.ts'
+import type { Unit } from '../types.ts'
 
 describe('unit count badge', () => {
   it('draws the count on the icon only when there is more than one', () => {
@@ -23,7 +23,7 @@ describe('unit count badge', () => {
 
   it('gives an own stack\'s Contents chips the count as a badge, not trailing text', () => {
     const unit = (id: string, type: string) => ({ id, type, empireId: 'e1', area: 'a1' }) as unknown as Unit
-    const chips = stackChips({ units: {} } as unknown as GameData, 'a1', { empireId: 'e1', colour: '#f00', name: 'Babylon', units: [unit('u1', 'spear'), unit('u2', 'spear'), unit('u3', 'sword')], leaders: [], mine: true })
+    const chips = stackChips({ empireId: 'e1', colour: '#f00', name: 'Babylon', units: [unit('u1', 'spear'), unit('u2', 'spear'), unit('u3', 'sword')], leaders: [], mine: true })
     const spear = chips.find((c) => c.icon === 'spear')!
     const sword = chips.find((c) => c.icon === 'sword')!
     expect(spear.count).toBe(2)
@@ -33,7 +33,7 @@ describe('unit count badge', () => {
 
   it("draws someone else's stack as a pile: the top counter with how many more are under it", () => {
     const unit = (id: string, type: string) => ({ id, type, empireId: 'e1', area: 'a1' }) as unknown as Unit
-    const chips = stackChips({ units: {} } as unknown as GameData, 'a1', { empireId: 'e1', colour: '#f00', name: 'Babylon', units: [unit('u1', 'spear'), unit('u2', 'spear'), unit('u3', 'sword')], leaders: [], mine: false })
+    const chips = stackChips({ empireId: 'e1', colour: '#f00', name: 'Babylon', units: [unit('u1', 'spear'), unit('u2', 'spear'), unit('u3', 'sword')], leaders: [], mine: false })
     expect(chips).toHaveLength(1)
     expect(chips[0]).toMatchObject({ icon: 'spear', more: 2, title: 'Spear, 2 more under it' })
     const { container } = render(

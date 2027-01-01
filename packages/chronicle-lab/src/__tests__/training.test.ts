@@ -4,8 +4,12 @@
 import { appendFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { applyLoggedAction, type LoggedAction } from '@game-platform/sdk'
+import type { GameState } from '@game-platform/seven-ages/rules'
 import { WEIGHT_INFO, WEIGHTS } from '@game-platform/seven-ages/training'
 import { describe, expect, it } from 'vitest'
+import { beginGame, settled } from '../training/begin.ts'
 import { playGame } from '../training/play.ts'
 import { candidateSeats, empireCurve, jobOf, numbers } from '../training/rounds.ts'
 import { effects, estimate, lessons, proposal, testResult } from '../training/stats.ts'
@@ -36,11 +40,35 @@ describe('a training game', () => {
     expect(a.empires.length).toBeGreaterThan(2)
   })
 
+  it('begins in the age its round asks for, and its log plays back from there', { timeout: 120_000 }, () => {
+    for (const seed of [1, 2, 3]) {
+      const options = { fromAge: 2 }
+      const game = playGame({ n: 0, seed, turns: 2, seats: [{}, {}, {}, {}, {}], options })
+      expect(game.empires.length).toBeGreaterThan(4)
+      // The first one is in age 2; some that start far behind it still stand at the end of age 1.
+      expect(game.empires[0].age).toBe(2)
+      expect(game.empires.filter((e) => e.age === 2).length).toBeGreaterThanOrEqual(game.empires.length / 2)
+      let s = beginGame({ players: 5, seed, turns: 2, options })
+      for (const entry of JSON.parse(gunzipSync(Buffer.from(game.log!, 'base64')).toString()) as LoggedAction[]) {
+        const next = applyLoggedAction(s, entry)
+        if (!next.ok) throw new Error(next.error)
+        s = settled(next.state as GameState, options)
+      }
+      expect(Object.keys(s.game.players).sort().map((p) => s.game.players[p].glory)).toEqual(game.glory)
+    }
+  })
+
   it('goes by the room options of its round: Total History starts in age 1', { timeout: 60_000 }, () => {
     const ages = (n: number, options?: Round['options']) => playGame(jobOf(round({ turns: 1, options }), n)).empires.map((e) => e.age!)
     // Six deals on, the same table begins later without it.
     const n = [0, 6, 12, 18, 24].find((k) => Math.min(...ages(k)) > 1)!
     expect(Math.min(...ages(n, { totalHistory: true }))).toBe(1)
+  })
+
+  it('cuts a game off that has no last turn', { timeout: 60_000 }, () => {
+    const options = { endAfterTurn: 0 }
+    expect(beginGame({ players: 3, seed: 1, turns: 30, options }).options.endAfterTurn).toBe(0)
+    expect(playGame({ n: 0, seed: 1, turns: 30, cut: 2, seats: [{}, {}, {}], options })).toMatchObject({ turns: 2, finished: true })
   })
 })
 

@@ -57,6 +57,7 @@ import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
+import { HighlightAreas } from './AreaList.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
@@ -72,6 +73,7 @@ import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { stepEmpire } from '../landNow.ts'
 import { ArtefactLine } from './ArtefactLine.tsx'
+import { EliteComingLine, EliteFigure } from './EliteComing.tsx'
 import { HalfPriceLine } from './HalfPrice.tsx'
 import { HistoryButton } from './historyLink.tsx'
 import type { Table } from './context.ts'
@@ -257,9 +259,12 @@ function AreaList({ t, e, unfolded = false }: { t: Table; e: Empire; unfolded?: 
   if (!areas.length) return null
   return (
     <div className="mt-1">
-      <button type="button" className="text-[11px] text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? '▾' : '▸'} Areas ({areas.length})
-      </button>
+      <div className="flex items-center gap-2">
+        <button type="button" className="text-[11px] text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? '▾' : '▸'} Areas ({areas.length})
+        </button>
+        {open && <HighlightAreas t={t} areas={areas} of={`areas of the ${e.name}`} />}
+      </div>
       {open && (
         <ul className="mt-0.5 flex flex-col text-[11px]">
           {areas.map((a) => {
@@ -434,7 +439,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
           {acting && <span className="shrink-0 rounded bg-amber-600 px-1 text-[9px] font-semibold text-white">acting</span>}
           <span className="ml-auto shrink-0 text-[10px] text-neutral-400 tabular-nums">
             A{ageText} · L{levelText} · <TradeFigure t={t} e={e} prefix="T" />
-            {e.elites ? ` · ${e.elites}E` : ''}
+            <EliteFigure g={t.g} e={e} short />
           </span>
           <span className="shrink-0 text-sm font-bold text-amber-300 tabular-nums">
             {was.money !== e.money && <span className="mr-0.5 text-[10px] font-normal text-neutral-500 line-through">${was.money}</span>}${e.money}
@@ -445,6 +450,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
           <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <HalfPriceLine t={t} e={e} className="mt-0.5 text-[10px] leading-tight" />
+        <EliteComingLine g={t.g} e={e} className="mt-0.5 text-[10px] leading-tight" />
         {still ? (
           <DetailsRow e={e} marker={markerText(t, e)} open={more} toggle={() => setMore(!more)} className="mt-0.5 text-[10px]" />
         ) : (
@@ -500,7 +506,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="text-xs text-neutral-400">
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
-          {e.elites ? ` · ${e.elites} elite` : ''}
+          <EliteFigure g={t.g} e={e} />
           {' · '}
           {/* The trade value a Trade starts from (engine/trade.ts tradeValue), apart from the card's own; its breakdown is in the empire tooltip. */}
           <span {...empireHover(t, e.id)} className="cursor-help">
@@ -517,6 +523,7 @@ export function EmpireCard({ t, e, was, acting, compact = false, folded = false,
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <HalfPriceLine t={t} e={e} className="mt-1 text-[11px]" />
+      <EliteComingLine g={t.g} e={e} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
         <Ambitions lead={<GloryRank t={t} id={e.id} />} {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>

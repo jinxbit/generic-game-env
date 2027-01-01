@@ -141,6 +141,13 @@ export const cases: EffectCase[] = [
     script: [play('Red civilises. Its Builder is in Sicily.', flip('red', 'civilise')), play('Red builds a city in Sicily.', by('red', { type: 'URBANISE', areas: ['sicily'] }), cityIs('sicily', 1)), refuse('The Builder can’t improve it in the same action.', builds('sicily', 'city'), /already built or improved/)],
   },
   {
+    id: 'LBU-7b',
+    title: 'Builder: not twice on one city, the Builder first',
+    covers: ['LBU-7'],
+    start: alone({ areas: ['rome', 'sicily'], age: 2, cities: { rome: 1, sicily: 0 }, leaders: { sicily: ['builder'] } }, 'civilise'),
+    script: [play('Red, in age 2, civilises. Its Builder is in Sicily.', flip('red', 'civilise')), play('He builds a city there.', builds('sicily', 'city'), cityIs('sicily', 1)), refuse('Red can’t improve it to 3 in the same action.', by('red', { type: 'URBANISE', areas: ['sicily'] }), /already built or improved/), play('It improves Rome instead.', by('red', { type: 'URBANISE', areas: ['rome'] }), cityIs('rome', 3))],
+  },
+  {
     id: 'LBU-5a',
     title: 'Builder: of a Barbarian empire',
     covers: ['LBU-5'],

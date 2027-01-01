@@ -54,6 +54,7 @@ import { reactionPossible } from '../../engine/reactions.ts'
 import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, infiltrated, infiltrating, infiltratingProbe, playableEventCards, playsAnother, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import { AreaButton } from './AreaButton.tsx'
+import { HighlightAreas } from './AreaList.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
@@ -489,6 +490,7 @@ function AreaButtons({ t, label, ids, name, on, disabled, onClick, aria }: { t: 
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
         <span>{label}</span>
+        <HighlightAreas t={t} areas={left} of={label} />
         <span className="text-neutral-500">· or click it on the map{groups ? ' · ~ to search' : ''}</span>
         {groups && (
           <input

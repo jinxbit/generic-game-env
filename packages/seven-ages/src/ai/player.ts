@@ -1798,7 +1798,8 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   }
   // Land hoped for is counted by the Production that gets ready for it, by the march, and by the next Production again: the Andronovo spread over 13 areas in
   // sixteen turns on promises of 20 to 45 glory at every one, and earned 3 (1 Jan 2027). A Trade and a Destiny, means to the same, brought no more.
-  if (WEIGHTS.halfway && WEIGHTS.greedy) for (const act of ['manoeuvre', 'production', 'trade', 'destiny'] as const) if ((worth.get(act) ?? 0) > 0) worth.set(act, worth.get(act)! * (1 - WEIGHTS.halfway))
+  // A young empire has to spread first: cut from the start, the Phoenicians civilised on their third turn with free land next door.
+  if (WEIGHTS.halfway && WEIGHTS.greedy && ctx.g.turn - empire(ctx, empireId).startedTurn >= SPREAD) for (const act of ['manoeuvre', 'production', 'trade', 'destiny'] as const) if ((worth.get(act) ?? 0) > 0) worth.set(act, worth.get(act)! * (1 - WEIGHTS.halfway))
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
@@ -1860,6 +1861,8 @@ function losing(ctx: Ctx, ev: Evaluator, id: EmpireId): number {
   return Math.max(0, -survives(ctx, id, ev.turns) * forecast(ctx, id, ev.potentialOf(id).first[0].value, ev.turns, false))
 }
 
+/** Turns an empire has to take its first land. */
+const SPREAD = 4
 /** How much more than another's an empire's follower might bring, and the glory by which staying has to be better even so: of 17 cases it was 1.6 times as much at most. */
 const MUCH_BETTER = 1.5
 const SETTLED_BY = 10

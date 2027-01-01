@@ -6,7 +6,8 @@
 //   games/<round>-<n>.json, logs/<round>-<n>.json   results and moves, as in the artifact's database
 //   devices/<id>.json     what each device says it does
 // `node round-server.mjs <folder> import <file.jsonl.gz ...>` takes in exported rounds: a line { round, data }, then a line
-// { id, game, log } for each game. What is there already stays as it is.
+// { id, game, log } for each game, where `log` is the document of the database, or `moves` the unzipped moves instead.
+// What is there already stays as it is.
 // It has no sign-in: only for the home network. Over plain http the browser gives no wake lock, so the silent video alone
 // holds the screen.
 import { createServer } from 'node:http'
@@ -28,9 +29,10 @@ if (process.argv[3] === 'import') {
   for (const file of process.argv.slice(4)) {
     const [head, ...games] = gunzipSync(readFileSync(file)).toString().split('\n').filter(Boolean).map((l) => JSON.parse(l))
     if (!existsSync(place('rounds', head.round))) write('rounds', head.round, JSON.stringify(head.data))
-    for (const { id, game, log } of games) {
+    for (const { id, game, log, moves } of games) {
       if (!ID.test(id)) throw new Error(`odd id ${id}`)
-      if (log && !existsSync(place('logs', id))) write('logs', id, JSON.stringify(log.data))
+      const kept = moves ? { log: gzipSync(JSON.stringify(moves)).toString('base64') } : log?.data
+      if (kept && !existsSync(place('logs', id))) write('logs', id, JSON.stringify(kept))
       if (existsSync(place('games', id))) there++
       else { write('games', id, JSON.stringify(game.data)); added++ }
     }

@@ -10,6 +10,7 @@ import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { landAreasOf } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
+import { cardOf } from '../playedCard.ts'
 import { arrange, newGame, play, rejection } from '../testing.ts'
 import type { PlayerId } from '../types.ts'
 import { ArtefactBadge, ArtefactEffect, artefactEffect } from '../view/ArtefactBadge.tsx'
@@ -91,6 +92,30 @@ describe('artefacts on cards', () => {
       expect(button!.closest('details') !== null, e.name).toBe(e.owner !== me)
     }
     expect(screen.getByText(/^Other players’ empires · /).closest('details')!.open).toBe(false)
+  }, 60000)
+
+  // Lior, 2 Jan 2027: "It should be clear which card is played", in both the events and the artefacts.
+  it('each artefact names its card and opens its pop-up, before and after it is picked', () => {
+    let s = civiliseMoment()
+    const st = s.game.step
+    if (st.kind !== 'civilise') throw new Error('not civilising')
+    const me = st.player
+    s = arrange(s, (g) => {
+      g.players[me].hand = [9]
+    })
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    const popup = `${cardById(9).empire.name} card`
+    const button = within(screen.getByRole('group', { name: 'Artefacts you can play' })).getByRole('button', { name: `Pantheism (the ${cardOf(9)})` })
+    expect(button.textContent).toContain(cardOf(9))
+    fireEvent.mouseMove(button)
+    expect(screen.getByRole('tooltip', { name: popup })).toBeTruthy()
+    fireEvent.mouseLeave(button)
+    expect(screen.queryByRole('tooltip', { name: popup })).toBeNull()
+    fireEvent.click(button)
+    const answer = container.querySelector('[data-pick-step="1"][data-answered] [data-artefact]')!
+    expect(answer.parentElement!.textContent).toContain(cardOf(9))
+    fireEvent.mouseMove(answer)
+    expect(screen.getByRole('tooltip', { name: popup })).toBeTruthy()
   }, 60000)
 
   // Lior, 24 Dec 2026: the Shogun were just missing from Paved roads' empires, with nothing saying why.
@@ -216,7 +241,7 @@ describe('artefacts on cards', () => {
     // Picking the area adds it to the plan, and the picker starts over.
     fireEvent.click(step3.getByRole('button', { name: /^(?!Highlight on the map)/ }))
     expect(screen.queryByRole('group', { name: `Forum: in which ${e.name} area?` })).toBeNull()
-    expect(screen.getAllByText(new RegExp(`Play Forum on ${e.name} in ${areaName(a)}`)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(new RegExp(`Play Forum \\(.* card\\) on ${e.name} in ${areaName(a)}`)).length).toBeGreaterThan(0)
   }, 60000)
 })
 

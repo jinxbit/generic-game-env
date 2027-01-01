@@ -37,6 +37,8 @@ import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
+import { cardOf, eventOnCard } from '../../playedCard.ts'
+import { cardHover } from './CardTip.tsx'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import { EmpireSides } from './EmpireSides.tsx'
@@ -68,7 +70,7 @@ function describePart(t: Table, p: CivilisePart): string {
   const area = t.areaName
   switch (p.type) {
     case 'PLAY_ARTEFACT':
-      return `Play ${ARTEFACT_BY_ID[cardById(p.cardId).artefact]?.name ?? 'an artefact'} on ${t.empireName(p.empireId)}${p.area ? ` in ${area(p.area)}` : ''}${p.secondEmpireId ? ` with ${t.empireName(p.secondEmpireId)}` : ''}`
+      return `Play ${ARTEFACT_BY_ID[cardById(p.cardId).artefact]?.name ?? 'an artefact'} (${cardOf(p.cardId)}) on ${t.empireName(p.empireId)}${p.area ? ` in ${area(p.area)}` : ''}${p.secondEmpireId ? ` with ${t.empireName(p.secondEmpireId)}` : ''}`
     case 'REMOVE_LEADER': {
       const l = t.g.leaders[p.leaderId]
       return `Retire ${l?.name ?? 'a leader'}${l?.types.length ? ` (${leaderTypesText(l.types)})` : ''}`
@@ -81,7 +83,7 @@ function describePart(t: Table, p: CivilisePart): string {
       return 'Draw a leader'
     case 'PLAY_EVENT': {
       const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : area(p.target)) : null
-      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : t.me ? eventChoiceLabel(t.state, t.me, p.cardId, p.target, p.choice) : p.choice)})` : ''}`
+      return `Play ${eventOnCard(p.cardId)}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : t.me ? eventChoiceLabel(t.state, t.me, p.cardId, p.target, p.choice) : p.choice)})` : ''}`
     }
     case 'KEEP_LEADER':
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'
@@ -92,7 +94,7 @@ function describePart(t: Table, p: CivilisePart): string {
     case 'PLACE_HOLY_WAR':
       return `Holy war on ${area(p.area)}`
     case 'DISCARD_FAITH':
-      return `Discard ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact}${p.cardId ? ' with its card' : ''}`
+      return `Discard ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact}${p.cardId ? ` with the ${cardOf(p.cardId)}` : ''}`
     case 'VOTE_DEFENDER':
       return 'Vote against the Defender of the faith'
     case 'MODERNISE':
@@ -313,6 +315,15 @@ export function blockedReasons(tried: { area?: AreaId; why: string }[], areaName
     })
 }
 
+/** A card played for its artefact: the artefact, then whose card it is, as the events name theirs (./EventPicker.tsx). */
+function CardArtefact({ id }: { id: number }) {
+  return (
+    <>
+      <ArtefactBadge card={id} className="font-semibold" /> <span className="text-[10px] font-semibold whitespace-nowrap text-neutral-200">· {cardOf(id)}</span>
+    </>
+  )
+}
+
 /**
  * Cards: an artefact from the hand — the card, the empire it goes on, then its
  * area(s) if it goes on the map, each a step of its own (PickStep). Only
@@ -324,7 +335,8 @@ export function blockedReasons(tried: { area?: AreaId; why: string }[], areaName
  * then the plan's dry run (useCivilisePlan.ts `check`) on the first place
  * that passes it. An artefact for the map waits for its area like a named
  * leader (./leaderPlacing.ts): the areas are lit on the map and listed, and
- * either adds it.
+ * either adds it. Each artefact names the card it is on, whose pop-up opens on
+ * hover or a long press (Lior, 2 Jan 2027: "It should be clear which card is played").
  */
 function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   const plan = t.civilising!
@@ -453,13 +465,16 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   const where = target && onMap && !treaty ? placingAreas(t) : []
   return (
     <div className="flex w-full flex-col gap-2">
-      <PickStep n={1} question="Which artefact?" label="Artefacts you can play" answer={card ? <ArtefactBadge card={card.id} /> : undefined} onChange={reset}>
-        {hand.map((c) => (
-          <button key={c} type="button" className={btn} onClick={() => setPick({ card: c, on: null, area: null, second: null })}>
-            <ArtefactBadge card={c} />
-            {borrowed.includes(c) && <span className="text-[10px] text-neutral-400"> · from the {cardById(c).empire.name} card</span>}
-          </button>
-        ))}
+      <PickStep n={1} question="Which artefact?" label="Artefacts you can play" answer={card ? <span {...cardHover(t, card.id)}><CardArtefact id={card.id} /></span> : undefined} onChange={reset}>
+        <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
+          {hand.map((c) => (
+            <button key={c} type="button" className={`${btn} text-left`} onClick={() => setPick({ card: c, on: null, area: null, second: null })} {...cardHover(t, c)} aria-label={`${ARTEFACT_BY_ID[cardById(c).artefact].name} (the ${cardOf(c)})`}>
+              <CardArtefact id={c} />
+              <span className="text-[10px] text-neutral-400"> · {cardById(c).event.name}{borrowed.includes(c) ? ' · through Hidden Treasure' : ''}</span>
+              <ArtefactEffect card={c} />
+            </button>
+          ))}
+        </div>
       </PickStep>
       {card && <ArtefactEffect id={card.artefact} lines={0} className="pl-3 text-[11px]" />}
       {card && (
@@ -1154,7 +1169,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                   .filter((c) => c && cardById(c).artefact === id)
                   .map((c) => (
                     <Add key={`${id}-${c}`} t={t} part={{ type: 'DISCARD_FAITH', artefact: id, cardId: c }} artefact={id}>
-                      Discard {ARTEFACT_BY_ID[id]?.name} with its card (no unrest)
+                      Discard {ARTEFACT_BY_ID[id]?.name} with the {cardOf(c)} (no unrest)
                     </Add>
                   )),
               )}

@@ -1,0 +1,37 @@
+{
+  "id": "own-harvests3-mac",
+  "title": "Empires by what they really earned, given-up ones compared with one that starts small, first 30 turns",
+  "code": "5d4e3b66",
+  "first": 9850001,
+  "deals": 40,
+  "players": 5,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "earned": 1,
+    "lasts": 1,
+    "govern": 0,
+    "order": 1,
+    "farther": 1,
+    "thrift": 1,
+    "rehearse": 0,
+    "putOff": 0,
+    "homes": 0
+  },
+  "b": {
+    "earned": 0,
+    "lasts": 0,
+    "govern": 0,
+    "order": 1,
+    "farther": 1,
+    "thrift": 1,
+    "rehearse": 0,
+    "putOff": 0,
+    "homes": 0
+  }
+}

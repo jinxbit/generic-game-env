@@ -913,13 +913,14 @@ export function forecast(ctx: Ctx, id: EmpireId, value: number, turns: number, y
   // Of its own record an old empire is the best judge, in a game without a last turn.
   const usual = goesByRecord(ctx, id) ? record(ctx, id) : null
   if (usual === null) return hoped
-  const old = ageIn(ctx, id) >= SEASONED
-  if (old && !WEIGHTS.earned) return usual * turns + STEPS * (hoped - usual * turns)
-  const each = usual + (old ? STEPS : YOUNG_STEPS) * (hoped / turns - usual)
-  // An old empire that earns next to nothing goes on so; from 2 a Harvest on it grows like the young ones.
-  // So do few of the poorest young ones: of 235 with under 0.5 a Harvest 70 were still there six turns later, of 2,332 with 1.5 to 2.5 two in three (1 Jan 2027).
-  const grows = Math.min(1, Math.max(0, old ? each - 1 : each / 1.5))
-  return each * Math.min(NEXT, turns) + (each + grows * (GROWN - 0.5 * each)) * Math.max(0, turns - NEXT)
+  if (!WEIGHTS.earned) return usual * turns + STEPS * (hoped - usual * turns)
+  const each = hoped / turns
+  const ahead = (0.14 + 0.34 * usual + 0.44 * each) * Math.min(NEXT, turns) + (2.04 + 0.08 * usual + 0.32 * each) * Math.max(0, turns - NEXT)
+  // The poorest stay poor, and the older they are the more so: with 0.3 to 0.7 a Harvest young ones came to 2.1 and those of 8 turns and more to about 1. One
+  // that loses glory goes on so.
+  const none = -0.25 + 0.5 * Math.min(1, (ageIn(ctx, id) - EARNED) / 8)
+  const sure = Math.min(1, Math.max(0, (usual - none) / (1 - none)))
+  return sure * ahead + (1 - sure) * usual * turns
 }
 /**
  * What an empire earned at its last few Harvests, once it has been in play for long enough. In a game of 55 turns (29 Dec 2026) empires of eight turns or
@@ -935,21 +936,15 @@ function record(ctx: Ctx, id: EmpireId): number | null {
   return last.length ? last.reduce((a, b) => a + b, 0) / last.length : null
 }
 const SEASONED = 8
-/**
- * The same with `earned`: in the first 30 turns of 8 full games (31 Dec 2026, 331 empires of four to seven turns) the forecast said 3.9 a Harvest and 2.5
- * came; those that had earned under 0.5 were promised 2.8 and got 0.8. Their own Harvests with 0.3 of what is hoped for beyond them came nearest: a mean
- * square error of 1.0, against 3.5 for the forecast.
- */
+/** With `earned` from this turn on. */
 const EARNED = 4
-const YOUNG_STEPS = 0.3
 /**
- * Over the next ten turns a young empire goes on much as it did, and after that poor and rich ones come nearer to each other: where 1, 2 and 3 a Harvest had been
- * earned, 2.2, 2.8 and 3.5 came in the next ten and 2.8, 3.4 and 3.9 from then on (40 games of 30 turns, 954 empires, 31 Dec 2026).
- * The few old ones that came up again are no reason to keep the Amazons, 32 turns old with 1 glory in three Harvests. But of 328 empires given up in 48 full
- * games 121 had earned 2 or more, as if they stood still while the next one grew: what came after them earned 2.1 over ten Harvests, those kept 2.4.
+ * With `earned` an empire's own Harvests and the forecast count alike at every age, and after ten turns poor and rich ones have come nearer to each other. Fitted
+ * to 5,734 empires a turn in 37 games of 30 turns, up to the turn they were given up (1 Jan 2027): those that had earned 1, 2 and 3 a Harvest went on
+ * to earn 2.1, 2.8 and 3.4 over the next eight, and after that 3.6, 3.6 and 4. A rule that took all growth away in the eighth turn had half the empires with 1 a Harvest
+ * given up in that turn, and hardly one before.
  */
 const NEXT = 10
-const GROWN = 2.3
 const ageIn = (ctx: Ctx, id: EmpireId): number => ctx.g.turn - ctx.g.empires[id].startedTurn
 /** Whether an empire is judged by that record: in a long game, once it is old. */
 export const goesByRecord = (ctx: Ctx, id: EmpireId): boolean => Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0 && ageIn(ctx, id) >= (WEIGHTS.earned ? EARNED : SEASONED)

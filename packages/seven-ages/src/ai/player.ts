@@ -1806,9 +1806,11 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const sober = (hoped: number, turns: number, age = 0) => {
     const usual = newcomer(turns, age)
     // The forecast is the same for each turn, but an empire starts small: what it promises comes later as well.
-    return long ? (hoped * (WEIGHTS.earned ? usual / (GROWN_UP * Math.max(1, turns)) : 1) + usual) / 2 : hoped
+    if (!long) return hoped
+    return WEIGHTS.earned ? CAME * hoped * (usual / (GROWN_UP * Math.max(1, turns))) + (1 - CAME) * usual : (hoped + usual) / 2
   }
-  const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
+  // With `earned` as much a Harvest, however long the game goes on: that is how the errors of both forecasts grow.
+  const patience = WEIGHTS.patience * (long && WEIGHTS.earned ? ev.turns / FULL_LOOK : WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
   const goesOn = () => {
     const hoped = survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
     return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn)
@@ -1861,6 +1863,8 @@ function losing(ctx: Ctx, ev: Evaluator, id: EmpireId): number {
   return Math.max(0, -survives(ctx, id, ev.turns) * forecast(ctx, id, ev.potentialOf(id).first[0].value, ev.turns, false))
 }
 
+/** Turns ahead over which `patience` is the glory asked for. */
+const FULL_LOOK = 20
 /** Turns an empire has to take its first land. */
 const SPREAD = 4
 /** How much more than another's an empire's follower might bring, and the glory by which staying has to be better even so: of 17 cases it was 1.6 times as much at most. */
@@ -1882,6 +1886,8 @@ function newcomer(turns: number, age = 0): number {
 const FIRST_HARVESTS = [1.4, 1.6, 2.2, 2.4, 3]
 /** What one earns a Harvest from then on (8 full games). A forecast stands for this size: 2.6 a Harvest was promised of 181 followers, and over their first ten turns 1.9 came. */
 const GROWN_UP = 3.3
+/** How far what is hoped for of one empire beyond the usual came: 0.44 over the next eight turns and 0.32 after that, for old ones (./analysis/potential.ts). */
+const CAME = 0.4
 const TRIED = 10
 /** The same over the first six in games of 14 turns (1,250 starts in 77 games). */
 const NEWCOMERS_SHORT = 2.4

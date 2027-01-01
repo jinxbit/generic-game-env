@@ -67,7 +67,7 @@ async function walk(until: (panel: HTMLElement) => boolean | Promise<boolean>): 
 
 describe('why a computer player did it', () => {
   it('is told beside what it did, from step to step, once asked for', async () => {
-    show(['p2', 'p3'])
+    show(['p2', 'p3'], { effortOf: () => ({ counts: { positions: 1240, forecasts: 31 }, cores: 3, seconds: 1.5 }) })
     const panel = await walk(async (p) => {
       const why = within(p).queryByRole('button', { name: 'Why' })
       if (!why) return false
@@ -76,6 +76,7 @@ describe('why a computer player did it', () => {
       return within(p).queryAllByRole('list', { name: 'What it compared' }).length > 0
     })
     expect(within(panel).getByRole('region', { name: 'Why' }).textContent).toMatch(/It expected|It saw nothing|It took what/)
+    expect(within(panel).getAllByText('It weighed 1,240 positions and made 31 forecasts for this, in 1.5 seconds: about 827 positions a second on 3 cores.').length).toBeGreaterThan(0)
     expect(within(panel).getAllByText('chosen').length).toBeGreaterThan(0)
   })
 

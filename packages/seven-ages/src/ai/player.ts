@@ -64,8 +64,10 @@ import { alsoPlacing, armyInWait, contenders, guess, rehearsals, rehearse, type 
 import { deckOdds, offers, progressAhead, tradeOdds, tradeOutlook, tradeUnderWay } from './trades.ts'
 import { after, cardWithEvent, cardWorth, drawsFor, freePlaces, holds, marchText, pastWindows, planBuilds, planCivilise, planMoves, type PlanMove, promising, rankStarts, searchesEmpire, startable, startChance, unwanted, without } from './plans.ts'
 import { changeOf, compared, listening, noted, options, overheard, quietly, said, tell, type Change, type Idea, type Thought } from './thoughts.ts'
+import { tally } from './tally.ts'
 import { tuned, WEIGHTS, type Weights } from './weights.ts'
 
+export { tally } from './tally.ts'
 export { type Change, type Choice, type Option, type Thought } from './thoughts.ts'
 export { tuned, WEIGHT_INFO, WEIGHTS, type WeightId, type Weights } from './weights.ts'
 
@@ -921,7 +923,10 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
       const of = told.get(act) ?? new WeakMap()
       told.set(act, of)
       let known = of.get(then)
-      if (!known) of.set(then, (known = tell(then, act)))
+      if (!known) {
+        tally.positions++
+        of.set(then, (known = tell(then, act)))
+      }
       return known.safe + known.ends.reduce((n, x) => n + x.chance * (left(x.ctx, id, ev.turns, losses, looked, WEIGHTS.takers ? (at) => WEIGHTS.takers * lasting(ev.turns) * hurt(at) : undefined) + x.held + x.family), 0)
     }
     known.set(id, judged)

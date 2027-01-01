@@ -5,7 +5,7 @@
 // until the move is found, as a long game's is large.
 
 import type { Action, GameState } from '@game-platform/sdk'
-import { loadComputerPlayer } from './computerPlayers'
+import { loadComputerPlayer, type ComputerPlayer } from './computerPlayers'
 
 /** `thought` names the move being worked out. */
 export type ThinkRequest =
@@ -19,12 +19,24 @@ export interface ThinkAnswer {
   action?: Action
   pieces?: unknown[]
   result?: unknown
+  /** How much was done in this part of the thinking, by what the player counts (`ComputerPlayer.tally`). */
+  effort?: Record<string, number>
+}
+
+/** Thinks, and tells how much was done in it. */
+export function measured<T>({ tally = {} }: ComputerPlayer, think: () => T): { x: T; effort: Record<string, number> } {
+  const before = { ...tally }
+  const x = think()
+  return { x, effort: Object.fromEntries(Object.entries(tally).map(([k, n]) => [k, n - before[k]])) }
 }
 
 export function thoughtKeeper(): (request: ThinkRequest) => Promise<ThinkAnswer> {
   const states = new Map<number, GameState>()
-  const threads = new Map<number, Generator<unknown[], Action, unknown[]>>()
-  const said = (x: IteratorResult<unknown[], Action>): ThinkAnswer => (x.done ? { action: x.value } : { pieces: x.value })
+  const threads = new Map<number, { player: ComputerPlayer; thread: Generator<unknown[], Action, unknown[]> }>()
+  const on = ({ player, thread }: { player: ComputerPlayer; thread: Generator<unknown[], Action, unknown[]> }, results: unknown[]): ThinkAnswer => {
+    const { x, effort } = measured(player, () => thread.next(results))
+    return x.done ? { action: x.value, effort } : { pieces: x.value, effort }
+  }
   return async (request) => {
     const { thought } = request
     if (request.type === 'forget') {
@@ -32,14 +44,20 @@ export function thoughtKeeper(): (request: ThinkRequest) => Promise<ThinkAnswer>
       threads.delete(thought)
       return {}
     }
-    if (request.type === 'goOn') return said(threads.get(thought)!.next(request.results))
+    if (request.type === 'goOn') return on(threads.get(thought)!, request.results)
     if (request.state) states.set(thought, request.state)
     const state = states.get(thought)!
     const player = await loadComputerPlayer(state.gameType)
-    if (request.type === 'piece') return { result: player.piece!(state, request.playerId, request.piece, 0) }
-    if (!player.thinking || !player.piece) return { action: player.choose(state, request.playerId, 0) }
-    const thread = player.thinking(state, request.playerId, 0)
-    threads.set(thought, thread)
-    return said(thread.next([]))
+    if (request.type === 'piece') {
+      const { x, effort } = measured(player, () => player.piece!(state, request.playerId, request.piece, 0))
+      return { result: x, effort }
+    }
+    if (!player.thinking || !player.piece) {
+      const { x, effort } = measured(player, () => player.choose(state, request.playerId, 0))
+      return { action: x, effort }
+    }
+    const begun = { player, thread: player.thinking(state, request.playerId, 0) }
+    threads.set(thought, begun)
+    return on(begun, [])
   }
 }

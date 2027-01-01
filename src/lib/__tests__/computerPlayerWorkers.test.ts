@@ -6,8 +6,11 @@ import type { GameState } from '@game-platform/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { thoughtKeeper, type ThinkRequest } from '../../games/computerPlayerThoughts'
 
+const tally = vi.hoisted(() => ({ pieces: 0 }))
+
 vi.mock('../../games/computerPlayers', () => ({
   loadComputerPlayer: async () => ({
+    tally,
     choose: () => ({ type: 'WHOLE' }),
     // Two rounds: squares, then what the sum of them makes.
     *thinking(state: { n: number }) {
@@ -15,7 +18,7 @@ vi.mock('../../games/computerPlayers', () => ({
       const [sum] = (yield [squares]) as number[]
       return { type: 'MOVE', sum, squares }
     },
-    piece: (_state: unknown, _playerId: string, piece: number | number[]) => (Array.isArray(piece) ? piece.reduce((a, b) => a + b, 0) : piece ** 2),
+    piece: (_state: unknown, _playerId: string, piece: number | number[]) => (tally.pieces++, Array.isArray(piece) ? piece.reduce((a, b) => a + b, 0) : piece ** 2),
   }),
 }))
 
@@ -40,7 +43,7 @@ class FakeWorker {
   }
 }
 
-const state = { gameType: 'x', n: 9 } as unknown as GameState
+const state = { gameId: 'g', gameType: 'x', n: 9, actionHistory: [{ action: { playerId: 'a' } }] } as unknown as GameState
 const think = async (cores: number) => {
   vi.resetModules()
   started = []
@@ -65,6 +68,20 @@ describe('a computer player’s thinking over several workers', () => {
       expect(w.requests.filter((r) => 'state' in r && r.state)).toHaveLength(1)
       expect(w.requests.at(-1)?.type).toBe('forget')
     }
+  })
+
+  it('tells what a move took, over all of them', async () => {
+    await think(8)
+    const { effortOf } = await import('../computerPlayers')
+    const log = (...players: string[]) => ({ gameId: 'g', actionHistory: players.map((playerId) => ({ action: { playerId } })) }) as unknown as GameState
+    // Nine squares and their sum.
+    expect(effortOf(log('a', 'c'), 1)).toMatchObject({ counts: { pieces: 10 }, cores: 4 })
+    // Another moved meanwhile.
+    expect(effortOf(log('a', 'b', 'c'), 2)?.counts).toEqual({ pieces: 10 })
+    // The one after it, another player's, and another game's were not thought of here.
+    expect(effortOf(log('a', 'c', 'c'), 2)).toBeNull()
+    expect(effortOf(log('a', 'b'), 1)).toBeNull()
+    expect(effortOf({ ...log('a', 'c'), gameId: 'h' }, 1)).toBeNull()
   })
 
   it('fails when a worker breaks', async () => {

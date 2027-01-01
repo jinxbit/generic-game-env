@@ -5,7 +5,8 @@
 // src/hooks/useComputerPlayer.ts.
 
 import { applyAction, isFrameworkAction, pendingActorIds, redoableTail, resolveHistory, type Action, type GameState, type LoggedAction } from '@game-platform/sdk'
-import type { ThinkAnswer, ThinkRequest } from '../games/computerPlayerThoughts'
+import type { MoveEffort } from '@game-platform/sdk/ui'
+import { measured, type ThinkAnswer, type ThinkRequest } from '../games/computerPlayerThoughts'
 import { loadComputerPlayer } from '../games/computerPlayers'
 import type { GameSettings } from './dbTypes'
 
@@ -153,17 +154,54 @@ function ask(w: Worker, request: ThinkRequest): Promise<ThinkAnswer> {
   })
 }
 
+/** What each move thought of on this page took, by game and player and the length of the log it was thought of at. A handful of numbers a move, so all are kept. */
+const efforts = new Map<string, Map<number, MoveEffort>>()
+
+function keepEffort(state: GameState, playerId: string, parts: Record<string, number>[], start: number, cores: number): void {
+  const counts: Record<string, number> = {}
+  for (const part of parts) for (const [k, n] of Object.entries(part)) counts[k] = (counts[k] ?? 0) + n
+  const key = `${state.gameId} ${playerId}`
+  const of = efforts.get(key) ?? new Map<number, MoveEffort>()
+  efforts.set(key, of)
+  of.set(state.actionHistory.length, { counts, cores, seconds: (performance.now() - start) / 1000 })
+}
+
+/** What it took a computer player to think of the move at `index` in the log, if that was on this page, since it was loaded. */
+export function effortOf({ gameId, actionHistory }: Pick<GameState, 'gameId' | 'actionHistory'>, index: number): MoveEffort | null {
+  const playerId = actionHistory[index]?.action.playerId
+  const of = efforts.get(`${gameId} ${playerId}`)
+  if (!of) return null
+  // Others acting at the same time may have moved before it did, but not the player itself.
+  for (let at = index; at >= 0; at--) {
+    const found = of.get(at)
+    if (found) return found
+    if (actionHistory[at - 1]?.action.playerId === playerId) return null
+  }
+  return null
+}
+
 /**
  * Works out a computer player's move, in workers where the browser has them. A game that says how to split its thinking up gets as many of them as there
- * is room for; the move is the same with any number.
+ * is room for; the move is the same with any number. What it took is kept for `effortOf`.
  */
 export async function thinkOfMove(state: GameState, playerId: string): Promise<Action> {
-  if (typeof Worker === 'undefined') return (await loadComputerPlayer(state.gameType)).choose(state, playerId, 0)
+  const start = performance.now()
+  if (typeof Worker === 'undefined') {
+    const player = await loadComputerPlayer(state.gameType)
+    const { x, effort } = measured(player, () => player.choose(state, playerId, 0))
+    keepEffort(state, playerId, [effort], start, 1)
+    return x
+  }
+  const parts: Record<string, number>[] = []
+  const told = (answer: ThinkAnswer): ThinkAnswer => {
+    if (answer.effort) parts.push(answer.effort)
+    return answer
+  }
   const thought = ++requests
   const first = pickWorker()
   const hold = new Set([first])
   try {
-    let said = await ask(first, { type: 'begin', thought, state, playerId })
+    let said = told(await ask(first, { type: 'begin', thought, state, playerId }))
     while (!said.action) {
       const pieces = said.pieces ?? []
       const results = pieces.map(() => null as unknown)
@@ -174,12 +212,13 @@ export async function thinkOfMove(state: GameState, playerId: string): Promise<A
           const w = pickWorker()
           const known = hold.has(w)
           hold.add(w)
-          results[i] = (await ask(w, { type: 'piece', thought, playerId, piece: pieces[i], ...(known ? {} : { state }) })).result
+          results[i] = told(await ask(w, { type: 'piece', thought, playerId, piece: pieces[i], ...(known ? {} : { state }) })).result
         }
       }
       await Promise.all(Array.from({ length: room() }, work))
-      said = await ask(first, { type: 'goOn', thought, results })
+      said = told(await ask(first, { type: 'goOn', thought, results }))
     }
+    keepEffort(state, playerId, parts, start, hold.size)
     return said.action
   } finally {
     for (const w of hold) if (workers.has(w)) ask(w, { type: 'forget', thought }).catch(() => {})

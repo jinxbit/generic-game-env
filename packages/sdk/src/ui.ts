@@ -53,6 +53,13 @@ export interface GameViewProps<TData = unknown, TOptions = unknown, TAction exte
   platform?: PlatformSlots
 }
 
+/** What a computer player's move took to think of: how much was done, by what the game's player counts, and the seconds it took on so many cores. */
+export interface MoveEffort {
+  counts: Record<string, number>
+  cores: number
+  seconds: number
+}
+
 /**
  * The platform's pieces of the in-game screen, handed to a full-window game
  * (GameUi.layout). Each is ready to render; a null one is switched off here
@@ -83,6 +90,8 @@ export interface PlatformSlots {
    * shows how its computer player thinks. Absent or empty: none.
    */
   computerPlayers?: string[]
+  /** What it took a computer player to think of the move at this place in the log; null where this page didn't think of it, such as before a reload. */
+  effortOf?: (index: number) => MoveEffort | null
   /**
    * Keep a move a person has something to say about (a computer player's bad
    * one, or the best there was), with the position it was made in and their

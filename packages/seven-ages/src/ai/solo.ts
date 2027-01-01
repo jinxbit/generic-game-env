@@ -161,8 +161,8 @@ function aims(ctx: Ctx, { id, marks }: Search): Mark[] {
     .map((x) => ({ x, n: x.worth * DELAY ** Math.ceil(far.get(x.area)! / 2) })).sort((a, b) => b.n - a.n).slice(0, AIMS).map(({ x }) => x)
 }
 
-/** Turns played out so far in any search, for measuring it. */
-export const played = { turns: 0 }
+/** Turns played out so far in any search, and the best line at each depth of the last one with the turns played by then, for measuring it. */
+export const played: { turns: number; by: { turns: number; at: number; steps: Step[]; total: number }[] } = { turns: 0, by: [] }
 
 /** What the line comes to once this turn is over. */
 function told(s: GameState, line: Line, step: Step, first: GameAction | null, q: Search): Line {
@@ -170,7 +170,8 @@ function told(s: GameState, line: Line, step: Step, first: GameAction | null, q:
   const ctx = sorted(contextFor(s, null))
   const paid = [...line.paid, q.gain(ctx) - (q.idle[line.paid.length] ?? 0)]
   const more = Math.max(0, q.left - paid.length)
-  const total = paid.reduce((a, b) => a + b, 0) + (more ? lasting(more) * paid[paid.length - 1] : 0)
+  // By the last two Harvests, as places in Money come and go.
+  const total = paid.reduce((a, b) => a + b, 0) + (more ? (lasting(more) * (paid[paid.length - 1] + (paid[paid.length - 2] ?? paid[paid.length - 1]))) / 2 : 0)
   return { state: s, steps: [...line.steps, step], paid, total, hope: total + prepared(ctx, q.id, q.marks, more), first: line.first ?? first }
 }
 
@@ -214,7 +215,13 @@ function best(lines: Line[], n: number): Line[] {
 function deep(from: Line[], q: Search): Line[] {
   const all = [...from]
   const deepest = Math.min(WEIGHTS.solo, q.left)
-  for (let [lines, n] = [from, 1]; n < deepest; n++) all.push(...(lines = best(lines, WIDE).flatMap((x) => grown(x, THEN, q))))
+  const note = () => { const { steps, total } = top(all); played.by.push({ turns: played.turns, at: performance.now(), steps, total }) }
+  played.by = []
+  note()
+  for (let [lines, n] = [from, 1]; n < deepest; n++) {
+    all.push(...(lines = best(lines, WIDE).flatMap((x) => grown(x, THEN, q))))
+    note()
+  }
   return all
 }
 

@@ -22,7 +22,7 @@ import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
 import { saveMoveReport } from '../lib/moveReports'
-import { lastPersonToMove, undoPastComputers, whoseMove } from '../lib/computerPlayers'
+import { effortOf, lastPersonToMove, undoPastComputers, whoseMove } from '../lib/computerPlayers'
 import { buildDeltaReplayContextFromState } from '../lib/deltaReplayContext'
 import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
@@ -1833,6 +1833,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       notices: hasNotices ? <div className="flex flex-col gap-2">{noticesNode}</div> : null,
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
       computerPlayers,
+      effortOf: computerPlayers.length ? (index) => effortOf(gameState, index) : undefined,
       reportMove: ownSeat && computerPlayers.length ? reportMove : null,
       // The computer player answers for the others, and only a page holding the whole game can run its rules.
       startReplay: isCreator && ownSeat && computerPlayers.length && !viewLog && game.status !== 'canceled' ? startReplay : null,

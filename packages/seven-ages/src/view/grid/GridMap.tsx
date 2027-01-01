@@ -1278,17 +1278,17 @@ interface Chip {
   count?: number
   /** How many more counters lie under this one, another's top counter: drawn as a pile with a "+3" badge (UnitIcon). */
   more?: number
-  /** Plain text after the chip (cargo; how many, where there is no icon to carry it). */
+  /** Plain text after the chip (how many, where there is no icon to carry it). */
   after?: string
   title: string
 }
 
 /**
- * One empire's stack as chips: own stacks by type with counts (and what its
- * ships carry), another's top counter and how many more (all the rules let
+ * One empire's stack as chips: own stacks by type with counts (what its
+ * ships carry included: stacksIn), another's top counter and how many more (all the rules let
  * you see), then its leaders.
  */
-export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+export function stackChips(sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
   const chip = (type: string, count?: number, more?: number): Chip => {
     const t = UNIT_TYPE[type]
@@ -1299,11 +1299,8 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
   }
   const out: Chip[] = []
   if (sk.units.length) {
-    if (sk.mine) {
-      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? g.count : undefined))
-      const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
-      if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
-    } else out.push(chip(sk.units[0].type, undefined, sk.units.length > 1 ? sk.units.length - 1 : undefined))
+    if (sk.mine) for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? g.count : undefined))
+    else out.push(chip(sk.units[0].type, undefined, sk.units.length > 1 ? sk.units.length - 1 : undefined))
   }
   // A leader shows its types' letters, like its counter (Ta·St), so the list says what each one is (Lior, 17 Dec 2026).
   for (const l of sk.leaders) out.push({ text: l.types.length ? l.types.map(leaderAbbr).join('·') : '—', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: l.named ? '#fff' : '#111827', title: `${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}` })
@@ -1429,7 +1426,7 @@ function contentsLayout(grid: GridLayout, game: GameData, area: MapArea, room: R
   const docked = land ? dockedShips(grid, area.id, stacks) : []
   const atSea = new Set(docked.flatMap((d) => d.ships.map((u) => u.id)))
   const ashore = stacks.map((sk) => ({ ...sk, units: sk.units.filter((u) => !atSea.has(u.id)) }))
-  const rows = ashore.map((sk) => ({ empireId: sk.empireId, dot: sk.colour, chips: stackChips(game, area.id, sk) })).filter((r) => r.chips.length)
+  const rows = ashore.map((sk) => ({ empireId: sk.empireId, dot: sk.colour, chips: stackChips(sk) })).filter((r) => r.chips.length)
   // A count badge reaches about a third of the chip past its right edge, a pile's "+3" more than half (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.more ? (c.more > 9 ? 1.7 : 1.6) : c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h` under a name and site row at `scale`, wrapping inside the square; `cut` when some don't fit. */

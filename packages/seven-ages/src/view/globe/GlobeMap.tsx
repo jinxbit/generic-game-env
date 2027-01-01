@@ -94,7 +94,7 @@ function areaPin(p: MapProps, m: GlobeMesh, area: MapData['areas'][number], name
   const figure = p.figures?.[area.id]
   if (nameless && !stacks.length && !hasSite && !badge && !figure) return null
   // The Contents list's chips: each kind of unit with its count; else one counter per stack.
-  const chips = p.contents && game ? stacks.flatMap((s) => stackChips(game, area.id, s)) : []
+  const chips = p.contents && game ? stacks.flatMap((s) => stackChips(s)) : []
   const cell = p.contents ? 8 : TOKEN + 3
   const count = p.contents ? chips.length : stacks.length
   const perRow = Math.max(2, Math.ceil(Math.sqrt(count * 1.6)))

@@ -43,13 +43,13 @@ export function areaChanges(was: GameData, now: GameData, area: AreaId, empireId
   if (was === now) return EMPTY
   const out: AreaChanges = { leaving: [], arriving: [], removed: [], added: [], leadersLeaving: [], leadersArriving: [] }
   for (const u of Object.values(was.units)) {
-    if (u.empireId !== empireId || u.area !== area || u.aboard) continue
+    if (u.empireId !== empireId || u.area !== area) continue
     const n = now.units[u.id]
     if (!n) push(out.removed, u.type, null)
     else if (n.area !== area) push(out.leaving, u.type, n.area)
   }
   for (const u of Object.values(now.units)) {
-    if (u.empireId !== empireId || u.area !== area || u.aboard) continue
+    if (u.empireId !== empireId || u.area !== area) continue
     const w = was.units[u.id]
     if (!w) push(out.added, u.type, null)
     else if (w.area !== area) push(out.arriving, u.type, w.area)

@@ -695,7 +695,7 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   if (WEIGHTS.greedy) {
     const gain = worth.map((of, i) => (seats[i] ? (of.get('discard') ?? 0) - Math.max(...[...of].filter(([act]) => act !== 'discard').map(([, n]) => n)) : -Infinity))
     const first = gain.indexOf(Math.max(...gain))
-    worth.forEach((of, i) => { if (seats[i] && i !== first && gain[i] > 0) of.set('discard', USELESS) })
+    worth.forEach((of, i) => { if (seats[i] && i !== first && gain[i] > 0) of.set('discard', losing(ctx, ev, seats[i]) || USELESS) })
   }
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none, and with `draws` is worth nothing, as the first has filled the hand. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? (WEIGHTS.draws ? 0 : 1 - ev.found) : 1)
@@ -1796,25 +1796,33 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     const cards = WEIGHTS.draws ? fuller(ev, Math.max(0, HAND_LIMIT - ctx.g.players[me].hand.length)) : 0
     worth.set('destiny', cards + WEIGHTS.means * Math.max(0, (worth.get('destiny') ?? 0) - cards))
   }
-  // With nobody to take its place it still earns what it does.
-  if (WEIGHTS.greedy) worth.set('discard', Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
-  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return null
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0
-  const sober = (hoped: number, turns: number) => (long ? (hoped + NEWCOMERS * turns) / 2 : hoped)
+  const sober = (hoped: number, turns: number, age = 0) => {
+    const usual = newcomer(turns, age)
+    // The forecast is the same for each turn, but an empire starts small: what it promises comes later as well.
+    return long ? (hoped * (WEIGHTS.earned ? usual / (GROWN_UP * Math.max(1, turns)) : 1) + usual) / 2 : hoped
+  }
   const patience = WEIGHTS.patience * (WEIGHTS.whole && ev.turns <= MEASURED && ctx.g.turn - empire(ctx, empireId).startedTurn >= SETTLING ? SURE : 1)
   const goesOn = () => {
     const hoped = survives(ctx, empireId, ev.turns) * forecast(ctx, empireId, potential.first[0].value, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn < 3)
-    return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns)
+    return goesByRecord(ctx, empireId) ? hoped : sober(hoped, ev.turns, ctx.g.turn - empire(ctx, empireId).startedTurn)
   }
+  // With nobody to take its place it still earns what it does, or costs it: Saudi Arabia, old and without its homeland, lost 1 glory at each of its last Harvests and
+  // stayed for them all, as giving it up counted as if it earned nothing (31 Dec 2026).
+  if (WEIGHTS.greedy) {
+    const loss = losing(ctx, ev, empireId)
+    worth.set('discard', loss || Math.min(worth.get('discard') ?? 0, USELESS - Math.max(0, gloryNow(sorted(ctx), empire(ctx, empireId)))))
+  }
+  if (empiresOf(ctx, me).length < maxEmpires(ctx) || ev.turns < NEWCOMER_NEEDS) return null
   if (!ctx.g.players[me].hand.some((id) => startable(ctx, id))) {
     // An old empire that earns little has to justify its place: with nobody in the hand to follow it, its action may go into looking for one.
     // So does the poorest of the player's in any game: the Early Finns earned nothing for ten turns.
     const poorest = Boolean(WEIGHTS.whole) && empiresOf(ctx, me).every((e) => e.id === empireId || ev.potentialOf(e.id).first[0].value > potential.first[0].value)
     if (WEIGHTS.greedy && (goesByRecord(ctx, empireId) || poorest)) {
       const found = 1 - (1 - startChance(state, me)) ** ctx.g.players[me].hand.length
-      worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * ((long ? NEWCOMERS : NEWCOMERS_SHORT) * Math.min(TRIED, ev.turns - 2) - goesOn() * Math.min(1, TRIED / ev.turns) - patience)))
+      worth.set('destiny', Math.max(worth.get('destiny') ?? 0, found * ((long ? newcomer(Math.min(TRIED, ev.turns - 2)) : NEWCOMERS_SHORT * Math.min(TRIED, ev.turns - 2)) - goesOn() * Math.min(1, TRIED / ev.turns) - patience)))
     }
     return null
   }
@@ -1823,7 +1831,10 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   const most = Math.max(...[...worth].filter(([act]) => act !== 'discard').map(([, n]) => n))
   // Where a sister takes the marker for its best action, that is put off, not lost: the Zhou, two marches from winning their homeland back, were given up
   // because two sisters marched that turn, as if they could never march again. Played on, keeping them brought 24 more (31 Dec 2026).
-  const best = WEIGHTS.putOff ? Math.min(most, Math.max(0, potential.first[0].value - wait)) : most
+  // So does a trade that makes for the end of the game: with that marker gone, the empire on level 49 isn't to go.
+  const others = Math.max(...[...worth].filter(([act]) => act !== 'discard' && act !== 'trade').map(([, n]) => n))
+  const kept = WEIGHTS.finish && empire(ctx, empireId).level > LAST_LEVEL - 7 ? Math.min(most, Math.max(0, others)) : most
+  const best = WEIGHTS.putOff ? Math.min(kept, Math.max(0, potential.first[0].value - wait)) : kept
   // A good empire stays whoever could follow it, and to work that out took up to five seconds for each (29 Dec 2026): who could follow another of the
   // player's is mostly the same one, for about as much.
   if (follower !== null && instead(MUCH_BETTER * Math.max(0, follower) + SETTLED_BY) < -SETTLED_BY) {
@@ -1840,12 +1851,31 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
   return first.glory
 }
 
+/** What an old empire is likely to lose by staying, which giving it up saves with nobody to take its place too: 0 for one that earns anything. */
+function losing(ctx: Ctx, ev: Evaluator, id: EmpireId): number {
+  if (!WEIGHTS.lasts || !goesByRecord(ctx, id)) return 0
+  return Math.max(0, -survives(ctx, id, ev.turns) * forecast(ctx, id, ev.potentialOf(id).first[0].value, ev.turns, false))
+}
+
 /** How much more than another's an empire's follower might bring, and the glory by which staying has to be better even so: of 17 cases it was 1.6 times as much at most. */
 const MUCH_BETTER = 1.5
 const SETTLED_BY = 10
 
 /** Glory a Harvest that empires started from turn 15 on earned over their first ten (one game of 55 turns, 29 Dec 2026). */
 const NEWCOMERS = 2.8
+/**
+ * What an empire of so many turns usually earns over the turns ahead, a new one if nothing is said. With `earned` by what 213 empires started on turns 6 to 20 of
+ * 21 full games earned a Harvest, two by two (1 Jan 2027). With few turns left a new one is no way to better an old one that earns 1 or 2: that takes 10 to 15.
+ */
+function newcomer(turns: number, age = 0): number {
+  if (!WEIGHTS.earned) return NEWCOMERS * turns
+  let sum = 0
+  for (let t = age; t < age + turns; t++) sum += FIRST_HARVESTS[t >> 1] ?? GROWN_UP
+  return sum
+}
+const FIRST_HARVESTS = [1.4, 1.6, 2.2, 2.4, 3]
+/** What one earns a Harvest from then on (8 full games). A forecast stands for this size: 2.6 a Harvest was promised of 181 followers, and over their first ten turns 1.9 came. */
+const GROWN_UP = 3.3
 const TRIED = 10
 /** The same over the first six in games of 14 turns (1,250 starts in 77 games). */
 const NEWCOMERS_SHORT = 2.4

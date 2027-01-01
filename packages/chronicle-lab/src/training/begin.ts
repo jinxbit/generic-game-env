@@ -36,9 +36,13 @@ const agesOf = (card: number): number[] => (cardById(card).empire.startRule ? []
 /** Whether a game begun with this empire begins in `age`: the first empire of a game takes the earliest age it has. */
 const begins = (card: number, age: number) => agesOf(card).length > 0 && Math.min(...agesOf(card)) === age
 
+/**
+ * `options.endAfterTurn: 0` makes a game without a last turn that a round only cuts off (`cut`): the computer player reckons otherwise with a last turn in sight,
+ * and in 30 turns of such games it kept empires for glory that never came, which it doesn't do in a full game (31 Dec 2026).
+ */
 export function beginGame({ players, seed, turns, rulesVersion, options = {} }: Beginning): GameState {
   const { fromAge, ...room } = options
-  const s = newGame({ players, seed, rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, ...room, endAfterTurn: turns } })
+  const s = newGame({ players, seed, rulesVersion, playMode: 'hotseat', options: { ...NEW_ROOM_OPTIONS, endAfterTurn: turns, ...room } })
   if (!fromAge) return s
   const age = Number(fromAge)
   if (room.totalHistory) throw new Error('Total History begins in age 1: leave it out of a round that begins later.')

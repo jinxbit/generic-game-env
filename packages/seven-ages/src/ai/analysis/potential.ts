@@ -39,7 +39,7 @@ import { hostsOf, MARCHES, strengthBy } from './campaign.ts'
 import { conquestPrice, INCOME, MEASURED, paysUpkeep } from './governments.ts'
 import { paces } from './paces.ts'
 import { Room } from '../room.ts'
-import { tradeOdds } from '../trades.ts'
+import { tradeOdds, warStops } from '../trades.ts'
 import { counts } from '../units.ts'
 import { WEIGHTS } from '../weights.ts'
 
@@ -560,7 +560,7 @@ export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, ha
   const goodsAt = (s: Sketch): Goods => {
     if (!scarce || (!s.age && !s.trades)) return goodsNow
     let level = Math.min(LAST_LEVEL, e.level + Math.round(levels * s.trades))
-    for (let t = 0; t < s.age && !isDark(level) && level < LAST_LEVEL; t++) level++
+    for (let t = 0; !warStops(ctx) && t < s.age && !isDark(level) && level < LAST_LEVEL; t++) level++
     const key = level + (s.trades ? 1000 : 0)
     let goods = known.get(key)
     if (!goods) {
@@ -912,7 +912,14 @@ export function forecast(ctx: Ctx, id: EmpireId, value: number, turns: number, y
   const hoped = foothold(ctx, id, turns) * (young ? 1.05 * turns + 0.46 * value : 0.4 * turns + SETTLES * value) + footing(ctx, id, turns)
   // Of its own record an old empire is the best judge, in a game without a last turn.
   const usual = goesByRecord(ctx, id) ? record(ctx, id) : null
-  return usual === null ? hoped : usual * turns + STEPS * (hoped - usual * turns)
+  if (usual === null) return hoped
+  const old = ageIn(ctx, id) >= SEASONED
+  if (old && !WEIGHTS.earned) return usual * turns + STEPS * (hoped - usual * turns)
+  const each = usual + (old ? STEPS : YOUNG_STEPS) * (hoped / turns - usual)
+  // An old empire that earns next to nothing goes on so; from 2 a Harvest on it grows like the young ones.
+  // So do few of the poorest young ones: of 235 with under 0.5 a Harvest 70 were still there six turns later, of 2,332 with 1.5 to 2.5 two in three (1 Jan 2027).
+  const grows = Math.min(1, Math.max(0, old ? each - 1 : each / 1.5))
+  return each * Math.min(NEXT, turns) + (each + grows * (GROWN - 0.5 * each)) * Math.max(0, turns - NEXT)
 }
 /**
  * What an empire earned at its last few Harvests, once it has been in play for long enough. In a game of 55 turns (29 Dec 2026) empires of eight turns or
@@ -928,8 +935,24 @@ function record(ctx: Ctx, id: EmpireId): number | null {
   return last.length ? last.reduce((a, b) => a + b, 0) / last.length : null
 }
 const SEASONED = 8
+/**
+ * The same with `earned`: in the first 30 turns of 8 full games (31 Dec 2026, 331 empires of four to seven turns) the forecast said 3.9 a Harvest and 2.5
+ * came; those that had earned under 0.5 were promised 2.8 and got 0.8. Their own Harvests with 0.3 of what is hoped for beyond them came nearest: a mean
+ * square error of 1.0, against 3.5 for the forecast.
+ */
+const EARNED = 4
+const YOUNG_STEPS = 0.3
+/**
+ * Over the next ten turns a young empire goes on much as it did, and after that poor and rich ones come nearer to each other: where 1, 2 and 3 a Harvest had been
+ * earned, 2.2, 2.8 and 3.5 came in the next ten and 2.8, 3.4 and 3.9 from then on (40 games of 30 turns, 954 empires, 31 Dec 2026).
+ * The few old ones that came up again are no reason to keep the Amazons, 32 turns old with 1 glory in three Harvests. But of 328 empires given up in 48 full
+ * games 121 had earned 2 or more, as if they stood still while the next one grew: what came after them earned 2.1 over ten Harvests, those kept 2.4.
+ */
+const NEXT = 10
+const GROWN = 2.3
+const ageIn = (ctx: Ctx, id: EmpireId): number => ctx.g.turn - ctx.g.empires[id].startedTurn
 /** Whether an empire is judged by that record: in a long game, once it is old. */
-export const goesByRecord = (ctx: Ctx, id: EmpireId): boolean => Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0 && ctx.g.turn - ctx.g.empires[id].startedTurn >= SEASONED
+export const goesByRecord = (ctx: Ctx, id: EmpireId): boolean => Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0 && ageIn(ctx, id) >= (WEIGHTS.earned ? EARNED : SEASONED)
 /** How much of what the forecast hopes for beyond that record came. */
 const STEPS = 0.1
 /**

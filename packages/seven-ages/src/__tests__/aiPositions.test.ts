@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { potentialOf } from '../ai/analysis/potential.ts'
 import { sorted, turnsLeft } from '../ai/evaluate.ts'
 import { chooseMove, explain } from '../ai/player.ts'
-import { without } from '../ai/plans.ts'
-import { deckOdds, progressAhead } from '../ai/trades.ts'
+import { startable, without } from '../ai/plans.ts'
+import { deckOdds, progressAhead, tradeOdds } from '../ai/trades.ts'
 import { WEIGHTS } from '../ai/weights.ts'
 import { tradePartners } from '../engine/trade.ts'
 import { gameDefinition, NEW_ROOM_OPTIONS, readingContext, contextFor, type GameState } from '../rules.ts'
@@ -22,8 +22,10 @@ import celts from './fixtures/positions/celts-saving.json' with { type: 'json' }
 import kush from './fixtures/positions/kush-disorder.json' with { type: 'json' }
 import kushAtHome from './fixtures/positions/kush-homeland.json' with { type: 'json' }
 import mitanni from './fixtures/positions/mitanni-homeland.json' with { type: 'json' }
+import mitanniKept from './fixtures/positions/mitanni-kept.json' with { type: 'json' }
 import mitanniSpread from './fixtures/positions/mitanni-spread.json' with { type: 'json' }
 import piratesStart from './fixtures/positions/pirates-start.json' with { type: 'json' }
+import finnsOpen from './fixtures/positions/early-finns-open.json' with { type: 'json' }
 import fullGame from './fixtures/positions/full-game.json' with { type: 'json' }
 import loop2 from './fixtures/positions/loop-7300002.json' with { type: 'json' }
 import loop3 from './fixtures/positions/loop-7300003.json' with { type: 'json' }
@@ -533,6 +535,78 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const move = chooseMove(replayed({ ...zhouLater, players: 2, maxEmpires: 5 }), 'p2')
     if (move.type !== 'PLACE_MARKERS') throw new Error(move.type)
     expect(move.placements.map((p) => p.plan ?? p.face)).not.toContain('discard')
+  })
+
+  // A test game stood still from turn 51 to 94, as nobody rises by itself in a World war and a trade brings one level: the AI went on counting on both.
+  it('a World war is known to stop progress', () => {
+    WEIGHTS.lasts = 1
+    const s = at(2380)
+    const war: GameState = { ...s, game: { ...s.game, worldWar: 30 } }
+    const of = (x: GameState) => {
+      const ctx = sorted(contextFor(x, null))
+      const [e, partner] = Object.values(ctx.g.empires)
+      const odds = tradeOdds(ctx, e.id, partner.id, 7)
+      return { turns: turnsLeft(ctx), levels: odds.levels, ahead: progressAhead(ctx, 10, e.id, 'deck', { ...odds, win: 1 }) }
+    }
+    expect(of(war).turns).toBe(of(s).turns + 3)
+    expect(of(war).levels).toBe(1)
+    expect(of(war).ahead).toBeCloseTo(0.9)
+  })
+
+  // Games stood on level 49, a Dark age that only a won trade leads out of, for up to 14 turns: the 7 glory for passing it and the game won counted for nothing.
+  it('the leader of a long game makes for its end, a close second doesn’t', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const english = Object.values(s.game.empires).find((e) => e.name === 'English')!
+    const most = Math.max(...['p1', 'p2', 'p3', 'p4'].map((p) => s.game.players[p].glory))
+    const ahead = (by: number): GameState => ({ ...s, game: { ...s.game, empires: { ...s.game.empires, [english.id]: { ...english, level: 49 } }, players: { ...s.game.players, p5: { ...s.game.players.p5, glory: most + by } } } })
+    WEIGHTS.lasts = 1
+    expect(plan(ahead(20), 'p5', 'English')).not.toBe('trade')
+    WEIGHTS.finish = 1
+    expect(plan(ahead(20), 'p5', 'English')).toBe('trade')
+    expect(plan(ahead(-15), 'p5', 'English')).not.toBe('trade')
+  })
+
+  // Turn 9: five turns old, they had earned 0, 0, 0, 0 and 1, and stayed for land in Europe hoped for "within two turns", with two empires waiting in the hand.
+  it('a young empire that has earned nothing makes way in a full game', () => {
+    WEIGHTS.earned = 1
+    expect(plan(replayed(finnsOpen, 0), 'p2', 'Early Finns')).toBe('discard')
+  })
+
+  // Turn 19: 3 glory a Harvest, given up as if they stood still while a new empire would grow. In 48 games what followed such empires earned no more than they did.
+  it('an old empire that earns well isn’t given up in a full game', () => {
+    const s = replayed(mitanniKept, 0)
+    WEIGHTS.earned = 0
+    expect(plan(s, 'p1', 'Mitanni')).toBe('discard')
+    WEIGHTS.earned = 1
+    expect(plan(s, 'p1', 'Mitanni')).not.toBe('discard')
+  })
+
+  // Ten full games went on for 14 turns on average from level 43, where 7 or 8 were expected, and for up to 14 turns at level 49, where it was one.
+  it('a game whose highest level stands still is expected to go on', () => {
+    const s = at(2380)
+    const levels = (top: number): GameState => ({ ...s, game: { ...s.game, turn: 45, empires: Object.fromEntries(Object.values(s.game.empires).map((e, i) => [e.id, { ...e, level: i ? Math.min(e.level, top) : top }])) } })
+    const left = (top: number) => turnsLeft(sorted(contextFor(levels(top), null)))
+    WEIGHTS.lasts = 0
+    expect([left(43), left(49)]).toEqual([8, 1])
+    WEIGHTS.lasts = 1
+    expect([left(43), left(49)]).toEqual([12, 5])
+  })
+
+  // An old empire went on losing glory at every Harvest, as giving it up with nobody to follow it counted as if it earned nothing.
+  it('an old empire that only loses glory is given up with nobody to follow it', { timeout: 180_000 }, () => {
+    const s = at(2380)
+    const amazons = Object.values(s.game.empires).find((e) => e.name === 'Amazons')!
+    const chronicle = s.game.chronicle.map((ev) => (ev.kind === 'harvest' ? { ...ev, data: { ...ev.data, lines: [...(ev.data as { lines: { empireId: string }[] }).lines.filter((l) => l.empireId !== amazons.id), { empireId: amazons.id, glory: -3 }] } } : ev))
+    const hand = s.game.players.p5.hand.filter((id) => !startable(sorted(contextFor(s, null)), id))
+    const losing = { ...s, game: { ...s.game, chronicle, players: { ...s.game.players, p5: { ...s.game.players.p5, hand } } } } as GameState
+    const faceOf = () => {
+      const move = chooseMove(losing, 'p5')
+      return move.type === 'PLACE_MARKERS' ? move.placements.filter((x) => x.empireId === amazons.id).map((x) => x.plan ?? x.face)[0] : null
+    }
+    WEIGHTS.lasts = 0
+    expect(faceOf()).not.toBe('discard')
+    WEIGHTS.lasts = 1
+    expect(faceOf()).toBe('discard')
   })
 
   it('a homeland two marches away counts as one to be won back', () => {

@@ -204,4 +204,12 @@ export const cases: EffectCase[] = [
     say: 'Apulia and Sicily have a temple of Judaism, and Sicily a Religious leader; Cis-Alpine has one of Pantheism. Rome has a city.',
     script: [play('Red discards Judaism without its card. Only Apulia falls into disorder.', discardFaith('red', 'judaism'), hasNot('red', 'judaism'), disordered('apulia'))],
   }),
+  civilise({
+    id: 'DIS-7a', title: 'Adopting a religion and giving it up again', covers: ['DIS-7'], red: { areas: ['rome', 'apulia'] }, blue: { areas: ['greece'], has: ['judaism'] }, more: deusVult,
+    say: 'Blue has Judaism. Red has no temple.',
+    script: [
+      play('Red adopts Judaism, for 1 glory.', adopt('red', 'judaism', 'blue'), has('red', 'judaism'), gainsGlory('red', 1)),
+      play('And gives it up at once: nothing falls into disorder.', discardFaith('red', 'judaism'), hasNot('red', 'judaism'), disordered(), check('The history tells of no unrest', (s) => s.game.chronicle.findLast((x) => x.kind === 'abandon')?.text.includes('unrest'), false)),
+    ],
+  }),
 ]

@@ -1796,9 +1796,6 @@ function byPotential(state: GameState, me: PlayerId, ev: Evaluator, empireId: Em
     const cards = WEIGHTS.draws ? fuller(ev, Math.max(0, HAND_LIMIT - ctx.g.players[me].hand.length)) : 0
     worth.set('destiny', cards + WEIGHTS.means * Math.max(0, (worth.get('destiny') ?? 0) - cards))
   }
-  // Land hoped for is counted by the Production that gets ready for it, by the march, and by the next Production again: the Andronovo spread over 13 areas in
-  // sixteen turns on promises of 20 to 45 glory at every one, and earned 3 (1 Jan 2027). A Trade and a Destiny, means to the same, brought no more.
-  if (WEIGHTS.halfway && WEIGHTS.greedy) for (const act of ['manoeuvre', 'production', 'trade', 'destiny'] as const) if ((worth.get(act) ?? 0) > 0) worth.set(act, worth.get(act)! * (1 - WEIGHTS.halfway))
   // Hopes for a long time ahead come true about half: for the Andronovo of the long game with 3 glory a Harvest, 4.5 a Harvest were expected of
   // whoever came after them, for 37 turns, and empires started late in that game earned 2.8.
   const long = Boolean(WEIGHTS.whole) && ctx.opts.endAfterTurn <= 0

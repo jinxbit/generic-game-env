@@ -202,7 +202,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
     return (
       <div data-key-row={z === 'front' ? 0 : z === 'support' ? 1 : 3} className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
         <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-start gap-1.5">
           {groups(units, valueOf, note).map((g) => {
             const st = valueOf(g[0])
             return (
@@ -269,7 +269,7 @@ export function CombatBoard({ t, question, practice }: { t: BattleTable; questio
             ))}
           </>
         ) : (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-start gap-1">
             {groups(troops.filter((u) => !side.setAside.includes(u.id)), statsOf, note).map((g) => {
               // Sun of Austerlitz (c67): click an enemy unit to name it (up to 3).
               const forcing = !me && choices?.force && committing

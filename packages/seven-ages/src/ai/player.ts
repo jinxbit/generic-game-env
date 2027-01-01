@@ -49,6 +49,7 @@ import { onceFor } from './memo.ts'
 import { conquestPrice, governmentPays, MEASURED } from './analysis/governments.ts'
 import { countsFor, FAR_OFF, type Aim, foothold, footing, forecast, goesByRecord, homeless, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
+import { type Mark, marksOf, prepared } from './analysis/prepare.ts'
 import { type Attack, attackOn, dearTo, falls, oceanGoing, tooOpen, urgency, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
 import { turnsLeft, winChance, winOdds, type Evaluator } from './evaluate.ts'
@@ -892,6 +893,9 @@ function raceText(ctx: Ctx, me: PlayerId, ev: Evaluator): string {
   return `With the empires on the map it is heading for about ${mine} glory at the end, the best of its rivals for about ${Math.round(most)}.`
 }
 
+/** The land of rivals an empire's army is judged by (./analysis/prepare.ts). */
+const marksFor = (ctx: Ctx, me: PlayerId, id: EmpireId, turns: number): Mark[] => onceFor(sorted(ctx), ['marks', me, id, turns], () => marksOf(sorted(ctx), me, id, weapon(ctx, me, turns)))
+
 /** What a position is worth to one of the player's empires, by the glory alone: see `gloryAhead`. */
 /** With `looked` only about the most it can be, with so many of the areas in danger looked at (`leftBeside`). */
 type Judged = (then: Ctx, act: ActionKind, looked?: number) => number
@@ -910,12 +914,13 @@ function gloryAhead(ctx: Ctx, me: PlayerId, ev: Evaluator, id: EmpireId): Judged
     const family = kin(ctx, me, id, ev.turns)
     const security = ev.goals.find((x) => x.id === 'security')
     const losses = noLosses()
+    const marks = WEIGHTS.prepare ? marksFor(ctx, me, id, ev.turns) : []
     /** What there is to a position beside `left`, which is asked for again and again. */
     const told = new Map<ActionKind, WeakMap<Ctx, { safe: number; ends: { ctx: Ctx; chance: number; held: number; family: number }[] }>>()
     const tell = (then: Ctx, act: ActionKind) => {
       const safe = (then.g.players[me]?.glory ?? 0) - (ctx.g.players[me]?.glory ?? 0) + (WEIGHTS.beside ? 0 : (security?.worth(then, ev.harvest(then)) ?? 0))
       const ends = act === 'manoeuvre' ? fought(then, me, id) : [{ ctx: then, chance: 1, price: 0 }]
-      return { safe, ends: ends.map((x) => ({ ...x, held: -x.price + lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns) - (act === 'manoeuvre' ? givenUp(ctx, x.ctx, id, ev.turns, hurt) : 0), family: family(x.ctx) })) }
+      return { safe, ends: ends.map((x) => ({ ...x, held: -x.price + lasting(ev.turns) * hurt(x.ctx) * keeps(ctx, x.ctx, id, ev.turns) - (act === 'manoeuvre' ? givenUp(ctx, x.ctx, id, ev.turns, hurt) : 0) + (marks.length ? WEIGHTS.prepare * prepared(x.ctx, id, marks, ev.turns) : 0), family: family(x.ctx) })) }
     }
     judged = (then, act, looked) => {
       const of = told.get(act) ?? new WeakMap()
@@ -1406,12 +1411,19 @@ function regeared(start: GameState, me: PlayerId, { parts }: { parts: BuildPlanP
   // One each to march on with, in the areas beside free land its card scores.
   const settlers: { type: string; area: AreaId }[] = []
   const wanted = freeLand(ctx, empireId)
+  const gathering = new Set(WEIGHTS.prepare ? musters(ctx, empireId, marksFor(ctx, me, empireId, turnsLeft(ctx))) : [])
   for (const { id, choices } of options.areas) {
     const units = choices.filter((c) => c.kind === 'unit' && unitType(c.id).cls !== 'nuke').sort((a, b) => a.cost - b.cost)
     const ship = units.find((c) => unitType(c.id).cls === 'ship')
     if (ship && scoresShips && harbours.length < HARBOURS && harbours.push({ type: ship.id, area: id })) for (const n of [1, 2, 3]) some(ship.id, id, n)
     const guard = units.find((c) => unitType(c.id).cls !== 'ship')
     if (guard && settlers.length < SETTLERS && wanted(id).length) settlers.push({ type: guard.id, area: id })
+    if (gathering.has(id)) {
+      const strongest = (type: string) => { const { front, support } = statsOf({ id: '', empireId, type, area: id, set: empire(ctx, empireId).counterSet, mp: 0 } as Unit); return front + support }
+      const foot = units.filter((c) => unitType(c.id).cls !== 'ship')
+      const best = [...foot].sort((a, b) => strongest(b.id) - strongest(a.id))[0]
+      for (const c of new Set([best, foot[0]])) if (c) for (const n of [1, 2, 4]) some(c.id, id, n)
+    }
     if (guard && danger.includes(id)) for (const n of [1, 2, 4, 6]) some(guard.id, id, n)
   }
   // An area may only take so many: one in each as well.
@@ -1423,6 +1435,22 @@ function regeared(start: GameState, me: PlayerId, { parts }: { parts: BuildPlanP
     return state ? [{ parts: list, state }] : []
   }))
 }
+/** The areas an army for a rival's best land would set out from: for each the nearest of its own. */
+function musters(ctx: Ctx, id: EmpireId, marks: Mark[]): AreaId[] {
+  const m = ix(ctx)
+  const own = new Set(landAreasOf(ctx, id))
+  return [...new Set(marks.flatMap(({ area }) => {
+    const seen = new Set([area])
+    for (let [border, n] = [[area], 0]; border.length && n < MARCHED_OFF; n++) {
+      border = border.flatMap((a) => (m.neighbours.get(a) ?? []).filter((b) => m.area.get(b)!.kind === 'land' && !seen.has(b) && seen.add(b)))
+      const near = border.filter((a) => own.has(a))
+      if (near.length) return near.slice(0, 2)
+    }
+    return []
+  }))].slice(0, HARBOURS)
+}
+const MARCHED_OFF = 4
+
 /** Places to build ships, and units to march on with, that are tried. */
 const HARBOURS = 3
 const SETTLERS = 4
@@ -1467,7 +1495,7 @@ function regrouped(start: GameState, me: PlayerId, { moves }: { moves: PlanMove[
     if (bySea.length) tried.push([...moves, ...bySea.flat()], ...bySea.map((x) => [...moves, ...x]), ...(byLand.length ? [[...moves, ...byLand.flat()]] : []))
     if (WEIGHTS.storms) for (const x of storming(start, step.empireId, moves)) tried.push([...moves, x])
   }
-  if ((WEIGHTS.campaign || WEIGHTS.homes) && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
+  if ((WEIGHTS.campaign || WEIGHTS.homes || WEIGHTS.prepare) && step.kind === 'move' && step.empireId) for (const x of campaigns(start, step.empireId)) tried.push(x, [...moves.filter((y) => !y.unitIds.some((id) => x.some((z) => z.unitIds.includes(id)))), ...x])
   // Free land needs one unit, the rest stay at home: the Etruscans sent three to empty Gaul, and the Romans took the capital from the two left.
   const empty = (x: PlanMove) => x.unitIds.length > 1 && !Object.values(start.game.units).some((u) => u.area === x.path[x.path.length - 1])
   if (WEIGHTS.sense && moves.some(empty)) tried.push(moves.map((x) => (empty(x) ? { ...x, unitIds: x.unitIds.slice(0, 1) } : x)))
@@ -1665,11 +1693,12 @@ function campaigns(start: GameState, id: EmpireId): PlanMove[][] {
   const scored = gloryCategoriesOf(ctx, e).filter((c) => c.kind === 'areas' || c.kind === 'nonEuropean' || c.kind === 'resource')
   const shares = sharesOf(ctx, e.owner)
   const hearts = new Map(Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner && x.capital).map((x) => [x.capital!, shares.get(x.owner) ?? 0]))
+  const paying = new Map((WEIGHTS.prepare ? marksFor(ctx, e.owner, id, turnsLeft(ctx)) : []).map((x) => [x.area, x.worth]))
   const goals: { area: AreaId; by: number; worth: number }[] = []
   for (const area of new Set(hosts.flatMap((h) => [...h.way.keys()]))) {
     const holder = ctx.g.areas[area]?.heldBy ?? ctx.unitsByArea!.get(area)?.[0]?.empireId
-    if (!holder || holder === id || (!WEIGHTS.campaign && area !== e.homeland) || (holder !== 'kingdom' && (ctx.g.empires[holder].owner === e.owner || bound(ctx, id, holder)))) continue
-    const worth = (area === e.homeland ? 2 : 0) + 0.3 * scored.filter((c) => countsFor(ctx, e, c, area)).length + (hearts.get(area) ?? 0)
+    if (!holder || holder === id || (!WEIGHTS.campaign && !(WEIGHTS.homes && area === e.homeland) && !paying.has(area)) || (holder !== 'kingdom' && (ctx.g.empires[holder].owner === e.owner || bound(ctx, id, holder)))) continue
+    const worth = (area === e.homeland ? 2 : 0) + 0.3 * scored.filter((c) => countsFor(ctx, e, c, area)).length + (WEIGHTS.prepare ? (paying.get(area) ?? 0) : (hearts.get(area) ?? 0))
     if (!worth) continue
     const by = strengthBy(ctx, e, hosts, area, holder).findIndex((x) => x.units && winOdds(x.lead) >= LIKELY) + 1
     if (by) goals.push({ area, by, worth: worth * MODEL.each ** by })

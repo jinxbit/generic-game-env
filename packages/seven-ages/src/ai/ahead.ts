@@ -139,7 +139,7 @@ function played(line: Line, me: PlayerId, empireId: EmpireId | null, action: Act
 }
 
 /** The position with nothing on the table but one marker of the empire's. */
-function alone(state: GameState, me: PlayerId, empireId: EmpireId | null, action: ActionKind): GameState {
+export function alone(state: GameState, me: PlayerId, empireId: EmpireId | null, action: ActionKind): GameState {
   const g = state.game
   const marker: ActionMarker = { id: 'ai-now', owner: me, face: action, empireId, flipped: false, usedAs: null }
   const empires = Object.fromEntries(Object.entries(g.empires).map(([id, e]) => [id, e.heresy ? { ...e, heresy: false } : e]))

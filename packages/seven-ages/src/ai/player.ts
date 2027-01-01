@@ -46,6 +46,7 @@ import { matchingColour } from './colours.ts'
 import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
+import { soloMoves, soloPlans, type Table } from './solo.ts'
 import { conquestPrice, governmentPays, MEASURED } from './analysis/governments.ts'
 import { countsFor, FAR_OFF, type Aim, foothold, footing, forecast, goesByRecord, homeless, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
@@ -102,7 +103,7 @@ function lastTurn({ g, opts }: Ctx): boolean {
 }
 
 /** A part of its thinking that needs nothing of the other parts. `after`: the plan starts from where this action leads, such as with a leader or without. */
-export type Piece = Rehearsal | Guess | Look | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+export type Piece = Rehearsal | Guess | Look | { kind: 'solo'; empireId: EmpireId; step: boolean } | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
 
 /** One action tried for one empire, or for a marker in front of the player, before the markers are shared out. */
 interface Look { kind: 'look'; empireId: EmpireId | null; action: ActionKind }
@@ -185,16 +186,26 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
     const plans = marchPlans(state, playerId, step.empireId, tried)
     return plans.length < 2 ? first : yield* rehearsals(plans, [], WEIGHTS.marches, true)
   }
+  if (WEIGHTS.solo && (step.kind === 'move' ? !step.moved?.length : step.kind === 'maintain' || step.kind === 'build') && 'empireId' in step && step.empireId) {
+    const [ways] = (yield [{ kind: 'solo', empireId: step.empireId, step: true }]) as ReturnType<typeof soloMoves>[]
+    const found = ways.find(({ move }) => holds(state, move))
+    if (found) return found.move
+  }
   const first = firstHeld(state, playerId, seed, looks)
   if (WEIGHTS.plans && state.game.step.kind === 'civilise') return yield* leaderByPlans(state, playerId, first)
   const playsOut = WEIGHTS.rehearse > 0 && state.game.turn <= WEIGHTS.until
-  if (first.type !== 'PLACE_MARKERS' || (!playsOut && !WEIGHTS.plans)) return first
+  if (first.type !== 'PLACE_MARKERS' || (!playsOut && !WEIGHTS.plans && !WEIGHTS.solo)) return first
   const ahead = new Map<EmpireId, Outcome[]>()
   if (WEIGHTS.plans) {
     const instead = WEIGHTS.replace && couldReplace(state, playerId)
     const pieces = needPlans(state, playerId).flatMap((empireId) => [...FIRST, ...(instead ? (['discard'] as const) : [])].map((action) => ({ kind: 'plan' as const, empireId, first: action })))
     const outcomes = pieces.length ? ((yield pieces) as Outcome[]) : []
     pieces.forEach(({ empireId }, i) => ahead.set(empireId, [...(ahead.get(empireId) ?? []), outcomes[i]]))
+  }
+  if (WEIGHTS.solo) {
+    const pieces = empiresOf(readingContext(state), playerId).map(({ id }) => ({ kind: 'solo' as const, empireId: id, step: false }))
+    const outcomes = pieces.length ? ((yield pieces) as Outcome[][]) : []
+    pieces.forEach(({ empireId }, i) => ahead.set(empireId, outcomes[i]))
   }
   const plans = markerPlans(state, playerId, ahead)
   if (playsOut) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
@@ -273,6 +284,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
   if (piece.kind === 'look') return look(state, playerId, piece)
+  if (piece.kind === 'solo') return quietly(() => (piece.step ? soloMoves : soloPlans)(state, playerId, piece.empireId, SOLO, seed))
   if (piece.kind === 'guess') return guess(state, playerId, piece, chooseMove, seed)
   return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, outcome, seed)
 }
@@ -2014,6 +2026,18 @@ const HAD_ITS_TIME = 0.3
 
 /** What a Civilise's chance of a first leader is worth, whoever it is. */
 const A_LEADER = 0.5
+
+/** What ./solo.ts goes by: the usual choice of each step, the rivals' best land, and the glory a position brings its player and costs the others. */
+export const SOLO: Table = {
+  choose: chooseMove,
+  marks: marksFor,
+  gain: (from, me, turns) => {
+    const hurt = weapon(from, me, turns)
+    const own = (at: Ctx) => Object.values(at.g.empires).reduce((n, e) => n + (e.owner === me ? gloryNow(at, e) : 0), 0)
+    const now = own(from)
+    return (then) => own(then) - now + hurt(then)
+  },
+}
 
 /** An empire's best plan for each action it could take now, played some turns ahead, the best first. */
 export const plansOf = (state: GameState, me: PlayerId, empireId: EmpireId, seed = 0): Outcome[] =>

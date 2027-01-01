@@ -19,12 +19,14 @@ export interface ComputerPlayer {
   /** The same choice in rounds of pieces, plain data that don't need each other: each is worked out with `piece`, anywhere and in any order, and the results given back in the order asked. */
   thinking?: (state: GameState, playerId: string, seed: number) => Generator<unknown[], Action, unknown[]>
   piece?: (state: GameState, playerId: string, piece: unknown, seed: number) => unknown
+  /** How much it has thought since it was loaded, by what it counts, such as positions weighed. Only ever goes up. */
+  tally?: Record<string, number>
 }
 
 const LOADERS: Record<string, () => Promise<ComputerPlayer>> = {
   'seven-ages': async () => {
-    const { chooseWithCare, thinking, thinkPiece } = await import('@game-platform/seven-ages/ai')
-    return { choose: chooseWithCare, thinking, piece: thinkPiece } as ComputerPlayer
+    const { chooseWithCare, tally, thinking, thinkPiece } = await import('@game-platform/seven-ages/ai')
+    return { choose: chooseWithCare, thinking, piece: thinkPiece, tally } as ComputerPlayer
   },
 }
 

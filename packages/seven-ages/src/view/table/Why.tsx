@@ -11,7 +11,7 @@
 // switched that on (./thinking.ts useOpenCards): cards still in its hand, and
 // the actions it chose until the turn they are for is over.
 
-import type { PlatformSlots } from '@game-platform/sdk/ui'
+import type { MoveEffort, PlatformSlots } from '@game-platform/sdk/ui'
 import { useState } from 'react'
 import type { Change, Choice, Option } from '../../ai/player.ts'
 import { ACTION_LABEL } from '../../engine/turn.ts'
@@ -92,7 +92,7 @@ function ChoiceStory({ t, choice, open }: { t: Table; choice: Choice; open: bool
   )
 }
 
-function ThoughtStory({ t, thought, turn, open, name }: { t: Table; thought: TheirThought; turn: number; open: boolean; name: boolean }) {
+function ThoughtStory({ t, thought, turn, open, name, effort }: { t: Table; thought: TheirThought; turn: number; open: boolean; name: boolean; effort: MoveEffort | null | undefined }) {
   const kept = thought.choices.some((c) => c.secret) && !open && !t.g.ended && t.g.turn <= turn
   if (kept) return <p>{t.name(thought.player)} keeps its choice of actions to itself until the turn is over.</p>
   return (
@@ -105,8 +105,20 @@ function ThoughtStory({ t, thought, turn, open, name }: { t: Table; thought: The
         ))}
       </ul>
       {thought.said.map((x) => <p key={x}>{x}</p>)}
+      <EffortLine effort={effort} />
     </div>
   )
+}
+
+/** How much it thought for a move (../../ai/tally.ts), and how fast. */
+function EffortLine({ effort }: { effort: MoveEffort | null | undefined }) {
+  const { positions = 0, forecasts = 0 } = effort?.counts ?? {}
+  if (!effort || !positions) return null
+  const many = (n: number, of: string) => `${n.toLocaleString('en')} ${of}${n === 1 ? '' : 's'}`
+  const time = effort.seconds < 0.1 ? 'less than 0.1 seconds' : `${effort.seconds.toFixed(1)} seconds`
+  // Too short to tell a speed by.
+  const speed = effort.seconds < 0.1 ? '' : `: about ${many(Math.round(positions / effort.seconds), 'position')} a second${effort.cores > 1 ? ` on ${effort.cores} cores` : ''}`
+  return <p className="text-xs text-neutral-500">It weighed {many(positions, 'position')} and made {many(forecasts, 'forecast')} for this, in {time}{speed}.</p>
 }
 
 /** Whether a computer player made any of the moves of log entries `from` to `to`. */
@@ -144,6 +156,7 @@ function WhyChosen({ t, platform, computers, entry }: { t: Table; platform: Plat
       ) : (
         thought.said.map((x) => <p key={x}>{x}</p>)
       )}
+      {thoughts && <EffortLine effort={platform?.effortOf?.(at)} />}
     </section>
   )
 }
@@ -158,7 +171,7 @@ export function Why({ t, platform, from, to, turn, chosen = null }: { t: Table; 
   return (
     <section aria-label="Why" className="my-1.5 flex flex-col gap-2 border-b border-neutral-800 pb-1.5 text-neutral-300">
       {chosen?.action && chosen.player && computers.includes(chosen.player) && markersBefore(platform, chosen) >= 0 && <WhyChosen t={t} platform={platform} computers={computers} entry={chosen} />}
-      {failed ? <p className="text-neutral-500">Its reasons could not be worked out.</p> : !thoughts ? <p className="text-neutral-500">Thinking it through again…</p> : !told.length ? <p className="text-neutral-500">There was nothing to decide here.</p> : told.map((x) => <ThoughtStory key={x.index} t={t} thought={x} turn={turn} open={open} name={players.size > 1} />)}
+      {failed ? <p className="text-neutral-500">Its reasons could not be worked out.</p> : !thoughts ? <p className="text-neutral-500">Thinking it through again…</p> : !told.length ? <p className="text-neutral-500">There was nothing to decide here.</p> : told.map((x) => <ThoughtStory key={x.index} t={t} thought={x} turn={turn} open={open} name={players.size > 1} effort={platform?.effortOf?.(x.index)} />)}
     </section>
   )
 }

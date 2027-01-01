@@ -37,6 +37,7 @@ import { potentialOf, type Potential } from './analysis/potential.ts'
 import { Room } from './room.ts'
 import { counts, holders, jobsOf, worthOf, type Job } from './units.ts'
 import { warStops } from './trades.ts'
+import { tally } from './tally.ts'
 import { WEIGHTS } from './weights.ts'
 import type { AreaId, AreaState, Empire, EmpireId, GloryCategory, PlayerId, Religion, Unit } from '../types.ts'
 
@@ -420,6 +421,7 @@ export class Evaluator {
 
   /** The same, by what it is made of. */
   parts(position: Ctx, fresh: ReadonlySet<EmpireId> = new Set(), unborn: EmpireId | null = null): Map<Part, number> {
+    tally.positions++
     const ctx = sorted(position)
     const g = ctx.g
     const census = this.census(ctx)

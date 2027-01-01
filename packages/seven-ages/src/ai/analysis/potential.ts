@@ -41,6 +41,7 @@ import { paces } from './paces.ts'
 import { Room } from '../room.ts'
 import { tradeOdds, warStops } from '../trades.ts'
 import { counts } from '../units.ts'
+import { tally } from '../tally.ts'
 import { WEIGHTS } from '../weights.ts'
 
 /** Turns ahead that are played, and those within which a potential counts as near. */
@@ -490,6 +491,7 @@ function placesAt(x: Contest, v: number, t: number): number {
  * takes a fraction of the time; then only `first`, `value` and `idle` mean anything.
  */
 export function potentialOf(position: Ctx, empireId: EmpireId, turns: number, hand = true, only?: Act): Potential {
+  tally.forecasts++
   const ctx = sorted(position)
   const { empires } = ctx.g
   const e = empires[empireId]

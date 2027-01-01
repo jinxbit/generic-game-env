@@ -105,6 +105,8 @@ async function holdLock() {
   try { const mine = lock = await navigator.wakeLock.request('screen'); mine.addEventListener('release', () => { if (lock === mine) lock = null; holdLock() }) } catch { lock = null }
 }
 video.ontimeupdate = () => { if (video.currentTime > 40) video.currentTime = 1 }
+// The browser can stop the video by itself. Without a wake lock (plain http has none) it is all that holds the screen.
+setInterval(() => { if (playing && !document.hidden && video.paused) stayAwake() }, 15000)
 const stayAwake = () => { holdLock(); if (playing) video.play().then(() => note('tap'), () => { if (!lock) note('tap', 'Tap the page once, so that the screen stays on.') }) }
 document.addEventListener('click', stayAwake, true)
 document.addEventListener('visibilitychange', () => { for (const g of running.values()) g.last = performance.now(); if (!document.hidden) { set('left', null); stayAwake() } else { set('left', '1'); for (const g of running.values()) keepPart(g) } })

@@ -575,6 +575,7 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
   // Turn 19: 3 glory a Harvest, given up as if they stood still while a new empire would grow. In 48 games what followed such empires earned no more than they did.
   it('an old empire that earns well isn’t given up in a full game', () => {
     const s = replayed(mitanniKept, 0)
+    WEIGHTS.earned = 0
     expect(plan(s, 'p1', 'Mitanni')).toBe('discard')
     WEIGHTS.earned = 1
     expect(plan(s, 'p1', 'Mitanni')).not.toBe('discard')
@@ -585,6 +586,7 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
     const s = at(2380)
     const levels = (top: number): GameState => ({ ...s, game: { ...s.game, turn: 45, empires: Object.fromEntries(Object.values(s.game.empires).map((e, i) => [e.id, { ...e, level: i ? Math.min(e.level, top) : top }])) } })
     const left = (top: number) => turnsLeft(sorted(contextFor(levels(top), null)))
+    WEIGHTS.lasts = 0
     expect([left(43), left(49)]).toEqual([8, 1])
     WEIGHTS.lasts = 1
     expect([left(43), left(49)]).toEqual([12, 5])
@@ -601,6 +603,7 @@ describe('positions the computer player once played badly', { timeout: 60_000 },
       const move = chooseMove(losing, 'p5')
       return move.type === 'PLACE_MARKERS' ? move.placements.filter((x) => x.empireId === amazons.id).map((x) => x.plan ?? x.face)[0] : null
     }
+    WEIGHTS.lasts = 0
     expect(faceOf()).not.toBe('discard')
     WEIGHTS.lasts = 1
     expect(faceOf()).toBe('discard')

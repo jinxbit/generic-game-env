@@ -1,0 +1,41 @@
+{
+  "id": "own-harvests4-mac",
+  "title": "Empires by what they really earned, one smooth rule for what they still earn, first 30 turns",
+  "code": "701a201b",
+  "first": 9920001,
+  "deals": 40,
+  "players": 5,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 3,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "earned": 1,
+    "lasts": 1,
+    "govern": 0,
+    "order": 1,
+    "farther": 1,
+    "thrift": 1,
+    "rehearse": 0,
+    "putOff": 0,
+    "homes": 0,
+    "halfway": 0,
+    "finish": 0
+  },
+  "b": {
+    "earned": 0,
+    "lasts": 0,
+    "govern": 0,
+    "order": 1,
+    "farther": 1,
+    "thrift": 1,
+    "rehearse": 0,
+    "putOff": 0,
+    "homes": 0,
+    "halfway": 0,
+    "finish": 0
+  }
+}

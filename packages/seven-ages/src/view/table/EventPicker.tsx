@@ -58,6 +58,7 @@ import { HighlightAreas } from './AreaList.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
+import { cardOf } from '../../playedCard.ts'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactBadge, noCounterLeft } from '../ArtefactBadge.tsx'
 import { WhyNotButton } from './WhyNot.tsx'
@@ -370,7 +371,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
                 setCard(chosen === id ? null : id)
                 reset()
               }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
-                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
+                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· <span className="font-semibold whitespace-nowrap text-neutral-200">{cardOf(id)}</span> · </span><ArtefactBadge id={c.artefact} ctx={t.ctx} className="text-[10px]" />
                 {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard t={t} id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
               </button>
               {chosen === id && details}

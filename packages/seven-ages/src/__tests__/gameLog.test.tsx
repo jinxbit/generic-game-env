@@ -70,6 +70,21 @@ describe('the log of the game', () => {
     for (const h of end.harvest!) if (h.n > 0) expect(line).toContain(`${played.players.find((p) => p.id === h.player)!.displayName} gains ${h.n} glory (Harvest glory)`)
   })
 
+  it('tells a second card of the same name apart from the first, which was cancelled', () => {
+    // Lior's game of 1 Jan 2027: two Chaos on one area, the first stopped by Bad Augury.
+    const { events, state } = buildGameLogFrom(genesis, played.actionHistory)
+    const game = state.game as GameState['game']
+    const at = entries.find((e) => e.kind === 'action')!
+    const event = (player: string, name: string, cardId: number, rest: string) => ({ turn: at.turn, kind: 'event', text: `${player} played ${name} ${rest}.`, players: [player], data: { cardId, event: name } })
+    const told = [event('Computer', 'Chaos', 126, 'on Armenia'), event('Tester', 'Bad Augury', 137, 'to cancel Chaos'), event('Computer', 'Chaos', 73, 'on Armenia'), { turn: at.turn, kind: 'artefactLost', text: 'Chaos: Great Temple in Armenia is destroyed.' }].map((e, i) => ({ ...e, seq: 100000 + i }))
+    const chronicle = [...game.chronicle, ...told] as typeof game.chronicle
+    const withCards = events.map((e) => (e.entryIndex === at.from && e.data ? { ...e, data: { ...(e.data as object), ev: [100000, 100003] } } : e))
+    const entry = gameLog(withCards, { ...state, game: { ...game, chronicle } }).find((e) => e.from === at.from)!
+    const lines = ['Computer played Chaos on Armenia', 'Tester played Bad Augury to cancel Chaos', 'Computer played a second Chaos on Armenia', 'Chaos: Great Temple in Armenia is destroyed']
+    expect(entry.beats[0].bits.map((b) => b.text).slice(0, 4)).toEqual(lines)
+    expect(entry.parts.slice(0, 4)).toEqual(lines)
+  })
+
   it('forgets what an Undo took back', () => {
     const last = entries.findLast((e) => e.kind === 'action')!
     const steps = played.actionHistory.length - last.from

@@ -29,6 +29,19 @@ describe.each([
     expect(copy.slice(first).filter((p) => p.getAttribute('stroke') === RIVER_EDGE)).toEqual([])
     expect(first).toBeGreaterThan(10)
   })
+
+  it('are darkened with the land while other areas are highlighted, but for those along a highlighted one (Lior, 1 Jan 2027)', () => {
+    const lit = (name?: string) => {
+      const highlight = name ? [game.map.areas.find((a) => a.name === name)!.id] : []
+      const rivers = [...render(<MapView map={game.map} game={game} highlight={highlight} dimOthers />).container.querySelectorAll('[data-river]')]
+      return rivers.filter((r) => Number(r.getAttribute('opacity') ?? 1) > 0.3).length / rivers.length
+    }
+    expect(lit()).toBe(1)
+    // Gaul has no river; the Rhine runs along Burgundy.
+    expect(lit('Gaul')).toBe(0)
+    expect(lit('Burgundy')).toBeGreaterThan(0)
+    expect(lit('Burgundy')).toBeLessThan(0.2)
+  })
 })
 
 it('an area picked on the grid keeps its outline beside a river', () => {

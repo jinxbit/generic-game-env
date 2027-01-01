@@ -8,7 +8,7 @@ import { withLateBorders } from '../engine/map.ts'
 import { gameDefinition } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { MapBorder } from '../types.ts'
-import { TERRAIN_FILL, unitColour } from '../view/Board.tsx'
+import { RIVER_COLOUR, TERRAIN_FILL, unitColour } from '../view/Board.tsx'
 import { framing, groundAt, holdAt, rotation, turn, zoomAt } from '../view/globe/camera.ts'
 import { dot, globeMesh, narrowest, ownerAt, vecOf } from '../view/globe/globeMesh.ts'
 import { fillsOf, linesOf, outline } from '../view/globe/globePaint.ts'
@@ -110,6 +110,13 @@ describe('the globe’s colours', () => {
     const between = (e: { a: number; b: number }) => pair(m.owners[e.a], m.owners[e.b]) === 'cyrenaica-egypt'
     expect(outline(m, ['egypt']).some(between)).toBe(true)
     expect(both.some(between)).toBe(false)
+  })
+  it('darkens the rivers with the land while other areas are highlighted', () => {
+    const rivers = (highlight: string[]) => linesOf(m, { map: CE_MAP, game, highlight, dimOthers: true }).filter((l) => l.colour === RIVER_COLOUR)
+    const river = CE_MAP.borders.find((b) => b.river)!
+    expect(rivers([]).every((l) => l.alpha < 1)).toBe(true)
+    expect(rivers([river.a]).some((l) => l.alpha === 1)).toBe(true)
+    expect(rivers([river.a]).some((l) => l.alpha < 1)).toBe(true)
   })
   it('ends a planned move in an arrowhead', () => {
     const lines = linesOf(m, { map: CE_MAP, game, arrows: [{ from: 'egypt', path: ['cyrenaica'], count: 2 }] })

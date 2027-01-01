@@ -30,6 +30,11 @@
 // their letters, Magyars, Manchu and Mapuche all being "Ma" (Lior, 26 Dec 2026:
 // "I don't know if the list of empires in the bottom is needed").
 //
+// A counter whose Dark age doesn't hold it back this turn (a Scientist, Eureka!,
+// Enlightenment) carries a struck-out moon on its corner (../DarkAge.tsx), with
+// a word for it under the track (Lior, 1 Jan 2027: "Mark on the empire tokens
+// that the empire dark age is lifted").
+//
 // The numbers (levels per age, the dark spaces) come from data/progress.ts,
 // like everything else that reads the track.
 //
@@ -53,6 +58,7 @@ import { UNIT_TYPES } from '../../data/units.ts'
 import type { Empire, UnitType } from '../../types.ts'
 import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
 import { unitColour } from '../Board.tsx'
+import { DarkAgeLiftedIcon, darkAgeOf } from '../DarkAge.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { focusEmpire } from './EmpiresPanel.tsx'
@@ -193,24 +199,32 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
   const [named, setNamed] = useState<number | null>(null)
   const worldWar = t.g.worldWar === null ? null : cellOf(t.g.worldWar)
 
+  // The empires whose Dark age is lifted, by what lifts it.
+  const lifted = new Map(empires.flatMap((e) => {
+    const by = darkAgeOf(t.viewCtx, e).lifted
+    return by ? [[e.id, by] as const] : []
+  }))
+
   const chip = (e: Empire, ghost: boolean, alone: boolean) => {
     const bg = unitColour(e.counterSet)
     const mine = Boolean(t.me) && e.owner === t.me
     const current = !ghost && e.id === acting
     const home = e.capital
+    const liftedBy = ghost ? undefined : lifted.get(e.id)
     return (
       <button
         key={`${e.id}${ghost ? ':was' : ''}`}
         type="button"
         {...(ghost ? {} : empireHover(t, e.id))}
         onClick={() => home && t.goTo(home)}
-        aria-label={`${e.name} (${t.name(e.owner)})${current ? ', current empire' : ''}, ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
+        aria-label={`${e.name} (${t.name(e.owner)})${current ? ', current empire' : ''}, ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}${liftedBy ? `, Dark age lifted by ${liftedBy}` : ''}`}
         title={ghost ? `${e.name} now, before the plan` : undefined}
         data-current={current ? 'true' : undefined}
-        className={`flex shrink-0 items-center justify-center rounded-sm leading-none font-bold ${full ? '' : current ? 'min-h-8 w-full' : alone ? 'h-4 w-5' : 'h-4 w-[calc(50%-1px)] tracking-tighter'} ${current ? 'relative z-10 shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : ''} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        className={`relative flex shrink-0 items-center justify-center rounded-sm leading-none font-bold ${full ? '' : current ? 'min-h-8 w-full' : alone ? 'h-4 w-5' : 'h-4 w-[calc(50%-1px)] tracking-tighter'} ${current ? 'z-10 shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : ''} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
         style={{ background: fillUnderText(bg, current ? 5 : 3), color: inkOn(bg), ...(full ? { width: current ? CURRENT_PX : COUNTER_PX, height: current ? CURRENT_PX : COUNTER_PX, fontSize: current ? 15 : 10.5 } : { fontSize: current ? 13 : alone ? 9 : 8 }) }}
       >
         {codes.get(e.name)}
+        {liftedBy && <DarkAgeLiftedIcon size={current ? 14 : full ? 12 : 10} className={`pointer-events-none absolute -right-0.5 z-20 ${current ? '-top-1' : '-top-1.5'}`} />}
       </button>
     )
   }
@@ -321,7 +335,10 @@ export function ProgressTrack({ t, full = false }: { t: Table; full?: boolean })
       </div>
       {empires.length === 0 && <p className="text-neutral-500">No empires on the track yet.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-500">
-        <p>Shaded: Dark ages</p>
+        <p className="flex flex-wrap items-center gap-x-2">
+          <span>Shaded: Dark ages</span>
+          {lifted.size > 0 && <span className="flex items-center gap-1"><DarkAgeLiftedIcon size={11} />Dark age lifted</span>}
+        </p>
         {/* Nothing can be ticked in the full-screen preview, which follows the panel's choice. */}
         {!full && <label className="flex cursor-pointer items-center gap-1 text-neutral-400">
           <input type="checkbox" checked={showUnits} onChange={(e) => setShowUnits(e.target.checked)} className="accent-amber-400" />

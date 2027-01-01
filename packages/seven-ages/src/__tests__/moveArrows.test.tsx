@@ -69,9 +69,11 @@ describe('where a planned move starts and ends', () => {
     const g = gridFor(game.map.id)!
     const west = id('Western Mediterranean')
     const mid = (a: string) => ({ x: g.rooms.get(a)!.x + g.rooms.get(a)!.w / 2, y: g.rooms.get(a)!.y + g.rooms.get(a)!.h / 2 })
-    const pts = moveRoute(g, [west, central], mid(west), mid(central))
+    // From off Aragon, past the islands and through the strait between Numidia and Rome.
+    const pts = moveRoute(g, [west, central], { x: 12.95, y: 16.6 }, mid(central))
+    expect(pts.length).toBeGreaterThan(3)
     const inside = (a: string, p: { x: number; y: number }) => segments(g.shapes.get(a)!).filter(([x1, y1, x2, y2]) => y1 > p.y !== y2 > p.y && p.x < x1 + ((p.y - y1) / (y2 - y1)) * (x2 - x1)).length % 2 === 1
-    for (const name of ['Numidia', 'Carthage', 'Corsica & Sardinia', 'Baeleric Is.'])
+    for (const name of ['Numidia', 'Carthage', 'Corsica & Sardinia', 'Baeleric Is.', 'Rome'])
       for (let i = 1; i < pts.length; i++)
         for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) expect(inside(id(name), { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t })).toBe(false)
   })

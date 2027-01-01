@@ -6,6 +6,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { cardById } from '../data/cards/index.ts'
+import { endMovement, flip, ownerOf } from '../../effects/kit.ts'
+import { send } from '../../effects/combat/parts.ts'
+import { cases } from '../../effects/combat/options.cases.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import { standingModifiers } from '../engine/conflict.ts'
 import { contextFor } from '../rules.ts'
@@ -34,7 +37,7 @@ function bigCommit(): { s: GameState; me: string; units: Unit[] } {
     const c = s.game.step.kind === 'conflicts' ? s.game.step.conflict : null
     if (a.type === 'COMMIT' && c) {
       const side = !c.active.ready && c.active.player === a.playerId ? c.active : c.defender
-      const units = Object.values(s.game.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard && !side.setAside.includes(u.id))
+      const units = Object.values(s.game.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !side.setAside.includes(u.id))
       if (units.length >= 3) return { s, me: a.playerId, units }
     }
     s = play(s, a, i)
@@ -101,4 +104,29 @@ it('shows both sides\' modifiers that count anyway, and the total so far, before
   expect(screen.getByText(/^Before units/).textContent).toContain(`Before units ${card + sum}card ${card}`)
   fireEvent.click(screen.getByRole('button', { name: /^Add all units/ }))
   expect(screen.queryByText(/^Before units/)).toBeNull()
+})
+
+it('at sea, sends in and holds back a ship and the land units aboard together', () => {
+  const marines = cases.find((x) => x.id === 'MRN-3a')!
+  let s = marines.start()
+  const moves = [flip('red', 'manoeuvre'), send('red', 'rome', ['westernMediterranean'], [['galley', 3], ['rifle', 1], ['archer', 1]]), endMovement('red')]
+  moves.forEach((m, i) => (s = play(s, m(s), i)))
+  const me = ownerOf(s.game, 'red')
+  const sent: GameAction[] = []
+  render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => void sent.push(a as GameAction)} platform={platform} />)
+  const commits = () => screen.getByRole('button', { name: /^Commit/ }) as HTMLButtonElement
+  const held = (name: RegExp) => screen.getAllByTitle('Commit one (to the front line)').find((b) => name.test(b.querySelector('svg')!.getAttribute('aria-label')!))!
+  // The Rifle brings its Galley.
+  fireEvent.click(held(/^Rifle/))
+  expect(commits().textContent).toMatch(/Commit 2/)
+  expect(commits().disabled).toBe(false)
+  // In support, then held back: its ship goes with it.
+  const support = screen.getByTitle('Hold one back')
+  fireEvent.click(support)
+  expect(screen.queryByRole('button', { name: /^Clear all/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Add all units/ }))
+  expect(commits().disabled).toBe(false)
+  fireEvent.click(commits())
+  expect((sent[0] as Extract<GameAction, { type: 'COMMIT' }>).unitIds).toHaveLength(5)
+  expect(play(s, { ...sent[0], playerId: me } as GameAction, 9).status).toBe('active')
 })

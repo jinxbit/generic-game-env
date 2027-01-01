@@ -52,6 +52,7 @@ The effects are written from the rulebook (7 Ages CE living rules, 13 May 2026: 
 | DIS-4 | So does each land area with a leader but no city. | DIS-1a, DIS-1b |
 | DIS-5 | An area with both, or with neither, stays calm. | DIS-1a, DIS-1b |
 | DIS-6 | With Deus Vult! a religion discarded without its card disorders, instead, each area with its temple and no Religious leader. | DIS-6a |
+| DIS-7 | So one without a temple to it is given up in peace, also straight after adopting it: the glory for adopting stays, and the history tells of no unrest. | DIS-7a |
 
 ## Governments
 

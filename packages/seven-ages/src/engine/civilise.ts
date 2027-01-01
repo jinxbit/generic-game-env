@@ -855,6 +855,7 @@ export function unrestAreas(ctx: Ctx, e: Empire, artefact: string): AreaId[] {
 function abandonFaith(ctx: Ctx, e: Empire, artefact: string, cardId: number | undefined): void {
   const g = ctx.g
   const def = ARTEFACT_BY_ID[artefact]
+  let unrest = false
   dropFaith(ctx, e, artefact)
   if (cardId !== undefined) {
     if (cardById(cardId).artefact !== artefact) fail(`That card isn’t ${def.name}.`)
@@ -862,12 +863,12 @@ function abandonFaith(ctx: Ctx, e: Empire, artefact: string, cardId: number | un
     g.discard.push(cardId)
   } else {
     const renounced = ctx.opts.deusVult && def.religion
-    for (const a of unrestAreas(ctx, e, artefact)) disorder(ctx, a, `${def.name} ${renounced ? 'renounced' : 'abandoned'}`)
+    for (const a of unrestAreas(ctx, e, artefact)) unrest = disorder(ctx, a, `${def.name} ${renounced ? 'renounced' : 'abandoned'}`) || unrest
     // It stops counting for that religion's glory.
     if (renounced) e.renouncedReligions.push(renounced)
   }
   if (def.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
-  chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : ', and unrest follows'}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })
+  chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : unrest ? ', and unrest follows' : ''}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })
 }
 
 /**

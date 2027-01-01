@@ -357,7 +357,7 @@ export const CE_GRID_OLD_SQUARES: Record<string, readonly [number, number]> = { 
 /** Borders drawn as a dashed connector ("a|b"), because the two areas share no edge on the grid. */
 export const CE_GRID_OLD_CONNECTORS = 'alaska|koryakskoye bismarckArchipelago|solomons carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica easternMediterranean|redSea greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea javaSea|celebes java|srivijaya java|timorBali luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java polynesia|galapagos roaringForties|mozambiqueChannel theFaeroes|norwegianCoast'
 
-/** The seas' squares when these shapes were drawn; ./ceGrid.ts has since had its seas straightened (25 Dec 2026). And Malaya's, Sumatra's and Srivijaya's, moved since so that Malaya lies right under Siam, and those of north-east Africa and Palestine (31 Dec 2026). */
+/** The seas' squares when these shapes were drawn; ./ceGrid.ts has since had its seas straightened (25 Dec 2026). And Malaya's, Sumatra's and Srivijaya's, moved since so that Malaya lies right under Siam, and those of north-east Africa and Palestine (31 Dec 2026) and of Europe (1 Jan 2027). */
 export const CE_GRID_OLD_CELLS: Record<string, string> = {
   malaya: '30,14',
   sumatra: '31,15',
@@ -367,6 +367,18 @@ export const CE_GRID_OLD_CELLS: Record<string, string> = {
   egypt: '18,19',
   palestine: '20,17',
   ethiopia: '18,21',
+  germany: '15,13',
+  austria: '16,13',
+  illyria: '16,14',
+  alps: '15,14',
+  cisalpine: '14,14',
+  rome: '14,15',
+  poland: '16,12',
+  pripetMarshes: '18,11',
+  baltic: '17,11',
+  finland: '18,9',
+  karelia: '19,9',
+  mordovia: '20,11',
   beringSea: '20,0 21,0 22,0 23,0 12,1 13,1 14,1 15,1 16,1 17,1 18,1 19,1 20,1',
   northPacific: '25,0 26,0 27,0 28,0 29,0 29,1 30,1 31,1 32,1 33,1 34,1 35,1 36,1',
   seaOfOkhotsk: '23,1 21,2 22,2 23,2 24,2 25,2 23,3',
@@ -440,6 +452,8 @@ export const CE_GRID_OLD_CELLS: Record<string, string> = {
 
 /** And the squares of the islands that moved then. */
 export const CE_GRID_OLD_ISLANDS: Record<string, string> = {
+  baelericIs: '14,16',
+  corsicaSardinia: '13,16',
   tahiti: '38,3',
   raratonga: '39,4',
   samoa: '0,5',

@@ -132,9 +132,9 @@ function battlePart(e: ChronicleEvent, own: EmpireId | null, n: Names): string {
 }
 
 function battleDetails(e: ChronicleEvent, n: Names): string[] {
-  const d = e.data as { rounds?: ConflictRound[]; sides?: { active: string; defender: string } }
+  const d = e.data as { rounds?: ConflictRound[]; sides?: { active: string; defender: string }; after?: string[] }
   const side = (r: ConflictRound, x: 'active' | 'defender') => `${d.sides?.[x] ?? x} ${r[x].total} (${r[x].units.length ? tally(r[x].units, n) : 'no units'}, card ${r[x].card}${r[x].tactician ? ', led by a tactician' : ''})`
-  return [e.text, ...(d.rounds ?? []).map((r) => `Round ${r.round}: ${side(r, 'active')} against ${side(r, 'defender')}.`)]
+  return [e.text, ...(d.rounds ?? []).map((r) => `Round ${r.round}: ${side(r, 'active')} against ${side(r, 'defender')}.`), ...(d.after ?? [])]
 }
 
 /** "2 spears, 1 archer", of unit types. */

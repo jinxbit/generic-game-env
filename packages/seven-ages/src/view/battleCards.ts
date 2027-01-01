@@ -89,18 +89,56 @@ function idleReason(p: BattleCard, rounds: ConflictRound[]): string {
 /** Reserves Forward! can only follow a round; before `afterRound` was recorded that is certain for the first. */
 const afterRound = (p: BattleCard) => p.afterRound || (p.effect === 'reservesForward' && p.round === 1)
 
+/** What the chronicle tells of a battle just before the battle itself. */
+const ENDING = ['retreat', 'nuke', 'leaderLost', 'eliteLost', 'event']
+
 /** The retreats and nukes that ended a battle, in order: the chronicle tells of them just before it. */
 export function battleEndings(event: Pick<ChronicleEvent, 'seq' | 'areas'>, chronicle: readonly ChronicleEvent[]): ChronicleEvent[] {
   const out: ChronicleEvent[] = []
   for (let i = chronicle.findIndex((e) => e.seq === event.seq) - 1; i >= 0; i--) {
     const e = chronicle[i]
-    if (!['retreat', 'nuke', 'leaderLost', 'eliteLost', 'event'].includes(e.kind)) break
+    if (!ENDING.includes(e.kind)) break
     // Scorched Earth tells of a retreat even where nobody was left to make it.
     const { to, pursued, stranded } = (e.data ?? {}) as { to?: Record<string, number>; pursued?: number; stranded?: number }
     if (e.kind === 'retreat' && to && !Object.keys(to).length && !pursued && !stranded) continue
     if ((e.kind === 'retreat' || e.kind === 'nuke') && e.areas?.[0] === event.areas?.[0]) out.unshift(e)
   }
   return out
+}
+
+/** What can follow a battle because of it, where the battle doesn't say how far its own events reach (one fought before `through` was recorded). */
+const FOLLOWS = new Set(['glory', 'disorder', 'capitalFalls', 'treasuryLost', 'power', 'newAge', 'leaderLost', 'artefactLost'])
+
+/**
+ * What a battle changed apart from the units lost (Lior, 1 Jan 2027: "It is
+ * not mentioned that the sea people earned one glory and reduced the level of
+ * the opponent"): leaders and elites fallen in it, glory won or lost, progress
+ * levels, the city, disorder, prizes… each with its reason. The chronicle
+ * tells most of it in the events around the battle; what has no event of its
+ * own (levels, the city) is on the battle itself (`after`, engine/conflict.ts),
+ * and missing for battles fought before that was recorded.
+ */
+export function battleAftermath(event: Pick<ChronicleEvent, 'seq' | 'turn' | 'when' | 'areas' | 'empires' | 'data'>, chronicle: readonly ChronicleEvent[]): { seq: string; text: string; glory: boolean }[] {
+  const { after = [], through } = (event.data ?? {}) as { after?: string[]; through?: number }
+  const at = chronicle.findIndex((e) => e.seq === event.seq)
+  const during: ChronicleEvent[] = []
+  for (let i = at - 1; i >= 0 && ENDING.includes(chronicle[i].kind); i--) {
+    const e = chronicle[i]
+    if ((e.kind === 'leaderLost' || e.kind === 'eliteLost') && e.turn === event.turn && e.areas?.[0] === event.areas?.[0]) during.unshift(e)
+  }
+  const later: ChronicleEvent[] = []
+  for (const e of chronicle.slice(at + 1)) {
+    if (through !== undefined ? e.seq > through : !FOLLOWS.has(e.kind) || e.turn !== event.turn || e.when !== event.when || !e.empires?.some((x) => event.empires?.includes(x))) break
+    // The elite marker for liberated land comes at the end of the action, with a line of its own (table/EliteComing.tsx).
+    if (e.data?.power !== 'eliteFromLiberation') later.push(e)
+  }
+  const line = (e: ChronicleEvent) => ({ seq: String(e.seq), text: e.text, glory: e.kind === 'glory' })
+  return [
+    ...later.filter((e) => e.kind === 'glory').map(line),
+    ...after.map((text, i) => ({ seq: `after${i}`, text, glory: false })),
+    ...during.map(line),
+    ...later.filter((e) => e.kind !== 'glory').map(line),
+  ]
 }
 
 /** Every card played in a battle, in the order played. `chronicle` is only read for a battle with no record of its own. */

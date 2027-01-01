@@ -48,7 +48,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions, standingModifiers, type StandingModifier } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
-import { BattleCards, CombatRounds, LastRound, told } from '../CombatLog.tsx'
+import { BattleAftermath, BattleCards, CombatRounds, LastRound, told } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
@@ -479,6 +479,7 @@ function BattleResult({ t, event, practice }: { t: BattleTable; event: Chronicle
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+        <BattleAftermath event={event} chronicle={t.g.chronicle} />
         <BattleElite g={t.g} event={event} />
         <BattleCards event={event} chronicle={t.g.chronicle} playerName={t.name} />
         {battleEndings(event, t.g.chronicle).map((e) => (

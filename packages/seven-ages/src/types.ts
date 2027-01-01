@@ -893,6 +893,8 @@ export interface Conflict {
   cards?: { effect: string; side?: 'active' | 'defender' }[]
   /** Every card played during this conflict, with what it did, for the battle's result (engine/battleCards.ts). A record only: no rule reads it. */
   played?: BattleCard[]
+  /** What the battle changed that no chronicle event tells (progress levels fallen, Guerillas), for its result (`data.after` of the 'battle' event). A record only: no rule reads it. */
+  aftermath?: string[]
   /** Unit types each side lost in the last round (Reserves Forward!, c20, rules version 12). */
   lastLost?: { active: string[]; defender: string[] }
   /** The round a card window was last offered at (rules version 12), so it is offered once a round. */

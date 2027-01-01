@@ -7,7 +7,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import type { ChronicleEvent, ConflictBreakdown, ConflictRound, PlayerId } from '../types.ts'
-import { battleCardLines } from './battleCards.ts'
+import { battleAftermath, battleCardLines } from './battleCards.ts'
 import { groupUnits } from './groupUnits.ts'
 import { UnitStack } from './UnitShield.tsx'
 import { ArtefactBadge } from './ArtefactBadge.tsx'
@@ -237,6 +237,24 @@ export function BattleCards({ event, chronicle, playerName }: { event: Chronicle
   )
 }
 
+/** What the battle changed apart from the units lost: glory, progress levels, the city, disorder… Nothing when it changed nothing else. */
+export function BattleAftermath({ event, chronicle }: { event: ChronicleEvent; chronicle: readonly ChronicleEvent[] }) {
+  const lines = battleAftermath(event, chronicle)
+  if (!lines.length) return null
+  return (
+    <section aria-label="What it changed" className="mb-2 flex flex-col gap-1">
+      <h4 className="text-xs font-semibold text-neutral-300">What it changed</h4>
+      <ul className="space-y-1 text-xs">
+        {lines.map((l) => (
+          <li key={l.seq} className={`rounded border-l-2 bg-neutral-900 px-2 py-1 ${l.glory ? 'border-amber-400 font-semibold text-amber-200' : 'border-sky-600 text-neutral-200'}`}>
+            {l.text}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** Recent battles from the chronicle, newest first; the newest is open. `onOpen`: show a battle's result window again. */
 export function RecentBattles({ events, areaName, playerName, onOpen }: { events: ChronicleEvent[]; areaName: (id: string) => string; playerName: (id: PlayerId) => string; onOpen?: (seq: number) => void }) {
   const battles = events.filter((e) => e.kind === 'battle').slice(-3).reverse()
@@ -264,6 +282,7 @@ export function RecentBattles({ events, areaName, playerName, onOpen }: { events
                   Open the result
                 </button>
               )}
+              <BattleAftermath event={b} chronicle={events} />
               <BattleCards event={b} chronicle={events} playerName={playerName} />
             </div>
             {d.rounds?.length ? <div className="mt-1"><CombatRounds rounds={d.rounds} names={d.sides ?? { active: 'Attacker', defender: 'Defender' }} /></div> : <p className="text-xs text-neutral-500">{b.text}</p>}

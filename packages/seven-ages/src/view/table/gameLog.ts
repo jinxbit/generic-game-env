@@ -23,6 +23,7 @@ import { resolveHistory, type GameEvent, type GameState as PlatformState } from 
 import type { HarvestLine } from '../../engine/harvest.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import { ACTION_LABEL } from '../../engine/turn.ts'
+import { playedText } from '../../playedCard.ts'
 import type { StepData } from '../../rules.ts'
 import type { ActionKind, AreaId, ChronicleEvent, ConflictRound, Empire, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
 
@@ -216,24 +217,6 @@ function marchBits(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
   return bits
 }
 
-const NTH = ['', '', 'a second', 'a third', 'a fourth', 'a fifth']
-
-/**
- * A card event as it is told when its player already played one of that name in
- * the same entry (`counts`): "Computer played a second Chaos on Armenia." In the
- * same words as the first it would be left out as a repeat (`once`, `merged`),
- * and what it did would seem to come from the first one, though that was
- * cancelled (Lior, 1 Jan 2027: "Why did the chaos affect me if I canceled it?").
- */
-function nthPlay(e: ChronicleEvent, counts: Map<string, number>): ChronicleEvent {
-  const name = e.data?.event
-  if (e.kind !== 'event' || typeof e.data?.cardId !== 'number' || typeof name !== 'string') return e
-  const key = `${e.players?.[0]}|${name}`
-  const nth = (counts.get(key) ?? 0) + 1
-  counts.set(key, nth)
-  return nth < 2 ? e : { ...e, text: e.text.replace(` played ${name}`, () => ` played ${NTH[nth] ?? 'one more'} ${name}`) }
-}
-
 /** What a Production raised, area by area (engine/production.ts chronicleBuilt). */
 function builtBits(e: ChronicleEvent, whole: string, n: Names): LogBit[] {
   const d = (e.data ?? {}) as { units?: { type: string; area: AreaId; count: number }[]; forts?: AreaId[]; elite?: unknown; left?: number }
@@ -308,9 +291,8 @@ export function gameLog(events: GameEvent[], state: PlatformState): LogEntry[] {
     out.push(cur)
     return cur
   }
-  const played = new Map<LogEntry, Map<string, number>>()
   const tell = (entry: LogEntry, told: ChronicleEvent) => {
-    const e = nthPlay(told, played.get(entry) ?? played.set(entry, new Map()).get(entry)!)
+    const e = { ...told, text: playedText(told) }
     if (e.kind === 'empireRises' && !entry.empireId) entry.empireId = e.empires?.[0] ?? null
     // Neither is news by itself: they must not open a beat.
     if (e.kind === 'action' || e.kind === 'turn') return void entry.beats[entry.beats.length - 1].areas.push(...(e.areas ?? []))

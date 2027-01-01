@@ -26,6 +26,7 @@
 // A source written in any subject's pass is read by every subject its
 // entries are about, so a person's story enriches the empire's.
 
+import { playedText } from '../../playedCard.ts'
 import { copyText } from '../copyText.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { autoSourcesOn, questionAction, questionRequest, sourcesAction } from '../../chronicleAI.ts'
@@ -428,7 +429,7 @@ function GameRecordCard({ record }: { record: GameRecordTurn }) {
           <li key={e.seq} className="flex gap-2">
             <span className="w-10 shrink-0 font-mono text-neutral-600">#{e.seq}</span>
             <span className="w-24 shrink-0 text-neutral-500">{e.when} · {e.kind}</span>
-            <span className="text-neutral-300">{e.text}</span>
+            <span className="text-neutral-300">{playedText(e)}</span>
             {toldBy ? (
               <button className="ml-auto shrink-0 underline decoration-dotted" onClick={() => go(toldBy)}>
                 {toldBy}

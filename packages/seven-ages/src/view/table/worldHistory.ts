@@ -25,6 +25,7 @@ import { HIDDEN_UNIT } from '../../engine/query.ts'
 import type { HarvestLine } from '../../engine/harvest.ts'
 import type { GameState } from '../../rules.ts'
 import { ledgerAfter, type Ledger } from './moneyLedger.ts'
+import { playedText } from '../../playedCard.ts'
 import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData, UnitId } from '../../types.ts'
 
 /** What each empire gained (or lost) in each turn, bought glory included, by turn; only turns and empires with something. */
@@ -192,7 +193,7 @@ export function glorySecret(moments: WorldMoment[]): boolean {
 
 /** An event in one line; a Harvest's own text lists every empire's scoring, so only its best are named here, and none while glory is `secret`. */
 export function eventLine(e: ChronicleEvent, nameOf: (id: EmpireId) => string, secret = false): string {
-  if (e.kind !== 'harvest') return e.text
+  if (e.kind !== 'harvest') return playedText(e)
   if (secret) return `Harvest of turn ${e.turn}.`
   const best = Object.entries(gloryAfter({}, [e])).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3)
   return `Harvest of turn ${e.turn}${best.length ? `: ${best.map(([id, n]) => `${nameOf(id)} +${n}`).join(', ')}` : ''}.`

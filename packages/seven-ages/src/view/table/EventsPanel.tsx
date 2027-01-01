@@ -28,6 +28,7 @@ import { useState } from 'react'
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import type { ChronicleEvent, GameData, PlayedEvent } from '../../types.ts'
 import { infiltratedEmpire } from '../../engine/cardEventsReact.ts'
+import { eventOnCard, playedText } from '../../playedCard.ts'
 import { eventSummary } from '../eventSummaries.ts'
 import { cardHover } from './CardTip.tsx'
 import type { Table } from './context.ts'
@@ -92,7 +93,7 @@ const chip = 'rounded px-1.5 py-px text-[10px] font-medium'
 function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent | undefined }) {
   const d = ev.data as { cardId: number; event?: string; target?: string | null; choice?: string; cancels?: number; changes?: number }
   const card = hasCard(d.cardId) ? cardById(d.cardId) : null
-  const name = d.event ?? card?.event.name ?? 'An event'
+  const name = card ? eventOnCard(card.id) : (d.event ?? 'An event')
   const who = ev.players?.[0] ? t.name(ev.players[0]) : null
   const turner = turnedBy(t.g, ev, rec)
   const on = targetName(t, turner ? d.target : (rec?.target ?? d.target))
@@ -137,10 +138,10 @@ function Play({ t, ev, rec }: { t: Table; ev: ChronicleEvent; rec: PlayedEvent |
       {turned?.to ? (
         <p className="mt-0.5 text-xs text-neutral-300">
           Took over {base!.players?.[0] ? `${t.name(base!.players[0])}’s ` : ''}
-          {String(base!.data!.event)} and turned it {turned.from ? `from ${turned.from} to` : 'on'} {turned.to}.
+          {eventOnCard(base!.data!.cardId as number)} and turned it {turned.from ? `from ${turned.from} to` : 'on'} {turned.to}.
         </p>
       ) : answer ? (
-        <p className="mt-0.5 text-xs text-neutral-300">{ev.text}</p>
+        <p className="mt-0.5 text-xs text-neutral-300">{playedText(ev)}</p>
       ) : rec?.cancelled ? (
         <p className="mt-0.5 text-xs text-rose-300">Cancelled: it did nothing.</p>
       ) : rec?.waiting ? (
@@ -189,7 +190,7 @@ export function EventsPanel({ t }: { t: Table }) {
             {active.map((r) => (
               <li key={r.seq}>
                 <span className="font-semibold text-amber-100" {...cardHover(t, r.cardId)}>
-                  {hasCard(r.cardId) ? cardById(r.cardId).event.name : 'An event'}
+                  {hasCard(r.cardId) ? eventOnCard(r.cardId) : 'An event'}
                 </span>
                 {targetName(t, r.target) ? <span className="text-neutral-300"> on {targetName(t, r.target)}</span> : null}
                 <span className="text-neutral-400">, {stillInEffect(g, r)}</span>

@@ -98,7 +98,7 @@ it('names the event Infiltration plays, and the side it picks, before it is answ
   expect(s.game.reaction?.asked).toEqual([attacker])
   render(view(s, attacker))
   const text = board().textContent!
-  expect(text).toContain('played Infiltration for Treachery on')
+  expect(text).toContain('played Infiltration (Ming card) for Treachery (Minoans card) on')
   expect(text).toContain(`Treachery, on the ${from.name}’ card: `)
   expect(text).toContain(`Chosen: ${s.game.empires[defender].name} win`)
   expect(within(board()).getByRole('button', { name: /^Cancel it with Bad Augury/ })).toBeTruthy()

@@ -116,6 +116,9 @@ describe('its own moves played ahead while the map stands still', { timeout: 60_
     const after = (action: ActionKind) => worth.get(action)! - cost.get(action)!
     // The Trade is the best way to go on now, and giving up as far behind it as it was behind the Production.
     expect(after('trade')).toBe(2)
-    expect(after('discard')).toBe(-1)
+    expect(after('discard')).toBeLessThanOrEqual(-1)
+    // With the Trade's marker on another empire, what is left still comes before giving up and before a marker that does nothing.
+    expect(after('discard')).toBeLessThanOrEqual(after('production'))
+    expect(-0.01 - cost.get('start')!).toBeLessThanOrEqual(after('destiny'))
   })
 })

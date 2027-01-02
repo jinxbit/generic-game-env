@@ -701,10 +701,13 @@ export function chargedBy(worth: ReadonlyMap<ActionKind, number>, plans: Outcome
   const best = Math.max(...going.map(([x, n]) => n - (cost.get(x) ?? 0)))
   // Giving the empire up, and a marker that can do nothing there, have no plan: they stay as far behind the best way to go on as they were. At the cost of a
   // Destiny, giving up won wherever the plans and the first judgement disagreed, and empires of 8 to 14 areas went (2 Jan 2027, 2.2 a game late in it against 0.2).
+  // Nor do they pass any action that beat them: where another empire takes the best marker, the next ones pay all they are behind (13 wasted turns in two games).
   const lost = Math.max(...going.map(([, n]) => n)) - best
-  cost.set('start', lost)
+  const kept = (own: number) => Math.max(lost, ...going.filter(([, n]) => n >= own).map(([x, n]) => own - n + (cost.get(x) ?? 0)))
+  const [useless, given] = [kept(worth.get('start') ?? USELESS), kept(worth.get('discard') ?? USELESS)]
+  cost.set('start', useless)
   const instead = plans.find((x) => x.actions[0] === 'discard')
-  if (!instead) return { cost: cost.set('discard', lost), discard: null }
+  if (!instead) return { cost: cost.set('discard', given), discard: null }
   // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
   return { cost, discard: best + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)) }
 }

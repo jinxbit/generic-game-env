@@ -50,7 +50,7 @@ export interface Table extends Player {
 export interface Step { action: ActionKind; aim: AreaId | null }
 
 /** A line played so far, and what it is worth: with what its army promises on the way (`hope`) for which lines are played on. */
-interface Line { state: GameState; steps: Step[]; paid: number[]; total: number; hope: number; first: GameAction | null }
+interface Line { state: GameState; steps: Step[]; paid: number[]; /** What it leaves the player for later (`means`). */ has: number; total: number; hope: number; first: GameAction | null }
 
 /** So many lines are played on from each turn to the next, and so many areas are gone for from each. */
 const WIDE = 4
@@ -174,10 +174,29 @@ function aims(ctx: Ctx, { id, marks }: Search): Mark[] {
 /** Turns played out so far in any search, and the best line at each depth of the last one with the turns played by then, for measuring it. */
 export const played: { turns: number; by: { turns: number; at: number; steps: Step[]; total: number }[] } = { turns: 0, by: [] }
 
-/** What these Harvests and those after them come to, by the last two of them, as places in Money come and go. */
-function worthOf(paid: number[], left: number): number {
+/**
+ * What an empire's position told of its next ten Harvests (each counting for 15% less than the one before) beyond those it was paid for already: 5,555
+ * empires at the start of a turn in 34 games of two players, 2 Jan 2027, with one standard error. A glory a Harvest brought 3.6 ± 0.2 where it would have
+ * come to 5.3 had it stayed; a unit 0.32 ± 0.06, a level 0.3 ± 0.1 from the fifth turn on, 10 money 0.5 ± 0.2; an area for itself nothing, -0.1 ± 0.1.
+ */
+const STAYS = 0.68
+const MEANS = { unit: 0.32, level: 0.3, money: 0.05 }
+const SOON = 10
+
+/** What the player's empires have for the Harvests after a line. */
+function means(ctx: Ctx, me: PlayerId): number {
+  const own = Object.values(ctx.g.empires).filter((e) => e.owner === me)
+  const ids = new Set<string>(own.map((e) => e.id))
+  const units = Object.values(ctx.g.units).filter((u) => u.area && ids.has(u.empireId)).length
+  return MEANS.unit * units + own.reduce((n, e) => n + MEANS.level * e.level + MEANS.money * e.money, 0)
+}
+
+/** What these Harvests and those after them come to, by the last two of them, as places in Money come and go, and by what is there to go on with. */
+function worthOf(paid: number[], left: number, has: number): number {
   const more = Math.max(0, left - paid.length)
-  return paid.reduce((a, b) => a + b, 0) + (more && paid.length ? (lasting(more) * (paid[paid.length - 1] + (paid[paid.length - 2] ?? paid[paid.length - 1]))) / 2 : 0)
+  if (!more || !paid.length) return paid.reduce((a, b) => a + b, 0)
+  const rate = (paid[paid.length - 1] + (paid[paid.length - 2] ?? paid[paid.length - 1])) / 2
+  return paid.reduce((a, b) => a + b, 0) + STAYS * lasting(more) * rate + Math.min(1, more / SOON) * has
 }
 
 /** What the line comes to once this turn is over. */
@@ -186,8 +205,9 @@ function told(s: GameState, line: Line, step: Step, first: GameAction | null, q:
   const ctx = sorted(contextFor(s, null))
   const paid = [...line.paid, q.gain(ctx) - (q.idle[line.paid.length] ?? 0)]
   const more = Math.max(0, q.left - paid.length)
-  const total = worthOf(paid, q.left)
-  return { state: s, steps: [...line.steps, step], paid, total, hope: total + prepared(ctx, q.id, q.marks, more), first: line.first ?? first }
+  const has = means(ctx, q.me)
+  const total = worthOf(paid, q.left, has)
+  return { state: s, steps: [...line.steps, step], paid, has, total, hope: total + prepared(ctx, q.id, q.marks, more), first: line.first ?? first }
 }
 
 /** Each way this step could be taken: as usual, or for one of the aims, `only` that one where it can. */
@@ -251,7 +271,7 @@ function searchFor(state: GameState, me: PlayerId, id: EmpireId, table: Table, s
   const left = turnsLeft(now)
   const own = seed * 7919 + state.actionHistory.length * 31
   const q: Search = { me, id, table, left, seed: own, idle: [], marks: table.marks(now, me, id, left), gain: table.gain(now, me, left) }
-  const root: Line = { state: imagined(state, me, own), steps: [], paid: [], total: 0, hope: 0, first: null }
+  const root: Line = { state: imagined(state, me, own), steps: [], paid: [], has: 0, total: 0, hope: 0, first: null }
   const idle: number[] = []
   glance(true, () => {
     for (let [s, i] = [root.state, 1]; i <= Math.min(WEIGHTS.solo + THEREAFTER, left) && s.status === 'active'; i++) {
@@ -281,7 +301,7 @@ const AFRESH = 2
 const THEREAFTER = 2
 
 /** What a line comes to in the `deal`th other deal, counted up to the same Harvest as all others. It starts with the `move`, if one is to be made now. */
-function replayed(steps: Step[], q: Search, root: Line, move: GameAction | null, deal: number): number[] {
+function replayed(steps: Step[], q: Search, root: Line, move: GameAction | null, deal: number): { paid: number[]; has: number } {
   const other = { ...q, seed: q.seed + 101 * deal }
   let line: Line = { ...root, state: move ? root.state : imagined(root.state, q.me, other.seed) }
   for (let i = 0; i < Math.min(WEIGHTS.solo + THEREAFTER, q.left); i++) {
@@ -290,7 +310,7 @@ function replayed(steps: Step[], q: Search, root: Line, move: GameAction | null,
     // An empire that is gone, or a game that is over, has nothing more to bring.
     if (line.paid.length <= i) line = { ...line, paid: [...line.paid, line.paid[i - 1] ?? 0] }
   }
-  return line.paid
+  return line
 }
 
 /** The line that this march or build starts. */
@@ -302,10 +322,10 @@ function made(move: GameAction, step: Step, root: Line, q: Search): Line | null 
 /** The best way on from a start: as it was found, or with the whole of the best line a turn later, which costs what the turn costs and not the plan. */
 function judged(own: Line, leader: Line, later: Step[], q: Search, root: Line, move: GameAction | null): { steps: Step[]; paid: number[]; total: number } {
   const ways = own === leader ? [own.steps] : [own.steps, [own.steps[0], ...later]]
-  const [{ steps, paid }] = ways.map((steps) => ({ steps, paid: replayed(steps, q, root, move, 1) })).sort((x, y) => worthOf(y.paid, q.left) - worthOf(x.paid, q.left))
-  const deals = [paid, ...Array.from({ length: AFRESH - 1 }, (_, n) => replayed(steps, q, root, move, n + 2))]
-  const mean = paid.map((_, i) => deals.reduce((n, x) => n + x[i], 0) / deals.length)
-  return { steps, paid: mean, total: worthOf(mean, q.left) }
+  const [{ steps, deal }] = ways.map((steps) => ({ steps, deal: replayed(steps, q, root, move, 1) })).sort((x, y) => worthOf(y.deal.paid, q.left, y.deal.has) - worthOf(x.deal.paid, q.left, x.deal.has))
+  const deals = [deal, ...Array.from({ length: AFRESH - 1 }, (_, n) => replayed(steps, q, root, move, n + 2))]
+  const paid = deal.paid.map((_, i) => deals.reduce((n, x) => n + x.paid[i], 0) / deals.length)
+  return { steps, paid, total: worthOf(paid, q.left, deals.reduce((n, x) => n + x.has, 0) / deals.length) }
 }
 
 /** What each action would bring now as the start of its best line, and that line, before the markers are placed. */
@@ -373,7 +393,7 @@ export function soloTogether(state: GameState, me: PlayerId, parts: Part[], tabl
         s = side(s, acts.length ? acts : [{ empireId: there[0].empireId, step: RESTS }], searches, i, s.game.turn)
         paid.push(gain(sorted(contextFor(s, null))))
       }
-      return worthOf(paid, left)
+      return worthOf(paid, left, means(contextFor(s, null), me))
     })
     return totals.reduce((x, y) => x + y, 0) / totals.length
   })

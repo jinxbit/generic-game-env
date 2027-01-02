@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Outcome } from '../ai/ahead.ts'
 import { markerPlans, SOLO } from '../ai/player.ts'
-import { soloMoves, soloPlans, soloTogether, type Step } from '../ai/solo.ts'
+import { soloMoves, soloTogether, type Step } from '../ai/solo.ts'
 import { Evaluator } from '../ai/evaluate.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'

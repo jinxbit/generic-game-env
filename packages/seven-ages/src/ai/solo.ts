@@ -15,6 +15,9 @@
 // taken, and the search starts anew from the board as it is then, before the
 // markers are placed and again when a march or a build is made.
 //
+// With WEIGHTS.jointly the best lines of all of a player's empires are then played
+// side by side (`soloTogether`), as one may take what another was going for.
+//
 // ./ahead.ts is the simple version of 28 Dec: one line for each first action,
 // each step as its one look ahead would have it.
 
@@ -23,6 +26,7 @@ import type { Ctx } from '../engine/context.ts'
 import { ix, landAreasOf, statsOf, unitType } from '../engine/query.ts'
 import { contextFor, gameDefinition, pendingOf, readingContext, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, BuildPlanPart, EmpireId, GameAction, PlayerId, Unit } from '../types.ts'
+import { ACTIONS } from '../engine/turn.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
 import { alone, FIRST, type Outcome, type Player } from './ahead.ts'
@@ -170,14 +174,19 @@ function aims(ctx: Ctx, { id, marks }: Search): Mark[] {
 /** Turns played out so far in any search, and the best line at each depth of the last one with the turns played by then, for measuring it. */
 export const played: { turns: number; by: { turns: number; at: number; steps: Step[]; total: number }[] } = { turns: 0, by: [] }
 
+/** What these Harvests and those after them come to, by the last two of them, as places in Money come and go. */
+function worthOf(paid: number[], left: number): number {
+  const more = Math.max(0, left - paid.length)
+  return paid.reduce((a, b) => a + b, 0) + (more && paid.length ? (lasting(more) * (paid[paid.length - 1] + (paid[paid.length - 2] ?? paid[paid.length - 1]))) / 2 : 0)
+}
+
 /** What the line comes to once this turn is over. */
 function told(s: GameState, line: Line, step: Step, first: GameAction | null, q: Search): Line {
   played.turns++
   const ctx = sorted(contextFor(s, null))
   const paid = [...line.paid, q.gain(ctx) - (q.idle[line.paid.length] ?? 0)]
   const more = Math.max(0, q.left - paid.length)
-  // By the last two Harvests, as places in Money come and go.
-  const total = paid.reduce((a, b) => a + b, 0) + (more ? (lasting(more) * (paid[paid.length - 1] + (paid[paid.length - 2] ?? paid[paid.length - 1]))) / 2 : 0)
+  const total = worthOf(paid, q.left)
   return { state: s, steps: [...line.steps, step], paid, total, hope: total + prepared(ctx, q.id, q.marks, more), first: line.first ?? first }
 }
 
@@ -245,7 +254,7 @@ function searchFor(state: GameState, me: PlayerId, id: EmpireId, table: Table, s
   const root: Line = { state: imagined(state, me, own), steps: [], paid: [], total: 0, hope: 0, first: null }
   const idle: number[] = []
   glance(true, () => {
-    for (let [s, i] = [root.state, 1]; i <= Math.min(WEIGHTS.solo, left) && s.status === 'active'; i++) {
+    for (let [s, i] = [root.state, 1]; i <= Math.min(WEIGHTS.solo + THEREAFTER, left) && s.status === 'active'; i++) {
       s = goOn(i === 1 && s.game.step.kind !== 'markers' ? still(s) : alone(s, me, id, 'destiny'), q, i, s.game.turn)
       idle.push(q.gain(sorted(contextFor(s, null))))
     }
@@ -260,11 +269,43 @@ const top = (lines: Line[]): Line => {
   return lines.filter((x) => x.steps.length === deepest).sort((a, b) => b.total - a.total)[0]
 }
 
-/** Another start that goes on as the best line does, a turn behind it: it loses what the turn costs, not the whole plan. */
-function following(start: Line, leader: Line, q: Search): Line {
-  let line = start
-  for (const { action, aim } of leader.steps.slice(0, leader.steps.length - start.steps.length)) line = grown(line, [action], q, aim)[0] ?? line
-  return line
+const RESTS: Step = { action: 'destiny', aim: null }
+
+/**
+ * Each line is judged by deals it wasn't found with: the best of fifty lines owes much to the cards and dice of the one deal it was found with (the same
+ * empire's Civilise came to 0, 11, 11 and 40 glory in four deals, 2 Jan 2027).
+ */
+const AFRESH = 2
+
+/** Turns the empire rests after the longest line, so that a line that gets there a turn later has its last two Harvests after that too. */
+const THEREAFTER = 2
+
+/** What a line comes to in the `deal`th other deal, counted up to the same Harvest as all others. It starts with the `move`, if one is to be made now. */
+function replayed(steps: Step[], q: Search, root: Line, move: GameAction | null, deal: number): number[] {
+  const other = { ...q, seed: q.seed + 101 * deal }
+  let line: Line = { ...root, state: move ? root.state : imagined(root.state, q.me, other.seed) }
+  for (let i = 0; i < Math.min(WEIGHTS.solo + THEREAFTER, q.left); i++) {
+    const { action, aim } = steps[i] ?? RESTS
+    line = (move && !i ? made(move, { action, aim }, line, other) : grown(line, [action], other, aim)[0]) ?? line
+    // An empire that is gone, or a game that is over, has nothing more to bring.
+    if (line.paid.length <= i) line = { ...line, paid: [...line.paid, line.paid[i - 1] ?? 0] }
+  }
+  return line.paid
+}
+
+/** The line that this march or build starts. */
+function made(move: GameAction, step: Step, root: Line, q: Search): Line | null {
+  const next = after(root.state, move, q.seed + 1)
+  return next && glance(true, () => told(goOn(next, q, 1, root.state.game.turn), root, step, move, q))
+}
+
+/** The best way on from a start: as it was found, or with the whole of the best line a turn later, which costs what the turn costs and not the plan. */
+function judged(own: Line, leader: Line, later: Step[], q: Search, root: Line, move: GameAction | null): { steps: Step[]; paid: number[]; total: number } {
+  const ways = own === leader ? [own.steps] : [own.steps, [own.steps[0], ...later]]
+  const [{ steps, paid }] = ways.map((steps) => ({ steps, paid: replayed(steps, q, root, move, 1) })).sort((x, y) => worthOf(y.paid, q.left) - worthOf(x.paid, q.left))
+  const deals = [paid, ...Array.from({ length: AFRESH - 1 }, (_, n) => replayed(steps, q, root, move, n + 2))]
+  const mean = paid.map((_, i) => deals.reduce((n, x) => n + x[i], 0) / deals.length)
+  return { steps, paid: mean, total: worthOf(mean, q.left) }
 }
 
 /** What each action would bring now as the start of its best line, and that line, before the markers are placed. */
@@ -274,10 +315,9 @@ export function soloPlans(state: GameState, me: PlayerId, id: EmpireId, table: T
   const all = deep(firsts, q)
   const leader = top(all)
   return FIRST.flatMap((action) => {
-    const own = firsts.filter((x) => x.steps[0].action === action).sort((a, b) => b.hope - a.hope)
-    if (!own.length) return []
-    const lines = [...all.filter((x) => x.steps[0].action === action), ...(leader.steps[0].action === action ? [] : [following(own[0], leader, q)])]
-    const { steps, paid, total } = top(lines)
+    const lines = all.filter((x) => x.steps[0].action === action)
+    if (!lines.length) return []
+    const { steps, paid, total } = judged(top(lines), leader, leader.steps, q, root, null)
     return [{ actions: steps.map((x) => x.action), paid, others: [], total, steps }]
   }).sort((a, b) => b.total - a.total)
 }
@@ -294,9 +334,76 @@ export function soloMoves(state: GameState, me: PlayerId, id: EmpireId, table: T
   const g = root.state.game
   const start = { ...root.state, game: { ...g, markers: g.markers.filter((x) => x.id === step.marker) } }
   const action: ActionKind = step.kind === 'move' ? 'manoeuvre' : 'production'
-  const firsts = glance(true, () => ways(start, q, undefined, table.choose(state, me, seed)).flatMap(({ aim, move }) => { const next = after(start, move, q.seed + 1); return next ? [told(goOn(next, q, 1, g.turn), root, { action, aim }, move, q)] : [] }))
+  const base = { ...root, state: start }
+  const firsts = ways(start, q, undefined, table.choose(state, me, seed)).flatMap(({ aim, move }) => made(move, { action, aim }, base, q) ?? [])
   if (firsts.length < 2) return firsts.map((x) => ({ move: x.first!, aim: null, total: x.total, steps: x.steps }))
   const all = deep(firsts, q)
   const leader = top(all)
-  return firsts.map((x) => top([...all.filter((y) => y.first === x.first), ...(leader.first === x.first ? [] : [following(x, { ...leader, steps: leader.steps.slice(1) }, q)])])).map((x) => ({ move: x.first!, aim: x.steps[0].aim, total: x.total, steps: x.steps })).sort((a, b) => b.total + (b.aim ? 0 : CLEARLY) - a.total - (a.aim ? 0 : CLEARLY))
+  // A march not made now can be made the next time round, and what follows it after that.
+  return firsts.map((x) => {
+    const { steps, total } = judged(top(all.filter((y) => y.first === x.first)), leader, leader.steps, q, base, x.first)
+    return { move: x.first!, aim: x.steps[0].aim, total, steps }
+  }).sort((a, b) => b.total + (b.aim ? 0 : CLEARLY) - a.total - (a.aim ? 0 : CLEARLY))
+}
+
+// ---------------------------------------------------------------- all empires of one player
+
+/** One empire's line in a plan for all of the player's empires. */
+export interface Part { empireId: EmpireId; steps: Step[] }
+
+/**
+ * Where all of the player's empires follow their lines side by side, and what that comes to: each line was found as if the others stood still, so two may
+ * want the same land, or the same place in a category. Counted from the position as it is, so only the differences between such plans tell anything.
+ */
+export function soloTogether(state: GameState, me: PlayerId, parts: Part[], table: Table, seed = 0): number {
+  const now = sorted(contextFor(state, null))
+  const left = turnsLeft(now)
+  const own = seed * 7919 + state.actionHistory.length * 31
+  const gain = table.gain(now, me, left)
+  const searches = new Map(parts.map(({ empireId: id }): [EmpireId, Search] => [id, { me, id, table, left, seed: own, idle: [], marks: table.marks(now, me, id, left), gain }]))
+  const longest = Math.min(WEIGHTS.solo + THEREAFTER, left)
+  return glance(true, () => {
+    const totals = Array.from({ length: AFRESH }, (_, n) => {
+      const paid: number[] = []
+      let s = imagined(state, me, own + 101 * (n + 1))
+      for (let i = 1; i <= longest && s.status === 'active'; i++) {
+        const there = parts.filter((x) => s.game.empires[x.empireId])
+        if (!there.length) break
+        const acts = shared(there.flatMap(({ empireId, steps }) => (steps[i - 1] ? [{ empireId, step: steps[i - 1] }] : [])))
+        s = side(s, acts.length ? acts : [{ empireId: there[0].empireId, step: RESTS }], searches, i, s.game.turn)
+        paid.push(gain(sorted(contextFor(s, null))))
+      }
+      return worthOf(paid, left)
+    })
+    return totals.reduce((x, y) => x + y, 0) / totals.length
+  })
+}
+
+/** There is one marker of each action and a Wild one: whoever comes after the second of a kind, or after another pair, rests. */
+function shared(acts: { empireId: EmpireId; step: Step }[]): { empireId: EmpireId; step: Step }[] {
+  const used = new Set<ActionKind>()
+  let wild = true
+  return acts.flatMap((x) => {
+    if (!used.has(x.step.action)) return used.add(x.step.action) && [x]
+    return wild ? ((wild = false), [x]) : []
+  })
+}
+
+/** One turn with all of these actions, each march and build for what it is meant for. */
+function side(from: GameState, acts: { empireId: EmpireId; step: Step }[], searches: Map<EmpireId, Search>, i: number, turn: number): GameState {
+  const inTurn = [...acts].sort((a, b) => ACTIONS.indexOf(a.step.action) - ACTIONS.indexOf(b.step.action))
+  const [{ empireId, step }] = inTurn
+  const q = searches.get(empireId)!
+  const one = alone(from, q.me, empireId, step.action)
+  let s: GameState = { ...one, game: { ...one.game, markers: inTurn.map((x, n) => ({ ...one.game.markers[0], id: `ai-now-${n}`, face: x.step.action, empireId: x.empireId })) } }
+  const aims = new Map(acts.flatMap((x) => (x.step.aim ? [[x.empireId, x.step.aim] as const] : [])))
+  const aimed = (at: GameState) => ('empireId' in at.game.step && at.game.step.empireId ? (at.game.step.empireId as EmpireId) : null)
+  while (true) {
+    s = goOn(s, q, i, turn, (at) => deciding(at, q.me) && aims.has(aimed(at)!))
+    const id = s.game.turn === turn && deciding(s, q.me) ? aimed(s) : null
+    if (!id || !aims.has(id)) return s
+    const way = ways(s, searches.get(id)!, aims.get(id))[0]
+    aims.delete(id)
+    s = after(s, way.move, q.seed + i) ?? s
+  }
 }

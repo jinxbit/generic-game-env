@@ -46,7 +46,7 @@ import { matchingColour } from './colours.ts'
 import { unitsToCalm } from '../engine/manoeuvre.ts'
 import { FIRST, planAhead, type Outcome } from './ahead.ts'
 import { onceFor } from './memo.ts'
-import { soloMoves, soloPlans, type Table } from './solo.ts'
+import { type Part, soloMoves, soloPlans, soloTogether, type Table } from './solo.ts'
 import { conquestPrice, governmentPays, MEASURED } from './analysis/governments.ts'
 import { countsFor, FAR_OFF, type Aim, foothold, footing, forecast, goesByRecord, homeless, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
 import { firstMarch, type Host, hostsOf, setOut, strengthBy } from './analysis/campaign.ts'
@@ -105,7 +105,7 @@ function lastTurn({ g, opts }: Ctx): boolean {
 }
 
 /** A part of its thinking that needs nothing of the other parts. `after`: the plan starts from where this action leads, such as with a leader or without. */
-export type Piece = Rehearsal | Guess | Look | { kind: 'solo'; empireId: EmpireId; step: boolean } | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
+export type Piece = Rehearsal | Guess | Look | { kind: 'solo'; empireId: EmpireId; step: boolean } | { kind: 'together'; parts: Part[] } | { kind: 'plan'; empireId: EmpireId; first: ActionKind; after?: GameAction }
 
 /** One action tried for one empire, or for a marker in front of the player, before the markers are shared out. */
 interface Look { kind: 'look'; empireId: EmpireId | null; action: ActionKind }
@@ -206,12 +206,41 @@ export function* thinking(state: GameState, playerId: PlayerId, seed = 0): Gener
   }
   if (WEIGHTS.solo) {
     const pieces = empiresOf(readingContext(state), playerId).map(({ id }) => ({ kind: 'solo' as const, empireId: id, step: false }))
-    const outcomes = pieces.length ? ((yield pieces) as Outcome[][]) : []
-    pieces.forEach(({ empireId }, i) => ahead.set(empireId, outcomes[i]))
+    const outcomes = pieces.length ? ((yield pieces) as ReturnType<typeof soloPlans>[]) : []
+    const beside = WEIGHTS.jointly && pieces.length > 1 ? yield* sideBySide(pieces.map(({ empireId }) => empireId), outcomes) : outcomes
+    pieces.forEach(({ empireId }, i) => ahead.set(empireId, beside[i]))
   }
   const plans = markerPlans(state, playerId, ahead)
   if (playsOut) return plans.length < 2 ? first : yield* rehearsals(plans, alsoPlacing(state, playerId))
   return plans.find(({ action }) => holds(state, action))?.action ?? first
+}
+
+/** So many of an empire's first actions are tried beside the plans of the player's other empires. */
+const BESIDE = 2
+
+/**
+ * The plans of all of a player's empires, each found as if the others stood still, judged beside each other (Lior, 2 Jan 2027: each owner plans all of
+ * their own empires together). First the best set of them there are markers for, then each empire's next best plans in its place. What isn't tried
+ * moves along with its empire's plan in that set.
+ */
+function* sideBySide(ids: EmpireId[], plans: ReturnType<typeof soloPlans>[]): Generator<Piece[], ReturnType<typeof soloPlans>[], unknown[]> {
+  let best = { total: -Infinity, picks: [] as number[] }
+  const deal = (i: number, picks: number[], faces: ActionKind[], wild: boolean, total: number): void => {
+    if (i === ids.length) return void (total > best.total && (best = { total, picks }))
+    plans[i].forEach((x, k) => {
+      const twice = faces.includes(x.actions[0])
+      if (!twice || wild) deal(i + 1, [...picks, k], [...faces, x.actions[0]], wild && !twice, total + x.total)
+    })
+  }
+  deal(0, [], [], true, 0)
+  if (!best.picks.length) return plans
+  const parts = (picks: number[]): Part[] => picks.map((k, i) => ({ empireId: ids[i], steps: plans[i][k].steps }))
+  const others = ids.flatMap((_, i) => plans[i].map((_, k) => ({ i, k })).filter(({ k }) => k !== best.picks[i]).slice(0, BESIDE - 1))
+  const [all, ...found] = (yield [best.picks, ...others.map(({ i, k }) => best.picks.map((x, j) => (j === i ? k : x)))].map((picks) => ({ kind: 'together' as const, parts: parts(picks) }))) as number[]
+  return plans.map((of, i) => of.map((x, k) => {
+    const n = others.findIndex((o) => o.i === i && o.k === k)
+    return n < 0 ? x : { ...x, total: of[best.picks[i]].total + found[n] - all }
+  }).sort((a, b) => b.total - a.total))
 }
 
 /** The marches looked at for the one to be made, for `thinking` to play the turn out after some of them. */
@@ -287,6 +316,7 @@ function* leaderByPlans(state: GameState, me: PlayerId, chosen: GameAction): Gen
 export function thinkPiece(state: GameState, playerId: PlayerId, piece: Piece, seed = 0): unknown {
   if (piece.kind === 'look') return look(state, playerId, piece)
   if (piece.kind === 'solo') return quietly(() => (piece.step ? soloMoves : soloPlans)(state, playerId, piece.empireId, SOLO, seed))
+  if (piece.kind === 'together') return quietly(() => soloTogether(state, playerId, piece.parts, SOLO, seed))
   if (piece.kind === 'guess') return guess(state, playerId, piece, chooseMove, seed)
   return piece.kind === 'plan' ? quietly(() => planAhead(piece.after ? (after(state, piece.after) ?? state) : state, playerId, piece.empireId, piece.first, { choose: chooseMove })) : rehearse(state, playerId, piece, chooseMove, outcome, seed)
 }
@@ -691,15 +721,6 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     }
     return new Map(kindsFor(seats, i).map((action) => [action, share(action) * tried(action)]))
   })
-  // An empire that earns too little goes by what its plans would bring in the turns to come (./ahead.ts).
-  seats.forEach((empireId, i) => {
-    const plans = (empireId && ahead?.get(empireId)) || []
-    const most = Math.max(...plans.map((x) => x.total))
-    for (const plan of plans) if (plan.actions[0] !== 'discard') worth[i].set(plan.actions[0], (worth[i].get(plan.actions[0]) ?? 0) - WEIGHTS.planned * (most - plan.total))
-    // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
-    const instead = plans.find((x) => x.actions[0] === 'discard')
-    if (instead) worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([, n]) => n)) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
-  })
   if (WEIGHTS.foresee || WEIGHTS.greedy) {
     // The poorest first: who could follow it tells enough of who could follow the others.
     const own = seats.flatMap((empireId, i) => (empireId ? [{ empireId, i, value: ev.potentialOf(empireId).value }] : [])).sort((a, b) => a.value - b.value)
@@ -712,6 +733,23 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     const first = gain.indexOf(Math.max(...gain))
     worth.forEach((of, i) => { if (seats[i] && i !== first && gain[i] > 0) of.set('discard', losing(ctx, ev, seats[i]) || USELESS) })
   }
+  // An empire goes by what its plans would bring in the turns to come (./solo.ts, ./ahead.ts). Counted apart: what comes before only lets part of an action's worth
+  // count, and next to nothing of a Destiny's, so that a march worth 100 glory in three turns lost to waiting (2 Jan 2027).
+  const behind = seats.map((empireId, i) => {
+    const plans = (empireId && ahead?.get(empireId)) || []
+    const cost = new Map<ActionKind, number>()
+    if (!plans.length) return cost
+    const most = Math.max(...plans.map((x) => x.total))
+    for (const { actions, total } of plans) if (actions[0] !== 'discard') cost.set(actions[0], WEIGHTS.planned * (most - total))
+    // A marker that can do nothing there, or that gives the empire up, costs the turn as a Destiny does.
+    const turn = cost.get('destiny') ?? 0
+    cost.set('start', turn)
+    const instead = plans.find((x) => x.actions[0] === 'discard')
+    if (!instead) return cost.set('discard', turn)
+    // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
+    worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([x, n]) => n - (cost.get(x) ?? 0))) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
+    return cost
+  })
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none, and with `draws` is worth nothing, as the first has filled the hand. */
   const again = (picks: Picks, action: ActionKind) => (WEIGHTS.doneFor && action === 'destiny' && picks.some((x) => (x.plan ?? x.face) === 'destiny') ? (WEIGHTS.draws ? 0 : 1 - ev.found) : 1)
   type Picks = { face: MarkerFace; plan?: ActionKind }[]
@@ -729,9 +767,9 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
       const rest = [...left]
       rest.splice(rest.indexOf(face), 1)
       if (face === 'wild') {
-        for (const [plan, n] of worth[i]) if (plan !== 'start' || !seats[i]) deal(i + 1, rest, [...picks, { face, plan }], total + again(picks, plan) * n - WEIGHTS.wild)
+        for (const [plan, n] of worth[i]) if (plan !== 'start' || !seats[i]) deal(i + 1, rest, [...picks, { face, plan }], total + again(picks, plan) * n - (behind[i].get(plan) ?? 0) - WEIGHTS.wild)
         // A marker that does nothing costs nothing either.
-      } else deal(i + 1, rest, [...picks, { face }], total + again(picks, face as ActionKind) * (worth[i].get(face as ActionKind) ?? USELESS))
+      } else deal(i + 1, rest, [...picks, { face }], total + again(picks, face as ActionKind) * (worth[i].get(face as ActionKind) ?? USELESS) - (behind[i].get(face as ActionKind) ?? 0))
     }
   }
   deal(0, faces, [], 0)
@@ -757,8 +795,8 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
     seats.forEach((empireId, i) => {
       const { face, plan } = told[i]
       const action = plan ?? (face as ActionKind)
-      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n, because: changes[i].get(kind) }))
-      const mine: Idea = { text: ACTION_NAMES[action] ?? face, worth: worth[i].get(action) ?? 0 }
+      const ideas = [...worth[i]].map(([kind, n]): Idea => ({ text: ACTION_NAMES[kind], worth: n - (behind[i].get(kind) ?? 0), because: changes[i].get(kind) }))
+      const mine: Idea = { text: ACTION_NAMES[action] ?? face, worth: (worth[i].get(action) ?? 0) - (behind[i].get(action) ?? 0) }
       const because = (mine.worth > 0 && changes[i].get(action)) || []
       compared(() => ({ about: 'Its action this turn', ...(empireId ? { empireId } : {}), options: options([face === 'wild' ? { ...mine, text: `${mine.text}, with its Wild marker`, key: mine.text } : mine], ideas, 6), because, action, secret: true }))
     })

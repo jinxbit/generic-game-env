@@ -2,15 +2,16 @@
 // (ai/solo.ts): it finds marches and battles that only pay together.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { SOLO } from '../ai/player.ts'
-import { soloMoves, soloPlans } from '../ai/solo.ts'
+import type { Outcome } from '../ai/ahead.ts'
+import { markerPlans, SOLO } from '../ai/player.ts'
+import { soloMoves, soloPlans, soloTogether, type Step } from '../ai/solo.ts'
 import { Evaluator } from '../ai/evaluate.ts'
 import { tuned } from '../ai/weights.ts'
 import { simplestMove } from '../bots.ts'
 import { ix } from '../engine/query.ts'
 import { contextFor, NEW_ROOM_OPTIONS, type GameState } from '../rules.ts'
 import { arrange, newGame, play } from '../testing.ts'
-import type { AreaId, EmpireId, GameData, UnitId } from '../types.ts'
+import type { ActionKind, AreaId, EmpireId, GameData, UnitId } from '../types.ts'
 
 let midGame: GameState
 beforeAll(() => {
@@ -77,10 +78,24 @@ describe('its own moves played ahead while the map stands still', { timeout: 60_
     expect(new Set(at).size).toBe(3)
   })
 
-  it('has more to gain the further it looks', () => {
+  it('plays the lines of several empires side by side, each march for what it is meant for', () => {
+    const { s, me, empireId, prize } = line(spears(8), spears(1))
+    const other = Object.values(s.game.empires).find((e) => e.owner === me && e.id !== empireId)!.id
+    const march: Step = { action: 'manoeuvre', aim: prize }
+    const worth = (steps: Step[]) => tuned({ solo: 2 }, () => soloTogether(placing(s, me), me, [{ empireId, steps }, { empireId: other, steps: [{ action: 'destiny', aim: null }] }], SOLO))
+    expect(worth([march, march])).toBeGreaterThan(worth([]))
+  })
+
+  // A march worth 100 glory more in three turns lost to a Destiny, as the glory potential let only a part of it count (2 Jan 2027).
+  it('goes by its plans where the markers are placed, whatever they start with', () => {
     const { s, me, empireId } = line(spears(8), spears(1))
-    const gained = (solo: number) => Math.max(...tuned({ solo }, () => soloPlans(placing(s, me), me, empireId, SOLO)).map((x) => x.paid.at(-1)!))
-    expect(gained(2)).toBeGreaterThan(gained(1))
+    const kinds: ActionKind[] = ['production', 'trade', 'manoeuvre', 'civilise', 'destiny']
+    for (const best of kinds) {
+      const plans = kinds.map((x): Outcome => ({ actions: [x], paid: [], others: [], total: x === best ? 100 : 0 }))
+      const [{ action }] = tuned({ planned: 1 }, () => markerPlans(placing(s, me), me, new Map([[empireId, plans]])))
+      const mine = action.type === 'PLACE_MARKERS' ? action.placements.find((x) => x.empireId === empireId) : undefined
+      expect(mine?.plan ?? mine?.face).toBe(best)
+    }
   })
 
   it('plays every way of a march on, and always comes to the same', () => {
@@ -88,7 +103,8 @@ describe('its own moves played ahead while the map stands still', { timeout: 60_
     const go = () => tuned({ solo: 2 }, () => soloMoves(s, me, empireId, SOLO))
     const ways = go()
     expect(ways.length).toBeGreaterThan(1)
-    expect(ways.every(({ steps }) => steps.length === 2)).toBe(true)
+    // Two turns, or the whole best line a turn later.
+    expect(ways.every(({ steps }) => steps.length === 2 || steps.length === 3)).toBe(true)
     expect(go()).toEqual(ways)
   })
 })

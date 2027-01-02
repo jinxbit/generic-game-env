@@ -8,6 +8,9 @@
 // `node round-server.mjs <folder> import <file.jsonl.gz ...>` takes in exported rounds: a line { round, data }, then a line
 // { id, game, log } for each game, where `log` is the document of the database, or `moves` the unzipped moves instead.
 // What is there already stays as it is.
+// `node round-server.mjs <folder> from <http://other-computer:5181>` copies what another such server has: rounds, programs,
+// results with their moves. What is there already stays too, and is compared. Safe to repeat; the server of this folder
+// shows the copied results after its next start.
 // It has no sign-in: only for the home network. Over plain http the browser gives no wake lock, so the silent video alone
 // holds the screen.
 import { createServer } from 'node:http'
@@ -38,6 +41,35 @@ if (process.argv[3] === 'import') {
     }
   }
   console.log(`${added} games added, ${there} were there already`)
+  process.exit(0)
+}
+
+if (process.argv[3] === 'from') {
+  const other = new URL(process.argv[4])
+  const get = async (path) => { const r = await fetch(new URL(path, other)); if (!r.ok) throw new Error(`${path}: answer ${r.status}`); return r }
+  const list = async (kind) => (await (await get(`api/list/${kind}`)).json()).docs.filter(([id, d]) => ID.test(id) && d)
+  // The moves decide a game; which device played it, when and how fast does not.
+  const played = ({ at: _at, device: _device, seconds: _seconds, ...rest }) => JSON.stringify(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)))
+  const rounds = await list('rounds'), games = await list('games'), differ = []
+  let programs = 0, newRounds = 0, added = 0
+  for (const code of new Set(rounds.map(([, r]) => r.code))) {
+    if (!/^round-[0-9a-f]{8}\.js$/.test(code) || existsSync(join(folder, 'programs', code))) continue
+    const r = await fetch(new URL(code, other))
+    if (!r.ok) { console.log(`${code} isn't there either`); continue }
+    writeFileSync(join(folder, 'programs', code), await r.text())
+    programs++
+  }
+  for (const [id, data] of rounds) if (!existsSync(place('rounds', id))) { write('rounds', id, JSON.stringify(data)); newRounds++ }
+  for (const [id, data] of games) {
+    if (!existsSync(place('logs', id))) {
+      const { data: log } = await (await get(`api/doc/logs/${id}`)).json()
+      if (log) write('logs', id, JSON.stringify(log))
+      else console.log(`${id} has no moves there`)
+    }
+    if (!existsSync(place('games', id))) { write('games', id, JSON.stringify(data)); added++ }
+    else if (played(JSON.parse(readFileSync(place('games', id), 'utf8'))) !== played(data)) differ.push(id)
+  }
+  console.log(`${games.length} games there: ${added} added, ${games.length - added} were here already, ${differ.length} differ ${differ.join(' ')}; ${newRounds} rounds and ${programs} programs added`)
   process.exit(0)
 }
 

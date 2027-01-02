@@ -175,20 +175,22 @@ function aims(ctx: Ctx, { id, marks }: Search): Mark[] {
 export const played: { turns: number; by: { turns: number; at: number; steps: Step[]; total: number }[] } = { turns: 0, by: [] }
 
 /**
- * What an empire's position told of its next ten Harvests (each counting for 15% less than the one before) beyond those it was paid for already: 5,555
- * empires at the start of a turn in 34 games of two players, 2 Jan 2027, with one standard error. A glory a Harvest brought 3.6 ± 0.2 where it would have
- * come to 5.3 had it stayed; a unit 0.32 ± 0.06, a level 0.3 ± 0.1 from the fifth turn on, 10 money 0.5 ± 0.2; an area for itself nothing, -0.1 ± 0.1.
+ * What an empire's position told of its next ten Harvests (each counting for 15% less than the one before, nothing once it is gone) beyond those it was paid for
+ * already: 16,961 empires at the start of turns 2 to 20 in 110 games of two players, turn and age held fixed, 2 Jan 2027, with one standard error. A glory a
+ * Harvest brought 2.6 ± 0.1 where it would have come to 5.3 had it stayed; each of its first five areas 1.0 ± 0.1 and those after them nothing, -0.1 ± 0.1;
+ * a unit 0.35 ± 0.06, a level 0.6 ± 0.07, 10 money 0.8 ± 0.2.
  */
-const STAYS = 0.68
-const MEANS = { unit: 0.32, level: 0.3, money: 0.05 }
+const STAYS = 0.49
+const MEANS = { unit: 0.35, area: 1, level: 0.6, money: 0.08 }
+const ROOTS = 5
 const SOON = 10
 
 /** What the player's empires have for the Harvests after a line. */
 function means(ctx: Ctx, me: PlayerId): number {
-  const own = Object.values(ctx.g.empires).filter((e) => e.owner === me)
-  const ids = new Set<string>(own.map((e) => e.id))
-  const units = Object.values(ctx.g.units).filter((u) => u.area && ids.has(u.empireId)).length
-  return MEANS.unit * units + own.reduce((n, e) => n + MEANS.level * e.level + MEANS.money * e.money, 0)
+  const own = new Map(Object.values(ctx.g.empires).filter((e) => e.owner === me).map((e) => [e.id, { land: 0, units: 0 }]))
+  for (const { heldBy } of Object.values(ctx.g.areas)) { const x = heldBy && own.get(heldBy as EmpireId); if (x) x.land++ }
+  for (const { area, empireId } of Object.values(ctx.g.units)) { const x = area && own.get(empireId as EmpireId); if (x) x.units++ }
+  return [...own].reduce((n, [id, { land, units }]) => { const { level, money } = ctx.g.empires[id]; return n + MEANS.area * Math.min(ROOTS, land) + MEANS.unit * units + MEANS.level * level + MEANS.money * money }, 0)
 }
 
 /** What these Harvests and those after them come to, by the last two of them, as places in Money come and go, and by what is there to go on with. */
@@ -295,7 +297,7 @@ const RESTS: Step = { action: 'destiny', aim: null }
  * Each line is judged by deals it wasn't found with: the best of fifty lines owes much to the cards and dice of the one deal it was found with (the same
  * empire's Civilise came to 0, 11, 11 and 40 glory in four deals, 2 Jan 2027).
  */
-const AFRESH = 2
+const AFRESH = 4
 
 /** Turns the empire rests after the longest line, so that a line that gets there a turn later has its last two Harvests after that too. */
 const THEREAFTER = 2
@@ -320,12 +322,31 @@ function made(move: GameAction, step: Step, root: Line, q: Search): Line | null 
 }
 
 /** The best way on from a start: as it was found, or with the whole of the best line a turn later, which costs what the turn costs and not the plan. */
-function judged(own: Line, leader: Line, later: Step[], q: Search, root: Line, move: GameAction | null): { steps: Step[]; paid: number[]; total: number } {
+function judged(own: Line, leader: Line, later: Step[], q: Search, root: Line, move: GameAction | null): { steps: Step[]; paid: number[]; each: number[]; total: number } {
   const ways = own === leader ? [own.steps] : [own.steps, [own.steps[0], ...later]]
   const [{ steps, deal }] = ways.map((steps) => ({ steps, deal: replayed(steps, q, root, move, 1) })).sort((x, y) => worthOf(y.deal.paid, q.left, y.deal.has) - worthOf(x.deal.paid, q.left, x.deal.has))
   const deals = [deal, ...Array.from({ length: AFRESH - 1 }, (_, n) => replayed(steps, q, root, move, n + 2))]
   const paid = deal.paid.map((_, i) => deals.reduce((n, x) => n + x.paid[i], 0) / deals.length)
-  return { steps, paid, total: worthOf(paid, q.left, deals.reduce((n, x) => n + x.has, 0) / deals.length) }
+  const each = deals.map((x) => worthOf(x.paid, q.left, x.has))
+  return { steps, paid, each, total: mean(each) }
+}
+
+const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length
+
+/**
+ * How far each is behind the best, as far as that is more than luck. Between two searches from the same position the differences had next to nothing in common
+ * (77 empires of 10 games, 2 Jan 2027: half of them moved by more than 12 glory), so the plans were mostly noise where the markers were placed. The deals
+ * are the same for all, so each difference tells by itself how sure it is: what its own scatter explains is taken off it.
+ */
+function surely<T extends { each: number[]; total: number }>(found: T[]): T[] {
+  const best = [...found].sort((a, b) => b.total - a.total)[0]
+  return found.map((x) => {
+    const lags = x.each.map((n, i) => best.each[i] - n)
+    const lag = mean(lags)
+    if (lag <= 0) return { ...x, total: best.total }
+    const luck = lags.reduce((n, l) => n + (l - lag) ** 2, 0) / (lags.length - 1) / lags.length
+    return { ...x, total: best.total - Math.max(0, lag - luck / lag) }
+  }).sort((a, b) => b.total - a.total)
 }
 
 /** What each action would bring now as the start of its best line, and that line, before the markers are placed. */
@@ -334,12 +355,12 @@ export function soloPlans(state: GameState, me: PlayerId, id: EmpireId, table: T
   const firsts = grown(root, FIRST, q)
   const all = deep(firsts, q)
   const leader = top(all)
-  return FIRST.flatMap((action) => {
+  return surely(FIRST.flatMap((action) => {
     const lines = all.filter((x) => x.steps[0].action === action)
     if (!lines.length) return []
-    const { steps, paid, total } = judged(top(lines), leader, leader.steps, q, root, null)
-    return [{ actions: steps.map((x) => x.action), paid, others: [], total, steps }]
-  }).sort((a, b) => b.total - a.total)
+    const found = judged(top(lines), leader, leader.steps, q, root, null)
+    return [{ actions: found.steps.map((x) => x.action), others: [], ...found }]
+  }))
 }
 
 /** What another march or build has to bring more than the usual one to be made instead. */
@@ -360,16 +381,19 @@ export function soloMoves(state: GameState, me: PlayerId, id: EmpireId, table: T
   const all = deep(firsts, q)
   const leader = top(all)
   // A march not made now can be made the next time round, and what follows it after that.
-  return firsts.map((x) => {
-    const { steps, total } = judged(top(all.filter((y) => y.first === x.first)), leader, leader.steps, q, base, x.first)
-    return { move: x.first!, aim: x.steps[0].aim, total, steps }
-  }).sort((a, b) => b.total + (b.aim ? 0 : CLEARLY) - a.total - (a.aim ? 0 : CLEARLY))
+  return surely(firsts.map((x) => {
+    const { steps, total, each } = judged(top(all.filter((y) => y.first === x.first)), leader, leader.steps, q, base, x.first)
+    return { move: x.first!, aim: x.steps[0].aim, total, steps, each }
+  })).sort((a, b) => b.total + (b.aim ? 0 : CLEARLY) - a.total - (a.aim ? 0 : CLEARLY))
 }
 
 // ---------------------------------------------------------------- all empires of one player
 
 /** One empire's line in a plan for all of the player's empires. */
 export interface Part { empireId: EmpireId; steps: Step[] }
+
+/** Deals the plans of all empires are played side by side for. */
+const BESIDE_DEALS = 2
 
 /**
  * Where all of the player's empires follow their lines side by side, and what that comes to: each line was found as if the others stood still, so two may
@@ -384,7 +408,7 @@ export function soloTogether(state: GameState, me: PlayerId, parts: Part[], tabl
   const lines = new Map(parts.map((x) => [x.empireId, x.steps]))
   const longest = Math.min(WEIGHTS.solo + THEREAFTER, left)
   return glance(true, () => {
-    const totals = Array.from({ length: AFRESH }, (_, n) => {
+    const totals = Array.from({ length: BESIDE_DEALS }, (_, n) => {
       const paid: number[] = []
       /** Turns each has waited for a marker. */
       const behind = new Map(parts.map((x) => [x.empireId, 0]))

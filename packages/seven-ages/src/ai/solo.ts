@@ -355,12 +355,15 @@ export function soloPlans(state: GameState, me: PlayerId, id: EmpireId, table: T
   const firsts = grown(root, FIRST, q)
   const all = deep(firsts, q)
   const leader = top(all)
-  return surely(FIRST.flatMap((action) => {
+  const plans = surely(FIRST.flatMap((action) => {
     const lines = all.filter((x) => x.steps[0].action === action)
     if (!lines.length) return []
     const found = judged(top(lines), leader, leader.steps, q, root, null)
     return [{ actions: found.steps.map((x) => x.action), others: [], ...found }]
   }))
+  // What takes one action at a time the usual look judges better, as it knows what rivals do and what pays later: in 15 deals of two players plans for all of it
+  // lost 22 ± 21 glory a seat (2 Jan 2027). What it can't see is an attack of several turns, so only the plan for one counts.
+  return plans[0]?.steps.some((x) => x.aim) ? plans : []
 }
 
 /** What another march or build has to bring more than the usual one to be made instead. */

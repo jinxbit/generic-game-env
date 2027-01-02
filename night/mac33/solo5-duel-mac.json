@@ -1,0 +1,26 @@
+{
+  "id": "solo5-duel-mac",
+  "title": "Its own moves played three turns ahead, each empire for itself, two players, first 30 turns of a full game",
+  "code": "50d3a08a",
+  "first": 9980101,
+  "deals": 40,
+  "players": 2,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 5,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "govern": 0,
+    "rehearse": 0,
+    "solo": 3,
+    "planned": 0.5
+  },
+  "b": {
+    "govern": 0,
+    "rehearse": 0,
+    "solo": 0
+  }
+}

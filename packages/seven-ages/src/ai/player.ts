@@ -691,6 +691,24 @@ const markerSeats = (ctx: Ctx, me: PlayerId): (EmpireId | null)[] => [...empires
 /** The actions tried for a marker. Two loose ones would be judged alike. */
 const kindsFor = (seats: (EmpireId | null)[], i: number): ActionKind[] => (seats[i] ? CHOICES : seats.indexOf(null) === i ? ['start', 'destiny'] : ['destiny'])
 
+/** What each action of an empire costs it, as far as its plan is behind the best one; and what giving it up for another is worth, where a plan tells. */
+export function chargedBy(worth: ReadonlyMap<ActionKind, number>, plans: Outcome[]): { cost: Map<ActionKind, number>; discard: number | null } {
+  const cost = new Map<ActionKind, number>()
+  if (!plans.length) return { cost, discard: null }
+  const most = Math.max(...plans.map((x) => x.total))
+  for (const { actions, total } of plans) if (actions[0] !== 'discard') cost.set(actions[0], WEIGHTS.planned * (most - total))
+  const going = [...worth].filter(([x]) => x !== 'discard' && x !== 'start')
+  const best = Math.max(...going.map(([x, n]) => n - (cost.get(x) ?? 0)))
+  // Giving the empire up, and a marker that can do nothing there, have no plan: they stay as far behind the best way to go on as they were. At the cost of a
+  // Destiny, giving up won wherever the plans and the first judgement disagreed, and empires of 8 to 14 areas went (2 Jan 2027, 2.2 a game late in it against 0.2).
+  const lost = Math.max(...going.map(([, n]) => n)) - best
+  cost.set('start', lost)
+  const instead = plans.find((x) => x.actions[0] === 'discard')
+  if (!instead) return { cost: cost.set('discard', lost), discard: null }
+  // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
+  return { cost, discard: best + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)) }
+}
+
 /**
  * One marker for each empire and one in front of the player if there is room
  * for another empire: every action is tried for every empire, and the markers
@@ -736,18 +754,8 @@ function placeMarkers(state: GameState, me: PlayerId, ev: Evaluator, made: GameA
   // An empire goes by what its plans would bring in the turns to come (./solo.ts, ./ahead.ts). Counted apart: what comes before only lets part of an action's worth
   // count, and next to nothing of a Destiny's, so that a march worth 100 glory in three turns lost to waiting (2 Jan 2027).
   const behind = seats.map((empireId, i) => {
-    const plans = (empireId && ahead?.get(empireId)) || []
-    const cost = new Map<ActionKind, number>()
-    if (!plans.length) return cost
-    const most = Math.max(...plans.map((x) => x.total))
-    for (const { actions, total } of plans) if (actions[0] !== 'discard') cost.set(actions[0], WEIGHTS.planned * (most - total))
-    // A marker that can do nothing there, or that gives the empire up, costs the turn as a Destiny does.
-    const turn = cost.get('destiny') ?? 0
-    cost.set('start', turn)
-    const instead = plans.find((x) => x.actions[0] === 'discard')
-    if (!instead) return cost.set('discard', turn)
-    // Another empire in its place has nothing on the map yet to be judged by, so it goes by the glory alone: as much better or worse than the best way to go on.
-    worth[i].set('discard', Math.max(...[...worth[i]].filter(([x]) => x !== 'discard').map(([x, n]) => n - (cost.get(x) ?? 0))) + instead.total - Math.max(...plans.filter((x) => x !== instead).map((x) => x.total)))
+    const { cost, discard } = chargedBy(worth[i], (empireId && ahead?.get(empireId)) || [])
+    if (discard !== null) worth[i].set('discard', discard)
     return cost
   })
   /** What is left of an action's worth after those before it: a second Destiny looks for an empire only if the first finds none, and with `draws` is worth nothing, as the first has filled the hand. */

@@ -3,7 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Outcome } from '../ai/ahead.ts'
-import { markerPlans, SOLO } from '../ai/player.ts'
+import { chargedBy, markerPlans, SOLO } from '../ai/player.ts'
 import { soloMoves, soloTogether, type Step } from '../ai/solo.ts'
 import { Evaluator } from '../ai/evaluate.ts'
 import { tuned } from '../ai/weights.ts'
@@ -106,5 +106,16 @@ describe('its own moves played ahead while the map stands still', { timeout: 60_
     // Two turns, or the whole best line a turn later.
     expect(ways.every(({ steps }) => steps.length === 2 || steps.length === 3)).toBe(true)
     expect(go()).toEqual(ways)
+  })
+
+  // Empires of 8 to 14 areas were given up, as only the ways to go on were charged for where plans and first judgement disagreed (2 Jan 2027).
+  it('does not give an empire up because its plans disagree with the first judgement', () => {
+    const plan = (action: ActionKind, total: number): Outcome => ({ actions: [action], paid: [], others: [], total })
+    const worth = new Map<ActionKind, number>([['production', 9], ['trade', 2], ['destiny', 1], ['discard', 6]])
+    const { cost } = tuned({ planned: 1 }, () => chargedBy(worth, [plan('trade', 30), plan('destiny', 28), plan('production', 10)]))
+    const after = (action: ActionKind) => worth.get(action)! - cost.get(action)!
+    // The Trade is the best way to go on now, and giving up as far behind it as it was behind the Production.
+    expect(after('trade')).toBe(2)
+    expect(after('discard')).toBe(-1)
   })
 })

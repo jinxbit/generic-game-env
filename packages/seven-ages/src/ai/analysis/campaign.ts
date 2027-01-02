@@ -10,7 +10,7 @@
 
 import type { Ctx } from '../../engine/context.ts'
 import { ageOfEmpire, ix, statsOf, unitType } from '../../engine/query.ts'
-import type { AreaId, Empire, EmpireId, Unit } from '../../types.ts'
+import type { AreaId, Empire, EmpireId, Unit, UnitId } from '../../types.ts'
 import { defences, edge, hindered, stackStrength, strengthOf } from '../evaluate.ts'
 import { paces } from './paces.ts'
 
@@ -58,4 +58,16 @@ export function firstMarch(h: Host, to: AreaId): AreaId[] {
     a = x.via
   }
   return path
+}
+
+/**
+ * The moves that take these units along a march, the strongest first. Nobody may pass through an area and leave it empty (06.021), so the last of them goes
+ * ahead and stays in one that isn't held yet: in one move the whole march was refused by the rules, and no army ever crossed empty land on its way.
+ */
+export function setOut(ctx: Ctx, id: EmpireId, unitIds: UnitId[], path: AreaId[]): { unitIds: UnitId[]; path: AreaId[] }[] {
+  if (!path.length || !unitIds.length) return []
+  const empty = path.slice(0, -1).filter((a) => !(ctx.unitsByArea!.get(a) ?? []).some((u) => u.empireId === id))
+  if (!empty.length) return [{ unitIds, path }]
+  if (unitIds.length === 1) return [{ unitIds, path: path.slice(0, path.indexOf(empty[0]) + 1) }]
+  return [{ unitIds: unitIds.slice(-1), path: path.slice(0, path.indexOf(empty[0]) + 1) }, { unitIds: unitIds.slice(0, -1), path }]
 }

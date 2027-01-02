@@ -49,7 +49,7 @@ import { onceFor } from './memo.ts'
 import { soloMoves, soloPlans, type Table } from './solo.ts'
 import { conquestPrice, governmentPays, MEASURED } from './analysis/governments.ts'
 import { countsFor, FAR_OFF, type Aim, foothold, footing, forecast, goesByRecord, homeless, MODEL, type Potential, potentialOf, SETTLES, sharesOf } from './analysis/potential.ts'
-import { firstMarch, type Host, hostsOf, strengthBy } from './analysis/campaign.ts'
+import { firstMarch, type Host, hostsOf, setOut, strengthBy } from './analysis/campaign.ts'
 import { type Mark, marksOf, prepared } from './analysis/prepare.ts'
 import { type Attack, attackOn, dearTo, falls, oceanGoing, tooOpen, urgency, weakest } from './analysis/falls.ts'
 import { leaves, sendIn, wantsAnother } from './combat/index.ts'
@@ -1729,7 +1729,7 @@ function campaigns(start: GameState, id: EmpireId): PlanMove[][] {
       const way = by > 1 && path[path.length - 1] === area ? path.slice(0, -1) : path
       const able = new Set(movableUnits(start.game, h.from).map((u) => u.id))
       const unitIds = h.units.filter((u) => able.has(u.id)).map((u) => u.id)
-      return way.length && unitIds.length ? [{ unitIds, path: way }] : []
+      return setOut(ctx, id, unitIds, way)
     }
     const all = hosts.flatMap(march)
     return all.length ? [all, ...(all.length > 1 ? [hosts.flatMap(march).sort((a, b) => b.unitIds.length - a.unitIds.length).slice(0, 1)] : [])] : []

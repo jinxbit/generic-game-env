@@ -26,14 +26,14 @@ import type { ActionKind, AreaId, BuildPlanPart, EmpireId, GameAction, PlayerId,
 import { buildOptions } from '../view/buildOptions.ts'
 import { movableUnits } from '../view/movePlanner.ts'
 import { alone, FIRST, type Outcome, type Player } from './ahead.ts'
-import { firstMarch, hostsOf, strengthBy } from './analysis/campaign.ts'
+import { firstMarch, hostsOf, setOut, strengthBy } from './analysis/campaign.ts'
 import { type Mark, prepared } from './analysis/prepare.ts'
 import { sorted, turnsLeft, winOdds } from './evaluate.ts'
 import { glance } from './events.ts'
 import { lasting } from './goals/life.ts'
 import { after, type PlanMove } from './plans.ts'
 import { imagined } from './rehearse.ts'
-import { WEIGHTS } from './weights.ts'
+import { tuned, WEIGHTS } from './weights.ts'
 
 /** What ./player.ts gives it, which goes by this file. */
 export interface Table extends Player {
@@ -49,7 +49,7 @@ export interface Step { action: ActionKind; aim: AreaId | null }
 interface Line { state: GameState; steps: Step[]; paid: number[]; total: number; hope: number; first: GameAction | null }
 
 /** So many lines are played on from each turn to the next, and so many areas are gone for from each. */
-const WIDE = 3
+const WIDE = 4
 const AIMS = 2
 /** Moves a turn of one empire never needs. */
 const MOST_MOVES = 60
@@ -61,6 +61,12 @@ const IN_VAIN = 4
 /** Areas further than that from its own are nothing an empire goes for. */
 const REACH = 8
 const DELAY = 0.75
+
+/**
+ * What else an empire does on the way goes by its first plan for each action: with the best of all ways worked out as at the table, lines came out worth the
+ * same to a glory (4 empires of a game of two, 2 Jan 2027) and took five times as long.
+ */
+const lighter = <T>(think: () => T): T => tuned({ greedy: 0 }, think)
 
 /** Everything that stays the same while one empire's lines are searched. */
 interface Search { me: PlayerId; id: EmpireId; table: Table; marks: Mark[]; gain: (then: Ctx) => number; /** What the Harvests bring if it does nothing: rivals lose and win places by themselves. */ idle: number[]; left: number; seed: number }
@@ -81,7 +87,7 @@ function goOn(from: GameState, { me, table, seed }: Search, i: number, turn: num
     const idle: GameAction | null = g.reaction ? { type: 'REACT', playerId: who } : g.window ? { type: 'PASS_WINDOW', playerId: who } : g.step.kind === 'buyGlory' ? { type: 'BUY_GLORY', playerId: who, purchases: {} }
       : who === me && g.step.kind === 'move' && g.step.moved?.length ? { type: 'END_MOVEMENT', playerId: me } : null
     try {
-      const r = gameDefinition.applyAction(s, idle ?? table.choose(s, who, seed + k), random)
+      const r = gameDefinition.applyAction(s, idle ?? lighter(() => table.choose(s, who, seed + k)), random)
       if (!r.ok) break
       s = r.state as GameState
     } catch {
@@ -103,7 +109,7 @@ function marchOn(s: GameState, me: PlayerId, id: EmpireId, { area, holder }: Mar
     const way = by !== 1 && path[path.length - 1] === area ? path.slice(0, -1) : path
     const able = new Set(movableUnits(s.game, h.from).map((u) => u.id))
     const unitIds = h.units.filter((u) => able.has(u.id)).map((u) => u.id)
-    return way.length && unitIds.length ? [{ unitIds, path: way }] : []
+    return setOut(ctx, id, unitIds, way)
   })
   if (!going.length) return null
   const gone = new Set(going.flatMap((x) => x.unitIds))
@@ -176,8 +182,8 @@ function told(s: GameState, line: Line, step: Step, first: GameAction | null, q:
 }
 
 /** Each way this step could be taken: as usual, or for one of the aims, `only` that one where it can. */
-function ways(s: GameState, q: Search, only?: AreaId | null): { aim: AreaId | null; move: GameAction }[] {
-  const usual = q.table.choose(s, q.me, q.seed)
+function ways(s: GameState, q: Search, only?: AreaId | null, made?: GameAction): { aim: AreaId | null; move: GameAction }[] {
+  const usual = made ?? lighter(() => q.table.choose(s, q.me, q.seed))
   const make = s.game.step.kind === 'move' ? marchOn : armFor
   const goals = only === undefined ? aims(sorted(readingContext(s)), q) : q.marks.filter((x) => x.area === only && s.game.areas[only].heldBy === x.holder)
   const found = [{ aim: null, move: usual }, ...goals.flatMap((x) => { const move = make(s, q.me, q.id, x, usual); return move ? [{ aim: x.area, move }] : [] })]
@@ -276,6 +282,9 @@ export function soloPlans(state: GameState, me: PlayerId, id: EmpireId, table: T
   }).sort((a, b) => b.total - a.total)
 }
 
+/** What another march or build has to bring more than the usual one to be made instead. */
+const CLEARLY = 1
+
 /** The march or the build to make now, each way it could be made played on: the best first. */
 export function soloMoves(state: GameState, me: PlayerId, id: EmpireId, table: Table, seed = 0): { move: GameAction; aim: AreaId | null; total: number; steps: Step[] }[] {
   const { step } = state.game
@@ -285,9 +294,9 @@ export function soloMoves(state: GameState, me: PlayerId, id: EmpireId, table: T
   const g = root.state.game
   const start = { ...root.state, game: { ...g, markers: g.markers.filter((x) => x.id === step.marker) } }
   const action: ActionKind = step.kind === 'move' ? 'manoeuvre' : 'production'
-  const firsts = glance(true, () => ways(start, q).flatMap(({ aim, move }) => { const next = after(start, move, q.seed + 1); return next ? [told(goOn(next, q, 1, g.turn), root, { action, aim }, move, q)] : [] }))
+  const firsts = glance(true, () => ways(start, q, undefined, table.choose(state, me, seed)).flatMap(({ aim, move }) => { const next = after(start, move, q.seed + 1); return next ? [told(goOn(next, q, 1, g.turn), root, { action, aim }, move, q)] : [] }))
   if (firsts.length < 2) return firsts.map((x) => ({ move: x.first!, aim: null, total: x.total, steps: x.steps }))
   const all = deep(firsts, q)
   const leader = top(all)
-  return firsts.map((x) => top([...all.filter((y) => y.first === x.first), ...(leader.first === x.first ? [] : [following(x, { ...leader, steps: leader.steps.slice(1) }, q)])])).map((x) => ({ move: x.first!, aim: x.steps[0].aim, total: x.total, steps: x.steps })).sort((a, b) => b.total - a.total)
+  return firsts.map((x) => top([...all.filter((y) => y.first === x.first), ...(leader.first === x.first ? [] : [following(x, { ...leader, steps: leader.steps.slice(1) }, q)])])).map((x) => ({ move: x.first!, aim: x.steps[0].aim, total: x.total, steps: x.steps })).sort((a, b) => b.total + (b.aim ? 0 : CLEARLY) - a.total - (a.aim ? 0 : CLEARLY))
 }

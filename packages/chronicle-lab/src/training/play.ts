@@ -64,7 +64,7 @@ export function playGame(job: Job): GameResult {
       const at = s.actionHistory.length
       const seen = fromAge ? beginningIn(s, me, fromAge) : s
       // It takes its notes as it chooses, which costs nothing. Only where it plays ahead or rehearses is it asked afterwards.
-      const ahead = WEIGHTS.plans || WEIGHTS.rehearse
+      const ahead = WEIGHTS.plans || WEIGHTS.rehearse || WEIGHTS.solo
       const first = ahead ? null : explain(seen, me, null, job.seed)
       // Its first idea that the rules take is its move only if it holds with other draws too; else it goes on to its next, as always.
       const noted = first && holds(seen, first.action) ? first : null

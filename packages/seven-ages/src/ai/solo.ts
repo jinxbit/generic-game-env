@@ -381,16 +381,21 @@ export function soloTogether(state: GameState, me: PlayerId, parts: Part[], tabl
   const own = seed * 7919 + state.actionHistory.length * 31
   const gain = table.gain(now, me, left)
   const searches = new Map(parts.map(({ empireId: id }): [EmpireId, Search] => [id, { me, id, table, left, seed: own, idle: [], marks: table.marks(now, me, id, left), gain }]))
+  const lines = new Map(parts.map((x) => [x.empireId, x.steps]))
   const longest = Math.min(WEIGHTS.solo + THEREAFTER, left)
   return glance(true, () => {
     const totals = Array.from({ length: AFRESH }, (_, n) => {
       const paid: number[] = []
+      /** Turns each has waited for a marker. */
+      const behind = new Map(parts.map((x) => [x.empireId, 0]))
       let s = imagined(state, me, own + 101 * (n + 1))
       for (let i = 1; i <= longest && s.status === 'active'; i++) {
-        const there = parts.filter((x) => s.game.empires[x.empireId])
+        const there = [...behind.keys()].filter((id) => s.game.empires[id])
         if (!there.length) break
-        const acts = shared(there.flatMap(({ empireId, steps }) => (steps[i - 1] ? [{ empireId, step: steps[i - 1] }] : [])))
-        s = side(s, acts.length ? acts : [{ empireId: there[0].empireId, step: RESTS }], searches, i, s.game.turn)
+        // Who waited for a marker comes first, and goes on with its plan where it was: a march after a build that never was brings nothing.
+        const acts = shared(there.sort((a, b) => behind.get(b)! - behind.get(a)!).flatMap((id) => { const step = lines.get(id)![i - 1 - behind.get(id)!]; return step ? [{ empireId: id, step }] : [] }))
+        for (const id of there) if (lines.get(id)![i - 1 - behind.get(id)!] && !acts.some((x) => x.empireId === id)) behind.set(id, behind.get(id)! + 1)
+        s = side(s, acts.length ? acts : [{ empireId: there[0], step: RESTS }], searches, i, s.game.turn)
         paid.push(gain(sorted(contextFor(s, null))))
       }
       return worthOf(paid, left, means(contextFor(s, null), me))
@@ -399,7 +404,7 @@ export function soloTogether(state: GameState, me: PlayerId, parts: Part[], tabl
   })
 }
 
-/** There is one marker of each action and a Wild one: whoever comes after the second of a kind, or after another pair, rests. */
+/** There is one marker of each action and a Wild one: whoever comes after the second of a kind, or after another pair, has none for its action this turn. */
 function shared(acts: { empireId: EmpireId; step: Step }[]): { empireId: EmpireId; step: Step }[] {
   const used = new Set<ActionKind>()
   let wild = true

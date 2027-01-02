@@ -1,0 +1,26 @@
+{
+  "id": "solo6-duel-mac",
+  "title": "Its own moves played three turns ahead, plans decide only where they lead to an attack, two players, first 30 turns of a full game",
+  "code": "ab73ca9f",
+  "first": 9980301,
+  "deals": 40,
+  "players": 2,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 5,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "govern": 0,
+    "rehearse": 0,
+    "solo": 3,
+    "planned": 0.5
+  },
+  "b": {
+    "govern": 0,
+    "rehearse": 0,
+    "solo": 0
+  }
+}

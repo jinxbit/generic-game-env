@@ -1,0 +1,24 @@
+{
+  "id": "solo-duel-mac",
+  "title": "Its own moves played four turns ahead while the map stands still, two players, first 30 turns of a full game",
+  "code": "71e7ff80",
+  "first": 9999201,
+  "deals": 40,
+  "players": 2,
+  "turns": 30,
+  "cut": 30,
+  "options": {
+    "totalHistory": true,
+    "maxEmpires": 5,
+    "endAfterTurn": 0
+  },
+  "a": {
+    "solo": 4,
+    "planned": 1,
+    "rehearse": 0
+  },
+  "b": {
+    "solo": 0,
+    "rehearse": 0
+  }
+}
